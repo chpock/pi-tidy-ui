@@ -810,6 +810,8 @@ Keep all repetitions and failures. Compare the same variant under compatible env
 
 Add scenarios only in the bounded workload modules/fixtures with versioned inputs, explicit readiness/warmup proof, actual completed-work counts and cleanup. Run ordinary framework correctness tests and affected actual-Pi frame controls; ordinary CI does not run benchmark batches or impose machine-dependent latency/RAM thresholds. Product optimizations remain separate from measurement-tool changes.
 
+Test post-GC memory sampling against the values Node returns at the sampling point. A live buffer contributes at least its own size to the aggregate `arrayBuffers` value. Do not use a change of that size or larger between snapshots as proof that a particular buffer was collected: other allocations and frees also change the total. Use a separate bounded `WeakRef` check for collection of a specific JavaScript object. That check does not establish when the native backing memory is freed.
+
 ## Release and platform validation
 
 Packaging-policy tests use inert fixtures; they do not execute an actual delivered helper or authorize publication. Real ABI/protocol/consumer gates and exact public-release admission remain separate. Use the [release contract](releases.md) for immutable artifacts, enabled platforms, source/tag authority and mandatory workflow joins.

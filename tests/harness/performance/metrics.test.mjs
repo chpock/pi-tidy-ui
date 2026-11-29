@@ -56,18 +56,44 @@ test('performance metrics: ordinary phases never force GC; missing requested GC 
   } finally { globalThis.gc = original; }
 });
 
-test('performance metrics: explicit retention GC is outside timing and exposes small held buffers', async () => {
+test('performance metrics: explicit retention GC rejects timed phases and invalid turn counts', async () => {
   const token = beginPhase();
-  await assert.rejects(afterGC(), /inside a timed phase/);
-  endPhase(token, { operations: 0 });
+  try {
+    await assert.rejects(afterGC(), /inside a timed phase/);
+  } finally {
+    endPhase(token, { operations: 0 });
+  }
   await assert.rejects(afterGC({ turns: 0 }), /turns/);
-  const before = await afterGC();
-  let held = new ArrayBuffer(128 * 1024);
-  const after = await afterGC();
-  assert.equal(after.arrayBuffers >= before.arrayBuffers + held.byteLength, true);
-  held = null;
-  const released = await afterGC();
-  assert.equal(after.arrayBuffers - released.arrayBuffers >= 128 * 1024, true);
+});
+
+test('performance metrics: retention snapshot reports the real memory sample after the default GC turns', async t => {
+  const held = new ArrayBuffer(128 * 1024);
+  const gc = t.mock.method(globalThis, 'gc');
+  const readMemory = process.memoryUsage;
+  const memory = t.mock.method(process, 'memoryUsage', () => {
+    assert.equal(gc.mock.callCount(), 3, 'memory must be sampled after the three GC turns');
+    return readMemory();
+  });
+  const beforePeak = process.resourceUsage().maxRSS;
+  const { maxRssKiB, ...usage } = await afterGC();
+  const afterPeak = process.resourceUsage().maxRSS;
+  assert.deepEqual(usage, memory.mock.calls[0]?.result);
+  assert.ok(Number.isSafeInteger(maxRssKiB) && beforePeak <= maxRssKiB && maxRssKiB <= afterPeak,
+    `expected RSS peak ${maxRssKiB} KiB between ${beforePeak} and ${afterPeak} KiB`);
+  // A live buffer contributes to the total regardless of changes to other buffers.
+  assert.ok(usage.arrayBuffers >= held.byteLength, `sample has ${usage.arrayBuffers} bytes, held buffer has ${held.byteLength}`);
+});
+
+test('performance metrics: retention GC can collect a released JS buffer while another stays live', async () => {
+  const reference = new WeakRef(new ArrayBuffer(128 * 1024));
+  const unrelated = new ArrayBuffer(8 * 1024);
+  let collected = false;
+  for (let pass = 0; pass < 8 && !collected; pass++) {
+    await afterGC({ turns: 1 });
+    collected = reference.deref() === undefined;
+  }
+  assert.equal(unrelated.byteLength, 8 * 1024);
+  assert.ok(collected, 'collection of the released ArrayBuffer object was not observed after eight GC turns');
 });
 
 test('performance metrics: GC collection is explicit, typed and naturally unforced by phases', () => {
