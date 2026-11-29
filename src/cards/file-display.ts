@@ -12,9 +12,9 @@ export function cleanFileDisplayText(value: string): string {
   return stripVTControlCharacters(stripTerminalSequences(value)).replace(new RegExp(unsafeUnit, 'gu'), '');
 }
 
-/** A cursor into the original row. Safe offsets can be resumed after a proven
- * grapheme boundary, even if control sequences joined its UTF-16 units. */
-export function fileDisplayUnits(value: string, start: number): Generator<{ unit: string; end: number }, void> {
+// Successful file bodies share these row-local control rules in both views.
+// Node's stripVTControlCharacters has changed its matching rules between versions.
+function fileControlSkipper(value: string): (start: number) => number {
   const piCsiEnd = /[mGKHJ]/g, piStringEnd = /\x07|\x1b\\/g;
   // Match Pi's CSI and string terminators before Node VT processing. Retain
   // no substring for a removed payload. Once no terminator remains, no later
@@ -32,13 +32,24 @@ export function fileDisplayUnits(value: string, start: number): Generator<{ unit
     return pos;
   }
   // A normal Pi escape is removed above before looking at the next visible
-  // unit. A remaining introducer can still start a Node VT sequence. Examine
+  // unit. A remaining introducer can still start a VT sequence. Examine
   // only the input on which that decision depends, through the same Pi filter.
   const vtPrefix = /[\[\]()#;?]/u, vtFinal = /[\dA-PR-TZcf-nq-uy=><~]/u;
   const isDigit = (i: number) => value[i]! >= '0' && value[i]! <= '9';
-  let oscSearchEnd = value.length;
+  const stringTerminator = /\x1b\\|\x9c/g;
+  let stringSearchEnd = value.length, oscSearchEnd = value.length;
   function vtEnd(first: number): number {
     let next = outsidePi(first + 1);
+    if (value[first] === '\x1b') {
+      if (value[next] === '\\') return next + 1;
+      // Keep complete DCS and SOS strings out of the body; an incomplete
+      // string still takes the same fallback as other unrecognized escapes.
+      if ((value[next] === 'P' || value[next] === 'X') && next + 1 < stringSearchEnd) {
+        stringTerminator.lastIndex = next + 1;
+        if (stringTerminator.exec(value)) return stringTerminator.lastIndex;
+        stringSearchEnd = next + 1;
+      }
+    }
     if (value[first] === '\x1b' && value[next] === ']' && next < oscSearchEnd) {
       let escape = false;
       for (let i = outsidePi(next + 1); i < value.length; i = outsidePi(i + 1)) {
@@ -48,7 +59,7 @@ export function fileDisplayUnits(value: string, start: number): Generator<{ unit
       }
       oscSearchEnd = next;
     }
-    // Node's remaining VT expression permits a digit as the final byte.
+    // The VT fallback permits a digit as the final byte.
     // Remember that fallback while trying up to four digits per parameter.
     while (next < value.length && vtPrefix.test(value[next]!)) next = outsidePi(next + 1);
     let fallback = first + 1;
@@ -64,14 +75,36 @@ export function fileDisplayUnits(value: string, start: number): Generator<{ unit
     }
     return next < value.length && vtFinal.test(value[next]!) ? next + 1 : fallback;
   }
-  return (function* () {
-    let i = start;
-    while ((i = outsidePi(i)) < value.length) {
-      const unit = value[i]!;
-      if (unit === '\x1b' || unit === '\x9b') i = vtEnd(i);
-      else { i++; if (!unsafeUnit.test(unit)) yield { unit, end: i }; }
-    }
-  })();
+  return start => {
+    const afterPi = outsidePi(start);
+    if (afterPi !== start) return afterPi;
+    return value[start] === '\x1b' || value[start] === '\x9b' ? vtEnd(start) : start + 1;
+  };
+}
+
+/** Read visible units on demand. Resume at an original offset after a proven grapheme boundary. */
+export function* fileDisplayUnits(value: string, start: number): Generator<{ unit: string; end: number }, void> {
+  const skip = fileControlSkipper(value);
+  let i = start;
+  while (i < value.length) {
+    const unit = value[i]!;
+    if (unsafeUnit.test(unit)) i = skip(i);
+    else yield { unit, end: ++i };
+  }
+}
+
+/** Consume a complete successful file row, copying safe spans rather than yielding each unit. */
+export function cleanFileBodyText(value: string): string {
+  const unsafe = new RegExp(unsafeUnit, 'gu');
+  let match = unsafe.exec(value);
+  if (!match) return value;
+  const skip = fileControlSkipper(value);
+  let start = 0, text = '';
+  do {
+    text += value.slice(start, match.index);
+    unsafe.lastIndex = start = skip(match.index);
+  } while ((match = unsafe.exec(value)));
+  return text + value.slice(start);
 }
 
 export function fileRowNumber(row: FileDisplayLine): number {

@@ -2,7 +2,7 @@ import { visibleWidth } from '@earendil-works/pi-tui';
 import { shebangLanguage } from './shebang-language.ts';
 import type { FileCardInput, FileChangeClass, FileDisplayLine as RawDiffLine, FileLogicalLine as DiffLine, FilePreviewBody, FilePreviewOrigin, FilePreviewRow, FileSide, SourceFileView, PreparedFileCard } from './file-model.ts';
 import { fileSources } from './file-sources.ts';
-import { cleanFileDisplayText as clean, fileRowNumber, projectContext } from './file-display.ts';
+import { cleanFileBodyText, cleanFileDisplayText as clean, fileRowNumber, projectContext } from './file-display.ts';
 import { FILE_CARD_PREVIEW_ROWS } from '../rendering/file-geometry.ts';
 export const FILE_PREVIEW_MAX_UNITS = 8192;
 export const FILE_PREVIEW_MAX_ROWS = 10;
@@ -16,8 +16,7 @@ function tabText(text: string): string {
   }
   return output;
 }
-function sourceText(value: string, logicalOnly = false): { text: string; logical: string } {
-  const logical = clean(value);
+function sourceText(logical: string, logicalOnly = false): { text: string; logical: string } {
   return { logical, text: logicalOnly ? logical : tabText(logical) };
 }
 const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -122,7 +121,7 @@ function collectSavedDiff<T>(saved: FileCardInput['saved'], collect: (rows: Iter
 function materializeRow(line: RawDiffLine, logicalOnly: boolean): DiffLine {
   if (line.kind === 'gap') return line;
   const candidate = line.old === 1 || line.next === 1 ? shebangLanguage(line.text) : undefined;
-  return { ...line, ...sourceText(line.text, logicalOnly), ...(candidate ? { languageHint: candidate } : {}) };
+  return { ...line, ...sourceText(cleanFileBodyText(line.text), logicalOnly), ...(candidate ? { languageHint: candidate } : {}) };
 }
 
 /** Validation-only calls collect no source rows and do no cleaning, segmentation or highlighting. */
@@ -273,7 +272,7 @@ function readPresentation(input: FileCardInput, logicalOnly: boolean): SourceFil
   if (input.viewMode === "preview") return { label: "Read", mode: "code", lines: [], preview: true };
   const rows = input.readRows ?? [];
   const languageHint = rows[0]?.line === 1 ? shebangLanguage(rows[0].text) : undefined;
-  const lines = rows.map((row, index): DiffLine => ({ kind: " ", ...sourceText(row.text, logicalOnly), next: row.line,
+  const lines = rows.map((row, index): DiffLine => ({ kind: " ", ...sourceText(clean(row.text), logicalOnly), next: row.line,
     ...(index === 0 && languageHint ? { languageHint } : {}) }));
   return { label: "Read", mode: "code", lines };
 }
@@ -293,7 +292,7 @@ export function filePresentation(input: FileCardInput, content = true, logicalOn
       let next = 1;
       for (const text of sourceRows(input.content)) {
         const candidate = next === 1 ? shebangLanguage(text) : undefined;
-        lines.push({ kind: " ", ...sourceText(text, logicalOnly), next: next++, ...(candidate ? { languageHint: candidate } : {}) });
+        lines.push({ kind: " ", ...sourceText(cleanFileBodyText(text), logicalOnly), next: next++, ...(candidate ? { languageHint: candidate } : {}) });
       }
     }
     return { label: 'Wrote', mode: 'code', lines, note: input.note };

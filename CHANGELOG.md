@@ -15,6 +15,8 @@ been reconstructed.
 - Make collapsed edit and write cards show the first ten rows of the full
   layout, with the same context and side-by-side diffs on wide screens. Long
   lines no longer disappear from the preview.
+- Strip terminal control sequences consistently in collapsed and expanded edit
+  and write cards across supported Node.js versions.
 
 ## [0.3.1] - 2026-11-27
 

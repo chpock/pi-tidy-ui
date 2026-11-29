@@ -125,6 +125,17 @@ test('collapsed mixed edit pairs with additions after the first ten input rows',
   }
 });
 
+test('successful file views omit terminal controls without losing literal backslashes', () => {
+  const old = 'old\\literal\x1b[31m\x1b[2A\x1b\\';
+  const next = 'new\\literal\x1b[4:3A\x1b\\';
+  const edit = { args: { path: 'edit.txt' }, result: { content: [], details: { diff: `-1 ${old}\n+1 ${next}` } } };
+  const write = { toolName: 'write', args: { path: 'write.txt', content: `${old}\n${next}` }, result: { content: [] } };
+  for (const input of [edit, write]) for (const width of [120, 121]) for (const mode of ['preview', 'full'] as const) {
+    const text = savedFileRows(input, mode, width).join('\n');
+    assert.deepEqual([...text.matchAll(/(?:old|new)\\literal\S*/g)].map(match => match[0]), ['old\\literal', 'new\\literal'], `${input.args.path} at ${width} (${mode})`);
+  }
+});
+
 test('collapsed write lays out the visible part of a source line longer than the old raw preview cap', () => {
   const input = { toolName: 'write', args: { path: 'long.txt', content: 'visible_start_' + 'x'.repeat(8500) }, result: { content: [] } };
   const code = (rows: readonly string[]) => rows.filter(row => /visible_start_|x{10}/.test(row));

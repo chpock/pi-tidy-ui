@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module';
 import { setImmediate as turn } from 'node:timers/promises';
 import { DataBudget } from '../../../src/resources/data-budget.ts';
 import { wrapText } from '../../../src/text-wrap.ts';
-import { cleanFileDisplayText, fileDisplayUnits } from '../../../src/cards/file-display.ts';
+import { cleanFileBodyText, cleanFileDisplayText, fileDisplayUnits } from '../../../src/cards/file-display.ts';
 import { visibleWidth as piWidth } from '@earendil-works/pi-tui';
 
 const widthKey = Symbol.for('test.measured-rows.width');
@@ -582,11 +582,39 @@ test('file preview cleans only the raw text that feeds its admitted graphemes', 
   assert.equal(budget.stats().retainedBytes, 0);
 });
 
-test('incremental cleanup preserves the Pi/Node terminal-stripping rules on original lines', () => {
-  const atoms = ['\x1b[31m', '\x1b[2A', '\x1b[', '\x1b]8;;uri\x07', '\x1b]', '\x1b_', '\x1b', '\x1b\\', '\x9b', '\x9c', '\x07', '\u2067', '[12:03', ']a', '\\m', 'text', '\t', '👩🏾‍💻'];
+test('file body cleanup produces the same explicit text with or without a preview cursor', () => {
+  for (const [source, expected] of [
+    ['\\path\x1b[31m\x1b[2A\x1b\\', '\\path'],
+    ['L\x1b[4:3AR', 'LR'],
+    ['L\x9b2KR', 'LR'],
+    ['L\x1b]8;;uri\x07R', 'LR'],
+    ['L\x1b]8;;uri\x1b\\R', 'LR'],
+    ['L\x1b]8;;uri\x9cR', 'LR'],
+    ['L\x1b_hidden\x1b\\R', 'LR'],
+    ['L\x1bPmarker\x1b\\R', 'LR'],
+    ['L\x1bXmarker\x9cR', 'LR'],
+    ['L\x1bPmarker', 'Lmarker'],
+    ['L\x1bXmarker', 'LXmarker'],
+    ['L\x1b\\R', 'LR'],
+    ['L\x1b', 'L'],
+    ['L\x1b]8;;hidden', 'Lidden'],
+    ['L\x07\u2066\t界é👩🏾‍💻\\R', 'L\t界é👩🏾‍💻\\R'],
+  ]) {
+    assert.equal(cleanFileBodyText(source), expected, JSON.stringify(source));
+    assert.equal(Array.from(fileDisplayUnits(source, 0), item => item.unit).join(''), expected, JSON.stringify(source));
+  }
+});
+
+test('bulk and resumed file body cleanup agree on combinations of controls in original rows', () => {
+  const atoms = ['\x1b[31m', '\x1b[2A', '\x1b[', '\x1b]8;;uri\x07', '\x1b]', '\x1b_', '\x1b', '\x1b\\', '\x9b', '\x9c', '\x07', '\x1bPmarker', '\x1bXmarker', '\u2067', '[12:03', ']a', '\\m', 'text', '\t', '👩🏾‍💻'];
   for (const a of atoms) for (const b of atoms) for (const c of atoms) {
     const source = a + b + c;
-    assert.equal(Array.from(fileDisplayUnits(source, 0), item => item.unit).join(''), cleanFileDisplayText(source), JSON.stringify(source));
+    const units = Array.from(fileDisplayUnits(source, 0));
+    const text = cleanFileBodyText(source);
+    assert.equal(units.map(item => item.unit).join(''), text, JSON.stringify(source));
+    for (const [index, { end }] of units.entries()) {
+      assert.equal(Array.from(fileDisplayUnits(source, end), item => item.unit).join(''), text.slice(index + 1), JSON.stringify({source, end}));
+    }
   }
 });
 

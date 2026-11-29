@@ -188,7 +188,7 @@ test('Follow Pi CLI: a restored split edit grows only its long side and preserve
   };
   const path = 'resize-physical.ts', head = 'const OLD_RESIZE = "', unit = 'xy\t界é👩‍💻 ';
   const cleanOld = head + unit.repeat(370) + '";', next = 'const NEW_RESIZE = 1;';
-  const old = head + 'xy\x1b[31m\t界e\x1b]8;;https://example.invalid\x07\u0301\u2066👩‍💻\x1b[0m ' + unit.repeat(369) + '";';
+  const old = head + '\x1bPDCS_HIDDEN\x1b\\xy\x1b[31m\t界e\x1b]8;;https://example.invalid\x07\u0301\u2066👩‍💻\x1b[0m\x1b[2A\x1b\\ ' + unit.repeat(369) + '";';
   const rows = dump => body(dump).find(tool => tool.name === 'edit').lines.filter(line => line.startsWith(' ┃')).slice(3, -1);
   const visible = dump => rows(dump).filter(line => !line.includes('Click to expand'));
   try {
@@ -229,7 +229,7 @@ test('Follow Pi CLI: a restored split edit grows only its long side and preserve
       assert.equal(prefix.length, 10);
       assert.ok(prefix.every(row => preview.screen.includes(row)), 'all ten preview rows are physically present');
       assert.match(prefix.join('\n'), /界é👩‍💻/u);
-      assert.doesNotMatch(prefix.join('\n'), /https:|\u2066/u);
+      assert.doesNotMatch(prefix.join('\n'), /https:|\u2066|\\|DCS_HIDDEN/u);
       replay.send('\x0f'); await replay.settle();
       const full = await captureThenRenderDiagnostics(replay, `exact-full-${width}`);
       assert.deepEqual(prefix, visible(full).slice(0, 10), 'both views use the same wrapped geometry for sanitized Unicode');

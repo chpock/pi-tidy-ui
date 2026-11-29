@@ -20,7 +20,7 @@ export async function assertPreviewShebangReplay({ mode, fixture, descriptor, sh
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
     const residue = 'OSC_PHYSICAL_SOURCE_ROW_71C';
     const topology = ['#!/usr/bin/python3', residue, 'print("TOPOLOGY_SOURCE")', ...Array.from({ length: 7 }, (_, i) => `pass # topology ${i}`)];
-    const savedRows = [`${topology[0]}\u001b]8;;hidden`, `${residue}\u0007`, ...topology.slice(2), 'HIDDEN_TOPOLOGY_SOURCE_ROW', 'pass # tail 1', 'pass # tail 2'];
+    const savedRows = [`${topology[0]}\u001b]8;;hidden`, `${residue}\u0007`, `${topology[2]}\x1bXSOS_HIDDEN\x9c\x1b[31m\x1b[2A\x1b\\`, ...topology.slice(3), 'HIDDEN_TOPOLOGY_SOURCE_ROW', 'pass # tail 1', 'pass # tail 2'];
     const cases = [
       { id: 'valid', content }, { id: 'invalid', content: `\u001b[31m${content}` },
       { id: 'topology', content: 'UNUSED_TOPOLOGY_ARGUMENT', details: { diff: `@@ -0,0 +1,${savedRows.length} @@\n${savedRows.map(row => `+${row}`).join('\n')}` } },
@@ -52,6 +52,7 @@ export async function assertPreviewShebangReplay({ mode, fixture, descriptor, sh
     assert.doesNotMatch(visible, /HIDDEN_PREVIEW_TAIL/);
     const physical = shown.screen.join('\n');
     assert.match(physical, new RegExp(residue), 'later physical source rows survive multiline terminal-sequence cleanup');
+    assert.doesNotMatch(physical, /TOPOLOGY_SOURCE"\)\\|SOS_HIDDEN/u, 'terminal control strings and terminators leave no painted residue');
     assert.match(physical, /No saved file change details are available/, 'a decorated envelope remains an owned unsupported preview');
     assert.doesNotMatch(physical, /HIDDEN_TOPOLOGY_SOURCE_ROW|ENVELOPE_MUST_NOT_BECOME_SOURCE|UNUSED_(?:TOPOLOGY|ENVELOPE)_ARGUMENT/);
     const events = terminal.events();
