@@ -209,7 +209,8 @@ function previewCard(input: FileCardInput): PreparedFileCard | undefined {
       // Created bodies use the code projection. Until the change facts settle,
       // keep both candidate prefixes, not an array of every decoded row.
       const code = { rows: [] as FilePreviewRow[], count: 0, max: 1 };
-      const previous: Partial<Record<FileSide, { line: number; origin: FilePreviewOrigin }>> = {};
+      const previous: Partial<Record<FileSide, { line: number; origin: FilePreviewOrigin; row: Exclude<FilePreviewRow, { kind: 'gap' }> }>> = {};
+      let seenOldFirst = false, seenNextFirst = false;
       let sourceRows = 0;
       function* both(): Generator<FilePreviewRow> {
         for (const line of lines) {
@@ -218,18 +219,23 @@ function previewCard(input: FileCardInput): PreparedFileCard | undefined {
           if (line.kind === 'gap') previous.old = previous.next = undefined;
           else {
             const origins: Partial<Record<FileSide, FilePreviewOrigin>> = {};
+            row = { ...line, index, origins };
             for (const side of ['old', 'next'] as const) {
               const position = line[side], prior = previous[side];
               if (position === undefined) continue;
               const continuous = prior && prior.line + 1 === position;
               const origin = continuous ? { index: prior.origin.index, depth: prior.origin.depth + 1 } : { index, depth: 0 };
-              origins[side] = origin; previous[side] = { line: position, origin };
+              // Retain evidence of the LF between these rows, even when the successor is never displayed.
+              if (continuous) {
+                if (side === 'old') prior.row.continuesOld = true;
+                else prior.row.continuesNext = true;
+              }
+              origins[side] = origin; previous[side] = { line: position, origin, row };
             }
-            row = { ...line, index, origins };
             if (classify || !geometry) { add ||= row.kind === '+'; remove ||= row.kind === '-'; }
             if (classify) context ||= row.kind === ' ';
-            if (row.old === 1 && oldLanguage === undefined) oldLanguage = shebangLanguage(row.text);
-            if (row.next === 1 && nextLanguage === undefined) nextLanguage = shebangLanguage(row.text);
+            if (row.old === 1 && !seenOldFirst) { seenOldFirst = true; oldLanguage = shebangLanguage(row.text); }
+            if (row.next === 1 && !seenNextFirst) { seenNextFirst = true; nextLanguage = shebangLanguage(row.text); }
           }
           if (collectCode && !context && !remove) {
             if (code.count <= FILE_CARD_PREVIEW_ROWS && code.count++ < FILE_CARD_PREVIEW_ROWS) code.rows.push(row);

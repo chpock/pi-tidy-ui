@@ -1017,6 +1017,77 @@ test('identical accepted Edit and Write views ignore repeated clicks without swi
   } finally { await h.stop(); }
 });
 
+test('identical Edit views stay inert when the diff has undisplayed leading and trailing context', async () => {
+  let preparations = 0;
+  const h = fixture('tui', false, undefined, undefined, () => { preparations++; });
+  try {
+    await h.ready; await h.start();
+    const edit = editOwner(h, 'equal-edit-with-hidden-context');
+    edit.updateResult({ content: [], isError: false, details: { diff: [
+      ' 10 /* HIDDEN_OPENER', ' 11 lead_a', ' 12 lead_b', ' 13 lead_c', '-14 shortBefore', '+14 shortAfter',
+      ' 15 tail_a', ' 16 tail_b', ' 17 tail_c', ' 18 HIDDEN_CLOSER */',
+    ].join('\n') } }, false);
+    let expected: string | undefined;
+    for (const expanded of [false, true]) {
+      edit.setExpanded(expanded);
+      h.root.render(152); await settled();
+      const rows = plainRows(edit.render(152));
+      assert.match(rows, /lead_a[\s\S]*shortAfter[\s\S]*tail_c/u);
+      assert.doesNotMatch(rows, /HIDDEN_OPENER|HIDDEN_CLOSER|Click to expand/u);
+      expected ??= rows;
+      assert.equal(rows, expected, 'both modes show the same rows before the clicks');
+      const before = { preparations, requests: h.root.requests };
+      for (let i = 0; i < 5; i++) assert.equal(clickFile(edit, 2, 152)?.handled, undefined, `equal views, expanded=${expanded}`);
+      await settled();
+      assert.deepEqual({ preparations, requests: h.root.requests }, before, 'the ignored click schedules no work or redraw');
+    }
+  } finally { await h.stop(); }
+});
+
+test('a hidden successor changes syntax identity only if the excerpt includes its preceding LF', async () => {
+  const accepted = new Set<string>();
+  const h = fixture('tui', false, undefined, undefined, event => { if (event.phase === 'updated') accepted.add(event.update); });
+  try {
+    await h.ready; await h.start();
+    const edit = editOwner(h, 'edit-successor-identity');
+    const diff = `-1 OLD_${'x'.repeat(3000)}\n+1 NEW_ROW`;
+    const update = async (value: string) => {
+      edit.updateResult({ content: [], isError: false, details: { diff: value } }, false);
+      h.root.render(121); await settled();
+      const view = plainRows(edit.render(121));
+      assert.match(view, /NEW_ROW[\s\S]*Click to expand/u);
+      assert.doesNotMatch(view, /HIDDEN_SUCCESSOR/u);
+    };
+    await update(diff);
+    const initial = accepted.size; assert.ok(initial > 0);
+    await update(`${diff}\n-2 HIDDEN_SUCCESSOR`);
+    assert.equal(accepted.size, initial, 'a partial old line cannot admit the LF, so its hidden successor changes no syntax input');
+    await update(`${diff}\n-2 HIDDEN_SUCCESSOR\n+2 HIDDEN_SUCCESSOR`);
+    assert.equal(accepted.size, initial + 1, 'the complete new row must now include its proven LF');
+  } finally { await h.stop(); }
+});
+
+test('a layout with all diff rows visible does not suppress the click when preview context exceeds its byte limit', async () => {
+  const h = fixture();
+  try {
+    await h.ready; await h.start();
+    const edit = editOwner(h, 'edit-context-above-preview-limit');
+    // This hidden source line exceeds 64 KiB in UTF-8, but not in UTF-16. It
+    // cannot change wrapping because it is outside the three shown lead rows.
+    edit.updateResult({ content: [], isError: false, details: { diff: [
+      ` 1 ${'界'.repeat(22 * 1024)}`, ' 2 lead_a', ' 3 lead_b', ' 4 lead_c', '-5 shortBefore', '+5 shortAfter',
+    ].join('\r\n') } }, false);
+    for (const expanded of [false, true]) {
+      edit.setExpanded(expanded); h.root.render(152); await settled();
+      const rows = plainRows(edit.render(152));
+      assert.match(rows, /lead_a[\s\S]*shortBefore[\s\S]*shortAfter/u);
+      assert.doesNotMatch(rows, /界|Click to expand/u, 'all projected rows fit; only the syntax context differs');
+      assert.equal(clickFile(edit, 2, 152)?.handled, true, `context without a common proof, expanded=${expanded}`);
+      await settled();
+    }
+  } finally { await h.stop(); }
+});
+
 test('a short Edit preview still opens when the full view has different diagnostics', async () => {
   const h = fixture();
   try {

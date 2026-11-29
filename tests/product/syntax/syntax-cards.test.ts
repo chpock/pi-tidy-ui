@@ -418,6 +418,70 @@ test('preview submits hidden preceding comment context without measuring or disp
   assert.ok(f.env.classifications.includes([...context, 'new_comment_end */'].join('\n')));
 });
 
+for (const kind of ['edit', 'write'] as const) for (const format of ['numbered', 'unified'] as const)
+  for (const viewMode of ['preview', 'full'] as const) for (const native of [true, false]) {
+  test(`${kind} ${format} ${viewMode} ${native ? 'Occipital' : 'Pi'}: both classifiers receive visible diff and preceding context without the hidden suffix`, async () => {
+    const lines = ['/* HIDDEN_OPEN', 'context_2', 'context_3', 'context_4'];
+    const after = ['context_6', 'context_7', 'context_8'];
+    const patch = ['@@ -1,9 +1,9 @@', ...lines.map(text => ` ${text}`), '-before', '+after', ...after.map(text => ` ${text}`), ' HIDDEN_SUFFIX */'].join('\n');
+    const diff = [...lines.map((text, i) => ` ${i + 1} ${text}`), '-5 before', '+5 after', ...after.map((text, i) => ` ${i + 6} ${text}`), ' 9 HIDDEN_SUFFIX */'].join('\n');
+    const expected = ['before', 'after'].map(change => [...lines, change, ...after, ''].join('\n')).sort();
+    const f = fixture(native), owner = {};
+    if (!native) { f.env.enabled = false; f.sources.setEnabled(false); }
+    const details = format === 'numbered' ? { diff } : { patch };
+    const input = fileInput({ name: kind, args: { path: 'excerpt.ts', content: 'not the saved diff' }, result: { details } }, 1, viewMode);
+    f.use(owner, { ...input, previewSize: { width: 152, padding: 1 } }); await settle();
+    const requests = f.calls.filter(call => call.request.op === 'highlight').flatMap(call => call.request.sources.map((source: Frame) => source.text));
+    assert.deepEqual((native ? requests : f.env.classifications).sort(), expected,
+      `${viewMode}/${native ? 'Occipital' : 'Pi'}: keep the hidden opener and the proven LF but not the hidden closer`);
+    inspect(f, owner, display => {
+      assert.equal(display.kind, 'file'); if (display.kind !== 'file') return;
+      const text = display.rows.map(row => row.region?.text).join('\n');
+      assert.doesNotMatch(text, /HIDDEN_OPEN|HIDDEN_SUFFIX/u);
+      assert.match(text, /context_2[\s\S]*before[\s\S]*after[\s\S]*context_8/u);
+    });
+  });
+}
+
+test('a preview clipped mid-line sends no LF even though the full diff has a contiguous following row', async () => {
+  const f = fixture(), owner = {};
+  f.env.enabled = false; f.sources.setEnabled(false);
+  const old = `OLD_LINE_${'x'.repeat(3000)}`, next = 'NEW_LINE';
+  const input = { ...edited(`-1 ${old}\n+1 ${next}\n 2 SHARED_SUCCESSOR`), viewMode: 'preview' as const };
+  f.use(owner, { ...input, previewSize: { width: 121, padding: 1 } }); await settle();
+  const clipped = f.env.classifications.find(text => text.startsWith('OLD_LINE_'))!;
+  assert.ok(clipped && clipped.length < old.length && old.startsWith(clipped), 'no synthetic LF or hidden continuation after the cut');
+  assert.ok(f.env.classifications.includes(`${next}\n`), 'the complete partner row keeps its proven LF');
+  assert.ok(f.env.classifications.every(text => !text.includes('SHARED_SUCCESSOR')));
+});
+
+for (const viewMode of ['preview', 'full'] as const) test(`${viewMode}: a diff projection keeps interior context but skips an unused range`, async () => {
+  const f = fixture(), owner = {};
+  f.env.enabled = false; f.sources.setEnabled(false);
+  const patch = '@@ -1 +1 @@\n UNUSED_RANGE\n@@ -4,9 +4,9 @@\n-firstOld\n+firstNew\n'
+    + Array.from({ length: 7 }, (_, i) => ` context_${i + 1}`).join('\n') + '\n-lastOld\n+lastNew';
+  const input = fileInput({ name: 'edit', args: { path: 'range.ts' }, result: { details: { patch } } }, 1, viewMode);
+  f.use(owner, { ...input, previewSize: { width: 152, padding: 1 } }); await settle();
+  assert.deepEqual(f.env.classifications, ['Old', 'New'].map(side =>
+    [`first${side}`, ...Array.from({ length: 7 }, (_, i) => `context_${i + 1}`), `last${side}`].join('\n')),
+  'keep the omitted fourth context row between visible changes; do not join the earlier unused hunk or invent a final LF');
+  inspect(f, owner, display => {
+    assert.equal(display.kind, 'file'); if (display.kind !== 'file') return;
+    const text = display.rows.map(row => row.region?.text).join('\n');
+    assert.doesNotMatch(text, /UNUSED_RANGE|context_4/u);
+    assert.match(text, /firstOld[\s\S]*lastNew/u);
+    const changed = display.rows.filter(row => row.kind === '-' || row.kind === '+');
+    assert.equal(changed.length, 4);
+    for (const row of changed) {
+      const position = row.oldSource ?? row.nextSource;
+      assert.ok(position);
+      const classified = f.sources.pi.borrowPiSource(position.key);
+      assert.ok(classified, 'the display key must still address the classified fragment after skipping an earlier range');
+      assert.ok(classified.text.startsWith(row.region!.text, position.utf16), 'the source offset addresses the selected row');
+    }
+  });
+});
+
 test('funding refusal cold-discards a full file view without unregistering same-index execution authority', async () => {
   const f = fixture(true), owner: Owner = {};
   const fullText = `${Array.from({ length: 24 }, (_, i) => `const full${i} = ${i};`).join('\n')}\nHIDDEN_FULL_SUFFIX`;

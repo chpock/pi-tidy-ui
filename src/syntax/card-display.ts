@@ -16,6 +16,7 @@ type BashInput = Extract<CardDisplayInput, { kind: 'bash' }>;
 type FileInput = Extract<CardDisplayInput, { kind: 'file' }>;
 type FileDisplay = Extract<PreparedCard, { kind: 'file' }>;
 type View = 'full' | 'preview' | 'bash';
+const fileContextLimits = { bytes: HIGHLIGHT_LIMITS.sourceBytes, lines: HIGHLIGHT_LIMITS.sourceLines };
 type DisplayRevisions = { readonly sourceRevision: number; readonly serviceRevision: number; readonly expanded?: boolean };
 type PriorDisplay = DisplayRevisions & { readonly input?: CardDisplayInput; readonly display?: PreparedCard; readonly file?: PreparedFileCard; readonly previewRegions?: PreviewRegions };
 export type DisplayEntry = { readonly nextView: View; readonly previousView: View; readonly expanded: boolean; readonly refresh: boolean; readonly refreshInput: boolean };
@@ -198,7 +199,7 @@ function buildFileDisplay(input: FileInput, previous: PriorDisplay, old: Prepare
   const view = file?.previewBody && input.previewSize && (!sameSource || !sameSize(previous.input, input) || !previous.previewRegions)
     ? prepareFilePreview(file, { ...input.previewSize, contentWidth: cardGeometry(input.previewSize.width, input.previewSize.padding).contentWidth },
       sameSource ? previous.previewRegions : undefined, previewRegion, contextReader,
-      { bytes: HIGHLIGHT_LIMITS.sourceBytes, lines: HIGHLIGHT_LIMITS.sourceLines }) : undefined;
+      fileContextLimits) : undefined;
   if (view) file = view.file;
   const previewRegions = view?.measured ?? (sameSource ? previous.previewRegions : undefined);
   const preview = input.viewMode === 'preview', error = !input.reader.call.partial && input.reader.failed;
@@ -213,8 +214,9 @@ function buildFileDisplay(input: FileInput, previous: PriorDisplay, old: Prepare
     ? Object.freeze({ digits: previewBody.digits, mixed: previewBody.split !== undefined }) : undefined;
   const deriveFull = deriveGeometry && !previewBody;
   const compareFull = !preview && input.reader.kind !== 'read' && input.reader.succeeded;
-  const { rows, geometry, sharedBody: fullBody } = prepareFileRows(file, ticketId, measurements, view?.regions, deriveFull, compareFull);
-  const sharedBody = previewRegions?.sharedBody ?? fullBody;
+  const { rows, geometry, syntax, sharedBody: sourceBody } = prepareFileRows(file, ticketId, measurements, view?.regions, deriveFull, compareFull, fileContextLimits);
+  if (file && syntax) file = { ...file, syntax };
+  const sharedBody = previewRegions ? previewRegions.sharedBody && (!syntax || sourceBody) : sourceBody;
   const service = services(sharedBody);
   const derived = previewFacts ?? geometry;
   if (derived) observeFacts?.({ geometry: derived });
@@ -233,6 +235,8 @@ function samePreviewSource(a: PreparedFileCard | undefined, b: PreparedFileCard 
     const next = b.view.lines[index]!;
     return line.kind === 'gap' ? next.kind === 'gap' && next.displayOnly === line.displayOnly : next.kind === line.kind && next.logical === line.logical
       && next.old === line.old && next.next === line.next && next.partial === line.partial
+      // A successor only changes the excerpt if this physical row can carry LF.
+      && (line.partial || next.continuesOld === line.continuesOld && next.continuesNext === line.continuesNext)
       && (['old', 'next'] as const).every(side => next.origins?.[side]?.index === line.origins?.[side]?.index
         && next.unknownSources?.includes(side) === line.unknownSources?.includes(side));
   });

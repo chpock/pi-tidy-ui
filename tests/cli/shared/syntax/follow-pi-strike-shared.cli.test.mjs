@@ -6,6 +6,7 @@ import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal-clea
 import { sharedSyntaxHost } from '../../../fixtures/shared-syntax-host.mjs';
 import { fileSourceEvents, semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
 import { paintProof, followPiMarkers, paintPreviewProof } from '../../../fixtures/follow-pi-physical.mjs';
+import { followPiEditExcerpts } from '../../../fixtures/follow-pi-source.ts';
 import { prepareSyntaxNative, requiredSharedHost, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady, peerSource } from '../../../fixtures/syntax-cli-support.mjs';
 
 const { binary, fixture, descriptor } = await prepareSyntaxNative();
@@ -22,17 +23,6 @@ function assertFollowPiPreview(dump) {
   assert.match(text, /← Edited follow-pi\.md/u);
   assert.match(text, /Click to expand/u);
   assert.doesNotMatch(text, /LIST_HEADING/u);
-}
-function savedDiffSources(patch) {
-  assert.ok(patch.startsWith('--- ') && patch.includes('\n@@ '));
-  const oldRows = [], newRows = [];
-  for (const row of patch.split(/\r?\n/u)) {
-    if (row.startsWith('--- ') || row.startsWith('+++ ') || row.startsWith('@@ ')) continue;
-    if (row.startsWith(' ')) { oldRows.push(row.slice(1)); newRows.push(row.slice(1)); }
-    else if (row.startsWith('-')) oldRows.push(row.slice(1));
-    else if (row.startsWith('+')) newRows.push(row.slice(1));
-  }
-  return [oldRows.join('\n'), newRows.join('\n')];
 }
 for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode} real Markdown, palette rebind and saved replay`, { timeout: 180000 }, async () => {
   const host = await sharedSyntaxHost(requiredSharedHost(), binary), terminals = [];
@@ -117,13 +107,13 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     replay.send('\x0f'); await replay.settle();
     const expanded = await captureThenRenderDiagnostics(replay, 'shared-pi-expanded'), expandedCold = expanded.sample;
     const expandedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeExpand);
-    const expandedInputs = expanded.tools.filter(tool => tool.name === 'write' || tool.name === 'edit');
-    const expectedFullSources = [expandedInputs.find(tool => tool.name === 'write')?.args.content,
-      ...savedDiffSources(expandedInputs.find(tool => tool.name === 'edit')?.details?.patch ?? '')];
-    assert.ok(expandedFileSources.every(source => source.complete), 'expanded file fragments are completed');
-    assert.equal(expandedFileSources.length, expectedFullSources.length, 'full selection parses one write and two saved edit-side fragments');
-    assert.deepEqual(expandedFileSources.map(source => source.text).sort(), expectedFullSources.sort(), 'expanded SOURCE texts come from full content and saved diff');
-    assert.equal(expandedCold.counts.sourceRequests - replayCold.counts.sourceRequests, expectedFullSources.length);
+    const fullWrite = expanded.tools.find(tool => tool.name === 'write')?.args.content;
+    assert.match(expanded.tools.find(tool => tool.name === 'edit')?.details?.patch ?? '', /^ 1\. LIST_ORDERED$/mu, 'the saved diff actually contains the hidden successor');
+    const writePreview = initialFileSources.find(source => !followPiEditExcerpts.includes(source.text));
+    assert.ok(writePreview && fullWrite.startsWith(writePreview.text) && writePreview.text !== fullWrite);
+    assert.deepEqual(initialFileSources.map(source => source.text).sort(), [writePreview.text, ...followPiEditExcerpts].sort());
+    assert.deepEqual(expandedFileSources, [{ text: fullWrite, complete: true }], 'only Write grows on expansion; both Edit sides reuse the exact shared excerpt');
+    assert.equal(expandedCold.counts.sourceRequests - replayCold.counts.sourceRequests, 1, 'no additional Edit or Bash SOURCE');
     assert.equal(expandedCold.client.provider.kind, 'shared'); assert.equal(expandedCold.counts.acquisitions, 0);
     assert.equal(publications(replay).size, 3); assert.ok([...publications(replay).values()].every(event => event.origin === 'pi'));
     paintProof(expanded); assert.deepEqual(body(expanded), originalBody, 'full shared replay matches the live full file presentation');
@@ -136,11 +126,9 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     replay.send('\x0f'); await replay.settle();
     const collapsed = await captureThenRenderDiagnostics(replay, 'shared-pi-collapsed'), collapsedCold = collapsed.sample;
     const collapsedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeCollapse);
-    assert.equal(collapsedFileSources.length, captures.length);
-    assert.ok(collapsedFileSources.every(source => source.complete), 'collapse uses finite requests for bounded excerpts');
+    assert.deepEqual(collapsedFileSources, [writePreview], 'only the Write source returns to its original finite prefix');
     assert.equal(collapsedCold.source.remoteLeases, 0);
-    assert.deepEqual(collapsedFileSources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(), 'collapse reclassifies exactly the initial bounded prefixes');
-    assert.equal(collapsedCold.counts.sourceRequests - expandedCold.counts.sourceRequests, captures.length);
+    assert.equal(collapsedCold.counts.sourceRequests - expandedCold.counts.sourceRequests, 1, 'collapse adds no Edit or Bash SOURCE');
     assertFollowPiPreview(collapsed); paintPreviewProof(collapsed);
     assert.deepEqual(persisted(collapsed), originalData); assert.deepEqual(traffic(replay), []);
     await replay.observeAnimation();

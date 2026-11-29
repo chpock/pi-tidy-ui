@@ -21,8 +21,9 @@ export type FileSide = 'old' | 'next';
 export type FileDisplayLine = { kind: ' ' | '+' | '-'; text: string; old?: number; next?: number; hunk?: number } | { kind: 'gap' };
 type FileCodeLine = Exclude<FileDisplayLine, { kind: 'gap' }>;
 export type FilePreviewOrigin = { index: number; depth: number };
-export type FilePreviewRow = (FileCodeLine & { index?: number; origins?: Partial<Record<FileSide, FilePreviewOrigin>> }) | { kind: 'gap' };
-export type FileLogicalLine = (FileCodeLine & { logical: string; languageHint?: string; partial?: boolean;
+type FileContinuity = { continuesOld?: true; continuesNext?: true };
+export type FilePreviewRow = (FileCodeLine & FileContinuity & { index?: number; origins?: Partial<Record<FileSide, FilePreviewOrigin>> }) | { kind: 'gap' };
+export type FileLogicalLine = (FileCodeLine & FileContinuity & { logical: string; languageHint?: string; partial?: boolean;
   sourceOnly?: boolean; origins?: Partial<Record<FileSide, FilePreviewOrigin>>;
   unknownSources?: readonly FileSide[] }) | { kind: 'gap'; displayOnly?: boolean };
 export type FileView = { label: FileChangeClass | 'Edit' | 'Write' | 'Read'; mode: 'inline' | 'diff' | 'code';
@@ -47,7 +48,19 @@ export interface FilePreviewBody {
   readonly oldLanguage?: string;
   readonly nextLanguage?: string;
 }
+export interface FileSyntaxRun {
+  readonly ordinal: number;
+  readonly side: FileSide;
+  readonly first: number;
+  last: number;
+  terminated: boolean;
+}
+export interface FileSyntaxProjection {
+  readonly runs: readonly FileSyntaxRun[];
+  readonly scratchBytes: number;
+}
 export interface PreparedFileCard {
+  readonly syntax?: FileSyntaxProjection;
   readonly previewBody?: FilePreviewBody;
   readonly previewNote?: string;
   readonly path: string;

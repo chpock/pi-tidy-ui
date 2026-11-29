@@ -3,7 +3,7 @@ import { diagnose, type DiagnosticFields, type DiagnosticSink } from '../diagnos
 import type { PreviewRegions } from '../cards/file-preparation.ts';
 import { cardSourceKey as sourceKey } from '../cards/preparation.ts';
 import type { FilePreparationFacts, PreparedFileCard } from '../cards/file-model.ts';
-import { fileSources } from '../cards/file-sources.ts';
+import { fileSources, projectedFileSources } from '../cards/file-sources.ts';
 import { CONTROLLER_LIMITS } from '../highlighting/controller-limits.ts';
 import type { CardSourcePort, GroupDisplayBasis, GroupDisplayMember } from '../highlighting/source-ports.ts';
 import type { SourceWorkGroup } from '../highlighting/work-registry.ts';
@@ -361,7 +361,8 @@ export class CardSources<Owner extends object> {
   private sourceScratch(state: State, input: CardDisplayInput): number {
     const display = state.display!;
     if (input.kind === 'bash' && display.kind === 'bash') return 1024 + display.command.text.length * 2;
-    return 1024 + (state.file?.view.lines.reduce((n, line) => n + (line.kind === 'gap' ? 0 : line.logical.length * 2 + 128), 0) ?? 0);
+    const file = state.file;
+    return 1024 + (file?.syntax?.scratchBytes ?? file?.view.lines.reduce((n, line) => n + (line.kind === 'gap' ? 0 : line.logical.length * 2 + 128), 0) ?? 0);
   }
 
   private prepareSourceBatch(owner: Owner, state: State, ticket: RecordTicket, input: CardDisplayInput,
@@ -376,9 +377,9 @@ export class CardSources<Owner extends object> {
         && matchesLease(lease, palette, state.input);
       let refused = 0;
       for (let index = 0; index < demands.length; index++) {
-        const key = sourceKey(ticket.id, index);
-        if (!this.admitKey(ticket, key)) { refused++; continue; }
         const demand = demands[index]!;
+        const key = sourceKey(ticket.id, demand.ordinal ?? index);
+        if (!this.admitKey(ticket, key)) { refused++; continue; }
         const slot = this.makeSlot(key, input, state, demand.languageHint, piFallback);
         slots.set(key, slot);
         this.requestSlot(owner, state, input, slot, demand.text, piFallback, funding);
@@ -391,10 +392,14 @@ export class CardSources<Owner extends object> {
     } finally { scratch.release(); }
   }
 
-  private sourceDemands(state: State, input: CardDisplayInput): readonly { text: string; languageHint?: string }[] {
+  private sourceDemands(state: State, input: CardDisplayInput): readonly { text: string; languageHint?: string; ordinal?: number }[] {
     const display = state.display!;
     if (state.sourceEligible && input.kind === 'bash' && display.kind === 'bash') return [{ text: display.command.text }];
-    return state.file && input.kind === 'file' && !input.reader.failed ? fileSources(state.file.view) : [];
+    const file = state.file;
+    if (!file || input.kind !== 'file' || input.reader.failed) return [];
+    // Native and Pi must classify this same excerpt. A later hidden line can
+    // affect Pi's whole-text grammar, but must not make the two views diverge.
+    return file.syntax ? projectedFileSources(file.view, file.syntax) : fileSources(file.view);
   }
 
   private admitKey(ticket: RecordTicket, key: string): boolean {

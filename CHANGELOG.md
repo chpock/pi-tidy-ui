@@ -22,6 +22,8 @@ been reconstructed.
   long pause.
 - Ignore fullscreen clicks on edit and write cards when both views are the
   same, without rebuilding the card or requesting syntax highlighting again.
+  Both views keep preceding diff context for highlighting but omit unseen
+  trailing lines, so hidden text no longer makes an identical view switch.
 
 ## [0.3.1] - 2026-11-27
 

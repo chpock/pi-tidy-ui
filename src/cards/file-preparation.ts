@@ -1,6 +1,6 @@
 import type { FileRowDescriptor, PreparedCard, PreparedRegion } from '../rendering/card-values.ts';
 import type { DataCharge } from '../resources/data-budget.ts';
-import type { FileLogicalLine, FilePreviewBody, FilePreviewRow, FileSide, FileView, PreparedFileCard } from './file-model.ts';
+import type { FileLogicalLine, FilePreviewBody, FilePreviewRow, FileSide, FileSyntaxProjection, FileSyntaxRun, FileView, PreparedFileCard } from './file-model.ts';
 import { contextRows, fileDiagnosticText, fileRowNumber } from './file-display.ts';
 import { fileGutter, FILE_CARD_PREVIEW_ROWS, splitFileBody, visitFilePairs } from '../rendering/file-geometry.ts';
 import { visitFileSegments } from './file-sources.ts';
@@ -151,15 +151,15 @@ export function prepareFilePreview(file: PreparedFileCard, size: { width: number
     while (index < hidden.length && hidden[index]!.index < row.raw.index!) lines.push(hidden[index++]!.value);
     lines.push(row.logical);
   }
-  const sharedBody = !omitted && selected.length === body.sourceRows && lines.length === selected.length
-    && selected.every(({ raw }, index) => raw.index === index) && singleSourceProjection(lines);
+  const sharedBody = !omitted && singleSourceProjection(lines) && (file.view.mode === 'diff'
+    || selected.length === body.sourceRows && lines.length === selected.length && selected.every(({ raw }, index) => raw.index === index));
   return { file: { ...file, view: { ...file.view, lines, omitted, languageHints: { old: body.oldLanguage, next: body.nextLanguage } } }, regions,
     measured: { visible: measured, context, sharedBody },
     geometry: { width: size.width, padding: size.padding } };
 }
 
-// With all original rows, preview and full use the same text and segment order.
-// Gaps and repeated line-one coordinates can resolve different parser context or hints.
+// An ambiguous segment boundary or repeated line-one coordinate needs more
+// than a wrapping check to prove that both views resolve the same source.
 function singleSourceProjection(lines: readonly FileLogicalLine[]): boolean {
   let old = false, next = false;
   for (const line of lines) {
@@ -171,24 +171,63 @@ function singleSourceProjection(lines: readonly FileLogicalLine[]): boolean {
 }
 
 export function prepareFileRows(file: PreparedFileCard | undefined, ticket: number, measurements: Pick<CardMeasurements, 'region'>,
-  regions?: ReadonlyMap<FileLogicalLine, PreparedRegion>, deriveGeometry = false, compareFull = false) {
+  regions?: ReadonlyMap<FileLogicalLine, PreparedRegion>, deriveGeometry = false, compareFull = false,
+  contextLimits: { readonly bytes: number; readonly lines: number } = { bytes: 0, lines: 0 }) {
   const rows: FileRowDescriptor[] = [];
-  let sharedBody = false;
+  let sharedBody = false, syntax: FileSyntaxProjection | undefined;
   let maximum = 1, added = false, removed = false;
   if (file) {
-    const visible = file.view.preview || file.view.mode === 'code' ? file.view.lines : contextRows(file.view.lines);
-    // The shared projection can only keep/drop rows or insert gap markers, never swap rows.
-    sharedBody = compareFull && file.view.mode !== 'inline' && visible.length === file.view.lines.length
-      && visible.length <= 2 * FILE_CARD_PREVIEW_ROWS && singleSourceProjection(visible);
+    const preview = file.view.preview === true;
+    const visible = preview || file.view.mode === 'code' ? file.view.lines : contextRows(file.view.lines);
+    const project = file.view.mode === 'diff';
+    // The scene still has to prove the body fits. Here we prove that its
+    // bounded projection would have all the same source context.
+    sharedBody = project ? preview || compareFull && visible.length <= 2 * FILE_CARD_PREVIEW_ROWS && singleSourceProjection(visible)
+      : compareFull && file.view.mode !== 'inline' && visible.length === file.view.lines.length
+        && visible.length <= 2 * FILE_CARD_PREVIEW_ROWS && singleSourceProjection(visible);
+    const selected = project && !preview ? new Set(visible) : undefined;
     const indices = new Map(file.view.lines.map((line, index) => [line, index]));
+    const lastVisible = project && !preview ? indices.get(visible.at(-1)!) ?? -1 : file.view.lines.length - 1;
     const coordinates = new Map<number, { oldSource?: FileRowDescriptor['oldSource']; nextSource?: FileRowDescriptor['nextSource'] }>();
-    let previous = -1, utf16 = 0, byte = 0;
+    const runs: FileSyntaxRun[] = [];
+    let previous = -1, first = 0, depth = 0, displayed = 0, utf16 = 0, byte = 0;
+    let scratchBytes = 0, accounted = 0;
+    let run: FileSyntaxRun | undefined;
     visitFileSegments(file.view.lines, (side, ordinal, index, line) => {
-      if (ordinal !== previous) { utf16 = byte = 0; previous = ordinal; }
-      const key = cardSourceKey(ticket, ordinal);
-      const coordinate = coordinates.get(index) ?? {}; coordinate[side === 'old' ? 'oldSource' : 'nextSource'] = { key, utf16, byte }; coordinates.set(index, coordinate);
-      utf16 += line.logical.length + 1; byte += Buffer.byteLength(line.logical) + 1;
+      if (ordinal !== previous) {
+        utf16 = byte = depth = displayed = accounted = 0; previous = ordinal; first = index; run = undefined;
+      } else if (run && !run.terminated) {
+        // A contiguous successor proves an LF after the last used row. Keep
+        // that LF, not its successor, so Occipital commits the same line.
+        run.terminated = true;
+      }
+      // A trailing successor can prove the LF by position alone. Its text is
+      // not needed for offsets, funding, or classification.
+      if (index > lastVisible) return;
+      const endByte = byte + Buffer.byteLength(line.logical) + 1;
+      if (!project || !line.sourceOnly && (!selected || selected.has(line))) {
+        const key = cardSourceKey(ticket, ordinal);
+        const coordinate = coordinates.get(index) ?? {}; coordinate[side === 'old' ? 'oldSource' : 'nextSource'] = { key, utf16, byte }; coordinates.set(index, coordinate);
+        if (project) {
+          const terminated = !line.partial && (side === 'old' ? line.continuesOld === true : line.continuesNext === true);
+          if (run) { run.last = index; run.terminated = terminated; }
+          else { run = { ordinal, side, first, last: index, terminated }; runs.push(run); }
+          // Fund the joined prefix only. A later selected row may extend it;
+          // never charge scratch for a fragment with no visible use.
+          const required = 2 * (utf16 + line.logical.length + 1) + 128 * (depth + 1);
+          scratchBytes += required - accounted; accounted = required;
+          displayed++;
+          if (sharedBody) {
+            // Depth is measured from the start of the original fragment, so a
+            // missing hidden predecessor cannot be mistaken for the same prefix.
+            sharedBody = preview ? line.origins?.[side]?.depth === depth
+              : displayed === depth + 1 || depth < contextLimits.lines && endByte <= contextLimits.bytes;
+          }
+        }
+      }
+      depth++; utf16 += line.logical.length + 1; byte = endByte;
     });
+    if (project) syntax = { runs, scratchBytes };
     visible.forEach(line => {
       if ('sourceOnly' in line && line.sourceOnly) return;
       if (deriveGeometry) {
@@ -203,5 +242,5 @@ export function prepareFileRows(file: PreparedFileCard | undefined, ticket: numb
         region: regions?.get(line) ?? measurements.region(line.logical), ...coordinate }));
     });
   }
-  return { rows: Object.freeze(rows), sharedBody, geometry: deriveGeometry ? Object.freeze({ digits: String(maximum).length, mixed: added && removed }) : undefined };
+  return { rows: Object.freeze(rows), sharedBody, syntax, geometry: deriveGeometry ? Object.freeze({ digits: String(maximum).length, mixed: added && removed }) : undefined };
 }

@@ -9,6 +9,7 @@ import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
 import { createSyntaxStockReferences, assertSyntaxStockReference } from '../../../fixtures/syntax-stock-reference.mjs';
 import { fileSourceEvents, semanticPhaseReady, semanticStyle } from '../../../fixtures/syntax-observation.mjs';
 import { paintPreviewProof, paintProof, publications } from '../../../fixtures/follow-pi-physical.mjs';
+import { followPiEditExcerpts } from '../../../fixtures/follow-pi-source.ts';
 import { prepareSyntaxNative, stats, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, until, syntaxReady, expressionForeground } from '../../../fixtures/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
@@ -29,17 +30,6 @@ function assertFollowPiPreview(dump) {
   assert.match(text, /← Edited follow-pi\.md/u);
   assert.match(text, /Click to expand/u);
   assert.doesNotMatch(text, /LIST_HEADING/u, 'rows beyond the restored prefix are not shown yet');
-}
-function savedDiffSources(patch) {
-  assert.ok(patch.startsWith('--- ') && patch.includes('\n@@ '), 'the expected file fragments come from the saved unified diff');
-  const oldRows = [], newRows = [];
-  for (const row of patch.split(/\r?\n/u)) {
-    if (row.startsWith('--- ') || row.startsWith('+++ ') || row.startsWith('@@ ')) continue;
-    if (row.startsWith(' ')) { oldRows.push(row.slice(1)); newRows.push(row.slice(1)); }
-    else if (row.startsWith('-')) oldRows.push(row.slice(1));
-    else if (row.startsWith('+')) newRows.push(row.slice(1));
-  }
-  return [oldRows.join('\n'), newRows.join('\n')];
 }
 const stock = createSyntaxStockReferences(async mode => {
   const terminal = new PiTerminal(`follow-pi-stock-${mode}`, { mode, tidyUi: false, extraEnv: { TIDY_UI_TEST_SYNTAX_CARDS: '1' } });
@@ -130,13 +120,13 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     replay.send('\x0f'); await replay.settle();
     const expanded = await captureThenRenderDiagnostics(replay, 'follow-pi-expanded'), expandedCold = expanded.sample;
     const expandedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeExpand);
-    const expandedToolInputs = expanded.tools.filter(tool => tool.name === 'write' || tool.name === 'edit');
-    const expectedFullSources = [expandedToolInputs.find(tool => tool.name === 'write')?.args.content,
-      ...savedDiffSources(expandedToolInputs.find(tool => tool.name === 'edit')?.details?.patch ?? '')];
-    assert.ok(expandedFileSources.every(source => source.complete), 'expanded file fragments are completed');
-    assert.equal(expandedFileSources.length, expectedFullSources.length, 'expansion dispatches one source per full write/diff-side fragment and no Bash source');
-    assert.deepEqual(expandedFileSources.map(source => source.text).sort(), expectedFullSources.sort(), 'full SOURCE texts are derived from the complete write content and saved edit patch');
-    assert.equal(expandedCold.counts.sourceRequests - replayCold.counts.sourceRequests, expectedFullSources.length, 'the cold expansion delta is exactly the newly exposed full fragments');
+    const fullWrite = expanded.tools.find(tool => tool.name === 'write')?.args.content;
+    assert.match(expanded.tools.find(tool => tool.name === 'edit')?.details?.patch ?? '', /^ 1\. LIST_ORDERED$/mu, 'the saved diff actually contains the hidden successor');
+    const writePreview = sources.find(source => !followPiEditExcerpts.includes(source.text));
+    assert.ok(writePreview && fullWrite.startsWith(writePreview.text) && writePreview.text !== fullWrite);
+    assert.deepEqual(sources.map(source => source.text).sort(), [writePreview.text, ...followPiEditExcerpts].sort());
+    assert.deepEqual(expandedFileSources, [{ text: fullWrite, complete: true }], 'only Write grows on expansion; both Edit sides reuse the exact excerpt');
+    assert.equal(expandedCold.counts.sourceRequests - replayCold.counts.sourceRequests, 1, 'no additional Edit or Bash SOURCE');
     assert.ok(await semanticPhaseReady(() => expandedCold, () => replay.events(), markers, 'pi'), 'explicit full view has current semantic source/style');
     paintProof(expanded);
     assert.deepEqual(body(expanded), body(dark), 'deliberate full view restores the complete live file rows and physical palette');
@@ -149,12 +139,11 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     replay.send('\x0f'); await replay.settle();
     const collapsed = await captureThenRenderDiagnostics(replay, 'follow-pi-collapsed');
     const collapsedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeCollapse);
-    assert.equal(collapsedFileSources.length, captures.length, 'returning to the prefix reclassifies only the three previously captured file fragments');
-    assert.deepEqual(collapsedFileSources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(), 'collapse SOURCE texts match the exact initial bounded prefixes');
+    assert.deepEqual(collapsedFileSources, [writePreview], 'only the Write source returns to its original prefix');
     assertFollowPiPreview(collapsed); paintPreviewProof(collapsed);
     assert.deepEqual(persisted(collapsed), saved); assert.equal(traffic(replay).length, 0);
     const collapsedCold = await settledStats(replay, 'replay-collapsed');
-    assert.equal(collapsedCold.counts.sourceRequests - expandedCold.counts.sourceRequests, captures.length, 'collapse work matches exactly the previously captured bounded fragments');
+    assert.equal(collapsedCold.counts.sourceRequests - expandedCold.counts.sourceRequests, 1, 'collapse adds no Edit or Bash SOURCE');
     await replay.observeAnimation();
     const collapsedWarm = await settledStats(replay, 'replay-collapsed-warm');
     assert.deepEqual(work(collapsedWarm), work(collapsedCold), 'once the returned bounded source view settles, warm frames add no work');
@@ -273,17 +262,20 @@ test('Follow Pi CLI: clicks on identical restored Edit and Write views do no car
     terminals.push(terminal); return terminal;
   };
   const path = 'identical.ts', before = 'const FOLLOW_PI_CLICK_BEFORE = 1;', after = 'const FOLLOW_PI_CLICK_AFTER = 2;';
+  const preceding = ['/* CLICK_HIDDEN_OPEN', 'click_before_1', 'click_before_2', 'click_before_3'];
+  const following = ['click_after_1', 'click_after_2', 'click_after_3', 'CLICK_HIDDEN_CLOSE */'];
+  const content = change => [...preceding, change, ...following].join('\n');
   const titles = [`← Wrote ${path}`, `← Edited ${path}`];
   const preparations = terminal => terminal.events().filter(event => event.type === 'syntax_card_prepare' && event.path.endsWith(path)).length;
   try {
     const live = start('live'); await live.ready(); await syntaxReady(live);
     writeFileSync(join(live.output, 'highlighting-limits.json'), JSON.stringify({ calls: [
-      { name: 'write', arguments: { path, content: before } },
+      { name: 'write', arguments: { path, content: content(before) } },
       { name: 'edit', arguments: { path, oldText: before, newText: after } },
     ] }));
     await live.run('highlighting-limits-edit');
     const saved = await captureThenRenderDiagnostics(live, 'identical-saved');
-    assert.equal(readFileSync(join(live.work, path), 'utf8'), after);
+    assert.equal(readFileSync(join(live.work, path), 'utf8'), content(after));
     const bytes = readFileSync(saved.session);
     await finish(live);
 
@@ -293,12 +285,21 @@ test('Follow Pi CLI: clicks on identical restored Edit and Write views do no car
     assert.ok(replayed.sample.counts.sourceRequests > 0 && replayed.sample.counts.styleRequests > 0);
     assert.ok(preparations(replay) > 0);
     const fileRows = dump => dump.tools.filter(tool => ['edit', 'write'].includes(tool.name)).map(tool => tool.lines);
-    assert.equal(fileRows(replayed).length, 2);
+    const [, editRows] = fileRows(replayed);
+    assert.ok(editRows, 'both recorded file cards are restored');
+    const editText = editRows.join('\n');
+    assert.match(editText, /click_before_1[\s\S]*CLICK_BEFORE[\s\S]*CLICK_AFTER[\s\S]*click_after_3/u);
+    assert.doesNotMatch(editText, /CLICK_HIDDEN_OPEN|CLICK_HIDDEN_CLOSE|Click to expand/u);
+    const fragments = [content(before), ...[before, after].map(change => [...preceding, change, ...following.slice(0, 3), ''].join('\n'))].sort();
+    const assertEditFragments = () => assert.deepEqual(fileSourceEvents(replay.events(), path).map(source => source.text).sort(), fragments,
+      'real Occipital sees the Write input and two Edit prefixes with the hidden opener and final LF, but no hidden Edit closing line');
+    assertEditFragments();
     for (const mode of ['preview', 'full']) {
       if (mode === 'full') {
         replay.send('\x0f'); await replay.settle();
         const full = await captureThenRenderDiagnostics(replay, 'identical-full');
         assert.deepEqual(fileRows(full), fileRows(replayed), 'the accepted views match across the actual Ctrl+O transition');
+        assertEditFragments();
       }
       const cache = await replay.cacheSnapshot();
       const initial = await replay.captureSettled(`identical-${mode}-before`);
