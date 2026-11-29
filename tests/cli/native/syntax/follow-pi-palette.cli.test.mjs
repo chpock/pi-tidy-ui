@@ -263,3 +263,65 @@ test('Follow Pi CLI: a restored split edit grows only its long side and preserve
     await finish(replay);
   } finally { await closeTerminals(terminals); }
 });
+
+
+test('Follow Pi CLI: clicks on identical restored Edit and Write views do no card or syntax work', { timeout: 120000 }, async () => {
+  const terminals = [], start = (name, options = {}) => {
+    const terminal = new PiTerminal(`follow-pi-identical-${name}`, { mode: 'fullscreen', tidyUi: false, extensions: [fixture],
+      dimensions: { columns: 100, rows: 60 }, extraEnv: { ...descriptor, TIDY_UI_TEST_CARD_OBSERVE: '1',
+        TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'pi' } }) }, ...options });
+    terminals.push(terminal); return terminal;
+  };
+  const path = 'identical.ts', before = 'const FOLLOW_PI_CLICK_BEFORE = 1;', after = 'const FOLLOW_PI_CLICK_AFTER = 2;';
+  const titles = [`← Wrote ${path}`, `← Edited ${path}`];
+  const preparations = terminal => terminal.events().filter(event => event.type === 'syntax_card_prepare' && event.path.endsWith(path)).length;
+  try {
+    const live = start('live'); await live.ready(); await syntaxReady(live);
+    writeFileSync(join(live.output, 'highlighting-limits.json'), JSON.stringify({ calls: [
+      { name: 'write', arguments: { path, content: before } },
+      { name: 'edit', arguments: { path, oldText: before, newText: after } },
+    ] }));
+    await live.run('highlighting-limits-edit');
+    const saved = await captureThenRenderDiagnostics(live, 'identical-saved');
+    assert.equal(readFileSync(join(live.work, path), 'utf8'), after);
+    const bytes = readFileSync(saved.session);
+    await finish(live);
+
+    const replay = start('replay', { session: saved.session, workspace: live.work }); await replay.ready();
+    const replayed = await captureThenRenderDiagnostics(replay, 'identical-replayed');
+    assert.deepEqual(persisted(replayed), persisted(saved));
+    assert.ok(replayed.sample.counts.sourceRequests > 0 && replayed.sample.counts.styleRequests > 0);
+    assert.ok(preparations(replay) > 0);
+    const fileRows = dump => dump.tools.filter(tool => ['edit', 'write'].includes(tool.name)).map(tool => tool.lines);
+    assert.equal(fileRows(replayed).length, 2);
+    for (const mode of ['preview', 'full']) {
+      if (mode === 'full') {
+        replay.send('\x0f'); await replay.settle();
+        const full = await captureThenRenderDiagnostics(replay, 'identical-full');
+        assert.deepEqual(fileRows(full), fileRows(replayed), 'the accepted views match across the actual Ctrl+O transition');
+      }
+      const cache = await replay.cacheSnapshot();
+      const initial = await replay.captureSettled(`identical-${mode}-before`);
+      const initialPreparationCount = preparations(replay);
+      const markerCells = frame => frame.cells.filter((_row, index) => [before, after].some(marker => frame.screen[index].includes(marker)));
+      const expected = markerCells(initial);
+      assert.equal(expected.length, 3, 'the write and both edit rows have physically visible code');
+      for (let i = 0; i < 5; i++) {
+        for (const title of titles) {
+          const y = replay.screen().findIndex(row => row.includes(title));
+          assert.ok(y >= 0);
+          replay.send(`\x1b[<0;5;${y + 1}M\x1b[<0;5;${y + 1}m`);
+        }
+        await replay.settle();
+      }
+      const clicked = await replay.captureSettled(`identical-${mode}-after`);
+      assert.deepEqual(markerCells(clicked), expected, 'clicks do not change physical code paint');
+      assert.deepEqual(work(clicked.sample), work(initial.sample), 'clicks add no SOURCE, STYLE or local syntax work');
+      assert.equal(preparations(replay), initialPreparationCount, 'clicks add no file syntax preparation');
+      assert.equal((await replay.cacheSnapshot()).builds, cache.builds, 'clicks add no body builds');
+    }
+    assert.deepEqual(traffic(replay), []);
+    assert.deepEqual(readFileSync(saved.session), bytes);
+    await finish(replay);
+  } finally { await closeTerminals(terminals); }
+});

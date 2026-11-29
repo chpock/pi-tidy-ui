@@ -221,10 +221,12 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
       const source = sameInput && sameMode ? previous.source : { mode: viewMode!,
         key: sameInput && reader.kind !== 'read' ? previous.source.key : reader.source(viewMode!) };
       const diagnostics = sameInput && sameMode ? previous.diagnostics : reader.diagnostics(viewMode!);
+      const previewHasDiagnostics = reader.kind === 'read' ? undefined : sameInput ? previous.previewHasDiagnostics
+        : (viewMode === 'preview' ? diagnostics : reader.diagnostics('preview')) === true;
       const token = sameCall && sameFileSource(previous.source, source) ? previous.token : {};
-      fileInput = { reader, source, diagnostics, token };
+      fileInput = { reader, source, diagnostics, previewHasDiagnostics, token };
       identity = [reader.kind, token, viewMode];
-      service = [...reader.service(cwd, viewMode!), ...(Array.isArray(diagnostics) ? diagnostics : [diagnostics])];
+      service = [...reader.service(cwd, viewMode!), ...(Array.isArray(diagnostics) ? diagnostics : [diagnostics]), previewHasDiagnostics];
     }
     const readerChanged = !!fileInput && (state?.fileInput?.reader.argsRef !== fileInput.reader.argsRef
       || state?.fileInput?.reader.resultRef !== fileInput.reader.resultRef);
@@ -255,7 +257,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
       const accepted = reader.kind === 'bash'
         ? owner.updateDisplay(node, { ...common, kind: 'bash', reader, complete, directory })
         : owner.updateDisplay(node, { ...common, kind: 'file', reader: fileInput!.reader, diagnostics: fileInput!.diagnostics,
-          viewMode: viewMode!, cwd, knownChange, knownGeometry, previewSize },
+          viewMode: viewMode!, cwd, knownChange, knownGeometry, previewSize, previewHasDiagnostics: fileInput!.previewHasDiagnostics },
            classificationKey || geometryKey && !knownGeometry ? value => { nextFileFacts = value; } : undefined);
       if (sessions.syntax(node) !== state || state.attempt !== attempt) return;
       if (!facts.workActive()) return deferObservation(node, pendingBashUpdate ? true : update);

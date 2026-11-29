@@ -9,13 +9,14 @@ export type Entry = { kind: RegionKind; index: number; role: CardRole; side?: 'o
 export type Cell = { entry: number; row: number; width: number; gutter: number; line: number; side: 'old' | 'next' };
 export type SceneRow = { left: Cell; right?: Cell };
 export type Scene = { kind: PreparedCard['kind']; stamp: number; geometry: CardGeometry; framed: boolean; inset: number;
-  expandable: boolean; digits: number; entries: Entry[]; rows: SceneRow[]; children: DataCleanupReceipt[] };
+  expandable: boolean; sameFileViews: boolean; digits: number; entries: Entry[]; rows: SceneRow[]; children: DataCleanupReceipt[] };
 
 export interface SceneComposition {
   readonly geometry: Readonly<CardGeometry>;
   readonly framed: boolean;
   digits: number;
   expandable: boolean;
+  sameFileViews: boolean;
   readonly rows: readonly { readonly left: Readonly<Cell>; readonly right?: Readonly<Cell> }[];
   readonly entries: readonly { readonly layout: { readonly rowCount: number }; readonly blank: readonly boolean[] }[];
 }

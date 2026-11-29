@@ -381,6 +381,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
         }
         return undefined;
       }
+      if (fileSucceeded(node) && ports.prepared.sameFileViews(node, event.width)) return undefined;
       const layout = fileLayout(node, event.width);
       if (layout.native) {
         const offset = nativeGap(node, event.width, layout.rows);

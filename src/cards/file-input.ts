@@ -199,7 +199,7 @@ function previewCard(input: FileCardInput): PreparedFileCard | undefined {
     const body = collectPreview(codeRows(input.content, geometry?.digits), false, geometry?.digits);
     const first = body.unified[0];
     nextLanguage = first && first.kind !== 'gap' ? shebangLanguage(first.text) : undefined;
-    previewBody = body;
+    previewBody = { ...body, sourceRows: body.moreUnified ? undefined : body.unified.length };
   } else {
     const decoded = collectSavedDiff(input.saved, lines => {
       let add = false, remove = false, context = false;
@@ -210,10 +210,10 @@ function previewCard(input: FileCardInput): PreparedFileCard | undefined {
       // keep both candidate prefixes, not an array of every decoded row.
       const code = { rows: [] as FilePreviewRow[], count: 0, max: 1 };
       const previous: Partial<Record<FileSide, { line: number; origin: FilePreviewOrigin }>> = {};
+      let sourceRows = 0;
       function* both(): Generator<FilePreviewRow> {
-        let index = -1;
         for (const line of lines) {
-          index++;
+          const index = sourceRows++;
           let row: FilePreviewRow = line;
           if (line.kind === 'gap') previous.old = previous.next = undefined;
           else {
@@ -239,10 +239,10 @@ function previewCard(input: FileCardInput): PreparedFileCard | undefined {
         }
       }
       const diff = collectPreview(projectContext(both()), geometry?.mixed ?? true, geometry?.digits);
-      return { diff, code, add, remove, context };
+      return { diff, code, add, remove, context, sourceRows };
     });
     if (!decoded) return undefined;
-    const { diff, code, add, remove, context } = decoded.value;
+    const { diff, code, add, remove, context, sourceRows } = decoded.value;
     if (input.kind === 'edit') { label = 'Edited'; mode = decoded.format === 'inline' ? 'inline' : 'diff'; }
     else label = input.knownChange ?? writeChange(add, remove, context);
     if (label === 'Wrote') {
@@ -251,12 +251,12 @@ function previewCard(input: FileCardInput): PreparedFileCard | undefined {
       const first = body.unified[0];
       oldLanguage = undefined;
       nextLanguage = first && first.kind !== 'gap' ? shebangLanguage(first.text) : undefined;
-      return { path: input.path, view: { label, mode, lines: [], preview: true, note: input.note }, previewBody: { ...body, nextLanguage }, sources: [] };
+      return { path: input.path, view: { label, mode, lines: [], preview: true, note: input.note }, previewBody: { ...body, sourceRows: body.moreUnified ? undefined : body.unified.length, nextLanguage }, sources: [] };
     }
     if (input.kind === 'write') mode = label === 'Created' ? 'code' : 'diff';
     const { format } = decoded, saved = input.saved;
-    previewBody = mode === 'code' ? { unified: code.rows, digits: geometry?.digits ?? String(code.max).length, moreUnified: code.count > FILE_CARD_PREVIEW_ROWS, moreSplit: false }
-      : { ...diff, split: (geometry?.mixed ?? (add && remove)) ? diff.split : undefined,
+    previewBody = mode === 'code' ? { unified: code.rows, digits: geometry?.digits ?? String(code.max).length, sourceRows, moreUnified: code.count > FILE_CARD_PREVIEW_ROWS, moreSplit: false }
+      : { ...diff, sourceRows, split: (geometry?.mixed ?? (add && remove)) ? diff.split : undefined,
         preceding: format !== 'inline' && saved ? () => precedingDiff(saved, format) : undefined };
   }
   return { path: input.path, view: { label, mode, lines: [], preview: true, note: input.note }, previewBody: { ...previewBody, oldLanguage, nextLanguage }, sources: [] };
@@ -314,5 +314,5 @@ export function prepareFileCard(input: FileCardInput, logicalOnly = false): Prep
   if (input.kind !== 'read' && input.viewMode === 'preview') return previewCard(input);
   const view = filePresentation(input, true, logicalOnly);
   if (!view) return undefined;
-  return { path: input.path, view, sources: logicalOnly ? [] : fileSources(view) };
+  return { path: input.path, view, sources: logicalOnly ? [] : fileSources(view), ...(input.note ? { previewNote: input.note } : {}) };
 }

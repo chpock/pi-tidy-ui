@@ -201,24 +201,28 @@ function buildFileDisplay(input: FileInput, previous: PriorDisplay, old: Prepare
       { bytes: HIGHLIGHT_LIMITS.sourceBytes, lines: HIGHLIGHT_LIMITS.sourceLines }) : undefined;
   if (view) file = view.file;
   const previewRegions = view?.measured ?? (sameSource ? previous.previewRegions : undefined);
-  const error = !input.reader.call.partial && input.reader.failed;
-  const { diagnostics, note } = prepareFileServices({ file, previous: prior, preview: input.viewMode === 'preview', diagnostics: input.diagnostics,
-    sameService: previous.serviceRevision === input.serviceRevision && sameView, metadata: input.reader }, measurements);
+  const preview = input.viewMode === 'preview', error = !input.reader.call.partial && input.reader.failed;
+  const services = (sharedBody: boolean) => ({ ...prepareFileServices({ file, previous: prior, preview, diagnostics: input.diagnostics,
+    sameService: previous.serviceRevision === input.serviceRevision && sameView,
+    sharedBody, previewHasDiagnostics: input.previewHasDiagnostics, metadata: input.reader }, measurements), error });
   if (prior && file === previous.file && sameView)
-    return { file, previewRegions, display: reuseFileRows(input, prior, file, { diagnostics, note, error }, measurements, nextGeometry) };
+    return { file, previewRegions, display: reuseFileRows(input, prior, file, services(prior.sharedBody === true), measurements, nextGeometry) };
   const deriveGeometry = !input.knownGeometry && input.reader.kind !== 'read' && (file?.view.mode === 'code' || file?.view.mode === 'diff');
   const previewBody = file?.previewBody;
   const previewFacts = deriveGeometry && previewBody
     ? Object.freeze({ digits: previewBody.digits, mixed: previewBody.split !== undefined }) : undefined;
   const deriveFull = deriveGeometry && !previewBody;
-  const { rows, geometry } = prepareFileRows(file, ticketId, measurements, view?.regions, deriveFull);
+  const compareFull = !preview && input.reader.kind !== 'read' && input.reader.succeeded;
+  const { rows, geometry, sharedBody: fullBody } = prepareFileRows(file, ticketId, measurements, view?.regions, deriveFull, compareFull);
+  const sharedBody = previewRegions?.sharedBody ?? fullBody;
+  const service = services(sharedBody);
   const derived = previewFacts ?? geometry;
   if (derived) observeFacts?.({ geometry: derived });
-  const title = file && headingText(file, input);
+  const title = file && headingText(file.path, input.cwd, input.reader.kind, input.knownChange ?? file.view.label);
   const heading = title === undefined ? undefined : title === prior?.heading?.text ? prior.heading : measurements.region(title, 'fragments');
   return { file, previewRegions, previewSourceChanged: input.viewMode === 'preview' && !samePreviewSource(previous.file, file), display: Object.freeze({ kind: 'file', revision: input.revision, geometryStamp: nextGeometry(), path: file?.path, label: input.knownChange ?? file?.view.label,
-    mode: file?.view.mode, preview: file?.view.preview, omitted: file?.view.omitted, note, error, diagnostics,
-    heading, rows, fileGeometry: input.knownGeometry ?? derived, previewGeometry: view?.geometry }) };
+    mode: file?.view.mode, preview: file?.view.preview, omitted: file?.view.omitted, ...service,
+    heading, rows, sharedBody, fileGeometry: input.knownGeometry ?? derived, previewGeometry: view?.geometry }) };
 }
 
 function samePreviewSource(a: PreparedFileCard | undefined, b: PreparedFileCard | undefined): boolean {
@@ -235,13 +239,13 @@ function samePreviewSource(a: PreparedFileCard | undefined, b: PreparedFileCard 
 }
 
 function reuseFileRows(input: FileInput, old: FileDisplay, file: PreparedFileCard | undefined,
-  service: Pick<FileDisplay, 'error' | 'note' | 'diagnostics'>, measurements: CardMeasurements, nextGeometry: () => number): FileDisplay {
-  const text = file ? headingText(file, input) : undefined;
+  service: Pick<FileDisplay, 'error' | 'note' | 'diagnostics' | 'sharedView'>, measurements: CardMeasurements, nextGeometry: () => number): FileDisplay {
+  const text = file && headingText(file.path, input.cwd, input.reader.kind, input.knownChange ?? file.view.label);
   const heading = text === old.heading?.text ? old.heading : text ? measurements.region(text, 'fragments') : undefined;
-  const sameGeometry = heading === old.heading && service.diagnostics === old.diagnostics && service.note === old.note;
+  const sameGeometry = heading === old.heading && service.diagnostics === old.diagnostics && service.note === old.note && service.sharedView === old.sharedView;
   return Object.freeze({ ...old, revision: input.revision, label: input.knownChange ?? file?.view.label, heading, ...service, geometryStamp: sameGeometry ? old.geometryStamp : nextGeometry() });
 }
 
-function headingText(file: PreparedFileCard, input: FileInput): string {
-  return input.reader.kind === 'read' ? readHeading(file.path, input.cwd) : fileHeading(file.path, input.cwd, input.knownChange ?? file.view.label);
+function headingText(path: string, cwd: string | undefined, kind: FileInput['reader']['kind'], label: PreparedFileCard['view']['label']): string {
+  return kind === 'read' ? readHeading(path, cwd) : fileHeading(path, cwd, label);
 }

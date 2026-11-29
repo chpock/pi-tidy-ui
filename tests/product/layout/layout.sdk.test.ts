@@ -525,8 +525,9 @@ test("Output padding updates every tool layout cache, inline measurement and pan
   let padding = 1, settingsReads = 0;
   const compact = new Tool("tidy_ui_padding", { query: "PAD_" + "x".repeat(100) });
   const bash = bashTool(); bash.updateResult({ content: [{ type: "text", text: Array(11).fill("BASH_PAD").join("\n") }] }, bash.isPartial);
-  const edit = new Tool("edit", { path: "padding.ts" }); edit.updateResult({ content: [], details: { diff: "-1 const before = 1;\n+1 const after = 2;" } }, edit.isPartial);
-  const write = new Tool("write", { path: "padding.ts", content: "const written = 3;\n" });
+  const edit = new Tool("edit", { path: "padding.ts" });
+  edit.updateResult({ content: [], details: { diff: `-1 const before = 1;\n+1 ${"EDIT_PAD ".repeat(40)}` } }, edit.isPartial);
+  const write = new Tool("write", { path: "padding.ts", content: "WRITE_PAD ".repeat(40) });
   const inlineInput = { kind: 'edit' as const, path: "inline-" + "x".repeat(90) + ".ts", complete: true, failed: false, viewMode: 'full' as const };
   const inline = new Tool("edit", { path: inlineInput.path }); inline.updateResult({ content: [] }, inline.isPartial);
   inline.setExpanded(true);

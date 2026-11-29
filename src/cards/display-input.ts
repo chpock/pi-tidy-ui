@@ -4,7 +4,7 @@ import type { FileChangeClass, FileGeometryFacts } from './file-model.ts';
 
 export type CardSourceInput = { palette: number } & (
   { kind: 'file'; reader: FileToolReader; diagnostics: ToolDiagnosticsIdentity; viewMode?: 'preview' | 'full'; knownChange?: FileChangeClass | null;
-    knownGeometry?: FileGeometryFacts; previewSize?: { readonly width: number; readonly padding: number } } |
+    knownGeometry?: FileGeometryFacts; previewHasDiagnostics?: boolean; previewSize?: { readonly width: number; readonly padding: number } } |
   { kind: 'bash'; reader: BashToolReader; complete: boolean }
 );
 export type CardDisplayInput = CardSourceInput & {

@@ -80,14 +80,16 @@ test("write lifecycle is path-only compact until final success, including propos
     assert.match(failedSummary, /← write example\.ts/);
     assert.doesNotMatch(failedSummary, /PROPOSED|PAYLOAD|FULL_OUTPUT/);
     assert.equal(controller.cacheStats().cards.entries, 0);
-    tool.updateResult({ content: [], details: { diff: "+1 const written = 1;" } });
+    const diff = Array.from({ length: 12 }, (_, index) => `+${index + 1} const CLICK_WRITE_${index} = 1;`).join('\n');
+    tool.updateResult({ content: [], details: { diff } });
     tool.setExpanded(true);
-    assert.match(tool.render(80).join(""), /← Created example.ts/);
+    assert.match(tool.render(80).join(""), /← Created example\.ts/);
+    assert.match(tool.render(80).join(""), /CLICK_WRITE_11/);
     assert.equal(controller.cacheStats().ordinary.entries, 0); assert.equal(controller.cacheStats().cards.entries, 1);
     const height = tool.render(80).length;
     assert.ok(tool.handleMouse(mouse(height - 1))?.handled); assert.equal(tool.expanded, false);
     assert.match(tool.render(80).join(""), /← Created example\.ts/);
-    assert.doesNotMatch(tool.render(80).join(""), /FULL_OUTPUT/);
+    assert.doesNotMatch(tool.render(80).join(""), /FULL_OUTPUT|CLICK_WRITE_11/);
     tool.updateArgs({ path: "new.ts", content: "NEW_CONTENT" }); tool.updateResult({ content: [] }); tool.setExpanded(true);
     assert.match(tool.render(80).join(""), /← Wrote new.ts/); assert.match(tool.render(80).join(""), /NEW_CONTENT/);
   } finally { controller.restore(); }

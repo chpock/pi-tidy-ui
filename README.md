@@ -206,7 +206,7 @@ Confirmed code-theme families and variants, terminal-color and native-highlighti
 ### Expand, select, or keep a tool native
 
 - **Ctrl+O** keeps Pi's global expansion flag and requests Tidy UI's owned full view for read/edit/write cards; it does not invoke Pi's stock text-card preparation. Clearing it collapses reads and restores write/edit cards' automatic or explicit choices.
-- In **fullscreen mode**, a selection-safe primary click opens a completed read summary and collapses its expanded text panel. Image rows are not click targets. Completed edit/write cards toggle their own bounded/full view; failed summaries reveal their saved error. Pending details remain bounded. Expandable Bash cards toggle their output. Active text selection is not turned into a click-to-toggle action.
+- In **fullscreen mode**, a selection-safe primary click opens a completed read summary and collapses its expanded text panel. Image rows are not click targets. Completed edit/write cards toggle their own bounded/full view when the views differ; a click does nothing when both views are the same. Failed summaries reveal their saved error. Pending details remain bounded. Expandable Bash cards toggle their output. Active text selection is not turned into a click-to-toggle action.
 - In **regular terminal mode**, use Ctrl+O: Pi's regular TUI does not dispatch terminal mouse events, so per-card pointer selection is available only in fullscreen.
 - Appearance Off and explicit per-tool native overrides retain Pi's presentation; use `--tidy-ui-card read` for its original read card. Intentional hiding and image capability/conversion remain Pi-owned.
 - Keep particular tools in Pi's original presentation or force them compact for one invocation:

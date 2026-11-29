@@ -528,8 +528,9 @@ test("edit adapter chooses syntax from the file type for TypeScript, Python, JSO
 
 test("completed edit cards expand from panel cells but never margins, selection or pending state", async () => {
   const edit = new Tool("edit", { path: "example.ts" });
-  edit.updateResult({ content: [], details: { diff: editDiff } }, edit.isPartial);
-  const { root, controller, original } = setup([edit]);
+  const diff = ['-1 old', ...Array.from({ length: 12 }, (_, index) => `+${index + 1} CLICK_EDIT_${index}`)].join('\n');
+  edit.updateResult({ content: [], details: { diff } }, edit.isPartial);
+  const { root, controller } = setup([edit]);
   try {
     const width = 80;
     edit.render(width); await new Promise<void>(resolve => setImmediate(resolve));
@@ -550,9 +551,11 @@ test("completed edit cards expand from panel cells but never margins, selection 
       const full = edit.render(width).map(plain).join("");
       assert.match(full, /← Edited example\.ts/, "the cell click expands the owned full card");
       assert.doesNotMatch(full, /FULL_OUTPUT/);
+      assert.match(full, /CLICK_EDIT_11/);
       assert.equal(edit.handleMouse(event(3, 1))?.handled, true, "the full card collapses back to its preview");
       const preview = edit.render(width).map(plain).join("");
       assert.match(preview, /← Edited example\.ts/);
+      assert.doesNotMatch(preview, /CLICK_EDIT_11/);
     }
   } finally { controller.restore(); }
 });

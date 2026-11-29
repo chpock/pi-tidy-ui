@@ -29,6 +29,7 @@ export type PreparedLayout = {
   width: number;
   padding: number;
   expanded: boolean;
+  fileRevision?: number;
   geometryStamp: number;
   paintStamp: number;
   publication: number;
@@ -38,7 +39,8 @@ export type PreparedLayout = {
 };
 
 export type FileSourceSnapshot = { mode: FilePreviewMode; key: readonly unknown[] };
-export type FileInputSnapshot = { reader: FileToolReader; source: FileSourceSnapshot; diagnostics: ToolDiagnosticsIdentity; token: object };
+export type FileInputSnapshot = { reader: FileToolReader; source: FileSourceSnapshot; diagnostics: ToolDiagnosticsIdentity;
+  previewHasDiagnostics?: boolean; token: object };
 
 export type ToolSyntaxState = {
   attempt: number; revision: number; sourceRevision: number; serviceRevision: number; identity: unknown[]; service: unknown[];

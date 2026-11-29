@@ -38,6 +38,7 @@ export type PreparedCard = { readonly kind: 'bash'; readonly revision: number; r
     readonly label?: string; readonly mode?: string; readonly preview?: boolean; readonly omitted?: boolean; readonly note?: PreparedRegion; readonly heading?: PreparedRegion;
     readonly error: boolean; readonly diagnostics: readonly PreparedRegion[];
     readonly rows: readonly FileRowDescriptor[];
+    readonly sharedBody?: boolean; readonly sharedView?: boolean;
     readonly fileGeometry?: { readonly digits: number; readonly mixed: boolean };
     readonly previewGeometry?: { readonly width: number; readonly padding: number }; };
 export interface ReadyCardPaint {

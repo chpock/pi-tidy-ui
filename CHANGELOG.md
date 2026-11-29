@@ -20,6 +20,8 @@ been reconstructed.
 - Highlight edit and write previews without reserving Occipital parser state
   for later expansion. Saved diffs can expand with highlighting even after a
   long pause.
+- Ignore fullscreen clicks on edit and write cards when both views are the
+  same, without rebuilding the card or requesting syntax highlighting again.
 
 ## [0.3.1] - 2026-11-27
 

@@ -162,9 +162,9 @@ function completeLiveEdit(h: ReturnType<typeof fixture>, tool: ToolExecutionComp
   completeLiveFile(h, tool, { content: [], isError: false, details: { diff: '@@ -1 +1 @@\n-before\n+after' } });
 }
 function completeLiveWrite(h: ReturnType<typeof fixture>, tool: ToolExecutionComponent) { completeLiveFile(h, tool); }
-function clickFile(tool: ToolExecutionComponent, y = 2) {
+function clickFile(tool: ToolExecutionComponent, y = 2, width = 80) {
   return tool.handleMouse({ type: 'click', button: 'left', x: 5, y, screenX: 5, screenY: y,
-    width: 80, height: 40, shift: false, alt: false, ctrl: false });
+    width, height: 40, shift: false, alt: false, ctrl: false });
 }
 function clickFileSummary(tool: ToolExecutionComponent) {
   return clickFile(tool, 0) ?? clickFile(tool, 1);
@@ -978,6 +978,75 @@ test('same read toolCallId in HTML export and the live TUI keeps separate lazy-r
     else delete activeTheme.fg;
     await h.stop();
   }
+});
+
+test('identical accepted Edit and Write views ignore repeated clicks without switching or preparing', async () => {
+  let preparations = 0;
+  const h = fixture('tui', false, undefined, undefined, () => { preparations++; });
+  try {
+    await h.ready; await h.start();
+    const write = writeOwner(h, 'equal-write', 'const shortWrite = 1;\n');
+    const edit = editOwner(h, 'equal-edit');
+    write.updateResult({ content: [], isError: false }, false);
+    edit.updateResult({ content: [], isError: false, details: { diff: '-1 beforeShortEdit\n+1 afterShortEdit' } }, false);
+    for (const expanded of [false, true]) {
+      write.setExpanded(expanded); edit.setExpanded(expanded);
+      h.root.render(80); await settled(); h.root.render(80);
+      const rows = plainRows(h.root.render(80));
+      assert.match(rows, /shortWrite/u); assert.match(rows, /afterShortEdit/u);
+      const before = { preparations, requests: h.root.requests };
+      for (let i = 0; i < 10; i++) {
+        assert.equal(clickFile(write)?.handled, undefined, `Write click ${i} in expanded=${expanded}`);
+        assert.equal(clickFile(edit)?.handled, undefined, `Edit click ${i} in expanded=${expanded}`);
+      }
+      await settled();
+      assert.deepEqual({ preparations, requests: h.root.requests }, before);
+      assert.equal(plainRows(h.root.render(80)), rows);
+    }
+    // A resize and a result replacement both invalidate an earlier match.
+    edit.setExpanded(false);
+    const diff = `-1 before\n+1 ${'newValue'.repeat(18)}`;
+    edit.updateResult({ content: [], isError: false, details: { diff } }, false);
+    h.root.render(80); await settled(); h.root.render(80);
+    assert.equal(clickFile(edit)?.handled, undefined, 'the longer line still fits at 80 columns');
+    h.root.render(17); await settled(); h.root.render(17);
+    assert.match(plainRows(edit.render(17)), /Click/u, 'the narrow terminal shows the clipped expand hint');
+    assert.equal(clickFile(edit, 2, 17)?.handled, true, 'the alternate view must remain accessible at a narrower width');
+    await settled();
+    assert.doesNotMatch(plainRows(edit.render(17)), /Click/u);
+  } finally { await h.stop(); }
+});
+
+test('a short Edit preview still opens when the full view has different diagnostics', async () => {
+  const h = fixture();
+  try {
+    await h.ready; await h.start();
+    const edit = editOwner(h, 'short-edit-diagnostic');
+    edit.updateResult({ content: [], isError: false, details: {
+      patch: '@@ -1 +1 @@\n-before\n+after', diagnostics: [{ severity: 'error', line: 1, message: 'different full content' }],
+    } }, false);
+    h.root.render(80); await settled(); h.root.render(80);
+    const preview = plainRows(edit.render(80));
+    assert.match(preview, /Diagnostics available in the full file view/u);
+    assert.doesNotMatch(preview, /different full content/u);
+    assert.equal(clickFile(edit)?.handled, true);
+    await settled();
+    assert.match(plainRows(edit.render(80)), /different full content/u);
+    assert.equal(clickFile(edit)?.handled, true);
+
+    // A warning is visible only as a preview notice: the full diagnostic rows remain empty.
+    const result = { content: [], isError: false, details: { patch: '@@ -1 +1 @@\n-before\n+after',
+      diagnostics: [] as { severity: string; message: string }[] } };
+    edit.updateResult(result, false); edit.setExpanded(true);
+    h.root.render(80); await settled(); h.root.render(80);
+    assert.equal(clickFile(edit)?.handled, undefined, 'the same card without diagnostics needs no switch');
+    result.details.diagnostics.push({ severity: 'warning', message: 'only the notice changes' });
+    edit.updateResult(result, false);
+    h.root.render(80); await settled(); h.root.render(80);
+    assert.equal(clickFile(edit)?.handled, true, 'an in-place update revokes the cached decision even when full rows are unchanged');
+    await settled();
+    assert.match(plainRows(edit.render(80)), /Diagnostics available in the full file view/u);
+  } finally { await h.stop(); }
 });
 
 test('file preview host identity ignores hidden suffixes and follows changed source metadata', async () => {

@@ -47,6 +47,7 @@ export function buildFileScene(display: Extract<PreparedCard, { kind: 'file' }>,
   if (display.note) { build.append(build.empty()); build.lines('note', 0, 'muted'); }
   if (visualOverflow) build.append(build.empty(available, -2));
   current.expandable = visualOverflow;
+  current.sameFileViews = display.sharedView === true && !visualOverflow && codeRows <= FILE_CARD_PREVIEW_ROWS;
   if (display.diagnostics.length) build.append(build.empty());
   for (let i = 0; i < display.diagnostics.length; i++) build.lines('diagnostic', i, 'diagnostic');
 }

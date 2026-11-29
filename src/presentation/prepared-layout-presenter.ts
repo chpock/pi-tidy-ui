@@ -44,6 +44,16 @@ export class PreparedLayoutPresenter<Owner extends object> {
     this.ports = ports;
   }
 
+  sameFileViews(owner: Owner, width: number): boolean {
+    const { ports } = this;
+    const state = ports.sessions.syntax(owner), layout = ports.sessions.preparedLayout(owner)?.entry.value;
+    if (layout?.scene.sameFileViews !== true || !layout.scene.isRetained || !layout.output.isValid
+      || !state?.applied || state.unreflected || state.refused || layout.fileRevision !== state.revision
+      || layout.width !== width || layout.padding !== ports.outputPadding()) return false;
+    const mode = ports.fileMode(owner);
+    return mode !== undefined && layout.expanded === (mode === 'full');
+  }
+
   prepare(owner: Owner, width: number): PreparedLayout | undefined {
     const { ports } = this;
     if (!ports.sessions.hasCurrentDisplay(owner)) return;
@@ -58,11 +68,14 @@ export class PreparedLayoutPresenter<Owner extends object> {
     let output: CardRows | undefined;
     let candidate: PreparedLayout | undefined;
     let adopted = false;
-    let nativeFile = false;
+    let nativeFile = false, fileRevision: number | undefined;
     let historicalBash = false;
     try {
       const accepted = ports.visit(owner, (display, paint) => {
-        if (display.kind === 'file' && display.mode === undefined) { nativeFile = true; return; }
+        if (display.kind === 'file') {
+          if (display.mode === undefined) { nativeFile = true; return; }
+          fileRevision = display.revision;
+        }
         ports.observePalette(owner, paint.origin);
         const expanded = display.kind === 'bash' ? expandedAtEntry : display.preview !== true;
         const sameGeometry = previous?.scene.isRetained && previous.width === width && previous.padding === padding
@@ -106,6 +119,7 @@ export class PreparedLayoutPresenter<Owner extends object> {
 
       const currentState = ports.sessions.syntax(owner);
       if (currentState) { currentState.owned = candidate.origin === 'owned'; currentState.refused = false; }
+      candidate.fileRevision = fileRevision;
       if (candidate === previous) {
         ports.sessions.preparedLayout(owner)?.pool.get(previousEntry!);
         return previous;

@@ -117,13 +117,14 @@ export class CardLayout {
   #ledger: Ledger;
   #receipt: DataCleanupReceipt;
   readonly expandable: boolean;
+  readonly sameFileViews: boolean;
   readonly framed: boolean;
   readonly rowCount: number;
   readonly geometry: Readonly<CardGeometry>;
   constructor(scene: Scene, ledger: Ledger) {
     this.#scene = scene; this.#ledger = ledger;
     this.#receipt = receipt(new WeakRef(this), ledger, scene.children);
-    this.expandable = scene.expandable; this.framed = scene.framed; this.geometry = Object.freeze(scene.geometry);
+    this.expandable = scene.expandable; this.sameFileViews = scene.sameFileViews; this.framed = scene.framed; this.geometry = Object.freeze(scene.geometry);
     this.rowCount = scene.rows.length + (scene.framed && scene.rows.length ? 2 : 0);
   }
   /** Host warm hits additionally compare the accepted display's geometry stamp.
@@ -162,7 +163,7 @@ export function layoutCard(display: PreparedCard, options: CardLayoutOptions, fu
     const inset = inline ? Math.min(geometry.contentX, Math.max(0, geometry.width - geometry.marginRight - 1)) : 0;
     const available = inline ? geometry.width - inset - geometry.marginRight : geometry.contentWidth;
     scene = { kind: display.kind, stamp: display.geometryStamp, geometry, framed: !inline, inset,
-      expandable: false, digits: 1, entries: [], rows: [], children: [] };
+      expandable: false, sameFileViews: false, digits: 1, entries: [], rows: [], children: [] };
     const current = scene;
     if (geometry.width && available) {
       const build = new SceneBuilder(display, current, available, ledger, funding);

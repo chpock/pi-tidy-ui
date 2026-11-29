@@ -40,6 +40,8 @@ export interface FilePreviewBody {
   readonly split?: readonly FilePreviewRow[];
   readonly preceding?: () => Iterable<FileDisplayLine>;
   readonly digits: number;
+  /** Unprojected rows when known. A bounded plain-text read may stop before EOF. */
+  readonly sourceRows?: number;
   readonly moreUnified: boolean;
   readonly moreSplit: boolean;
   readonly oldLanguage?: string;
@@ -47,6 +49,7 @@ export interface FilePreviewBody {
 }
 export interface PreparedFileCard {
   readonly previewBody?: FilePreviewBody;
+  readonly previewNote?: string;
   readonly path: string;
   readonly view: SourceFileView;
   readonly sources: readonly FileSource[];

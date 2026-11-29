@@ -1,6 +1,6 @@
 import type { FileRowDescriptor, PreparedCard, PreparedRegion } from '../rendering/card-values.ts';
 import type { DataCharge } from '../resources/data-budget.ts';
-import type { FileLogicalLine, FilePreviewBody, FilePreviewRow, FileGeometryFacts, FileSide, FileView, PreparedFileCard } from './file-model.ts';
+import type { FileLogicalLine, FilePreviewBody, FilePreviewRow, FileSide, FileView, PreparedFileCard } from './file-model.ts';
 import { contextRows, fileDiagnosticText, fileRowNumber } from './file-display.ts';
 import { fileGutter, FILE_CARD_PREVIEW_ROWS, splitFileBody, visitFilePairs } from '../rendering/file-geometry.ts';
 import { visitFileSegments } from './file-sources.ts';
@@ -15,21 +15,35 @@ interface FileMetadata {
 export function prepareFileServices(input: {
   readonly file?: PreparedFileCard; readonly previous?: FileDisplay;
   readonly preview: boolean; readonly diagnostics: readonly unknown[] | boolean;
-  readonly sameService: boolean; readonly metadata: FileMetadata;
-}, measurements: Pick<CardMeasurements, 'region'>): { readonly diagnostics: readonly PreparedRegion[]; readonly note?: PreparedRegion } {
-  const { file, previous, metadata } = input;
-  const diagnostics = previous && input.sameService ? previous.diagnostics : input.preview
-    ? Object.freeze(input.diagnostics === true ? [measurements.region('Diagnostics available in the full file view.')] : [])
-    : Object.freeze(fileDiagnosticText(metadata.diagnosticText()).map(text => measurements.region(text)));
-  const noteText = input.preview ? file?.view.note : file ? metadata.note(file.view) : undefined;
+  readonly sameService: boolean; readonly sharedBody: boolean; readonly previewHasDiagnostics?: boolean; readonly metadata: FileMetadata;
+}, measurements: Pick<CardMeasurements, 'region'>) {
+  const { file, previous, preview, metadata } = input;
+  let sharedView = input.sharedBody;
+  // Select mode-dependent sections here so their differences also decide whether the view can switch.
+  const project = <T>(bounded: T, full: T): T => {
+    sharedView &&= bounded === full;
+    return preview ? bounded : full;
+  };
+  const previewNotice = preview ? input.diagnostics === true : input.previewHasDiagnostics !== false;
+  const reuse = input.sameService ? previous?.diagnostics : undefined;
+  const fullEntries = preview ? sharedView && !previewNotice ? metadata.diagnosticText() : undefined
+    : reuse ? undefined : metadata.diagnosticText();
+  // A notice and full messages are distinct sections. Unknown full content cannot establish equivalence.
+  const fullDiagnostic = (fullEntries?.length ?? (preview ? 1 : reuse?.length)) ? 'messages' : undefined;
+  const selectedDiagnostic = project(previewNotice ? 'notice' : undefined, fullDiagnostic);
+  const diagnostics = reuse ?? Object.freeze(selectedDiagnostic === 'notice'
+    ? [measurements.region('Diagnostics available in the full file view.')]
+    : selectedDiagnostic === 'messages' ? fileDiagnosticText(fullEntries!).map(text => measurements.region(text)) : []);
+  const noteText = project((preview ? file?.view.note : file?.previewNote) || undefined,
+    (file && (!preview || sharedView) ? metadata.note(file.view) : undefined) || undefined);
   const note = noteText ? previous?.note?.text === noteText ? previous.note : measurements.region(noteText) : undefined;
-  return { diagnostics, note };
+  return { diagnostics, note, sharedView };
 }
 
 type PreviewLine = Exclude<FilePreviewRow, { kind: 'gap' }>;
 export type PreviewRegion = PreparedRegion & { readonly rawEnd: number; readonly textCharge?: DataCharge };
 export type PreviewText = { readonly text: string; readonly bytes: number; readonly textCharge?: DataCharge };
-export type PreviewRegions = { readonly visible: ReadonlyMap<PreviewLine, PreviewRegion>; readonly context: ReadonlyMap<number, PreviewText> };
+export type PreviewRegions = { readonly visible: ReadonlyMap<PreviewLine, PreviewRegion>; readonly context: ReadonlyMap<number, PreviewText>; readonly sharedBody: boolean };
 
 type ContextWindow = { side: FileSide; start: number; wanted: number; available: number; cut: number };
 type PreviewSelection = { raw: PreviewLine; logical: Exclude<FileLogicalLine, { kind: 'gap' }> };
@@ -137,17 +151,35 @@ export function prepareFilePreview(file: PreparedFileCard, size: { width: number
     while (index < hidden.length && hidden[index]!.index < row.raw.index!) lines.push(hidden[index++]!.value);
     lines.push(row.logical);
   }
+  const sharedBody = !omitted && selected.length === body.sourceRows && lines.length === selected.length
+    && selected.every(({ raw }, index) => raw.index === index) && singleSourceProjection(lines);
   return { file: { ...file, view: { ...file.view, lines, omitted, languageHints: { old: body.oldLanguage, next: body.nextLanguage } } }, regions,
-    measured: { visible: measured, context },
+    measured: { visible: measured, context, sharedBody },
     geometry: { width: size.width, padding: size.padding } };
 }
 
+// With all original rows, preview and full use the same text and segment order.
+// Gaps and repeated line-one coordinates can resolve different parser context or hints.
+function singleSourceProjection(lines: readonly FileLogicalLine[]): boolean {
+  let old = false, next = false;
+  for (const line of lines) {
+    if (line.kind === 'gap' || line.partial || line.unknownSources?.length) return false;
+    if (line.old === 1) { if (old) return false; old = true; }
+    if (line.next === 1) { if (next) return false; next = true; }
+  }
+  return true;
+}
+
 export function prepareFileRows(file: PreparedFileCard | undefined, ticket: number, measurements: Pick<CardMeasurements, 'region'>,
-  regions?: ReadonlyMap<FileLogicalLine, PreparedRegion>, deriveGeometry = false): { rows: readonly FileRowDescriptor[]; geometry?: FileGeometryFacts } {
+  regions?: ReadonlyMap<FileLogicalLine, PreparedRegion>, deriveGeometry = false, compareFull = false) {
   const rows: FileRowDescriptor[] = [];
+  let sharedBody = false;
   let maximum = 1, added = false, removed = false;
   if (file) {
     const visible = file.view.preview || file.view.mode === 'code' ? file.view.lines : contextRows(file.view.lines);
+    // The shared projection can only keep/drop rows or insert gap markers, never swap rows.
+    sharedBody = compareFull && file.view.mode !== 'inline' && visible.length === file.view.lines.length
+      && visible.length <= 2 * FILE_CARD_PREVIEW_ROWS && singleSourceProjection(visible);
     const indices = new Map(file.view.lines.map((line, index) => [line, index]));
     const coordinates = new Map<number, { oldSource?: FileRowDescriptor['oldSource']; nextSource?: FileRowDescriptor['nextSource'] }>();
     let previous = -1, utf16 = 0, byte = 0;
@@ -171,5 +203,5 @@ export function prepareFileRows(file: PreparedFileCard | undefined, ticket: numb
         region: regions?.get(line) ?? measurements.region(line.logical), ...coordinate }));
     });
   }
-  return { rows: Object.freeze(rows), geometry: deriveGeometry ? Object.freeze({ digits: String(maximum).length, mixed: added && removed }) : undefined };
+  return { rows: Object.freeze(rows), sharedBody, geometry: deriveGeometry ? Object.freeze({ digits: String(maximum).length, mixed: added && removed }) : undefined };
 }
