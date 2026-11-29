@@ -7,26 +7,30 @@ been reconstructed.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-11-29
+
 ### Fixed
 
 - Show Pi's configured select and cancel keys in `/tidy-ui` menu hints.
 - Show the confirmed result title on collapsed edit and write cards, including
   after restoring a saved session without expanding the cards.
-- Make collapsed edit and write cards show the first ten rows of the full
-  layout, with the same context and side-by-side diffs on wide screens. Long
-  lines no longer disappear from the preview.
+- Make collapsed edit and write cards show up to the first ten body rows of
+  the full layout, with the same context, wrapping and side-by-side diffs on
+  wide screens. Long lines no longer disappear from the preview.
 - Strip terminal control sequences consistently in collapsed and expanded edit
   and write cards across supported Node.js versions.
-- Highlight edit and write previews without reserving Occipital parser state
-  for later expansion. Saved diffs can expand with highlighting even after a
-  long pause.
+- Restore syntax colors on collapsed edit and write previews after opening a
+  saved session or reloading. Previews no longer reserve Occipital parser
+  state for later expansion, so saved diffs can expand with highlighting even
+  after a long pause.
 - Ignore fullscreen clicks on edit and write cards when both views are the
   same, without rebuilding the card or requesting syntax highlighting again.
   Both views keep preceding diff context for highlighting but omit unseen
   trailing lines, so hidden text no longer makes an identical view switch.
-- Reduce syntax-color flashes on Edit, Write and text Read cards. When native
-  highlighting is pending, keep the previous view for up to 150 ms before
-  showing the requested card.
+- Reduce syntax-color flashes on the first display of Edit, Write and text Read
+  cards and when clicking to switch views on Edit and Write cards. While native
+  highlighting is pending, keep the one-line summary or previous view for up to
+  150 ms.
 
 ## [0.3.1] - 2026-11-27
 
