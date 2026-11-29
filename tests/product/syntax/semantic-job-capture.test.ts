@@ -96,6 +96,34 @@ test('job capture: complete finite group publishes union atomically; later stale
   group.release(); foreign.dispose(); pool.dispose(); assert.equal(pool.stats().retainedBytes, 0);
 });
 
+for (const complete of [true, false]) test(`job capture: clipped file group publishes all members atomically (other side complete=${complete})`, () => {
+  const pool = new SemanticRetentionPool(), a = add(pool, 'a'), b = add(pool, 'b', complete);
+  try {
+    const group = acquire(pool, [a, b]);
+    try {
+      const ready = updates(group), parser = [pool.status(a), pool.status(b)];
+      assert.equal(pool.publishDisplays(ready.slice(0, 1)).accepted, false);
+      assert.deepEqual([pool.displayStatus(a), pool.displayStatus(b)], [undefined, undefined]);
+      assert.equal(pool.publishDisplays(ready).accepted, true);
+      assert.deepEqual([pool.displayStatus(a)?.complete, pool.displayStatus(b)?.complete], [false, complete]);
+      for (const [index, generation] of [a, b].entries()) {
+        const current = pool.status(generation)!;
+        assert.equal(current.sourceVersion, parser[index]!.sourceVersion);
+        assert.equal(current.committedBytes, parser[index]!.committedBytes);
+        assert.equal(current.complete, parser[index]!.complete);
+      }
+      advance(pool, a, 2);
+      const newer = acquire(pool, [a, b]);
+      try {
+        assert.equal(pool.publishDisplays(updates(newer)).accepted, true);
+        const before = [pool.displayStatus(a), pool.displayStatus(b)];
+        assert.equal(pool.publishDisplays(ready).accepted, false, 'an older clipped group cannot replace the newer display');
+        assert.deepEqual([pool.displayStatus(a), pool.displayStatus(b)], before);
+      } finally { newer.release(); }
+    } finally { group.release(); }
+  } finally { pool.dispose(); }
+});
+
 test('job capture: aggregate retained publication peak denial returns all unrelated receipts and preserves both panes', () => {
   const pool = new SemanticRetentionPool({ maxBytes: 45000 }), a = add(pool, 'a', true), b = add(pool, 'b', true), group = acquire(pool, [a, b]);
   const old = updates(group); assert.equal(pool.publishDisplays(old).accepted, true);
@@ -111,9 +139,9 @@ test('job capture: aggregate retained publication peak denial returns all unrela
   group.release(); pool.dispose();
 });
 
-test('job capture: denied acquisition, duplicate/uninitialized/partial group and reentrant removal do not leave holds', () => {
+test('job capture: denied acquisition, duplicate/uninitialized members and reentrant removal do not leave holds', () => {
   const pool = new SemanticRetentionPool(), a = add(pool), b = add(pool, 'b', true), empty = pool.admit('empty', 1, '').generation!, before = pool.stats(); let grants = 0;
-  for (const generations of [[b, b], [a, b], [empty], [999]]) assert.equal(pool.captureDisplays(generations, () => { grants++; return true; }).accepted, false);
+  for (const generations of [[b, b], [a, empty], [empty], [999]]) assert.equal(pool.captureDisplays(generations, () => { grants++; return true; }).accepted, false);
   assert.equal(grants, 0);
   const denied = pool.captureDisplays([a], () => { grants++; return false; }); assert.equal(denied.accepted, false); assert.equal(grants, 1); assert.deepEqual(pool.stats(), before);
   const accepted = pool.captureDisplays([a], () => { pool.remove(a); return true; }); assert.equal(accepted.accepted, false); assert.equal(pool.stats().rangeViews, 0);

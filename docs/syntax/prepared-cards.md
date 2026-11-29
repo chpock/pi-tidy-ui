@@ -120,7 +120,7 @@ File paint identity also includes whether each retained source slot is eligible 
 
 `src/syntax/card-read.ts` pins the accepted descriptor, ranges and compiled paint for a synchronous callback. It checks that the same owner and publication still apply before accepting the caller's result. It does not read the parser pool, borrow a palette input, request a grant or compile colors. Escaped accessors are cleared on normal and exceptional return; the cleanup ticket holds charges, not the display payload.
 
-Publication checks complete FILE coverage, language and source version, including a validated alias for equal text. The reader rejects a retained file member if its version no longer matches the card. For Bash, preparation compares the accepted basis with the current command and supplies the matching prefix length. The same common painter maps the accepted style to the requested normal or diff surface.
+Publication checks coverage of the submitted file fragments, language and source version, including a validated alias for equal text. In a preview, a validated nonfinal fragment can publish with the rest of its card; it is not eligible as complete coverage for an expanded view. The reader rejects a retained file member if its version no longer matches the card. For Bash, preparation compares the accepted basis with the current command and supplies the matching prefix length. The same common painter maps the accepted style to the requested normal or diff surface.
 
 ## Monotonic painting
 

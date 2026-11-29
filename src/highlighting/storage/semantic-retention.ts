@@ -139,7 +139,7 @@ export class SemanticRetentionPool {
 
   /** Only new metadata is job-private; shared payload keeps existing charges.
    * A display selector binds retained paint, never a newer parser basis.
-   * A multi-slot group is finite/complete; growing Bash uses one slot. */
+   * Each member covers its submitted snapshot; a clipped file fragment need not be final. */
   captureDisplays(generations: readonly CaptureSelection[], reserve: (bytes: number) => boolean): SemanticAdmission & {
     group?: SemanticCaptureGroup; reservationBytes: number;
   } {
@@ -194,7 +194,7 @@ export class SemanticRetentionPool {
       if (typeof selection !== 'number' && display?.effectStamp !== selection.effectStamp) return undefined;
       const stats = display ? display.view : entry.ranges?.stats(), snapshot = display ? display.snapshot : entry.basis!;
       if (!stats?.revision || !stats.vocabulary || stats.sourceVersion !== snapshot.version
-        || stats.sourceBytes !== snapshot.utf8Bytes || generations.length > 1 && !stats.complete
+        || stats.sourceBytes !== snapshot.utf8Bytes
         || vocabulary !== undefined && vocabulary !== stats.vocabulary) return undefined;
       vocabulary = stats.vocabulary;
       needed += 512 + 256 + 32 + (display ? display.colors.contextKeys.length : entry.ranges!.stats().currentContexts) * 8;

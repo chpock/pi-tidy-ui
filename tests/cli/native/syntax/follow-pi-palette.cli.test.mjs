@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { visibleWidth } from '@earendil-works/pi-tui';
 import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
 import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
 import { createSyntaxStockReferences, assertSyntaxStockReference } from '../../../fixtures/syntax-stock-reference.mjs';
-import { fileSourceEvents, semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
+import { fileSourceEvents, semanticPhaseReady, semanticStyle } from '../../../fixtures/syntax-observation.mjs';
 import { paintPreviewProof, paintProof, publications } from '../../../fixtures/follow-pi-physical.mjs';
-import { prepareSyntaxNative, stats, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, until, syntaxReady } from '../../../fixtures/syntax-cli-support.mjs';
+import { prepareSyntaxNative, stats, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, until, syntaxReady, expressionForeground } from '../../../fixtures/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const markers = ['FOLLOW_PI_BASH', 'FOLLOW_PI_HEADING', 'gone', 'fixed', 'FOLLOW_PI_TAIL'];
@@ -210,6 +211,17 @@ test('Follow Pi CLI: a restored split edit grows only its long side and preserve
     const oldPrefix = initialSources.find(source => source.text.startsWith(head));
     assert.ok(oldPrefix && !oldPrefix.complete && cleanOld.startsWith(oldPrefix.text) && oldPrefix.text.length < cleanOld.length);
     assert.deepEqual(initialSources.filter(source => source !== oldPrefix), [{ text: next, complete: true }]);
+    assert.ok(initial.sample.counts.styleRequests > 0, 'the clipped preview resolves native styles before expanding');
+    for (const [marker, row] of [['xy', 'OLD_RESIZE'], ['1;', 'NEW_RESIZE']]) {
+      const style = semanticStyle(replay.events(), marker, 'pi');
+      assert.ok(style, `${row}: the native reply styles this token`);
+      assert.notEqual(style.expression.foreground.kind, 'inherit', `${row}: the token uses syntax ink`);
+      const y = initial.screen.findIndex(line => line.includes(row) && line.includes(marker));
+      assert.ok(y >= 0, `${row}: the token is physically visible`);
+      const line = initial.screen[y];
+      const x = visibleWidth(line.slice(0, line.indexOf(marker)));
+      assert.equal(initial.cells[y][x].fg, expressionForeground(style.expression, initial, 'pi'), `${row}: the native syntax ink reaches the terminal`);
+    }
 
     const boundary = replay.events().length;
     await replay.resize(141);
