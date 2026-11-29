@@ -20,7 +20,7 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const checkout = join(root, 'checkout'), original = readInputs();
   const put = (name, bytes) => { const path = join(checkout, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); };
-  for (const name of ['context', 'prepare', 'prepare-native', 'native-harness', 'native-bootstrap', 'native-guard', 'run', 'catalog', 'progress', 'progress-reporter', 'resources', 'resource-worker']) {
+  for (const name of ['context', 'prepare', 'npm-metadata', 'prepare-native', 'native-harness', 'native-bootstrap', 'native-guard', 'run', 'catalog', 'progress', 'progress-reporter', 'resources', 'resource-worker']) {
     put(`scripts/test/${name}.mjs`, readFileSync(new URL(`../../scripts/test/${name}.mjs`, import.meta.url)));
   }
   put('tests/native-build/rust-harness.test.mjs', readFileSync(new URL('../native-build/rust-harness.test.mjs', import.meta.url)));
