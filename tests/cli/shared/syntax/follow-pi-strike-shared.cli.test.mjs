@@ -89,7 +89,8 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     assert.equal(captures.length, 3);
     const initialFileSources = fileSourceEvents(replay.events(), 'follow-pi.md');
     assert.equal(initialFileSources.length, captures.length);
-    assert.ok(initialFileSources.every(source => !source.complete), 'restored fragments do not invent an end of file');
+    assert.ok(initialFileSources.every(source => source.complete), 'restored excerpts are finite SOURCE inputs');
+    assert.equal(replayCold.source.remoteLeases, 0, 'saved previews leave no shared parser continuations open');
     assert.deepEqual(initialFileSources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(), 'each finite restore capture receives shared SOURCE parsing');
     const initialSourceDispatches = replay.events().filter(event => event.type === 'syntax_native_dispatch' && event.kind === 'source');
     const initialFileDispatches = initialSourceDispatches.filter(event => event.payload.sources.some(source => source.hint?.path === 'follow-pi.md'));
@@ -136,6 +137,8 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     const collapsed = await captureThenRenderDiagnostics(replay, 'shared-pi-collapsed'), collapsedCold = collapsed.sample;
     const collapsedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeCollapse);
     assert.equal(collapsedFileSources.length, captures.length);
+    assert.ok(collapsedFileSources.every(source => source.complete), 'collapse uses finite requests for bounded excerpts');
+    assert.equal(collapsedCold.source.remoteLeases, 0);
     assert.deepEqual(collapsedFileSources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(), 'collapse reclassifies exactly the initial bounded prefixes');
     assert.equal(collapsedCold.counts.sourceRequests - expandedCold.counts.sourceRequests, captures.length);
     assertFollowPiPreview(collapsed); paintPreviewProof(collapsed);

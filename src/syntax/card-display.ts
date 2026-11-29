@@ -230,7 +230,6 @@ function samePreviewSource(a: PreparedFileCard | undefined, b: PreparedFileCard 
     return line.kind === 'gap' ? next.kind === 'gap' && next.displayOnly === line.displayOnly : next.kind === line.kind && next.logical === line.logical
       && next.old === line.old && next.next === line.next && next.partial === line.partial
       && (['old', 'next'] as const).every(side => next.origins?.[side]?.index === line.origins?.[side]?.index
-        && next.origins?.[side]?.more === line.origins?.[side]?.more
         && next.unknownSources?.includes(side) === line.unknownSources?.includes(side));
   });
 }

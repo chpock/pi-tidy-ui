@@ -20,7 +20,7 @@ export type FileCardInput = {
 export type FileSide = 'old' | 'next';
 export type FileDisplayLine = { kind: ' ' | '+' | '-'; text: string; old?: number; next?: number; hunk?: number } | { kind: 'gap' };
 type FileCodeLine = Exclude<FileDisplayLine, { kind: 'gap' }>;
-export type FilePreviewOrigin = { index: number; depth: number; more?: boolean };
+export type FilePreviewOrigin = { index: number; depth: number };
 export type FilePreviewRow = (FileCodeLine & { index?: number; origins?: Partial<Record<FileSide, FilePreviewOrigin>> }) | { kind: 'gap' };
 export type FileLogicalLine = (FileCodeLine & { logical: string; languageHint?: string; partial?: boolean;
   sourceOnly?: boolean; origins?: Partial<Record<FileSide, FilePreviewOrigin>>;
@@ -34,7 +34,6 @@ export interface FileSource {
   readonly languageHint?: string;
   /** Full prepared-view indices, not visible-context or wrapped row indices. */
   readonly rows: readonly number[];
-  readonly complete?: false;
 }
 export interface FilePreviewBody {
   readonly unified: readonly FilePreviewRow[];

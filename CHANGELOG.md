@@ -17,8 +17,9 @@ been reconstructed.
   lines no longer disappear from the preview.
 - Strip terminal control sequences consistently in collapsed and expanded edit
   and write cards across supported Node.js versions.
-- Keep syntax highlighting on restored diff previews when a visible file
-  fragment does not reach the end of its source.
+- Highlight edit and write previews without reserving Occipital parser state
+  for later expansion. Saved diffs can expand with highlighting even after a
+  long pause.
 
 ## [0.3.1] - 2026-11-27
 

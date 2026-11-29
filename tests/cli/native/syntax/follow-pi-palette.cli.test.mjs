@@ -107,7 +107,8 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     const captures = replay.events().filter(event => event.type === 'follow_pi_capture' && event.accepted);
     assert.equal(captures.length, 3, 'the write and both edit fragments each have one finite fallback capture before expansion');
     const sources = fileSourceEvents(replay.events(), 'follow-pi.md');
-    assert.ok(sources.every(source => !source.complete), 'a preview cut is not reported as a complete file');
+    assert.ok(sources.every(source => source.complete), 'all bounded file fragments use finite SOURCE');
+    assert.equal(replayCold.source.remoteLeases, 0, 'saved file previews leave no parser continuations open');
     // Protocol SOURCE keys are opaque, not the adapter's Pi-capture keys.
     assert.deepEqual(sources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(),
       'every initial captured fragment gets its first native SOURCE before expansion');
@@ -170,6 +171,8 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     assert.deepEqual(body(reloaded), body(restored), 'reload restores the same bounded preview including its validated headings');
     assert.deepEqual(persisted(reloaded), saved); assert.equal(traffic(replay).length, 0);
     assert.equal(reloadCold.counts.sourceRequests, 5);
+    assert.deepEqual(fileSourceEvents(replay.events().slice(reloadBoundary), 'follow-pi.md').map(source => source.text).sort(), sources.map(source => source.text).sort());
+    assert.equal(reloadCold.source.remoteLeases, 0, 'reload does not reserve parser state for saved previews');
     await replay.observeAnimation(); assert.deepEqual(work(await settledStats(replay, 'reload-warm')), work(reloadCold));
     console.log(JSON.stringify({ followPiPhysical: { mode, live: terminal.output, replay: replay.output,
       cold: work(cold), warm: work(warm), recolored: work(recolored), final: work(final), replayCold: work(replayCold),
@@ -209,7 +212,9 @@ test('Follow Pi CLI: a restored split edit grows only its long side and preserve
     assert.match(visible(initial)[0], /OLD_RESIZE.*NEW_RESIZE/u);
     const initialSources = fileSourceEvents(replay.events(), path);
     const oldPrefix = initialSources.find(source => source.text.startsWith(head));
-    assert.ok(oldPrefix && !oldPrefix.complete && cleanOld.startsWith(oldPrefix.text) && oldPrefix.text.length < cleanOld.length);
+    assert.ok(oldPrefix && cleanOld.startsWith(oldPrefix.text) && oldPrefix.text.length < cleanOld.length);
+    assert.equal(oldPrefix.complete, true, 'a bounded snapshot is classified as finite input');
+    assert.equal(initial.sample.source.remoteLeases, 0, 'the restored diff does not reserve an Occipital continuation');
     assert.deepEqual(initialSources.filter(source => source !== oldPrefix), [{ text: next, complete: true }]);
     assert.ok(initial.sample.counts.styleRequests > 0, 'the clipped preview resolves native styles before expanding');
     for (const [marker, row] of [['xy', 'OLD_RESIZE'], ['1;', 'NEW_RESIZE']]) {
@@ -228,7 +233,7 @@ test('Follow Pi CLI: a restored split edit grows only its long side and preserve
     const wide = await captureThenRenderDiagnostics(replay, 'split-141');
     const delta = fileSourceEvents(replay.events(), path, boundary);
     assert.equal(delta.length, 1, 'the unchanged new side is not requested again');
-    assert.ok(!delta[0].complete && delta[0].text.startsWith(oldPrefix.text) && delta[0].text.length > oldPrefix.text.length
+    assert.ok(delta[0].complete && delta[0].text.startsWith(oldPrefix.text) && delta[0].text.length > oldPrefix.text.length
       && delta[0].text.length < cleanOld.length && cleanOld.startsWith(delta[0].text));
     assert.equal(wide.sample.counts.sourceRequests - initial.sample.counts.sourceRequests, 1);
     await replay.observeAnimation();
@@ -247,10 +252,14 @@ test('Follow Pi CLI: a restored split edit grows only its long side and preserve
       assert.deepEqual(prefix, visible(full).slice(0, 10), 'both views use the same wrapped geometry for sanitized Unicode');
       replay.send('\x0f'); await replay.settle();
     }
+    const offered = replay.events().filter(event => event.type === 'syntax_native_dispatch' && event.kind === 'source');
+    assert.ok(offered.length > 0);
+    assert.ok(offered.every(event => event.payload.op === 'highlight'), 'saved diff replay, resize and view toggles never open or append a stream');
+    assert.equal((await settledStats(replay, 'split-final')).source.remoteLeases, 0);
     assert.deepEqual(traffic(replay), []);
     assert.deepEqual(readFileSync(saved.session), bytes);
     console.log(JSON.stringify({ splitPreviewReplay: { initialOldUnits: oldPrefix.text.length, widerOldUnits: delta[0].text.length,
-      unchangedNewRequests: 0, newOldRequests: 1, warmDelta: 0, replayTraffic: 0 } }));
+      unchangedNewRequests: 0, newOldRequests: 1, warmDelta: 0, remoteLeases: 0, replayTraffic: 0 } }));
     await finish(replay);
   } finally { await closeTerminals(terminals); }
 });

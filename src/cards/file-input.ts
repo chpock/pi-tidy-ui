@@ -176,13 +176,12 @@ function collectPreview(lines: Iterable<FilePreviewRow>, paired: boolean, digits
 
 function* codeRows(text: string, knownDigits?: number): Generator<FilePreviewRow> {
   if (!text) return;
-  let next = 1, previous: FilePreviewOrigin | undefined;
+  let next = 1;
   const limit = knownDigits === undefined ? undefined : FILE_CARD_PREVIEW_ROWS + 1;
   for (const row of sourceRows(text, false, limit)) {
-    if (previous) previous.more = true;
     const index = next - 1;
-    previous = index <= FILE_CARD_PREVIEW_ROWS ? { index: 0, depth: index } : undefined;
-    yield { kind: ' ', text: row, next: next++, index, origins: previous ? { next: previous } : undefined };
+    const origins = index <= FILE_CARD_PREVIEW_ROWS ? { next: { index: 0, depth: index } } : undefined;
+    yield { kind: ' ', text: row, next: next++, index, origins };
   }
 }
 
@@ -223,7 +222,6 @@ function previewCard(input: FileCardInput): PreparedFileCard | undefined {
               const position = line[side], prior = previous[side];
               if (position === undefined) continue;
               const continuous = prior && prior.line + 1 === position;
-              if (continuous) prior.origin.more = true;
               const origin = continuous ? { index: prior.origin.index, depth: prior.origin.depth + 1 } : { index, depth: 0 };
               origins[side] = origin; previous[side] = { line: position, origin };
             }

@@ -379,7 +379,7 @@ export class CardSources<Owner extends object> {
         const key = sourceKey(ticket.id, index);
         if (!this.admitKey(ticket, key)) { refused++; continue; }
         const demand = demands[index]!;
-        const slot = this.makeSlot(key, input, state, demand.languageHint, piFallback, demand.complete);
+        const slot = this.makeSlot(key, input, state, demand.languageHint, piFallback);
         slots.set(key, slot);
         this.requestSlot(owner, state, input, slot, demand.text, piFallback, funding);
         if (!this.current(owner, state, ticket) || state.mutation !== mutation) {
@@ -391,7 +391,7 @@ export class CardSources<Owner extends object> {
     } finally { scratch.release(); }
   }
 
-  private sourceDemands(state: State, input: CardDisplayInput): readonly { text: string; languageHint?: string; complete?: boolean }[] {
+  private sourceDemands(state: State, input: CardDisplayInput): readonly { text: string; languageHint?: string }[] {
     const display = state.display!;
     if (state.sourceEligible && input.kind === 'bash' && display.kind === 'bash') return [{ text: display.command.text }];
     return state.file && input.kind === 'file' && !input.reader.failed ? fileSources(state.file.view) : [];
@@ -405,10 +405,11 @@ export class CardSources<Owner extends object> {
     return true;
   }
 
-  private makeSlot(key: string, input: CardDisplayInput, state: State, hint: string | undefined, piFallback: boolean, complete?: boolean): Slot {
+  private makeSlot(key: string, input: CardDisplayInput, state: State, hint: string | undefined, piFallback: boolean): Slot {
     const language = wireHint(input.kind === 'bash' ? input.reader.language() : hint, 128);
     const piLanguage = input.kind === 'file' ? wireHint(input.reader.language(), 128) : undefined;
-    return { key, version: state.version, language, piLanguage, complete: input.kind === 'file' ? complete !== false : input.complete,
+    // A file excerpt is a finite snapshot. Only a growing command needs a continuation.
+    return { key, version: state.version, language, piLanguage, complete: input.kind === 'file' || input.complete,
       palette: input.palette, fallback: piFallback ? 'pi' : 'neutral', outcome: 'refused' };
   }
 

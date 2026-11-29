@@ -81,7 +81,7 @@ function restorePreviewContext(body: FilePreviewBody, selected: readonly Preview
       });
       if (!eligible.length || !prepared) continue;
       const sides = Object.fromEntries(eligible.map(w => [w.side, row[w.side]]));
-      const origins = Object.fromEntries(eligible.map(w => [w.side, { index: w.start, depth: 0, more: true }]));
+      const origins = Object.fromEntries(eligible.map(w => [w.side, { index: w.start, depth: 0 }]));
       hidden.push({ index, value: { ...row, old: undefined, next: undefined, ...sides, origins,
         text: prepared.text, logical: prepared.text, sourceOnly: true } });
     }
