@@ -58,7 +58,7 @@ function fixture(ready = false, useDefaultClassifier = false, options: Pick<Tidy
     set: () => { throw new Error('No renderer writes through the public TUI reference'); },
   }) as UI : root;
   const liveCalls = new Set<string>();
-  const env = { liveCalls, ready, enabled: true, generation: 1, selected: { kind: 'pi', variant: 'dark' } as ReturnType<SyntaxClient['snapshot']>['selected'], palette: 1, padding: 1, depth: 0, boldPi: false, plainPi: false, pi: [] as string[], observes: 0, captures: 0, reads: 0, holdStyles: false, styleRequests: [] as Record<string, any>[], poisonPi: false, keys: [] as string[], capturedKeys: [] as string[], committed: new Map<string, number>() };
+  const env = { liveCalls, ready, enabled: true, generation: 1, selected: { kind: 'pi', variant: 'dark' } as ReturnType<SyntaxClient['snapshot']>['selected'], palette: 1, terminalMode: undefined as ReturnType<typeof themes.theme.getColorMode> | undefined, padding: 1, depth: 0, boldPi: false, plainPi: false, pi: [] as string[], observes: 0, captures: 0, reads: 0, holdStyles: false, styleRequests: [] as Record<string, any>[], poisonPi: false, keys: [] as string[], capturedKeys: [] as string[], committed: new Map<string, number>() };
   const calls: { request: Record<string, unknown>; resolve(value: unknown): void }[] = [];
   const styleCalls: { request: Record<string, any>; resolve(value: unknown): void }[] = [];
   const provider = {
@@ -99,10 +99,10 @@ function fixture(ready = false, useDefaultClassifier = false, options: Pick<Tidy
   const publicPiInput = () => {
     assert.equal(env.poisonPi, false, 'fixed owned card must not acquire unrelated Pi input');
     return { theme: { colors: currentPiColors(), getFgAnsi: (role: Parameters<typeof themes.theme.getFgAnsi>[0]) => themes.theme.getFgAnsi(role),
-      getBgAnsi: (role: Parameters<typeof themes.theme.getBgAnsi>[0]) => themes.theme.getBgAnsi(role) }, mode: themes.theme.getColorMode() };
+      getBgAnsi: (role: Parameters<typeof themes.theme.getBgAnsi>[0]) => themes.theme.getBgAnsi(role) }, mode: env.terminalMode ?? themes.theme.getColorMode() };
   };
   const externalInput = externalOwner ? new PaletteInputOwner(options.diagnostic) : undefined;
-  const presentationOptions: TidyUiOptions = { ...options, outputPad: () => env.padding,
+  const presentationOptions: TidyUiOptions = { ...options, outputPad: () => env.padding, colorMode: () => env.terminalMode ?? themes.theme.getColorMode(),
     piInput: publicPiInput, syntax: { client,
     isLiveCall: id => liveCalls.has(id),
     palette: () => externalInput ? externalInput.palette({ colors: currentPiColors() }, resolveTheme(env.selected).effective) : env.palette,
@@ -251,6 +251,163 @@ afterEach(async () => {
   for (let i = 0; i < 5; i++) { for (const f of fixtures) for (const call of [...f.calls, ...f.styleCalls]) call.resolve({}); await settled(); }
   for (const f of fixtures) assert.equal(f.sources.stats().globalUnsettledJobs, 0);
   fixtures.length = 0;
+});
+
+function revealClick(tool: ReturnType<ReturnType<typeof fixture>['tool']>, rows: readonly string[], width = 80) {
+  const y = rows[0] === '' ? 1 : 0;
+  return tool.handleMouse({ type: 'click', button: 'left', x: 5, y, screenX: 5, screenY: y, width, height: rows.length });
+}
+
+function answerRevealSources(f: ReturnType<typeof fixture>, start: number) {
+  for (let index = start; index < f.calls.length; index++) {
+    const request = f.calls[index]!.request as { sources: { text: string }[] };
+    answer(f, index, request.sources[0]!.text);
+  }
+}
+
+test('file reveal: live Write stays compact until current native styles without painting a neutral body', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(true);
+  f.adapter.beginFileTurn();
+  const text = Array.from({ length: 20 }, (_, row) => `const reveal_row_${row} = ${row};`).join('\n');
+  const tool = f.tool('write', { path: 'reveal.ts', content: text });
+  f.render(tool, 80);
+  f.adapter.completeFileCall(tool.toolCallId);
+  tool.updateResult({ content: [{ type: 'text', text: 'saved' }], isError: false }, false);
+  f.env.holdStyles = true;
+  const builds = f.adapter.cacheStats().cards.builds;
+  const held = f.render(tool, 80);
+  await settled();
+  assert.equal(f.calls.length, 1, 'SOURCE starts while the summary is held');
+  assert.doesNotMatch(plain(held).join('\n'), /reveal_row_|Preparing/u);
+  assert.equal(held.length, 1);
+  answerRevealSources(f, 0);
+  await settled();
+  assert.equal(f.styleCalls.length, 1);
+  assert.deepEqual(f.render(tool, 80), held, 'SOURCE alone must not expose neutral rows');
+  assert.equal(f.adapter.cacheStats().cards.builds, builds);
+  const style = f.styleCalls[0]!;
+  style.resolve(roundTwoStyleReply(style.request)); await settled();
+  const shown = f.render(tool, 80).join('\n');
+  assert.match(shown, /reveal_row_19/u);
+  assert.match(shown, /\x1b\[38;2;17;34;51m/u);
+  assert.equal(f.adapter.cacheStats().cards.builds, builds + 1);
+  assert.equal(f.calls.length, 1);
+});
+
+test('file reveal: a live Edit does not publish either side before the complete diff is styled', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(true);
+  f.adapter.beginFileTurn();
+  const tool = f.tool('edit', { path: 'paired.ts', oldText: 'const REMOVE_REVEAL = 1;', newText: 'const ADD_REVEAL = 2;' });
+  f.render(tool, 121);
+  f.adapter.completeFileCall(tool.toolCallId);
+  tool.updateResult({ content: [{ type: 'text', text: 'saved' }], isError: false,
+    details: { diff: '-1 const REMOVE_REVEAL = 1;\n+1 const ADD_REVEAL = 2;' } }, false);
+  const summary = f.render(tool, 121);
+  await settled(); assert.equal(f.calls.length, 2);
+  const first = f.calls[0]!.request as { sources: { text: string }[] };
+  answer(f, 0, first.sources[0]!.text); await settled();
+  assert.deepEqual(f.render(tool, 121), summary);
+  assert.doesNotMatch(plain(summary).join('\n'), /REMOVE_REVEAL|ADD_REVEAL/u);
+  answerRevealSources(f, 1); await settled();
+  const ready = f.render(tool, 121).join('\n');
+  assert.match(ready, /REMOVE_REVEAL.*ADD_REVEAL/u);
+  assert.equal(f.adapter.cacheStats().cards.builds, 1);
+});
+
+test('file reveal: live expanded Read goes from summary to styled text; restore does not wait', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(true);
+  const definition = createReadToolDefinition('/tmp');
+  const live = f.tool('read', { path: 'live-read.ts' }, definition);
+  const result = { content: [{ type: 'text' as const, text: 'const read_body = true;' }], isError: false };
+  live.markExecutionStarted(); live.setExpanded(true); f.render(live, 80);
+  live.updateResult(result, false);
+  assert.doesNotMatch(plain(f.render(live, 80)).join('\n'), /read_body|Preparing/u);
+  await settled(); assert.equal(f.calls.length, 1);
+  answerRevealSources(f, 0); await settled();
+  assert.match(plain(f.render(live, 80)).join('\n'), /read_body/u);
+  const saved = f.tool('read', { path: 'saved-read.ts' }, definition, true);
+  saved.updateResult(result, false); saved.setExpanded(true); await settled();
+  assert.match(plain(f.render(saved, 80)).join('\n'), /read_body/u);
+});
+
+test('file reveal: a Read click keeps its normal summary through 149 ms and exposes current text at 150 ms', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(true), tool = f.tool('read', { path: 'reveal-read.ts' }, createReadToolDefinition('/tmp'));
+  tool.updateResult({ content: [{ type: 'text', text: 'const visible_after_deadline = true;' }], isError: false }, false);
+  const compact = f.render(tool, 80);
+  assert.equal(revealClick(tool, compact)?.handled, true);
+  assert.deepEqual(f.render(tool, 80), compact);
+  await settled();
+  assert.equal(f.calls.length, 1, 'waiting does not delay native preparation');
+  t.mock.timers.tick(149);
+  assert.deepEqual(f.render(tool, 80), compact);
+  const requests = f.ui.requests;
+  t.mock.timers.tick(1);
+  assert.equal(f.ui.requests, requests + 1, 'expiry requests a frame without user input');
+  assert.match(plain(f.render(tool, 80)).join('\n'), /visible_after_deadline/u);
+  answerRevealSources(f, 0); await settled();
+  assert.equal(f.calls.length, 1, 'expiry does not cancel or restart work');
+});
+
+test('file reveal: Native Off wakes the first live view even before any useful source visit', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(true);
+  f.adapter.beginFileTurn();
+  const tool = f.tool('write', { path: 'disable-reveal.ts', content: 'const reveal_after_disable = true;' });
+  f.render(tool, 80);
+  f.adapter.completeFileCall(tool.toolCallId);
+  tool.updateResult({ content: [{ type: 'text', text: 'saved' }], isError: false }, false);
+  const requests = f.ui.requests;
+  f.env.enabled = false;
+  f.sources.setEnabled(false);
+  f.adapter.syntaxMetadataChanged();
+  await settled();
+  assert.ok(f.ui.requests > requests, 'the preference transition itself schedules release');
+  assert.match(plain(f.render(tool, 80)).join('\n'), /reveal_after_disable/u);
+  assert.equal(f.calls.length, 0);
+});
+
+test('file reveal: a color-mode change does not reuse the old paid predecessor rows', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(true);
+  f.env.terminalMode = 'truecolor';
+  const tool = written(f, Array.from({ length: 24 }, (_, row) => `const mode_row_${row} = ${row};`).join('\n'));
+  f.render(tool, 80); await settled();
+  answerRevealSources(f, 0); await settled();
+  const preview = f.render(tool, 80);
+  assert.equal(revealClick(tool, preview)?.handled, true);
+  assert.deepEqual(f.render(tool, 80), preview);
+  f.env.terminalMode = '256color';
+  assert.match(plain(f.render(tool, 80)).join('\n'), /mode_row_23/u, 'obsolete terminal color mode cannot keep the hold alive');
+});
+
+test('file reveal: a Write click keeps the prior funded rows in both directions and accepts a second click', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(true);
+  const text = Array.from({ length: 24 }, (_, row) => `const switch_row_${row} = ${row};`).join('\n');
+  const tool = written(f, text, 'switch.ts');
+  f.render(tool, 80); await settled();
+  answerRevealSources(f, 0); await settled();
+  const preview = f.render(tool, 80);
+  assert.doesNotMatch(plain(preview).join('\n'), /switch_row_23/u);
+  assert.equal(revealClick(tool, preview)?.handled, true);
+  assert.deepEqual(f.render(tool, 80), preview, 'opening keeps exactly the published preview');
+  await settled();
+  assert.equal(f.calls.length, 2);
+  t.mock.timers.tick(150);
+  const full = f.render(tool, 80);
+  assert.match(plain(full).join('\n'), /switch_row_23/u);
+  assert.equal(revealClick(tool, full)?.handled, true);
+  assert.deepEqual(f.render(tool, 80), full, 'closing keeps the published full view for the same bounded wait');
+  t.mock.timers.tick(149);
+  assert.equal(revealClick(tool, full)?.handled, true, 'second click uses the still-displayed hit area');
+  const requests = f.ui.requests;
+  t.mock.timers.tick(1);
+  assert.equal(f.ui.requests, requests + 1, 'reversal does not restart the original deadline');
+  assert.match(plain(f.render(tool, 80)).join('\n'), /switch_row_23/u, 'late work cannot reopen the cancelled switch');
 });
 
 test('host cold file is exact plain then public Pi colors; warmed render/width/padding/output events do zero work', async () => {

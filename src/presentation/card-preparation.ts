@@ -15,4 +15,5 @@ export interface CardPreparationPort<Owner extends object> {
   visit: (owner: Owner, consume: (display: PreparedCard, paint: ReadyCardPaint) => void) => boolean;
   identities: (owner: Owner) => readonly { key: string; version: number }[];
   filePreparationOutcome: (owner: Owner) => 'supported' | 'unsupported' | undefined;
+  fileRevealStatus: (owner: Owner, revision: number) => 'pending' | 'ready' | 'unavailable';
 }

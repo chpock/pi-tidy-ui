@@ -1,6 +1,6 @@
 import { cardGeometry, insidePanel } from '../card-frame.ts';
 import { reflow } from '../rendering/measured-rows.ts';
-import type { TuiMouseEvent, TuiMouseEventResult } from '@earendil-works/pi-tui';
+import type { TerminalColorMode, TuiMouseEvent, TuiMouseEventResult } from '@earendil-works/pi-tui';
 import type { CardTheme } from '../card-theme.ts';
 import type { GeometryFunding } from '../resources/data-budget.ts';
 import type { CardPreparationPort } from './card-preparation.ts';
@@ -8,13 +8,18 @@ import type { ToolFieldAccessors, ToolProducerPresenter } from './tool-producers
 import type { ToolPresentationPolicy } from './tool-policy.ts';
 import type { ToolRoutingPresenter } from './tool-routing-presenter.ts';
 import type { ToolPreparationPresenter } from './tool-preparation.ts';
-import type { ToolPresentationSessions, PreparedLayout } from './tool-sessions.ts';
+import type { FileReveal, ToolPresentationSessions, PreparedLayout } from './tool-sessions.ts';
 import type { ToolSummaryPresenter } from './tool-summary-presenter.ts';
 import type { FileDetailPresenter } from './file-detail-presenter.ts';
 import type { PreparedLayoutPresenter } from './prepared-layout-presenter.ts';
 
 const SPINNER_FRAMES = Array.from('⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏');
 export const SPINNER_INTERVAL_MS = 100;
+const FILE_REVEAL_MS = 150;
+
+function revealDeadline<Owner extends object>(owner: WeakRef<Owner>, intent: WeakRef<FileReveal>, wake: (node: Owner, reveal: FileReveal) => void) {
+  return () => { const node = owner.deref(), reveal = intent.deref(); if (node && reveal) wake(node, reveal); };
+}
 export type NativeToolRender<Owner, NativeRows extends readonly string[]> = (this: Owner, width: number) => NativeRows;
 export type NativeToolMouse<Owner> = (this: Owner, event: TuiMouseEvent) => TuiMouseEventResult | undefined;
 export type NativeToolUpdate<Owner> = (this: Owner, ...args: unknown[]) => unknown;
@@ -39,6 +44,7 @@ export interface ToolViewPorts<Owner extends object, NativeRows extends readonly
   host: {
     active(): boolean;
     quiescing(): boolean;
+    workActive(): boolean;
     attached(owner: Owner): boolean;
     hidden(owner: Owner): boolean;
     cwd(owner: Owner): string | undefined;
@@ -93,7 +99,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       if (policy.fileSucceeded(node)) sessions.calls.finalize(node, fields.id(node));
     }
   }
-  function pause(node: Owner): void { pauseSyntax(node); animation.remove(node); }
+  function pause(node: Owner): void { endFileReveal(node); pauseSyntax(node); animation.remove(node); }
   function attach(node: Owner): void {
     const transferredUpdate = sessions.calls.peek(node)?.nativeInputsDirty === true;
     if (transferredUpdate) {
@@ -120,12 +126,59 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     host.requestRender();
   }
   function remove(node: Owner): void {
+    endFileReveal(node);
     sessions.calls.detach(node); forget(node); sessions.dropPreparedLayout(node);
     animation.remove(node); cards()?.remove(node); sessions.forgetSession(node);
   }
 
   function summaryLayout(node: Owner, width: number) {
     return ports.summary.layout(node, width, ports.theme(), ports.padding(), host.cwd(node), fileMode(node));
+  }
+  function fileRevealPending(node: Owner): boolean {
+    const state = sessions.syntax(node);
+    return !!state?.applied && !state.refused && !state.paintRetry
+      && cards()?.fileRevealStatus(node, state.revision) === 'pending';
+  }
+  function fileRevealChanged(node: Owner): boolean {
+    return !!sessions.peek(node)?.fileReveal && !fileRevealPending(node);
+  }
+  function endFileReveal(node: Owner): void {
+    const session = sessions.peek(node), reveal = session?.fileReveal;
+    if (!session || !reveal) return;
+    session.fileReveal = undefined;
+    clearTimeout(reveal.timer);
+    if (reveal.previous && sessions.preparedLayout(node)?.entry === reveal.previous) sessions.dropPreparedLayout(node);
+  }
+  function expireFileReveal(node: Owner, reveal: FileReveal): void {
+    if (sessions.peek(node)?.fileReveal !== reveal) return;
+    reveal.timer = undefined;
+    if (!host.active() || !host.workActive() || host.quiescing() || !host.attached(node) || host.hidden(node)) endFileReveal(node);
+    else {
+      // Until Pi draws the replacement, mouse coordinates still belong to the old rows.
+      reveal.expired = true;
+      host.requestRender();
+    }
+  }
+  function startFileReveal(node: Owner, width: number | undefined, previous?: FileReveal['previous']): boolean {
+    const target = fileMode(node);
+    if (!target || width === 0 || !host.workActive() || !fileSucceeded(node) || policy.hasImage(node) || !fileRevealPending(node)) return false;
+    const syntax = sessions.syntax(node);
+    const reveal: FileReveal = { width, padding: ports.padding(), target, previous, palette: syntax?.palette, mode: syntax?.mode };
+    if (previous) ports.prepared.retireScene(node, previous);
+    reveal.timer = setTimeout(revealDeadline(new WeakRef(node), new WeakRef(reveal), expireFileReveal), FILE_REVEAL_MS);
+    reveal.timer.unref?.();
+    sessions.session(node).fileReveal = reveal;
+    return true;
+  }
+  function heldFileLayout(node: Owner, width: number) {
+    const reveal = sessions.peek(node)?.fileReveal;
+    if (!reveal || !host.workActive() || (reveal.width !== undefined && reveal.width !== width)
+      || reveal.padding !== ports.padding() || reveal.target !== fileMode(node)) return;
+    const syntax = sessions.syntax(node);
+    if (reveal.palette !== syntax?.palette || reveal.mode !== syntax?.mode) return;
+    const previous = reveal.previous?.value;
+    if (previous?.output.isValid) return { geometry: previous.scene.geometry, framed: previous.scene.framed, rows: preparedRows(previous) };
+    if (!reveal.previous) return { ...summaryLayout(node, width), geometry: undefined, framed: false };
   }
   function fileLayout(node: Owner, width: number) {
     const mode = fileMode(node);
@@ -158,6 +211,8 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     return [...rows.slice(0, insertion), ...images, ...rows.slice(insertion)];
   }
   function fileMeasure(node: Owner, width: number) {
+    const held = heldFileLayout(node, width);
+    if (held) return { framed: held.framed, height: held.rows.length };
     const withImageRows = (measure: { framed: boolean; height: number }) => {
       const imageWindow = cardKind(node) === 'read' ? sessions.imageWindow(node) : undefined;
       return imageWindow?.width === width ? { ...measure, height: measure.height + imageWindow.end - imageWindow.start } : measure;
@@ -297,10 +352,10 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       sessions.setLastRenderWidth(node, width);
     }
     if (cardKind(node) === 'read') sessions.clearImageWindow(node);
-    if (host.quiescing()) return cleanupRows(node, width) ?? originalRender.call(node, width);
+    if (host.quiescing()) { endFileReveal(node); return cleanupRows(node, width) ?? originalRender.call(node, width); }
     if (host.isTool(node)) preparation.observeFrame(node, width);
     if (width < 1 && fileMode(node) !== undefined && routing.fileSuppressed(node, width)) {
-      animation.remove(node); pauseSyntax(node); return [];
+      pause(node); return [];
     }
     if (host.isTool(node) && routing.bash(node, width)) {
       const layout = preparedLayout(node, width);
@@ -315,14 +370,27 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     }
     if (width >= 1 && host.isTool(node) && routing.file(node, width)) {
       const hidden = !routing.fileVisible(node, width);
-      if (hidden) { animation.remove(node); pauseSyntax(node); return []; }
+      if (hidden) { pause(node); return []; }
+      let observedMode: TerminalColorMode | undefined;
       if (fileSucceeded(node)) {
         animation.remove(node);
         if (cardKind(node) === 'read' && fileMode(node) !== 'full') pauseSyntax(node);
         else if (!filePreparationCurrent(node, width) || sessions.syntax(node)?.paintRetry) requestFilePreparation(node, width);
-        else observePalette(node, ports.paletteOrigin());
+        else observedMode = observePalette(node, ports.paletteOrigin());
       }
       else { if (!executing(node)) animation.remove(node); pauseSyntax(node); }
+      const reveal = sessions.peek(node)?.fileReveal;
+      if (reveal) {
+        const held = !reveal.expired && (observedMode === undefined || reveal.mode === observedMode) && fileRevealPending(node)
+          ? heldFileLayout(node, width) : undefined;
+        if (held) {
+          reveal.width ??= width;
+          // The old rows are visible, but only the requested view supplies syntax demand.
+          usefulSyntax(node);
+          return sessions.presentRows(node, held.rows, held.framed ? (previousLayout(node, width) ? 1 : 0) : gap(node, width));
+        }
+        endFileReveal(node);
+      }
       const layout = fileLayout(node, width);
       if ((routing.fileRenderer(node) || routing.readRenderer(node)) && !layout.native && (fileSucceeded(node) || fields.expanded(node))) host.releaseFileRenderer(node);
       if (!layout.native && layout.rows.length && (layout.framed || fileSucceeded(node) && filePreparationCurrent(node, width))) usefulSyntax(node);
@@ -336,6 +404,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       const offset = layout.native ? nativeGap(node, width, layout.rows) : layout.framed ? (previousLayout(node, width) ? 1 : 0) : gap(node, width);
       return sessions.presentRows(node, displayedRows, offset);
     }
+    endFileReveal(node);
     pauseSyntax(node);
     if (policy.filePresentationTool(node)) sessions.fileDetails.drop(node);
     const intent = routing.summaryIntent(node, width);
@@ -381,8 +450,9 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
         }
         return undefined;
       }
-      if (fileSucceeded(node) && ports.prepared.sameFileViews(node, event.width)) return undefined;
-      const layout = fileLayout(node, event.width);
+      const held = heldFileLayout(node, event.width);
+      if (!held && fileSucceeded(node) && ports.prepared.sameFileViews(node, event.width)) return undefined;
+      const layout = held ? { ...held, native: false } : fileLayout(node, event.width);
       if (layout.native) {
         const offset = nativeGap(node, event.width, layout.rows);
         if (event.y < offset) return undefined;
@@ -401,9 +471,16 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       if (!hit) return undefined;
       if (cardKind(node) === 'read') host.setExpanded(node, !fields.expanded(node));
       else {
+        const reveal = held ? sessions.peek(node)?.fileReveal : undefined;
+        if (!reveal) endFileReveal(node);
+        const entry = sessions.preparedLayout(node)?.entry, prior = entry?.value;
+        const previous = prior?.output.isValid && prior.fileRevision === sessions.syntax(node)?.revision
+          && prior.width === event.width && prior.padding === ports.padding() ? entry : undefined;
         sessions.calls.toggle(node, fields.id(node), fields.expanded(node));
         if (fields.expanded(node)) host.setExpanded(node, false);
-        else { forget(node, 'file preview expanded or collapsed'); sessions.dropPreparedLayout(node); observeSyntax(node); }
+        else { forget(node, 'file preview expanded or collapsed'); observeSyntax(node); }
+        if (reveal) reveal.target = fileMode(node)!;
+        else if (!previous || !startFileReveal(node, event.width, previous)) sessions.dropPreparedLayout(node);
       }
       prepareFileDetail(node);
       host.requestRender(); return { handled: true };
@@ -421,6 +498,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
         ? !insidePanel(cardGeometry(event.width, ports.padding()), summary.length, event.x, localY)
         : localY < 0 || localY >= summary.length)) return undefined;
     host.setExpanded(node, true);
+    if (cardKind(node) === 'read') startFileReveal(node, event.width);
     host.requestRender();
     return { handled: true };
   }
@@ -446,7 +524,9 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       forget(node, name, preserveFileDetail);
     if (host.quiescing() && name !== 'markExecutionStarted') sessions.dropPreparedLayout(node);
     if (policy.filePresentationTool(node) && (name === 'updateArgs' || name === 'updateResult' || name === 'invalidate')) sessions.markFileSourcesDirty(node);
+    const beforeResult = name === 'updateResult' && policy.filePresentationTool(node) && !fileSucceeded(node);
     const previousArgs = name === 'updateArgs' ? producer.capture(node).args : undefined;
+    if (name === 'updateArgs' || name === 'updateResult' || name === 'invalidate' || name === 'setExpanded' && !sameExpansion) endFileReveal(node);
     const inputsMayHaveChanged = name === 'updateArgs' || name === 'updateResult' || name === 'invalidate';
     const result = producer.nativeUpdate(node, inputsMayHaveChanged, () => {
       const value = method.apply(node, args);
@@ -458,6 +538,11 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     preparation.observeFileTurn(node, name === 'updateResult');
     if (name !== 'invalidate') ports.phase(node, name);
     observeSyntax(node, undefined, name === 'invalidate' || sameExpansion ? undefined : previousArgs ?? true);
+    if (beforeResult && fileSucceeded(node)) {
+      const kind = cardKind(node), id = fields.id(node);
+      if (kind === 'read' ? producer.capture(node).executionStarted : sessions.calls.isCurrentSuccess(node, id))
+        startFileReveal(node, sessions.lastRenderWidth(node));
+    }
     if (policy.filePresentationTool(node)) prepareFileDetail(node, preserveFileDetail);
     else if (preserveFileDetail) sessions.fileDetails.drop(node);
     if (name === 'setExpanded' && cardKind(node) !== 'bash' && fields.expanded(node)) sessions.dropPreparedLayout(node);
@@ -465,5 +550,5 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     if (!executing(node) || !host.attached(node)) animation.remove(node);
     return result;
   }
-  return { render, mouse, update, presentUser, executing, restorePreview, pause, attach, forget, invalidatePrepared, remove };
+  return { render, mouse, update, presentUser, executing, restorePreview, pause, attach, forget, invalidatePrepared, remove, fileRevealChanged };
 }

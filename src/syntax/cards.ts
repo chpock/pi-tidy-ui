@@ -38,6 +38,7 @@ export interface CardSourceHost<Owner extends object> {
   identify?(owner: Owner): DiagnosticFields;
   /** Observes accepted inputs and actual preparation completion; never requests work. */
   preparation?(owner: Owner, receipt: CardPreparation): void;
+  revealChanged?(owner: Owner): boolean;
 }
 type Slot = SyntaxIdentity & { outcome: SyntaxWorkResult['outcome'] };
 const noSlots: ReadonlyMap<string, Slot> = new Map();
@@ -294,16 +295,21 @@ export class CardSources<Owner extends object> {
   metadataChanged(paletteRevision?: number): void {
     if (this.disposed || !this.paletteSelection.sync(this.client.snapshot(), paletteRevision)) return;
     const enabled = this.paletteSelection.enabled;
-    if (paletteRevision !== undefined || !enabled) for (const ticket of this.records.values()) {
+    const revealUnavailable = !!this.host.revealChanged && (!enabled || !this.paletteSelection.providerReady);
+    if (paletteRevision !== undefined || !enabled || revealUnavailable) for (const ticket of this.records.values()) {
       const state = ticket.state.deref();
       if (!state?.input) continue;
       if (paletteRevision !== undefined && state.input.palette !== paletteRevision) {
         state.input = { ...state.input, palette: paletteRevision };
         state.mutation++;
       }
-      if (!enabled && state.paint?.native.size) {
+      const withdraw = !enabled && state.paint?.native.size;
+      const notifyReveal = revealUnavailable && state.input.kind === 'file';
+      if (withdraw || notifyReveal) {
         const owner = ticket.owner.deref() as Owner | undefined;
-        if (owner && this.owned(owner, state, ticket)) this.withdrawNativePaint(owner, state, ticket);
+        if (!owner || !this.owned(owner, state, ticket)) continue;
+        if (withdraw) this.withdrawNativePaint(owner, state, ticket);
+        if (notifyReveal && this.owned(owner, state, ticket)) this.notifyReveal(owner);
       }
     }
     this.client.cardSource.refreshPreparations();
@@ -318,6 +324,7 @@ export class CardSources<Owner extends object> {
       if (!owner || !state) { this.release(ticket); continue; }
       if (!this.owned(owner, state, ticket)) continue;
       this.refreshPaint(owner, state);
+      this.notifyReveal(owner);
       if (this.needsPiAfterSourceChange(state)) this.enqueue(ticket, true);
     }
   }
@@ -447,7 +454,10 @@ export class CardSources<Owner extends object> {
     this.client.cardSource.updatePreparation(ticket.work!);
     const applied = this.refreshPaint(owner, state);
     this.log(owner, 'Prepared source demand evaluated outside render', { sources: slots.size, version: state.version, revision: state.revision });
-    if (this.current(owner, state, ticket) && state.mutation === mutation) this.observePreparation(owner, state, 'prepared', applied, refused);
+    if (this.current(owner, state, ticket) && state.mutation === mutation) {
+      this.notifyReveal(owner);
+      this.observePreparation(owner, state, 'prepared', applied, refused);
+    }
   }
 
   private consideredInputKey(state: State, input: CardDisplayInput): string {
@@ -672,6 +682,25 @@ export class CardSources<Owner extends object> {
     if (!state?.ticket?.descriptorCharge || state.input?.kind !== 'file' || state.display?.kind !== 'file') return;
     return state.file ? 'supported' : 'unsupported';
   }
+  fileRevealStatus(owner: Owner, revision: number): 'pending' | 'ready' | 'unavailable' {
+    const state = this.states.get(owner), input = state?.input;
+    const selection = this.paletteSelection;
+    if (this.disposed || !this.client.cardSource.active || !selection.enabled || !selection.providerReady
+      || !state?.file || state.revision !== revision || input?.kind !== 'file' || !state.sourceEligible) return 'unavailable';
+    if (state.processed !== sourceStamp(input, state)) return 'pending';
+    if (!state.slots.size) return 'unavailable';
+    const effective = selection.effective(input, state.paletteFallback), paint = state.paint;
+    const currentPaint = paint && paint.palette === groupKey(effective, input) && paint.paletteRevision === input.palette;
+    let pending = false;
+    for (const slot of state.slots.values()) {
+      if (currentPaint && (paint.native.get(slot.key)?.version === state.version || paint.pi.get(slot.key)?.version === state.version)) continue;
+      if (slot.outcome !== 'refused' && slot.outcome !== 'failed' && slot.outcome !== 'neutral') pending = true;
+    }
+    return pending ? 'pending' : 'ready';
+  }
+  private notifyReveal(owner: Owner): void {
+    if (this.host.revealChanged?.(owner)) this.scheduleRender();
+  }
   displayStamp(owner: Owner): number { return this.states.get(owner)?.paint?.paintStamp ?? 0; }
   identities(owner: Owner): SyntaxIdentity[] { const state = this.states.get(owner);
     return state ? Array.from(state.slots.values(), ({ key, version, language, piLanguage, complete, palette, fallback }) => ({ key, version, language, piLanguage, complete, palette, fallback })) : []; }
@@ -706,7 +735,10 @@ export class CardSources<Owner extends object> {
   private owned(owner: Owner, state: State, ticket: RecordTicket): boolean { return !this.disposed && this.states.get(owner) === state && this.records.get(ticket.id) === ticket; }
   private current(owner: Owner, state: State, ticket: RecordTicket): boolean { return this.client.cardSource.active && this.owned(owner, state, ticket) && !state.paused; }
   private enqueue(ticket: RecordTicket, local = false): void { if (ticket.work && this.records.has(ticket.id)) this.client.cardSource.queuePreparation(ticket.work, local); }
-  private invalidatePrepared(owner: Owner): void { this.host.invalidate(owner); if (!this.disposed && !this.renderScheduled) { this.renderScheduled = true; queueMicrotask(renderNotice(this.owner)); } }
+  private invalidatePrepared(owner: Owner): void { this.host.invalidate(owner); this.scheduleRender(); }
+  private scheduleRender(): void {
+    if (!this.disposed && !this.renderScheduled) { this.renderScheduled = true; queueMicrotask(renderNotice(this.owner)); }
+  }
   renderPrepared(): void { this.renderScheduled = false; if (!this.disposed) this.host.requestRender(); }
   private observePreparation(owner: Owner, state: State, phase: CardPreparation['phase'], applied = false, refused = 0): void {
     if (!this.host.preparation || !state.input || !state.ticket) return;

@@ -53,7 +53,7 @@ export function summaryConsumer(tool: Tool, Summary = ToolSummaryPresenter) {
   view = createToolViewPresenter({ fields: toolFields, producer, sessions, policy, routing, preparation, summary, detail, prepared,
     cards: () => undefined, funding: () => undefined, theme: () => color, padding: () => 1, paletteOrigin: () => 'pi',
     decision: noop, invalidated: noop, phase: noop,
-    host: { ...facts, quiescing: () => false, cwd: () => '/project',
+    host: { ...facts, workActive: facts.active, quiescing: () => false, cwd: () => '/project',
       isTool: (owner): owner is object => owner === tool, siblings: () => [tool], index: () => 0,
       otherRows: unexpected, nativeRows: unexpected, imageRows: unexpected,
       releaseFileRenderer: noop, syncRendererArgs: noop, selection: () => false,

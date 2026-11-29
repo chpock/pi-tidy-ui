@@ -10,6 +10,8 @@ Only a final non-error result enters the successful write-source presenter. Pend
 
 Card paths follow the shared nullish selection `path ?? file_path ?? filePath`, then require a nonempty primitive string; an empty or wrong-type earlier non-nullish alias does not fall through. Display absolute paths relative to the native component `cwd`, except that root-reaching parent ladders use the resolved absolute name under the [shared path-display rule](tool-summary-spec.md#filesystem-path-display). The exact compact shortcut uses only `path`, as for edit. Missing usable card paths or unavailable required source delegate to native.
 
+The first live card can keep its compact summary for up to 150 ms while highlighting is pending. A click that changes the view can keep the previous rows for the same interval. See [ready file reveal](syntax/prepared-cards.md#revealing-a-ready-file-card).
+
 ## Saved source and classification
 
 Use only the saved result and call arguments, never filesystem checks, file rereads, backup inspection or input-derived proposed diffs. Pi 1.0.1 write returns a success message without diff/old-content/creation metadata; the input `content` remains available. Compatible AFT results can retain numbered `details.diff`; other producers can supply a supported single-file unified `details.patch` or `details.diff`.

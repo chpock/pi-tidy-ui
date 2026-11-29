@@ -70,8 +70,20 @@ export interface ReadImageWindow {
   end: number;
 }
 
+export interface FileReveal {
+  width?: number;
+  padding: number;
+  target: FilePreviewMode;
+  palette?: number;
+  mode?: TerminalColorMode;
+  expired?: boolean;
+  timer?: ReturnType<typeof setTimeout>;
+  previous?: CacheEntry<PreparedLayout>;
+}
+
 export interface ToolPresentationSession {
   lastRenderWidth?: number;
+  fileReveal?: FileReveal;
   readImageWindow?: ReadImageWindow;
   imageWindowVisible?: boolean;
   dirtyFileSources?: boolean;

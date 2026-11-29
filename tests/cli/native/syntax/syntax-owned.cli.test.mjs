@@ -189,12 +189,13 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} input
       const result = await run; run = undefined;
       if (result.error) throw result.error;
       const held = result.value;
+      await until(() => terminal.screen().some(row => row.includes('const x=2;')),
+        'full source becomes physically visible while the native reply is still held');
       const after = await stats(terminal, 'held-after-tool');
       assert.deepEqual(terminal.events().filter(e => e.type === 'call').map(e => e.name), ['bash', 'write', 'edit']);
       assert.deepEqual(terminal.events().filter(e => e.type === 'result').map(e => e.name), ['bash', 'write', 'edit']);
       assert.ok(after.pendingHeldReplies >= 1); assert.ok(after.source.globalUnsettledJobs >= 1);
       assert.equal(after.counts.deliveredReplies, 0); assert.equal(after.counts.piCaptures, 0); assert.equal(after.counts.piBridges, 0);
-      assert.match(body(held).map(t => t.lines.join('\n')).join('\n'), /const x=2;/, 'full source is visible before delivery');
       for (const width of [60, 100]) { await terminal.resize(width); await terminal.capture(`held-after-width-${width}`); }
       const stillHeld = await stats(terminal, 'held-after-warm');
       assert.deepEqual(work(stillHeld), work(after)); assert.equal(stillHeld.counts.piCaptures, 0); assert.equal(stillHeld.counts.piBridges, 0);

@@ -104,6 +104,14 @@ The accepted card owns its display ranges, not a live reader into the parser poo
 
 Source-key and group-ID notices are resolved through the existing ticket maps. They affect only still-owned records. Changed paint invalidates the relevant prepared component, and render requests are coalesced into a microtask. No transcript search is needed to discover which card belonged to a result.
 
+## Revealing a ready file card
+
+An eligible completed text file card starts preparing its requested view immediately. On the first live transition from a compact summary, keep that existing summary in place. On a click that switches Edit/Write views, keep the last published rows and their hit/spacing geometry, without retaining the prior scene, source or measurements for the hold. A text Read opens from its summary and collapses immediately because its compact view has no syntax body. Read does not open automatically. Saved history and Ctrl+O retain their normal presentation path; Bash, images and errors do not wait.
+
+When native highlighting is available but still pending, defer the new rows until the accepted paint covers the requested file view, or until a single 150 ms deadline expires. A SOURCE reply alone does not release the hold: current, applicable fragments need accepted paint, including both sides of an Edit. Already ready paint and unavailable or unsupported highlighting do not require a delay. On expiry, show the requested view with the best current paint; accept late styles normally. The deadline never admits, retries, cancels or changes the priority of syntax work. No neutral target rows are built just to keep them hidden.
+
+Spacing and mouse hit testing use the representation on screen. A second click can cancel the pending view without extending the original deadline. Input, width/padding, global mode, loss of the old rows or owner teardown can invalidate the hold. One-shot expiry is independent of the tool spinner and does not defer other output or other cards.
+
 ## Measuring once and reflowing numbers
 
 `src/rendering/measured-rows.ts` represents measurement as numeric glyph data. Each grapheme contributes its UTF-16 end, UTF-8 end, display width and flags such as tab/newline/whitespace. A temporary per-measurement memo avoids repeated width calls for identical graphemes during that measurement; it is discarded before returning. The retained measurement owns numeric storage, not a long-lived text-key memo.

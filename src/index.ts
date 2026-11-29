@@ -267,7 +267,8 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
         return paletteOwner.prepare(input?.theme, effective, revision, mode, funding, usePiFallback, fallbackTheme);
       },
       classify: options.syntax?.classify ?? classifyNativeCode,
-      invalidate: node => toolPreparation.invalidated(node), requestRender: () => { if (active() && !quiescing) tui.requestRender(); },
+      invalidate: node => toolPreparation.invalidated(node), revealChanged: node => toolView.fileRevealChanged(node),
+      requestRender: () => { if (active() && !quiescing) tui.requestRender(); },
     });
     return syntax;
   }
@@ -316,7 +317,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     invalidated: (node, cause) => diagnose(options.diagnostic, 'DEBUG', 'cache', 'Tool layout invalidated',
       { call: toolFields.id(node), tool: toolFields.name(node), cause }),
     host: {
-      active, quiescing: () => quiescing, attached, hidden: node => native.tool.hidden(node),
+      active, quiescing: () => quiescing, workActive: () => cardClient?.cardSource.active ?? true, attached, hidden: node => native.tool.hidden(node),
       cwd: node => (native.tool.context(node) as { cwd?: string } | undefined)?.cwd,
       isTool: (node): node is object => native.tool.isTool(node), siblings: node => native.siblings(node),
       index: (node, siblings) => native.index(node, siblings), otherRows: (node, width) => native.otherRows(node, width),

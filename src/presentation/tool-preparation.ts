@@ -71,7 +71,7 @@ export interface ToolPreparationPresenter<Owner extends object> {
   unsupportedFullFile(owner: Owner): boolean;
   pauseSyntax(owner: Owner): void;
   usefulSyntax(owner: Owner): void;
-  observePalette(owner: Owner, origin: 'owned' | 'pi'): void;
+  observePalette(owner: Owner, origin: 'owned' | 'pi'): TerminalColorMode | undefined;
   refusePreparedPresentation(owner: Owner, cause: string): void;
   refreshPalette(owner: Owner, token: object): void;
   invalidated(owner: Owner): void;
@@ -308,6 +308,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     const colorsChanged = !!input && hasColorBaseline && previousColors !== input.theme.colors;
     const mode = input?.mode ?? palette.mode();
     if (state.mode !== mode || colorsChanged) schedulePreparedRefresh(node, state);
+    return mode;
   }
   function refusePreparedPresentation(node: Owner, cause: string): void {
     const state = sessions.syntax(node);

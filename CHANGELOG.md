@@ -24,6 +24,9 @@ been reconstructed.
   same, without rebuilding the card or requesting syntax highlighting again.
   Both views keep preceding diff context for highlighting but omit unseen
   trailing lines, so hidden text no longer makes an identical view switch.
+- Reduce syntax-color flashes on Edit, Write and text Read cards. When native
+  highlighting is pending, keep the previous view for up to 150 ms before
+  showing the requested card.
 
 ## [0.3.1] - 2026-11-27
 

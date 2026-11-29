@@ -326,3 +326,68 @@ test('Follow Pi CLI: clicks on identical restored Edit and Write views do no car
     await finish(replay);
   } finally { await closeTerminals(terminals); }
 });
+
+
+test('Follow Pi CLI: file reveal times out without cancelling real SOURCE, on live Write and a replay click', { timeout: 90000 }, async () => {
+  const terminals = [], path = 'reveal.ts', tail = 'REVEAL_TAIL_23';
+  const start = (name, options = {}) => {
+    const terminal = new PiTerminal(`file-reveal-${name}`, { mode: 'fullscreen', tidyUi: false, extensions: [fixture],
+      dimensions: { columns: 100, rows: 80 }, extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ORDER_GATE: '1',
+        TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'pi' } }) }, ...options });
+    terminals.push(terminal); return terminal;
+  };
+  const release = (terminal, ordinal) => writeFileSync(join(terminal.output, `syntax-order-go-${ordinal}`), 'go');
+  const waitForTail = async (terminal, action) => {
+    // Observe actual synchronized PTY frames without requesting an extra render.
+    const frame = terminal.term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, params => {
+      if (params.includes(2026)) terminal.nativeProgress.emit('progress');
+      return false;
+    });
+    try {
+      action();
+      return await terminal.waitForProgress(() => {
+        const rows = terminal.screen(), y = rows.findIndex(row => row.includes(tail));
+        if (y < 0) return undefined;
+        const buffer = terminal.term.buffer.active, cell = buffer.getLine(buffer.viewportY + y)?.getCell(rows[y].indexOf(tail) - 6);
+        return cell && { mode: cell.getFgColorMode(), fg: cell.getFgColor() };
+      }, 'visible unblocked file body while its real Occipital reply is held');
+    } finally { frame.dispose(); }
+  };
+  const assertColored = (capture, neutral) => {
+    const y = capture.screen.findIndex(row => row.includes(tail)); assert.ok(y >= 0);
+    const cell = capture.cells[y][capture.screen[y].indexOf(tail) - 6];
+    assert.equal(cell.text, 'c');
+    assert.equal(cell.fg, rgb(capture, 'syntaxKeyword'));
+    assert.notEqual(neutral.fg, cell.fg, 'the timeout showed neutral code before late native colors');
+  };
+  try {
+    const live = start('live'); await live.ready(); await syntaxReady(live);
+    writeFileSync(join(live.output, 'highlighting-limits.json'), JSON.stringify({ calls: [{ name: 'write', arguments: {
+      path, content: Array.from({ length: 24 }, (_, row) => `const REVEAL_TAIL_${row} = ${row};`).join('\n'),
+    } }] }));
+    const first = await waitForTail(live, () => live.send('run highlighting-limits-write\r'));
+    await live.event('syntax_order_reply_held'); release(live, 1);
+    await live.event('agent_end');
+    const saved = await captureThenRenderDiagnostics(live, 'live-colored');
+    assertColored(saved, first); assert.equal(saved.sample.counts.sourceRequests, 1);
+    const bytes = readFileSync(saved.session); await finish(live);
+
+    const replay = start('replay', { session: saved.session, workspace: live.work });
+    release(replay, 1);
+    await replay.ready(); await syntaxReady(replay);
+    const preview = await replay.captureSettled('replayed-preview');
+    assert.equal(preview.screen.some(row => row.includes(tail)), false);
+    const click = () => {
+      const y = replay.screen().findIndex(row => row.includes('← Wrote ' + path));
+      assert.ok(y >= 0); replay.send(`\x1b[<0;5;${y + 1}M\x1b[<0;5;${y + 1}m`);
+    };
+    const held = await waitForTail(replay, click);
+    await replay.event('syntax_order_reply_held', 2); release(replay, 2);
+    const full = await captureThenRenderDiagnostics(replay, 'replayed-colored');
+    assertColored(full, held);
+    assert.equal(full.sample.counts.sourceRequests, preview.sample.counts.sourceRequests + 1);
+    assert.deepEqual(work((await replay.captureSettled('replayed-warm')).sample), work(full.sample));
+    assert.deepEqual(traffic(replay), []);
+    await finish(replay); assert.deepEqual(readFileSync(saved.session), bytes);
+  } finally { await closeTerminals(terminals); }
+});

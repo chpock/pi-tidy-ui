@@ -54,6 +54,13 @@ export class PreparedLayoutPresenter<Owner extends object> {
     return mode !== undefined && layout.expanded === (mode === 'full');
   }
 
+  retireScene(owner: Owner, entry: CacheEntry<PreparedLayout>): void {
+    if (this.ports.sessions.preparedLayout(owner)?.entry !== entry) return;
+    const receipts = this.cleanup.get(entry);
+    receipts?.geometry?.release();
+    if (receipts) receipts.geometry = undefined;
+  }
+
   prepare(owner: Owner, width: number): PreparedLayout | undefined {
     const { ports } = this;
     if (!ports.sessions.hasCurrentDisplay(owner)) return;
