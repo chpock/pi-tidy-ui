@@ -62,8 +62,12 @@ function savedFile(call: ToolCallSnapshot, kind: 'edit' | 'write', path: string,
 }
 export function aftFileReader(call: ToolCallSnapshot, kind: FileKind): FileToolReader {
   const base = piFileReader(call, kind);
+  const data = fileData(call);
+  const diffOmitted = kind === 'edit' && base.succeeded && data.truncated === true && data.noOp !== true
+    && data.patch === undefined && data.diff === undefined;
   return {
     ...base,
+    ...(diffOmitted ? { diffOmitted: true } : {}),
     source: mode => source(base, call, kind, mode),
     diagnostics: mode => diagnostics(call, mode),
     diagnosticText: () => diagnosticText(call),

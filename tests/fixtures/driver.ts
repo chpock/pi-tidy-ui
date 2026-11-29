@@ -840,6 +840,7 @@ export default function terminalDriver(pi: ExtensionAPI) {
         frameStyles: {
           border: ctx.ui.theme.fg("borderMuted", "┃"),
           errorBorder: ctx.ui.theme.fg("error", "┃"),
+          warningBorder: ctx.ui.theme.fg("warning", "┃"),
           userBorder: ctx.ui.theme.fg("customMessageLabel", "┃"),
         },
         registrations: pi.getAllTools().map((tool) => tool.name),

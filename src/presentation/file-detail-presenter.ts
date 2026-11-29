@@ -56,6 +56,9 @@ export class FileDetailPresenter<Owner extends object> {
     kind: FileCardInput['kind'], theme: CardTheme, padding: number, mode: FilePreviewMode,
     cwd: string | undefined): ToolPresentationLayout {
     const { ports } = this;
+    const reader = ports.producer.reader(owner);
+    if (reader?.kind === 'edit' && reader.diffOmitted)
+      return ports.summaries.fileDiffOmitted(reader.path(), width, theme, padding, cwd, ports.details.peek(owner, 'full'));
     const detail = mode === 'full' ? ports.details.peek(owner, mode) : undefined;
       if (mode === 'full' && !call.partial && call.resultFailed)
         return ports.summaries.fileError(kind, ports.producer.reader(owner)?.path(), width, theme, padding, cwd, detail);

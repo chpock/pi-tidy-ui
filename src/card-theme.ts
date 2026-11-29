@@ -10,13 +10,13 @@ export interface CardTheme {
 }
 
 /** Presentation roles for tool panels; the generic frame never chooses colors. */
-export function toolCardPaint(theme: CardTheme, error: boolean): CardPaint {
+export function toolCardPaint(theme: CardTheme, stripe: 'borderMuted' | 'error' | 'warning'): CardPaint {
   return {
     panel(text) {
       return theme.bg ? theme.bg("toolPendingBg", text) : text;
     },
     border(text) {
-      return theme.fg(error ? "error" : "borderMuted", text);
+      return theme.fg(stripe, text);
     },
   };
 }

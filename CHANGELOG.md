@@ -11,6 +11,8 @@ been reconstructed.
 
 - Do not show an extra blank row after the final newline in expanded Read
   cards. Keep actual blank lines and the card's bottom padding.
+- Show a stable warning card when a successful Edit result omits its diff and
+  reports truncation, without offering to expand an unavailable diff.
 
 ## [0.3.2] - 2026-11-29
 

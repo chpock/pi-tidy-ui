@@ -54,6 +54,7 @@ export interface FileToolReader {
   readonly resultRef?: SavedToolResult;
   readonly failed: boolean;
   readonly succeeded: boolean;
+  readonly diffOmitted?: true;
   path(): string | undefined;
   /** Edit/Write identify saved body inputs independently of the selected view. Read can select different inputs. */
   source(mode: FilePreviewMode): readonly unknown[];

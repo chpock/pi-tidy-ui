@@ -753,6 +753,56 @@ test("metadata-only edit measurement preserves render classification and separat
   }
 });
 
+test('successful truncated Edit without a saved diff has one warning view', async t => {
+  const edit = new Tool('edit', { path: 'src/large.ts', edits: [{ oldString: 'UNAPPLIED', newString: 'PROPOSAL' }] });
+  const next = new Tool();
+  edit.updateResult(undefined, false);
+  const prepare = t.mock.method(CardSources.prototype, 'updateDisplay');
+  const root = new Root(); root.addChild(edit); root.addChild(next);
+  const controller = installTidyUi(root, () => nativeTheme);
+  const result = { content: [{ type: 'text', text: 'Successfully applied 3 edits.' }], details: { truncated: true, additions: 36, deletions: 0 } };
+  const notice = 'Diff unavailable: the tool reported truncation.';
+  const explanation = 'The edit succeeded, but the tool did not return a diff. This can happen when the file or the diff exceeds a size limit.';
+  try {
+    edit.updateResult(result, false);
+    const rows = edit.render(140), text = rows.map(plain);
+    const first = text.findIndex(row => row.includes(notice));
+    assert.ok(first >= 0, text.join('\n'));
+    assert.ok(text.some(row => row.includes('← Edited src/large.ts')));
+    assert.equal(text[first + 1]!.replace('┃', '').trim(), '');
+    assert.ok(rows[first]!.includes(nativeTheme.fg('error', notice)));
+    assert.ok(rows[first + 2]!.includes(nativeTheme.fg('syntaxComment', explanation)));
+    assert.ok(rows.every(row => row.includes(nativeTheme.fg('warning', '┃'))));
+    assert.doesNotMatch(text.join('\n'), /Click to expand|\[error:|UNAPPLIED|PROPOSAL/);
+    assert.equal(edit.handleMouse(mouse(first, 140)), undefined);
+    assert.equal(edit.expanded, false);
+    assert.deepEqual(edit.render(140), rows);
+    edit.setExpanded(true);
+    assert.deepEqual(edit.render(140), rows);
+    assert.equal(prepare.mock.calls.length, 0, 'no source display preparation for a warning-only card');
+    const narrow = edit.render(24);
+    assert.ok(narrow.every(row => visibleWidth(row) <= 24));
+    const toText = (values: readonly string[]) => values.map(row => plain(row).replace('┃', '').trim()).join(' ').replace(/\s+/g, ' ');
+    assert.ok(toText(narrow).includes(notice));
+    assert.ok(toText(narrow).includes(explanation));
+    assert.ok(root.render(140).includes(''), 'framed predecessor still contributes one separator');
+
+    Object.assign(result.details, { diagnostics: [{ severity: 'error', line: 42, message: 'Saved diagnostic' }] });
+    edit.updateResult(result, false);
+    assert.match(edit.render(140).map(plain).join('\n'), /Error \[42\]: Saved diagnostic/);
+    controller.clearCache();
+    assert.match(edit.render(140).map(plain).join('\n'), /Diff unavailable/);
+    await Promise.resolve();
+    assert.match(edit.render(140).map(plain).join('\n'), /Error \[42\]: Saved diagnostic/, 'a fresh display after clearing the cache restores saved diagnostics');
+    assert.equal(prepare.mock.calls.length, 0, 'recovery does not submit syntax work');
+    Object.assign(result.details, { diff: '-1 old\n+1 new' });
+    edit.updateResult(result, false);
+    const recovered = edit.render(140).map(plain).join('\n');
+    assert.match(recovered, /1 \+ new/);
+    assert.ok(!recovered.includes(notice));
+  } finally { controller.restore(); }
+});
+
 test("edit spacing and rejected events keep native delegation for malformed metadata", () => {
   const edit = new Tool("edit", { path: "example.ts" }), next = new Tool();
   edit.updateResult({ content: [], details: { patch: "@@ -1 +1 @@\n-old\n" } }, edit.isPartial);

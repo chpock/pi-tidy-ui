@@ -50,6 +50,11 @@ export class ToolPresentationPolicy<Owner extends object> {
     return fileKind && call.hasResult && !call.partial && !call.resultFailed;
   }
 
+  fileDiffOmitted(owner: Owner): boolean {
+    const reader = this.producer.reader(owner);
+    return reader?.kind === 'edit' && reader.diffOmitted === true;
+  }
+
   hasImage(owner: Owner): boolean {
     return this.producer.hasImage(owner);
   }

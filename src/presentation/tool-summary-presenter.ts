@@ -58,7 +58,23 @@ export class ToolSummaryPresenter<Owner extends object> {
       ? 'File details are unavailable within the current geometry budget.'
       : 'The tool reported an error without text details.', 'muted'));
     body.push('', ...service('[error: tool call failed]', 'error'));
-    return { rows: frameRows(geometry, body, toolCardPaint(theme, true)), framed: true };
+    return { rows: frameRows(geometry, body, toolCardPaint(theme, 'error')), framed: true };
+  }
+
+  fileDiffOmitted(path: string | undefined, width: number, theme: CardTheme, padding: number, cwd: string | undefined,
+    detail?: FileDetailView): ToolPresentationLayout {
+    const geometry = cardGeometry(width, padding);
+    const service = (text: string, role: SummaryColor) => wrapText(text, geometry.contentWidth, { wide: 'replace' }).map(row => theme.fg(role, row));
+    const location = path ? argumentParts('write', { path }, cwd).object : undefined;
+    const body = [
+      ...service(`← Edited${location ? ` ${location}` : ''}`, 'muted'), '',
+      ...service('Diff unavailable: the tool reported truncation.', 'error'), '',
+      ...service('The edit succeeded, but the tool did not return a diff. This can happen when the file or the diff exceeds a size limit.', 'syntaxComment'),
+    ];
+    const diagnostics = detail?.hasText ? this.fileDetails.rows(detail, geometry.contentWidth) : undefined;
+    if (diagnostics?.length) body.push('', ...diagnostics.map(row => theme.fg('error', row)));
+    else if (detail?.denied || detail?.hasText) body.push('', ...service('Saved diagnostics are unavailable within the current geometry budget.', 'muted'));
+    return { rows: frameRows(geometry, body, toolCardPaint(theme, 'warning')), framed: true };
   }
 
   layout(owner: Owner, width: number, theme: CardTheme, padding: number, cwd: string | undefined, mode?: FilePreviewMode): SummaryPresentationLayout {

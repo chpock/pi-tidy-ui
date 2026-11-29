@@ -76,6 +76,7 @@ export interface ToolPreparationPresenter<Owner extends object> {
   refreshPalette(owner: Owner, token: object): void;
   invalidated(owner: Owner): void;
   prepareFileDetail(owner: Owner, refreshContent?: boolean): void;
+  requestOmittedDiffDiagnostics(owner: Owner): void;
   observeFileTurn(owner: Owner, finalize?: boolean): void;
   finishFileTurn(): void;
   settleInterrupted(owner: Owner): void;
@@ -169,7 +170,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
       if (policy.readPresentationMode(node) !== 'full' || !reader.succeeded) return false;
       return routing.readSyntaxVisible(node, sessions.lastRenderWidth(node), readVisible);
     }
-    return (reader.kind === 'write' || reader.kind === 'edit') && reader.succeeded
+    return (reader.kind === 'write' || reader.kind === 'edit') && reader.succeeded && !reader.diffOmitted
       && filePreviewMode(node) !== undefined && !policy.hasImage(node);
   }
   function sameFileSource(a: FileSourceSnapshot, b: FileSourceSnapshot): boolean { return a.mode === b.mode && equalIdentity(a.key, b.key); }
@@ -334,7 +335,8 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
       const current = observeSyntax(node, true);
       if (unreflected) {
         prepareFileDetail(node, true);
-        if (facts.workActive() && !policy.fileSucceeded(node)) ports.invalidate(node, 'current file details prepared after work resumed');
+        if (facts.workActive() && (!policy.fileSucceeded(node) || policy.fileDiffOmitted(node)))
+          ports.invalidate(node, 'current file details prepared after work resumed');
       }
       if (current?.paintRetry) return;
       if (current?.applied && current.revision !== previousRevision) {
@@ -358,6 +360,12 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
   }
   function buildFileDetail(node: Owner, mode: 'preview' | 'full'): FileDetailDraft {
     const reader = toolReader(node);
+    if (reader?.kind === 'edit' && reader.diffOmitted) return {
+      text: '', omitted: false, error: false, pending: false,
+      sources: function* () {
+        for (const { line, message } of reader.diagnosticText()) yield { prefix: line ? `Error [${line}]: ` : 'Error: ', text: message };
+      },
+    };
     if (!reader || reader.kind === 'bash' || reader.succeeded && reader.kind !== 'read')
       return { text: '', omitted: false, error: false, pending: false };
     const detail = reader.pendingDetail(mode);
@@ -365,11 +373,22 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
   }
   function prepareFileDetail(node: Owner, refreshContent = false): void {
     if (facts.active() && !facts.workActive()) { deferObservation(node); return; }
-    if (!facts.active() || facts.quiescing() || !facts.attached(node) || policy.fileSucceeded(node) || fileMode(node) !== 'full') {
+    if (!facts.active() || facts.quiescing() || !facts.attached(node)) { fileDetails.drop(node); return; }
+    const mode = fileMode(node), reader = toolReader(node);
+    if (reader?.kind === 'edit' && reader.diffOmitted ? mode === undefined || reader.diagnostics('preview') !== true
+      : policy.fileSucceeded(node) || mode !== 'full') {
       fileDetails.drop(node); return;
     }
     ensureCards();
     fileDetails.prepare(node, 'full', buildFileDetail, refreshContent);
+  }
+  function requestOmittedDiffDiagnostics(node: Owner): void {
+    const state = sessions.syntax(node);
+    if (!state || state.refreshPending || !facts.workActive() || fileDetails.peek(node, 'full')) return;
+    const reader = toolReader(node);
+    if (reader?.kind !== 'edit' || reader.diagnostics('preview') !== true) return;
+    state.unreflected ??= 'refresh';
+    schedulePreparedRefresh(node, state);
   }
   function observeFileTurn(node: Owner, finalize = false): void {
     if (!facts.active() || facts.quiescing() || !policy.fileTool(node) || !facts.attached(node)) return;
@@ -386,7 +405,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     filePreviewState.finishTurn(successful);
     let changed = false;
     for (const { owner, toolCallId } of live) {
-      if (!policy.filePresentationEligible(owner)) continue;
+      if (!policy.filePresentationEligible(owner) || policy.fileDiffOmitted(owner)) continue;
       const modeChanged = previous.get(owner) !== filePreviewState.mode(owner, toolCallId, fields.expanded(owner));
       if (modeChanged) { dropPrepared(owner); ports.forget(owner, 'file turn preview window changed'); }
       if (modeChanged || completed.has(owner)) { observeSyntax(owner); changed = true; }
@@ -400,5 +419,5 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
   }
   return { seedFileState, observeSyntax, syntaxEligible, requestFilePreparation, filePreparationCurrent, observeFrame,
     unsupportedFullFile, pauseSyntax, usefulSyntax, observePalette, refusePreparedPresentation, refreshPalette,
-    invalidated, prepareFileDetail, observeFileTurn, finishFileTurn, settleInterrupted };
+    invalidated, prepareFileDetail, requestOmittedDiffDiagnostics, observeFileTurn, finishFileTurn, settleInterrupted };
 }

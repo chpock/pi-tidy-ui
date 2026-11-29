@@ -41,6 +41,8 @@ The generic frame receives paint callbacks instead of selecting theme roles or i
 
 Expanded failed read/write/edit details are non-syntax service panels, not prepared source cards. They reuse `frameRows` and the active Pi UI theme: muted heading, ordinary output text, error stripe/status and the neutral panel. A selected code palette does not affect these details, just as it does not affect compact summaries. The error body is measured before render and reflowed at the frame's actual content width; bounded heading/status service text uses the existing fragment wrapper. See [expanded file errors](read-card-spec.md#expanded-file-errors).
 
+A successful Edit with explicitly omitted diff data also uses a non-syntax service panel and the active Pi UI theme. Its stripe uses the `warning` foreground over the terminal-default background. Error-colored text can explain the unavailable diff without marking the tool call as failed. See [successful edit with an omitted diff](edit-card-spec.md#successful-edit-with-an-omitted-diff).
+
 ### Opaque read-image blocks
 
 For a framed read, including expanded failures with images, the adapter reuses Pi's public image children between its text and final padding. An unframed detail/limitation view appends its image block after those details. Native image protocol rows and literal empty height-reservation rows bypass both framing APIs: adding a stripe, background or ordinary suffix padding can break Pi's placement/cropping and cursor accounting. Only safe horizontal anchor positioning is added. These rows are outside panel click targets; the actual surrounding text/border remains clickable. Image payload/cache ownership stays with Pi. See the [read image contract](read-card-spec.md#images-a-host-owned-opaque-block).
