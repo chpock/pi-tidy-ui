@@ -1,23 +1,35 @@
+import { cardGeometry } from '../card-frame.ts';
 import { fileHeading, readHeading } from '../file-card.ts';
 import { prepareBashRegions, prepareCommand } from '../cards/bash-preparation.ts';
-import { prepareFileRows, prepareFileServices } from '../cards/file-preparation.ts';
-import type { FileChangeClass, PreparedFileCard } from '../cards/file-model.ts';
+import { prepareFilePreview, prepareFileRows, prepareFileServices, type PreviewRegion, type PreviewRegions } from '../cards/file-preparation.ts';
+import type { FilePreparationFacts, PreparedFileCard } from '../cards/file-model.ts';
 import type { CardMeasurements } from '../cards/preparation.ts';
 import type { CardDisplayInput } from '../cards/display-input.ts';
-import { measure, prepareMeasuredAppend, type MeasuredAppend } from '../rendering/measured-rows.ts';
+import { fileDisplayUnits } from '../cards/file-display.ts';
+import { HIGHLIGHT_LIMITS } from '../highlighting/limits.ts';
+import { measure, measureFilePrefix, prepareMeasuredAppend, type MeasuredAppend } from '../rendering/measured-rows.ts';
 import type { PreparedCard, PreparedRegion } from '../rendering/card-values.ts';
-import type { DataCleanupReceipt, GeometryFunding } from '../resources/data-budget.ts';
+import { fund } from './card-coverage.ts';
+import type { DataCharge, DataCleanupReceipt, GeometryFunding } from '../resources/data-budget.ts';
 
 type BashInput = Extract<CardDisplayInput, { kind: 'bash' }>;
 type FileInput = Extract<CardDisplayInput, { kind: 'file' }>;
 type FileDisplay = Extract<PreparedCard, { kind: 'file' }>;
 type View = 'full' | 'preview' | 'bash';
 type DisplayRevisions = { readonly sourceRevision: number; readonly serviceRevision: number; readonly expanded?: boolean };
-type PriorDisplay = DisplayRevisions & { readonly input?: Pick<CardDisplayInput, 'cwd'>; readonly display?: PreparedCard; readonly file?: PreparedFileCard };
+type PriorDisplay = DisplayRevisions & { readonly input?: CardDisplayInput; readonly display?: PreparedCard; readonly file?: PreparedFileCard; readonly previewRegions?: PreviewRegions };
 export type DisplayEntry = { readonly nextView: View; readonly previousView: View; readonly expanded: boolean; readonly refresh: boolean; readonly refreshInput: boolean };
-type DisplayContents = { readonly display: PreparedCard; readonly file?: PreparedFileCard; readonly bashSourceEligible?: boolean };
+type DisplayContents = { readonly display: PreparedCard; readonly file?: PreparedFileCard; readonly bashSourceEligible?: boolean;
+  readonly previewRegions?: PreviewRegions; readonly previewSourceChanged?: boolean };
+
+function sameSize(a: CardDisplayInput | undefined, b: CardDisplayInput): boolean {
+  if (b.kind !== 'file' || b.viewMode !== 'preview') return true;
+  const before = a?.kind === 'file' ? a.previewSize : undefined;
+  return before?.width === b.previewSize?.width && before?.padding === b.previewSize?.padding;
+}
 export type BuiltDisplay = DisplayContents & {
   adoptMeasurements(previous: ReadonlySet<DataCleanupReceipt>): Set<DataCleanupReceipt> | undefined;
+  adoptText(previous: ReadonlySet<DataCharge>): Set<DataCharge>;
 };
 
 function view(input?: CardDisplayInput): View { return input?.kind === 'file' ? input.viewMode ?? 'full' : 'bash'; }
@@ -27,7 +39,7 @@ export function displayEntry(previous: DisplayRevisions & { readonly revision: n
   const expanded = input.kind === 'bash' && input.reader.call.expanded;
   const refreshInput = input.kind === 'file' && previous.input?.kind === 'file' && previous.sourceRevision === input.sourceRevision
     && previous.serviceRevision === input.serviceRevision && previousView === nextView;
-  const refresh = previous.revision === input.revision && previous.expanded === expanded && previousView === nextView
+  const refresh = previous.revision === input.revision && previous.expanded === expanded && previousView === nextView && sameSize(previous.input, input)
     && (previous.input?.palette === input.palette && previous.input.mode === input.mode || refreshInput);
   return { previousView, nextView, expanded, refresh, refreshInput };
 }
@@ -55,13 +67,15 @@ const refused = Symbol('card allocation refused');
 
 /** Owns only the measurements created by this synchronous construction. */
 export function beginDisplayBuild(funding: GeometryFunding, ticketId: number, nextGeometry: () => number,
-  observeChange?: (value: FileChangeClass | null) => void) {
-  const created = new Set<DataCleanupReceipt>();
+  observeFacts?: (value: FilePreparationFacts) => void) {
+  const created = new Set<DataCleanupReceipt>(), textCharges = new Set<DataCharge>();
   let append: MeasuredAppend | undefined;
   const dispose = () => {
     append?.dispose(); append = undefined;
     for (const receipt of created) receipt.release();
     created.clear();
+    for (const charge of textCharges) charge.release();
+    textCharges.clear();
   };
   const measurements: CardMeasurements = {
     region(text, wrap) {
@@ -76,17 +90,75 @@ export function beginDisplayBuild(funding: GeometryFunding, ticketId: number, ne
       return Object.freeze({ text, measured: append.measured });
     },
   };
+  function startText(text = '') {
+    let capacity = 0, charge: DataCharge | undefined;
+    return {
+      get text() { return text; }, get charge() { return charge; },
+      append(segment: string) {
+        const length = text.length + segment.length;
+        if (length > capacity) {
+          capacity = Math.max(64, length, capacity * 2);
+          const candidate = fund(funding, 128 + capacity * 4);
+          if (!candidate) throw refused;
+          textCharges.add(candidate);
+          if (charge) { textCharges.delete(charge); charge.release(); }
+          charge = candidate;
+        }
+        text += segment;
+      },
+      discard() { if (charge) { textCharges.delete(charge); charge.release(); } },
+    };
+  }
+  function contextText(raw: string, allowance: number) {
+    const output = startText();
+    let bytes = 0, high = false;
+    try {
+      for (const { unit } of fileDisplayUnits(raw, 0)) {
+        const code = unit.charCodeAt(0);
+        bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : high && code >= 0xdc00 && code <= 0xdfff ? 1 : 3;
+        high = code >= 0xd800 && code <= 0xdbff;
+        if (bytes > allowance) { output.discard(); return undefined; }
+        output.append(unit);
+      }
+      return { text: output.text, bytes, textCharge: output.charge };
+    } catch (error) {
+      output.discard();
+      if (error === refused) return undefined;
+      throw error;
+    }
+  }
+  function previewRegion(line: { text: string }, width: number, remaining: number, previous?: PreviewRegion) {
+    const output = startText(previous?.text);
+    const prefix = measureFilePrefix(line.text, width, remaining, funding.budget, funding.grant, previous?.measured, {
+      units: start => fileDisplayUnits(line.text, start), start: previous?.rawEnd ?? 0, append: output.append,
+    });
+    if (!prefix) throw refused;
+    if (prefix.measured !== previous?.measured) created.add(prefix.measured.cleanupReceipt());
+    const region = !output.charge && previous && previous.partial === !prefix.complete ? previous : Object.freeze({
+      text: output.text, measured: prefix.measured, partial: !prefix.complete, rawEnd: prefix.complete ? line.text.length : prefix.rawEnd,
+      textCharge: output.charge ?? previous?.textCharge,
+    });
+    return { ...prefix, region };
+  }
   function build(input: CardDisplayInput, previous: PriorDisplay, entry: DisplayEntry): BuiltDisplay | undefined {
     try {
       const old = previous.display;
       const built = input.kind === 'bash' ? buildBashDisplay(input, previous, old, entry.expanded, measurements, nextGeometry)
-        : buildFileDisplay(input, previous, old, entry.previousView === entry.nextView, measurements, ticketId, nextGeometry, observeChange);
+        : buildFileDisplay(input, previous, old, entry.previousView === entry.nextView, measurements, ticketId, nextGeometry, previewRegion, contextText, observeFacts);
       return { ...built, adoptMeasurements(previousMeasured) {
         if (append && !append.commit()) return undefined;
         const used = new Set<DataCleanupReceipt>();
         collectMeasurements(built.display, region => { if (region) used.add(region.measured.cleanupReceipt()); });
+        for (const region of built.previewRegions?.visible.values() ?? []) used.add(region.measured.cleanupReceipt());
         for (const receipt of previousMeasured) if (!used.has(receipt)) receipt.release();
-        created.clear();
+        for (const receipt of used) created.delete(receipt);
+        return used;
+      }, adoptText(previousText) {
+        const used = new Set<DataCharge>();
+        for (const region of built.previewRegions?.visible.values() ?? []) if (region.textCharge) used.add(region.textCharge);
+        for (const source of built.previewRegions?.context.values() ?? []) if (source.textCharge) used.add(source.textCharge);
+        for (const charge of previousText) if (!used.has(charge)) charge.release();
+        for (const charge of used) textCharges.delete(charge);
         return used;
       } };
     } catch (error) {
@@ -114,30 +186,53 @@ function buildBashDisplay(input: BashInput, previous: PriorDisplay, old: Prepare
 
 function buildFileDisplay(input: FileInput, previous: PriorDisplay, old: PreparedCard | undefined, sameView: boolean,
   measurements: CardMeasurements, ticketId: number, nextGeometry: () => number,
-  observeChange?: (value: FileChangeClass | null) => void): DisplayContents {
+  previewRegion: Parameters<typeof prepareFilePreview>[3], contextReader: Parameters<typeof prepareFilePreview>[4], observeFacts?: (value: FilePreparationFacts) => void): DisplayContents {
   const prior = old?.kind === 'file' ? old : undefined;
-  const preview = input.viewMode === 'preview';
-  if (preview && observeChange && input.reader.classifyChange) {
-    const change = input.reader.classifyChange();
-    observeChange(change);
-    input = { ...input, knownChange: change };
-  }
-  const file = previous.sourceRevision === input.sourceRevision && sameView && previous.file ? previous.file
-    : !preview && input.knownChange === null ? undefined
-      : input.reader.prepareFile(input.viewMode ?? 'full', true, !preview ? input.knownChange ?? undefined : undefined);
-  if (!preview && observeChange) {
+  const sameSource = previous.sourceRevision === input.sourceRevision && sameView;
+  let file = sameSource && previous.file ? previous.file : input.knownChange === null ? undefined
+    : input.reader.prepareFile(input.viewMode ?? 'full', true, input.knownChange ?? undefined, input.knownGeometry);
+  if (observeFacts && input.knownChange === undefined) {
     const label = file?.view.label;
-    observeChange(label === 'Edited' || label === 'Created' || label === 'Replaced' || label === 'Wrote' ? label : null);
+    observeFacts({ change: label === 'Edited' || label === 'Created' || label === 'Replaced' || label === 'Wrote' ? label : null });
   }
+  const view = file?.previewBody && input.previewSize && (!sameSource || !sameSize(previous.input, input) || !previous.previewRegions)
+    ? prepareFilePreview(file, { ...input.previewSize, contentWidth: cardGeometry(input.previewSize.width, input.previewSize.padding).contentWidth },
+      sameSource ? previous.previewRegions : undefined, previewRegion, contextReader,
+      { bytes: HIGHLIGHT_LIMITS.sourceBytes, lines: HIGHLIGHT_LIMITS.sourceLines }) : undefined;
+  if (view) file = view.file;
+  const previewRegions = view?.measured ?? (sameSource ? previous.previewRegions : undefined);
   const error = !input.reader.call.partial && input.reader.failed;
   const { diagnostics, note } = prepareFileServices({ file, previous: prior, preview: input.viewMode === 'preview', diagnostics: input.diagnostics,
     sameService: previous.serviceRevision === input.serviceRevision && sameView, metadata: input.reader }, measurements);
   if (prior && file === previous.file && sameView)
-    return { file, display: reuseFileRows(input, prior, file, { diagnostics, note, error }, measurements, nextGeometry) };
-  const rows = prepareFileRows(file, ticketId, measurements);
-  return { file, display: Object.freeze({ kind: 'file', revision: input.revision, geometryStamp: nextGeometry(), path: file?.path, label: input.knownChange ?? file?.view.label,
+    return { file, previewRegions, display: reuseFileRows(input, prior, file, { diagnostics, note, error }, measurements, nextGeometry) };
+  const deriveGeometry = !input.knownGeometry && input.reader.kind !== 'read' && (file?.view.mode === 'code' || file?.view.mode === 'diff');
+  const previewBody = file?.previewBody;
+  const previewFacts = deriveGeometry && previewBody
+    ? Object.freeze({ digits: previewBody.digits, mixed: previewBody.split !== undefined }) : undefined;
+  const deriveFull = deriveGeometry && !previewBody;
+  const { rows, geometry } = prepareFileRows(file, ticketId, measurements, view?.regions, deriveFull);
+  const derived = previewFacts ?? geometry;
+  if (derived) observeFacts?.({ geometry: derived });
+  const title = file && headingText(file, input);
+  const heading = title === undefined ? undefined : title === prior?.heading?.text ? prior.heading : measurements.region(title, 'fragments');
+  return { file, previewRegions, previewSourceChanged: input.viewMode === 'preview' && !samePreviewSource(previous.file, file), display: Object.freeze({ kind: 'file', revision: input.revision, geometryStamp: nextGeometry(), path: file?.path, label: input.knownChange ?? file?.view.label,
     mode: file?.view.mode, preview: file?.view.preview, omitted: file?.view.omitted, note, error, diagnostics,
-    heading: file ? measurements.region(headingText(file, input), 'fragments') : undefined, rows }) };
+    heading, rows, fileGeometry: input.knownGeometry ?? derived, previewGeometry: view?.geometry }) };
+}
+
+function samePreviewSource(a: PreparedFileCard | undefined, b: PreparedFileCard | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.path !== b.path || a.view.languageHints?.old !== b.view.languageHints?.old
+    || a.view.languageHints?.next !== b.view.languageHints?.next) return false;
+  return a.view.lines.length === b.view.lines.length && a.view.lines.every((line, index) => {
+    const next = b.view.lines[index]!;
+    return line.kind === 'gap' ? next.kind === 'gap' && next.displayOnly === line.displayOnly : next.kind === line.kind && next.logical === line.logical
+      && next.old === line.old && next.next === line.next && next.partial === line.partial
+      && (['old', 'next'] as const).every(side => next.origins?.[side]?.index === line.origins?.[side]?.index
+        && next.origins?.[side]?.more === line.origins?.[side]?.more
+        && next.unknownSources?.includes(side) === line.unknownSources?.includes(side));
+  });
 }
 
 function reuseFileRows(input: FileInput, old: FileDisplay, file: PreparedFileCard | undefined,

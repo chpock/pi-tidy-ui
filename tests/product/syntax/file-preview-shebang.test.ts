@@ -2,6 +2,12 @@ import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { filePreviewText } from '../../../src/cards/file-input.ts';
+import { cleanFileDisplayText } from '../../../src/cards/file-display.ts';
+import { prepareFilePreview } from '../../../src/cards/file-preparation.ts';
+import { fileSources } from '../../../src/cards/file-sources.ts';
+import { DataBudget } from '../../../src/resources/data-budget.ts';
+import { cardGeometry } from '../../../src/card-frame.ts';
+import { measureFilePrefix } from '../../../src/rendering/measured-rows.ts';
 import { fileToolReaderFixture } from '../../fixtures/tool-adapters/reader-fixture.ts';
 
 type Shape = 'content' | 'truncated' | 'numbered' | 'unified';
@@ -16,6 +22,17 @@ function reader(shape: Shape, first: string, next = first) {
     args: { path: 'script.txt', content }, result: { content: [], details } });
 }
 
+function previewOf(input: ReturnType<typeof fileToolReaderFixture>) {
+  const raw = input.prepareFile('preview')!;
+  const budget = new DataBudget(1_000_000);
+  const prepared = prepareFilePreview(raw, { width: 120, padding: 1, contentWidth: cardGeometry(120, 1).contentWidth }, undefined, (line, width, remaining) => {
+    const text = cleanFileDisplayText(line.text), part = measureFilePrefix(text, width, remaining, budget)!;
+    return { ...part, region: { text: text.slice(0, part.end), measured: part.measured, rawEnd: part.end, partial: !part.complete } };
+  }, () => assert.fail('fixtures have no hidden preceding context'), { lines: 8192, bytes: 64 * 1024 });
+  try { return { ...prepared.file, sources: fileSources(prepared.file.view) }; }
+  finally { for (const region of prepared.measured.visible.values()) region.measured.dispose(); }
+}
+
 const candidates = [
   { label: 'valid', original: python, hint: 'python' },
   { label: 'ANSI prefix', original: `\u001b[31m${python}`, hint: undefined },
@@ -24,7 +41,7 @@ const candidates = [
   { label: 'C1 control', original: `${python}\u0085`, hint: undefined },
 ] as const;
 for (const shape of shapes) for (const candidate of candidates) test(`preview original-row hint: ${shape}, ${candidate.label}`, () => {
-  const input = reader(shape, candidate.original), full = input.prepareFile('full')!, preview = input.prepareFile('preview')!;
+  const input = reader(shape, candidate.original), full = input.prepareFile('full')!, preview = previewOf(input);
   const count = shape === 'content' || shape === 'truncated' ? 1 : 2;
   assert.equal(full.sources.length, count);
   assert.equal(preview.sources.length, count);
@@ -43,7 +60,7 @@ for (const shape of ['numbered', 'unified'] as const) for (const sides of [
 ]) test(`preview first-side provenance: ${shape}, ${sides.label}`, () => {
   const input = reader(shape, sides.old, sides.next);
   for (const mode of ['full', 'preview'] as const) {
-    const sources = input.prepareFile(mode)!.sources;
+    const sources = (mode === 'preview' ? previewOf(input) : input.prepareFile(mode)!).sources;
     assert.deepEqual(sources.map(source => source.side), ['old', 'next']);
     assert.deepEqual(sources.map(source => source.languageHint), sides.expected, `${mode}: only original coordinate-one rows select hints`);
   }
@@ -51,16 +68,16 @@ for (const shape of ['numbered', 'unified'] as const) for (const sides of [
 
 for (const shape of shapes) test(`preview source identity observes raw hint validity with equal cleaned text: ${shape}`, () => {
   const valid = reader(shape, python), invalid = reader(shape, `\u001b[31m${python}`);
-  assert.deepEqual(valid.prepareFile('preview')!.sources.map(source => source.text), invalid.prepareFile('preview')!.sources.map(source => source.text));
+  assert.deepEqual(previewOf(valid).sources.map(source => source.text), previewOf(invalid).sources.map(source => source.text));
   assert.notDeepEqual(valid.source('preview'), invalid.source('preview'),
     'the host must refresh the selector even when deletion of controls leaves the same visible source');
 });
 
-for (const shape of shapes) test(`preview construction accounts for the retained raw prefix: ${shape}`, () => {
+for (const shape of shapes) test(`preview descriptor funding does not scale with the hidden suffix: ${shape}`, () => {
   const decorated = `\u001b[31m`.repeat(1200) + python;
-  const plain = 'x'.repeat(decorated.length);
+  const plain = 'x'.repeat(decorated.length * 3);
   assert.equal(reader(shape, decorated).estimateBytes({ mode: 'preview' }), reader(shape, plain).estimateBytes({ mode: 'preview' }),
-    'equal raw prefix units and source rows use the same existing construction allowance');
+    'text and measurements are funded on demand, not by the total source length');
 });
 
 for (const ending of ['\n', '\r\n', '\r']) test(`preview first-row byte boundary and normalized EOL ${JSON.stringify(ending)}`, () => {
@@ -68,7 +85,8 @@ for (const ending of ['\n', '\r\n', '\r']) test(`preview first-row byte boundary
   for (const [bytes, expected] of [[1024, 'python'], [1025, undefined]] as const) {
     const first = prefix + 'x'.repeat(bytes - Buffer.byteLength(prefix));
     const input = fileToolReaderFixture({ name: 'write', args: { path: 'script.txt', content: `${first}${ending}${body}` }, result: { content: [] } });
-    for (const mode of ['full', 'preview'] as const) assert.equal(input.prepareFile(mode)!.sources[0]!.languageHint, expected);
+    assert.equal(input.prepareFile('full')!.sources[0]!.languageHint, expected);
+    assert.equal(previewOf(input).sources[0]!.languageHint, expected);
   }
 });
 
@@ -84,13 +102,12 @@ for (const saved of [
 for (const patch of [false, true]) test(`preview preserves physical source rows across multiline terminal sequences, patch=${patch}`, () => {
   const first = `${python}\u001b]8;;hidden`, second = 'ESCAPE_BODY\u0007';
   const input = fileToolReaderFixture(patch
-    ? { name: 'edit', args: { path: 'script.txt' }, result: { content: [], details: { patch: `@@ -1,3 +1,3 @@\n ${first}\n ${second}\n ${body}` } } }
+    ? { name: 'edit', args: { path: 'script.txt' }, result: { content: [], details: { patch: `@@ -1,2 +1,3 @@\n ${first}\n ${second}\n+${body}` } } }
     : { name: 'write', args: { path: 'script.txt', content: `${first}\n${second}\n${body}` }, result: { content: [] } });
-  const full = input.prepareFile('full')!, preview = input.prepareFile('preview');
+  const full = input.prepareFile('full')!, preview = previewOf(input);
   assert.equal(full.view.lines.length, 3);
-  assert.ok(preview, 'cleaning cannot erase physical patch rows before count validation');
-  assert.deepEqual(preview.view.lines, full.view.lines, 'preview decodes the same three original source rows as full');
-  assert.deepEqual(preview.sources, full.sources);
+  assert.equal(preview.view.lines.length, 3, 'cleaning cannot erase physical patch rows before count validation');
+  assert.deepEqual(preview.sources.map(({ side, text }) => ({ side, text })), full.sources.map(({ side, text }) => ({ side, text })));
   assert.ok(preview.sources.every(source => source.languageHint === undefined), 'the original first row contains a control');
 });
 

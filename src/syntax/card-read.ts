@@ -18,7 +18,7 @@ type ReadPaint = Pick<ReadyCardPaint, 'publication' | 'paintStamp' | 'origin' | 
 type ReadableCard = {
   readonly version: number;
   readonly bashPrefix?: number;
-  readonly ticket?: { readonly descriptorCharge?: ReadPin };
+  readonly ticket?: { readonly descriptorCharge?: ReadPin; readonly textCharges?: ReadonlySet<ReadPin> };
   readonly display?: PreparedCard;
   readonly paint?: ReadPaint;
 };
@@ -30,11 +30,14 @@ export function visitPreparedCard(card: ReadableCard, current: () => boolean,
   const { display, paint } = card, charge = card.ticket?.descriptorCharge;
   if (!display || !paint || !charge || !current()) return false;
   const scoped = cardReader(display, paint, card.version, card.bashPrefix, current);
+  const textCharges = card.ticket?.textCharges;
   charge.retain(); paint.charge.retain();
+  for (const hold of textCharges ?? []) hold.retain();
   for (const hold of paint.holds) hold.retain();
   try { consume(scoped.display, scoped.paint); return current(); }
   finally {
     scoped.clear(); charge.release(); paint.charge.release();
+    for (const hold of textCharges ?? []) hold.release();
     for (const hold of paint.holds) hold.release();
   }
 }

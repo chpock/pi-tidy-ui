@@ -1,5 +1,5 @@
 import type { TerminalColorMode } from '@earendil-works/pi-tui';
-import type { FileChangeClass } from '../cards/file-model.ts';
+import type { FilePreparationFacts } from '../cards/file-model.ts';
 import type { CardPreparationPort } from './card-preparation.ts';
 import type { FileDetailDraft } from './file-details.ts';
 import type { ToolFieldAccessors, ToolProducerPresenter } from './tool-producers.ts';
@@ -35,6 +35,7 @@ export interface ToolPreparationPorts<Owner extends object, Input extends Palett
     mode(): TerminalColorMode;
     generation(input: Input | undefined): number;
   };
+  padding(): number;
   invalidate(owner: Owner, cause: string): void;
   forget(owner: Owner, cause: string): void;
   refreshTarget(): PreparedRefreshTarget<Owner>;
@@ -65,6 +66,7 @@ export interface ToolPreparationPresenter<Owner extends object> {
   observeSyntax(owner: Owner, readVisible?: boolean, update?: ToolObservationUpdate): ToolSyntaxState | undefined;
   syntaxEligible(owner: Owner, readVisible?: boolean): boolean;
   requestFilePreparation(owner: Owner, width: number): void;
+  filePreparationCurrent(owner: Owner, width: number): boolean;
   observeFrame(owner: Owner, width: number): void;
   unsupportedFullFile(owner: Owner): boolean;
   pauseSyntax(owner: Owner): void;
@@ -132,10 +134,15 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     if (filePresentationTool(node) && !routing.fileVisible(node, width)) return;
     schedulePreparedRefresh(node, state);
   }
+  function filePreparationCurrent(node: Owner, width: number): boolean {
+    const state = sessions.syntax(node);
+    return !!state?.applied && (filePreviewMode(node) !== 'preview'
+      || state.previewSize?.width === width && state.previewSize.padding === ports.padding());
+  }
   function requestFilePreparation(node: Owner, width: number): void {
     if (!facts.active() || !facts.workActive() || facts.quiescing() || !filePresentationTool(node) || fileMode(node) === undefined || width < 1) return;
     const state = seedFileState(node);
-    if (!state.applied || state.paintRetry) schedulePreparedRefresh(node, state);
+    if (!filePreparationCurrent(node, width) || state.paintRetry) schedulePreparedRefresh(node, state);
   }
   function discardFullFile(node: Owner): void {
     const state = sessions.syntax(node);
@@ -190,6 +197,10 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     const owner = ensureCards();
     let state = sessions.syntax(node);
     const viewMode = reader.kind === 'bash' ? undefined : fileMode(node)!;
+    const width = viewMode === 'preview' ? sessions.lastRenderWidth(node) : undefined;
+    if (viewMode === 'preview' && (width === undefined || width < 1)) return state;
+    const previewSize = width === undefined ? undefined : { width, padding: ports.padding() };
+    const geometryChanged = state?.previewSize?.width !== previewSize?.width || state?.previewSize?.padding !== previewSize?.padding;
     let fileInput: FileInputSnapshot | undefined;
     let identity: unknown[];
     const cwd = facts.cwd(node);
@@ -205,9 +216,11 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
       const previous = state?.fileInput;
       const sourceDirty = sessions.takeFileSourcesDirty(node);
       const sameCall = previous?.reader.call.id === reader.call.id && previous.reader.call.name === reader.call.name;
-      const reusable = previous?.reader === reader && !sourceDirty && previous.source.mode === viewMode;
-      const source = reusable ? previous.source : { mode: viewMode!, key: reader.source(viewMode!) };
-      const diagnostics = reusable ? previous.diagnostics : reader.diagnostics(viewMode!);
+      const sameInput = previous?.reader === reader && !sourceDirty;
+      const sameMode = previous?.source.mode === viewMode;
+      const source = sameInput && sameMode ? previous.source : { mode: viewMode!,
+        key: sameInput && reader.kind !== 'read' ? previous.source.key : reader.source(viewMode!) };
+      const diagnostics = sameInput && sameMode ? previous.diagnostics : reader.diagnostics(viewMode!);
       const token = sameCall && sameFileSource(previous.source, source) ? previous.token : {};
       fileInput = { reader, source, diagnostics, token };
       identity = [reader.kind, token, viewMode];
@@ -218,8 +231,9 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     if (state && fileInput) state.fileInput = fileInput;
     const knownChange = fileInput ? producer.fileChange(node) : undefined;
     const preview = fileInput?.source.mode === 'preview';
-    const classifyChange = fileInput !== undefined && knownChange === undefined && fileInput.reader.changeIdentity !== undefined
-      && (!preview || fileInput.reader.classifyChange !== undefined);
+    const geometryKey = fileInput?.reader.kind !== 'read' && fileInput?.reader.succeeded && knownChange !== null ? fileInput.source.key : undefined;
+    const knownGeometry = geometryKey ? producer.fileGeometry(node, geometryKey) : undefined;
+    const classifyChange = fileInput !== undefined && knownChange === undefined && fileInput.reader.changeIdentity !== undefined;
     if (preview) service.push(knownChange);
     const input = palette.needsInput() ? palette.input() : undefined;
     const mode = input?.mode ?? palette.mode();
@@ -227,9 +241,9 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     const changed = !state || !equalIdentity(identity, state.identity), serviceChanged = !state || !equalIdentity(service, state.service);
     if (!state) { state = { attempt: 0, revision: 0, sourceRevision: 0, serviceRevision: 0, identity: [], service: [], palette: generation, mode, complete: false, applied: false, live: liveBashSource(node) }; sessions.setSyntax(node, state); }
     const complete = reader.kind === 'bash' ? reader.isComplete(liveBashSource(node)) : true;
-    if (!state.applied || state.paintRetry || readerChanged || changed || serviceChanged || classifyChange || state.palette !== generation || state.mode !== mode || complete !== state.complete) {
+    if (!state.applied || state.paintRetry || readerChanged || changed || serviceChanged || geometryChanged || classifyChange || state.palette !== generation || state.mode !== mode || complete !== state.complete) {
       const wasPaintRetry = state.paintRetry === true;
-      const unchangedDisplay = state.applied && !changed && !serviceChanged
+      const unchangedDisplay = state.applied && !changed && !serviceChanged && !geometryChanged
         && state.palette === generation && state.mode === mode && complete === state.complete;
       const paintOnlyRetry = unchangedDisplay && wasPaintRetry;
       const attempt = ++state.attempt;
@@ -237,16 +251,21 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
         serviceRevision: serviceChanged ? attempt : state.serviceRevision, palette: generation, mode };
       state.applied = false;
       const classificationKey = classifyChange ? fileInput?.reader.changeIdentity?.() : undefined;
-      let nextChange: FileChangeClass | null | undefined;
+      let nextFileFacts: FilePreparationFacts | undefined;
       const accepted = reader.kind === 'bash'
         ? owner.updateDisplay(node, { ...common, kind: 'bash', reader, complete, directory })
         : owner.updateDisplay(node, { ...common, kind: 'file', reader: fileInput!.reader, diagnostics: fileInput!.diagnostics,
-          viewMode: viewMode!, cwd, knownChange }, classificationKey ? value => { nextChange = value; } : undefined);
+          viewMode: viewMode!, cwd, knownChange, knownGeometry, previewSize },
+           classificationKey || geometryKey && !knownGeometry ? value => { nextFileFacts = value; } : undefined);
       if (sessions.syntax(node) !== state || state.attempt !== attempt) return;
       if (!facts.workActive()) return deferObservation(node, pendingBashUpdate ? true : update);
-      if (classificationKey && nextChange !== undefined && facts.attached(node)) {
-        producer.acceptFileChange(node, fileInput!.reader, classificationKey, nextChange);
-        if (preview) service[service.length - 1] = nextChange;
+      if (nextFileFacts && facts.attached(node)) {
+        if (classificationKey && nextFileFacts.change !== undefined) {
+          producer.acceptFileChange(node, fileInput!.reader, classificationKey, nextFileFacts.change);
+          if (preview) service[service.length - 1] = nextFileFacts.change;
+        }
+        if (accepted && geometryKey && nextFileFacts.geometry)
+          producer.acceptFileGeometry(node, fileInput!.reader, geometryKey, nextFileFacts.geometry);
       }
       if (!accepted) {
         if (filePresentationTool(node)) {
@@ -259,7 +278,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
       let paintRetry = false;
       if (filePresentationTool(node) && owner.filePreparationOutcome(node) === 'supported')
         paintRetry = !owner.visit(node, () => {});
-      Object.assign(state, common, { identity, service, ...(fileInput ? { fileInput } : {}), complete, applied: true,
+      Object.assign(state, common, { identity, service, previewSize, ...(fileInput ? { fileInput } : {}), complete, applied: true,
         paintRetry, refused: paintRetry || paintOnlyRetry && state.refused === true, paletteColors: input ? new WeakRef(input.theme.colors) : undefined });
       if (paintRetry !== wasPaintRetry) ports.invalidate(node, paintRetry ? 'accepted file source has no funded paint' : 'accepted file paint recovered');
     }
@@ -376,7 +395,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
       cards()!.freeze(node); ports.flush();
     }
   }
-  return { seedFileState, observeSyntax, syntaxEligible, requestFilePreparation, observeFrame,
+  return { seedFileState, observeSyntax, syntaxEligible, requestFilePreparation, filePreparationCurrent, observeFrame,
     unsupportedFullFile, pauseSyntax, usefulSyntax, observePalette, refusePreparedPresentation, refreshPalette,
     invalidated, prepareFileDetail, observeFileTurn, finishFileTurn, settleInterrupted };
 }

@@ -286,6 +286,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
       live: call => options.syntax?.isLiveCall?.(call) ?? true },
     palette: { needsInput: () => needsPiTheme(selectedPalette), input: publicInput, mode: terminalMode,
       generation: input => externalPaletteOwner ? options.syntax!.palette() : paletteOwner.palette(input?.theme, selectedPalette) },
+    padding: outputPadding,
     invalidate: (node, cause) => toolView.invalidatePrepared(node, cause), forget,
     refreshTarget: () => controller, requestRender: () => tui.requestRender(), flush: () => cardClient!.sourcePump.flush(),
   });

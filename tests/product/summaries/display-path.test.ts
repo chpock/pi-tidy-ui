@@ -20,15 +20,16 @@ test('file headings: paths reaching root use the absolute name, not a parent lad
   assert.equal(readHeading('../../../home/kot/recovery.md', undefined), '→ Read ../../../home/kot/recovery.md');
 });
 
-test('compact summaries: every owned file tool uses its render cwd without changing arguments', () => {
+test('compact summaries: every owned file tool uses its render cwd without changing arguments', async () => {
   for (const name of ['read', 'write', 'edit', 'custom']) {
     const tool = new Tool(name, { path: '../../../../home/kot/recovery.md' });
     tool.getRenderContext = () => ({ cwd });
     const snapshot = structuredClone(tool.args);
     const { controller } = setup([tool]);
     try {
+      tool.render(120); await Promise.resolve();
       const rows = tool.render(120).map(plain).join('\n');
-      assert.ok(rows.includes(`${name === 'edit' ? 'Edited' : name} /home/kot/recovery.md`), rows);
+      assert.ok(rows.includes(`${name} /home/kot/recovery.md`), rows);
       assert.deepEqual(tool.args, snapshot);
     } finally { controller.restore(); }
   }

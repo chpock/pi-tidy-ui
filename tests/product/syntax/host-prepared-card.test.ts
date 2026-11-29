@@ -22,6 +22,7 @@ function reviewFixture(t: TestContext) {
   const ui = new UI(), snapshot = { enabled: false, selected: { kind: 'pi', variant: 'dark' } as const, standaloneVersion: 'test',
     provider: { availability: 'disabled' as const, reason: 'disabled' as const, generation: 0, initialShared: false } };
   let adapter: ReturnType<typeof installTidyUi>, classifications = 0, depth = 0, preparations = 0, sequence = 0;
+  const geometryFacts: { digits: number; mixed: boolean }[] = [];
   const sources = new SourceExecution({ snapshot: () => snapshot.provider, isReady: () => false,
     recover: async () => assert.fail('disabled provider must not be acquired'),
     workerUnavailable: async () => assert.fail('disabled provider has no worker'),
@@ -32,6 +33,11 @@ function reviewFixture(t: TestContext) {
   const update = CardSources.prototype.updateDisplay;
   t.mock.method(CardSources.prototype, 'updateDisplay', function(this: CardSources<object>, ...args: Parameters<typeof update>) {
     assert.equal(depth, 0, 'display preparation never occurs in render or passive mouse handling'); preparations++;
+    const report = args[2];
+    if (report) args[2] = facts => {
+      if (facts?.geometry) geometryFacts.push(facts.geometry);
+      report(facts);
+    };
     return update.apply(this, args);
   });
   adapter = installTidyUi(ui, () => themes.theme, { syntax: { client: { cardSource: sources, sourceWork: sources, pi: sources.pi, sourcePump: sources, sourceStatistics: sources, snapshot: () => snapshot }, palette: () => 1,
@@ -42,7 +48,7 @@ function reviewFixture(t: TestContext) {
     ui.addChild(node); return node;
   };
   t.after(() => { adapter.restore(); sources.dispose(); });
-  return { ui, sources, adapter, tool, counts: () => [preparations, classifications],
+  return { ui, sources, adapter, tool, geometryFacts, counts: () => [preparations, classifications],
     render(node: InstanceType<typeof ToolExecutionComponent>, width = 60) { depth++; try { return node.render(width); } finally { depth--; } },
     mouse(node: InstanceType<typeof ToolExecutionComponent>, event: Record<string, unknown>) { if (event.type === 'click') return node.handleMouse(event); depth++; try { return node.handleMouse(event); } finally { depth--; } } };
 }
@@ -51,7 +57,7 @@ const move = { type: 'move', button: 'none', width: 60, height: 12, x: 2, y: 2, 
 
 test('a supported live write shares observed call facts across warm render, spacing and input', async t => {
   const f = reviewFixture(t);
-  let pathReads = 0, argsReads = 0, nativeContextReads = 0, categoryLookups = 0;
+  let pathReads = 0, argsReads = 0, nativeContextReads = 0, nativePathReads = 0, categoryLookups = 0;
   const lookup = toolCards.get.bind(toolCards);
   t.mock.method(toolCards, 'get', (name: string) => {
     if (name === 'write') categoryLookups++;
@@ -60,6 +66,7 @@ test('a supported live write shares observed call facts across warm render, spac
   const args = { get path() { pathReads++; return 'observed.ts'; }, content: 'SAVED_BODY' };
   const write = f.tool('write', args), next = f.tool('ordinary', { value: 'NEXT_TOOL' });
   write.updateResult({ content: [] }, false);
+  f.render(write); await tick();
   assert.match(textRows(f.render(write)), /SAVED_BODY/);
   await tick();
   const descriptor = Object.getOwnPropertyDescriptor(write, 'args')!;
@@ -68,20 +75,23 @@ test('a supported live write shares observed call facts across warm render, spac
   t.after(() => { Object.defineProperty(write, 'args', descriptor); });
   const nativeContext = write.getRenderContext;
   t.mock.method(write, 'getRenderContext', function(this: typeof write, ...contextArgs: Parameters<typeof nativeContext>) {
-    const before = argsReads;
+    const before = argsReads, beforePath = pathReads;
     try { return nativeContext.apply(this, contextArgs); }
-    finally { nativeContextReads += argsReads - before; }
+    finally { nativeContextReads += argsReads - before; nativePathReads += pathReads - beforePath; }
   });
   assert.ok(categoryLookups > 0, 'cold setup resolves the write producer');
-  pathReads = 0;
   categoryLookups = 0;
-  for (const width of [60, 60, 50, 50]) {
-    assert.match(textRows(f.render(write, width)), /SAVED_BODY/);
-    assert.match(textRows(f.render(next, width)), /NEXT_TOOL/);
-    f.mouse(write, { ...move, width });
+  for (const width of [60, 50]) {
+    f.render(write, width); await tick();
+    argsReads = nativeContextReads = pathReads = nativePathReads = 0;
+    for (let frame = 0; frame < 2; frame++) {
+      assert.match(textRows(f.render(write, width)), /SAVED_BODY/);
+      assert.match(textRows(f.render(next, width)), /NEXT_TOOL/);
+      f.mouse(write, { ...move, width });
+    }
+    assert.deepEqual({ argsReads: argsReads - nativeContextReads, pathReads: pathReads - nativePathReads, categoryLookups }, { argsReads: 0, pathReads: 0, categoryLookups: 0 },
+      'warm presentation consumers reuse observations and producer selection at either width');
   }
-  assert.deepEqual({ argsReads: argsReads - nativeContextReads, pathReads, categoryLookups }, { argsReads: 0, pathReads: 0, categoryLookups: 0 },
-    'warm presentation consumers reuse observations and producer selection; borrowing the native renderer state can still read host arguments');
   write.setExpanded(true);
   write.setExpanded(false);
   assert.equal(categoryLookups, 0, 'changes to view alone do not recompute the selected producer');
@@ -93,6 +103,7 @@ test('completed writes retain their validated class across views and reject a st
   const details = { patch: additions };
   write.updateResult({ content: [], details }, false);
   const view = () => textRows(f.render(write));
+  view(); await tick();
   assert.match(view(), /← Created change-class\.ts/u, 'the first prepared preview shows the exact class without expanding');
   assert.doesNotMatch(view(), /SAVED_ROW_11/u);
   write.setExpanded(true);
@@ -118,9 +129,109 @@ test('completed writes retain their validated class across views and reject a st
   assert.deepEqual(f.counts(), warm, 'an unchanged invalidate does not recalculate the class or rebuild the preview');
   details.patch += '@@ -1 +1,2 @@\n-OLD\n+ONE_MISSING\n';
   write.invalidate();
-  assert.match(view(), /← Write change-class\.ts/u, 'an earlier removal does not certify a malformed hidden hunk');
+  assert.match(view(), /No saved file change details are available/u, 'an earlier removal does not certify a malformed hidden hunk');
   assert.doesNotMatch(view(), /ONE_MISSING/u);
 });
+test('an SDK preview extends on width demand without repeating settled geometry or syntax', async t => {
+  const f = reviewFixture(t), raw = 'LONG_FILE_' + 'x\t界é👩‍💻 '.repeat(1800);
+  const tool = f.tool('write', { path: 'resize.ts', content: raw });
+  tool.updateResult({ content: [] }, false);
+  const seen: string[] = [], segment = Intl.Segmenter.prototype.segment;
+  t.mock.method(Intl.Segmenter.prototype, 'segment', function(this: Intl.Segmenter, value: string) {
+    if (value.includes('界é👩‍💻')) seen.push(value);
+    return segment.call(this, value);
+  });
+  const view = async (width: number) => { f.render(tool, width); await tick(); return textRows(f.render(tool, width)); };
+  const narrow = await view(31); assert.match(narrow, /LONG_FILE_/);
+  assert.ok(seen.length > 0 && seen.reduce((n, part) => n + part.length, 0) < raw.length);
+  const narrowWork = seen.length;
+  const counters = f.counts();
+  assert.equal(await view(31), narrow); assert.deepEqual(f.counts(), counters); assert.equal(seen.length, narrowWork);
+  const wide = await view(96); assert.match(wide, /LONG_FILE_/); assert.ok(seen.length > narrowWork);
+  const wideWork = seen.length;
+  assert.equal(await view(31), narrow); assert.equal(seen.length, wideWork, 'narrowing uses previously measured glyphs');
+  assert.equal(await view(96), wide); assert.equal(seen.length, wideWork, 'returning to an already funded width adds no glyph work');
+});
+
+for (const first of ['full', 'preview'] as const) test(`file geometry is derived once across views starting ${first}`, async t => {
+  const f = reviewFixture(t), node = f.tool('edit', { path: 'shared-geometry.ts' });
+  const details = { patch: '@@ -1 +1 @@\n-old\n+new\n@@ -10000 +10000 @@\n-removed\n+added' };
+  const result = { content: [], details };
+  node.setExpanded(first === 'full'); node.updateResult(result, false);
+  const view = async (width: number) => { f.render(node, width); await tick(); return textRows(f.render(node, width)); };
+  for (const expanded of [first === 'full', first !== 'full', first === 'full']) {
+    node.setExpanded(expanded);
+    assert.match(await view(121), / {4}1 - old[^\n]* {4}1 \+ new/u);
+    assert.doesNotMatch(await view(120), /1 - old[^\n]*1 \+ new/u);
+    assert.deepEqual(f.geometryFacts, [{ digits: 5, mixed: true }]);
+  }
+  details.patch = '@@ -0,0 +1,2 @@\n+CURRENT_A\n+CURRENT_B';
+  node.updateResult(result, false);
+  assert.match(await view(121), /^.{0,9}1 \+ CURRENT_A/mu, 'the new one-digit, one-sided result is used even on the same object');
+  node.setExpanded(first !== 'full');
+  assert.match(await view(121), /CURRENT_B/u);
+  assert.deepEqual(f.geometryFacts, [{ digits: 5, mixed: true }, { digits: 1, mixed: false }]);
+});
+
+test('plain write geometry uses the actual submitted source, even when the class stays Wrote', async t => {
+  const f = reviewFixture(t), args = { path: 'plain-geometry.ts', content: 'before' };
+  const node = f.tool('write', args);
+  node.updateResult({ content: [], details: { patch: '@@ -1 +1 @@\n unchanged' } }, false);
+  const view = async () => { f.render(node, 121); await tick(); return textRows(f.render(node, 121)); };
+  assert.match(await view(), /Wrote plain-geometry\.ts[^]*before/u);
+  assert.deepEqual(f.geometryFacts, [{ digits: 1, mixed: false }]);
+  args.content = Array.from({ length: 101 }, (_, i) => `NEW_ROW_${i}`).join('\n');
+  node.invalidate();
+  assert.match(await view(), /Wrote plain-geometry\.ts[^]*NEW_ROW_0/u);
+  node.setExpanded(true);
+  assert.match(await view(), /101 NEW_ROW_100/u);
+  assert.deepEqual(f.geometryFacts, [{ digits: 1, mixed: false }, { digits: 3, mixed: false }]);
+  const saved = args.content, exec = RegExp.prototype.exec;
+  let sourceRowsRead = 0;
+  t.mock.method(RegExp.prototype, 'exec', function(this: RegExp, text: string) {
+    if (text === saved && this.source === '[\\r\\n]' && this.flags === 'gu') sourceRowsRead++;
+    return exec.call(this, text);
+  });
+  node.setExpanded(false);
+  const preview = await view();
+  assert.match(preview, / {2}1 NEW_ROW_0/u);
+  assert.match(preview, /Click to expand/u);
+  assert.doesNotMatch(preview, /NEW_ROW_10/u);
+  assert.equal(sourceRowsRead, 11, 'reusing digits lets a plain preview stop after the first overflowing row');
+});
+
+test('a same-object hidden diff update controls the next split preview without preparing the hidden row', async t => {
+  const f = reviewFixture(t), node = f.tool('write', { path: 'hidden-tail.ts', content: '' });
+  const prefix = 'const VISIBLE_HEAD = ' + '界é👩‍💻 '.repeat(1300);
+  const details = { patch: `@@ -0,0 +1 @@\n+${prefix}\n` }, result = { content: [], details };
+  const segment = Intl.Segmenter.prototype.segment;
+  let visibleUnits = 0, hiddenUnits = 0;
+  t.mock.method(Intl.Segmenter.prototype, 'segment', function(this: Intl.Segmenter, text: string) {
+    if (text.includes('界é👩‍💻')) visibleUnits += text.length;
+    if (text.includes('HIDDEN_TAIL')) hiddenUnits += text.length;
+    return segment.call(this, text);
+  });
+  const view = async (width: number) => { f.render(node, width); await tick(); return textRows(f.render(node, width)); };
+  node.updateResult(result, false);
+  const original = await view(120);
+  assert.match(original, /Created hidden-tail\.ts[\s\S]*1 const VISIBLE_HEAD/u);
+  assert.ok(visibleUnits > 0 && visibleUnits < prefix.length);
+
+  details.patch += '@@ -10000 +10000,0 @@\n-HIDDEN_TAIL\n';
+  node.updateResult(result, false);
+  const resized = await view(121);
+  assert.match(resized, /Replaced hidden-tail\.ts/u);
+  const added = resized.split('\n').find(line => line.includes('VISIBLE_HEAD'));
+  assert.ok(added);
+  assert.ok(added.indexOf('1 + const VISIBLE_HEAD') >= 60, 'a late removal moves the earlier addition into the right pane');
+  assert.match(added, / {4}1 \+ const VISIBLE_HEAD/u, 'the five-digit hidden line shares its gutter width with the visible first line');
+  assert.doesNotMatch(resized, /HIDDEN_TAIL/u);
+  assert.equal(hiddenUnits, 0);
+  const settled = [visibleUnits, ...f.counts()];
+  assert.equal(await view(121), resized);
+  assert.deepEqual([visibleUnits, ...f.counts()], settled);
+});
+
 test('AFT file observations refresh same-object path and diff format independently', t => {
   const f = reviewFixture(t), args = { path: 'before.ts', content: '' }, details = { diff: '+1 NUMBERED_SOURCE' };
   const node = f.tool('write', args);
@@ -142,7 +253,7 @@ test('AFT file observations refresh same-object path and diff format independent
   assert.doesNotMatch(view(), /UNIFIED_SOURCE/u);
 });
 
-test('a reentrant result update supersedes a file class validated before measurement', t => {
+test('a reentrant result update supersedes a file class validated before measurement', async t => {
   const f = reviewFixture(t), node = f.tool('write', { path: 'reentered.ts', content: '' });
   const funding = f.sources.geometryFunding.bind(f.sources);
   let grants = 0;
@@ -155,15 +266,17 @@ test('a reentrant result update supersedes a file class validated before measure
     } };
   });
   node.updateResult({ content: [], details: { patch: '@@ -0,0 +1 @@\n+FIRST_CLASS\n' } }, false);
+  f.render(node); await tick();
   assert.ok(grants > 2, 'the new result was admitted inside the old measurement');
   assert.match(textRows(f.render(node)), /← Replaced reentered\.ts/u);
   node.setExpanded(false);
   const preview = textRows(f.render(node));
   assert.match(preview, /← Replaced reentered\.ts/u);
   assert.match(preview, /LATEST_CLASS/u);
+  assert.deepEqual(f.geometryFacts, [{ digits: 1, mixed: true }], 'the superseded add-only result cannot supply geometry to the latest preview');
 });
 
-test('a validated file class survives a later measurement refusal', t => {
+test('a validated file class survives a later measurement refusal', async t => {
   const f = reviewFixture(t), node = f.tool('write', { path: 'measured.ts', content: '' });
   const funding = f.sources.geometryFunding.bind(f.sources);
   let grants = 0;
@@ -172,16 +285,19 @@ test('a validated file class survives a later measurement refusal', t => {
     return current && { ...current, grant: (bytes: number) => ++grants === 1 ? current.grant(bytes) : undefined };
   });
   node.updateResult({ content: [], details: { patch: '@@ -0,0 +1 @@\n+VALID_SOURCE\n' } }, false);
+  f.render(node); await tick();
   assert.ok(grants > 1, 'the descriptor was admitted before a measurement grant was refused');
   const refused = textRows(f.render(node));
   assert.match(refused, /← Created measured\.ts/u, 'successful validation does not depend on measurement');
   assert.doesNotMatch(refused, /VALID_SOURCE/u);
+  assert.deepEqual(f.geometryFacts, [], 'refused display does not report reusable geometry');
   denial.mock.restore();
   node.setExpanded(true);
   node.setExpanded(false);
   const preview = textRows(f.render(node));
   assert.match(preview, /← Created measured\.ts/u);
   assert.match(preview, /VALID_SOURCE/u);
+  assert.deepEqual(f.geometryFacts, [{ digits: 1, mixed: false }], 'the accepted retry establishes geometry once');
 });
 
 test('replacing a call identity on the same native owner retires the old file facts', t => {
@@ -277,6 +393,7 @@ test('review F2: actual SDK preview refreshes same-object patch on invalidate an
   const f = reviewFixture(t), edit = f.tool('edit', { path: 'preview.ts' }, createEditToolDefinition('/tmp'));
   const details = { patch: '@@ -1 +1 @@\n-OLD_PREVIEW\n+FIRST_PREVIEW\n', diagnostics: [{ severity: 'error', message: 'HIDDEN_DIAGNOSTIC' }] };
   edit.updateResult({ content: [], details }, false);
+  f.render(edit); await tick();
   assert.match(textRows(f.render(edit)), /FIRST_PREVIEW/); await tick();
   const initial = f.counts();
   details.patch = '@@ -1 +1 @@\n-OLD_PREVIEW\n+REPLACED_PREVIEW\n'; edit.invalidate();
@@ -336,11 +453,12 @@ test('review F4: actual SDK malformed replacement delegates rejected mouse rathe
   f.mouse(edit, move); assert.equal(delegates, 1);
 });
 
-test('review F4: unsupported preview stays owned until click, then full native input delegates', t => {
+test('review F4: unsupported preview stays owned until click, then full native input delegates', async t => {
   const native = ToolExecutionComponent.prototype.handleMouse; let delegates = 0;
   t.mock.method(ToolExecutionComponent.prototype, 'handleMouse', function(this: InstanceType<typeof ToolExecutionComponent>, ...args: unknown[]) { delegates++; return Reflect.apply(native, this, args); });
   const f = reviewFixture(t), edit = f.tool('edit', { path: 'a.ts' }, createEditToolDefinition('/tmp'));
   edit.updateResult({ content: [], details: { patch: 'UNSUPPORTED_METADATA' } }, false);
+  f.render(edit); await tick();
   const preview = textRows(f.render(edit));
   assert.match(preview, /No saved file change details are available/);
   assert.doesNotMatch(preview, /geometry budget/);

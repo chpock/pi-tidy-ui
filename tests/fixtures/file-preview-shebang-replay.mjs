@@ -19,12 +19,11 @@ export async function assertPreviewShebangReplay({ mode, fixture, descriptor, sh
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
     const residue = 'OSC_PHYSICAL_SOURCE_ROW_71C';
-    // One physical hunk header leaves nine source rows in the ten-row window.
-    const topology = ['#!/usr/bin/python3', residue, 'print("TOPOLOGY_SOURCE")', ...Array.from({ length: 6 }, (_, i) => `pass # topology ${i}`)];
+    const topology = ['#!/usr/bin/python3', residue, 'print("TOPOLOGY_SOURCE")', ...Array.from({ length: 7 }, (_, i) => `pass # topology ${i}`)];
     const savedRows = [`${topology[0]}\u001b]8;;hidden`, `${residue}\u0007`, ...topology.slice(2), 'HIDDEN_TOPOLOGY_SOURCE_ROW', 'pass # tail 1', 'pass # tail 2'];
     const cases = [
       { id: 'valid', content }, { id: 'invalid', content: `\u001b[31m${content}` },
-      { id: 'topology', content: 'UNUSED_TOPOLOGY_ARGUMENT', details: { diff: `@@ -1,12 +1,12 @@\n${savedRows.map(row => ` ${row}`).join('\n')}` } },
+      { id: 'topology', content: 'UNUSED_TOPOLOGY_ARGUMENT', details: { diff: `@@ -0,0 +1,${savedRows.length} @@\n${savedRows.map(row => `+${row}`).join('\n')}` } },
       { id: 'envelope', content: 'UNUSED_ENVELOPE_ARGUMENT', details: { diff: '\u001b[31m@@ -1,1 +1,1 @@\n-before\n+ENVELOPE_MUST_NOT_BECOME_SOURCE' } },
     ];
     for (const entry of cases) {
@@ -49,6 +48,7 @@ export async function assertPreviewShebangReplay({ mode, fixture, descriptor, sh
     const visible = body(shown).flatMap(tool => tool.lines).join('\n');
     assert.match(visible, /← Wrote preview-valid\.unknown/);
     assert.match(visible, /← Wrote preview-invalid\.unknown/);
+    assert.match(visible, /← Created preview-topology\.unknown/);
     assert.doesNotMatch(visible, /HIDDEN_PREVIEW_TAIL/);
     const physical = shown.screen.join('\n');
     assert.match(physical, new RegExp(residue), 'later physical source rows survive multiline terminal-sequence cleanup');
@@ -70,7 +70,7 @@ export async function assertPreviewShebangReplay({ mode, fixture, descriptor, sh
     // Row-local cleaning preserves this incomplete OSC's visible tail, as in full views.
     const expectedTopology = ['#!/usr/bin/python3idden', ...topology.slice(1)].join('\n');
     for (const source of topologySources) {
-      assert.equal(source.text, expectedTopology, 'one original header and nine source rows exhaust the physical prefix');
+      assert.equal(source.text, expectedTopology, 'only the ten physical source rows enter the preview; the header takes no row');
       assert.equal(source.hint.language, undefined, 'per-row cleaning cannot repair the original control-bearing hint');
     }
     assert.equal(offered.some(source => source.hint?.path === 'preview-envelope.unknown'), false, 'an unsupported raw envelope starts no SOURCE work');

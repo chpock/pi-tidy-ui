@@ -10,11 +10,11 @@ import xterm from "@xterm/headless";
 import { Container, visibleWidth } from "@earendil-works/pi-tui";
 import { ToolExecutionComponent as NativeToolExecution, createWriteToolDefinition, createWriteTool, highlightCode, getLanguageFromPath } from "@earendil-works/pi-coding-agent";
 import { describeArgs } from "../../../src/index.ts";
-import { fileCardFixture as renderFileCard } from "../../fixtures/prepared-card.ts";
+import { fileCardFixture as renderFileCard, preparedCard } from "../../fixtures/prepared-card.ts";
 import { cardGeometry } from "../../../src/card-frame.ts";
 import { measureFileCard } from '../../fixtures/file-card-reference.ts';
 import { prepareFileCard } from '../../../src/cards/file-input.ts';
-import { prepareFileToolCall } from '../../fixtures/tool-adapters/reader-fixture.ts';
+import { fileToolReaderFixture, prepareFileToolCall } from '../../fixtures/tool-adapters/reader-fixture.ts';
 import { generateDiffString, generateUnifiedPatch } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/edit-diff.js";
 import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { Root, Tool, color, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../fixtures/sdk-contract-support.ts";
@@ -140,51 +140,23 @@ test("write validates both metadata formats and classifies globally before conte
   });
 });
 
-test("write preview only consumes a bounded raw prefix and never claims a partial change class", () => {
-  const lines = Array.from({ length: 20 }, (_, i) => `+${i + 1} const visible_${i + 1} = ${i + 1};`).join("\n");
-  const metadata = lines + "\n-21 const hidden_removed = 21;\n+22 HIDDEN_SUFFIX";
-  const node = { toolName: "write", args: { path: "example.ts", content: metadata }, isPartial: false, result: { details: { diff: metadata } } };
-  const preview = prepareFileToolCall(node, true, "preview")!;
-  assert.equal(preview.view.label, "Write");
-  assert.equal(preview.view.preview, true);
-  assert.equal(preview.view.omitted, true);
-  assert.equal(preview.view.lines.length, 10);
-  assert.ok(preview.view.lines.some(line => "logical" in line && line.logical.includes("visible_1")));
-  assert.ok(preview.view.lines.every(line => !("logical" in line) || !line.logical.includes("HIDDEN")));
-  assert.match(preview.view.note ?? "", /Preview is limited to a bounded source prefix/);
-  assert.doesNotMatch(preview.view.note ?? "", /hidden_removed/);
-  const short = prepareFileToolCall({ toolName: "write", args: { path: "short.ts", content: "const small = 1;" }, isPartial: false,
-    result: { details: { diff: "+1 const small = 1;" } } }, true, "preview")!;
-  assert.equal(short.view.omitted, false);
-  assert.doesNotMatch(short.view.note ?? "", /Preview is limited to a bounded source prefix/);
-  const full = prepareFileToolCall(node, true, "full")!;
-  assert.equal(full.view.label, "Replaced", "full presentation keeps complete supplied-diff classification");
-  assert.ok(full.view.lines.some(line => "logical" in line && line.kind === "-" && line.logical.includes("hidden_removed")));
-
-  const oversized = prepareFileToolCall({ ...node, args: { path: "oversized.ts", content: "VISIBLE\n" + "x".repeat(9000) + "\nHIDDEN_FIRST_ROW_TAIL" }, result: { details: undefined } }, true, "preview")!;
-  assert.equal(oversized.view.label, "Write");
-  assert.equal(oversized.view.omitted, true);
-  assert.equal(oversized.view.lines.length, 1, "only the complete row before the oversized row is retained");
-  assert.ok(oversized.view.lines.every(line => !("logical" in line) || !line.logical.includes("HIDDEN")));
-
-  const exact = prepareFileToolCall({ ...node, args: { path: "exact.ts", content: Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n") }, result: { details: undefined } }, true, "preview")!;
-  assert.equal(exact.view.omitted, false, "exactly ten complete rows are not reported as truncated");
-  assert.equal(exact.view.lines.length, 10);
-  const oneExtra = prepareFileToolCall({ ...node, args: { path: "eleven.ts", content: Array.from({ length: 11 }, (_, i) => `line ${i + 1}`).join("\r\n") }, result: { details: undefined } }, true, "preview")!;
-  assert.equal(oneExtra.view.omitted, true);
-  assert.equal(oneExtra.view.lines.length, 10);
-  assert.ok(oneExtra.view.lines.every(line => !("logical" in line) || !line.logical.includes("line 11")));
-  const wideFirstRow = prepareFileToolCall({ ...node, args: { path: "wide.ts", content: "x".repeat(8193) }, result: { details: undefined } }, true, "preview")!;
-  assert.equal(wideFirstRow.view.omitted, true);
-  assert.equal(wideFirstRow.view.lines.length, 0, "an incomplete first row is never presented");
-  const cleanSource = prepareFileToolCall({ ...node, args: { path: "clean.ts", content: 'const\tname = "👩‍💻 λ";\r\n\x1b[31mconst color = 1;\x1b[0m\u0007\r\n' }, result: { details: undefined } }, false, "preview")!;
-  const firstCleanLine = cleanSource.view.lines[0];
-  assert.ok(firstCleanLine && firstCleanLine.kind !== "gap", "first clean source row should be renderable");
-  assert.equal(firstCleanLine.logical, 'const\tname = "👩‍💻 λ";');
-  assert.equal(firstCleanLine.text, 'const   name = "👩‍💻 λ";', "terminal painting expands the logical tab to its cell width");
-  const secondCleanLine = cleanSource.view.lines[1];
-  assert.ok(secondCleanLine && secondCleanLine.kind !== "gap", "second clean source row should be renderable");
-  assert.equal(secondCleanLine.logical, "const color = 1;");
+test('write preview uses the exact saved classification and reports only real body overflow', () => {
+  const lines = Array.from({ length: 20 }, (_, i) => `+${i + 1} visible_${i + 1}`).join('\n');
+  const result = { details: { diff: lines + '\n-21 hidden_removed\n+22 HIDDEN_SUFFIX' } };
+  const reader = fileToolReaderFixture({ toolName: 'write', args: { path: 'example.ts', content: '' }, result });
+  const output = (reader: ReturnType<typeof fileToolReaderFixture>) => preparedCard({ kind: 'file', reader,
+    diagnostics: false, viewMode: 'preview', revision: 1, sourceRevision: 1, serviceRevision: 1, palette: 1, mode: 'truecolor' }, 80, nativeTheme);
+  const preview = output(reader);
+  assert.match(preview.rows.map(plain).join('\n'), /← Replaced example\.ts/);
+  assert.equal(preview.rows.filter(row => row.includes('visible_')).length, 10);
+  assert.doesNotMatch(preview.rows.map(plain).join('\n'), /hidden_removed|HIDDEN_SUFFIX/);
+  assert.equal(preview.expandable, true);
+  for (const count of [10, 11]) {
+    const content = Array.from({ length: count }, (_, i) => `source_line_${i + 1}_end`).join('\r\n');
+    const body = output(fileToolReaderFixture({ toolName: 'write', args: { path: 'lines.ts', content }, result: { content: [] } }));
+    assert.equal(body.rows.filter(row => row.includes('source_line_')).length, 10);
+    assert.equal(body.expandable, count > 10);
+  }
 });
 
 test("write plain source preserves all rows, whitespace, Unicode and filename syntax without diff paint", async () => {
@@ -226,7 +198,7 @@ test("write plain source preserves all rows, whitespace, Unicode and filename sy
   }
 });
 
-test("write metadata/native/compact/image/hidden guards remain authoritative in every lifecycle phase", () => {
+test("write metadata/native/compact/image/hidden guards remain authoritative in every lifecycle phase", async () => {
   const states: [Tool["result"], boolean][] = [[undefined, true], [{ content: [], details: { diff: "+1 PROPOSED" } }, true],
     [{ content: [], isError: true, details: { diff: "+1 STALE" } }, false], [{ content: [], details: { diff: "+1 FINAL" } }, false]];
   for (const [result, partial] of states) for (const guard of ["native", "expanded", "image", "hidden", "compact"]) {
@@ -260,6 +232,7 @@ test("write metadata/native/compact/image/hidden guards remain authoritative in 
   try {
     assert.deepEqual(hidden.render(80), [], 'the self-shell remains hidden at widths where its native render is empty');
     assert.equal(follower.render(80)[0], " → read a.txt");
+    hidden.render(24); await new Promise<void>(resolve => setImmediate(resolve));
     const visible = hidden.render(24).map(plain).join('\n');
     assert.match(visible, /Wrote example\.ts/);
     assert.match(visible, /HIDDEN/);
@@ -287,7 +260,7 @@ test("write failure skips metadata/payload, uses only error paint and tears down
   } finally { controller.restore(); }
 });
 
-test("write measurement and rejected clicks never build source and repeated body renders stay warm",  (t) => {
+test("write measurement and rejected clicks never build source and repeated body renders stay warm", async (t) => {
   const tool = new Tool("write", { path: "example.ts", content: "LONG_SOURCE_" + "x".repeat(1000) }), follower = new Tool();
   const { root, controller } = setup([tool, follower]);
   const segments = t.mock.method(Intl.Segmenter.prototype, "segment");
@@ -298,6 +271,7 @@ test("write measurement and rejected clicks never build source and repeated body
     for (const event of [{ ...mouse(1), button: "right" as const }, { ...mouse(1), type: "move" as const }, { ...mouse(1), type: "wheel" as const }]) tool.handleMouse(event);
     assert.ok(!segments.mock.calls.some(call => String(call.arguments[0]).startsWith("LONG_SOURCE_")));
     assert.equal(controller.cacheStats().builds, builds);
+    tool.render(80); await new Promise<void>(resolve => setImmediate(resolve));
     const ordinary = controller.cacheStats().ordinary.builds;
     tool.render(80); const bodyBuilds = controller.cacheStats().builds;
     tool.render(80); assert.equal(controller.cacheStats().cards.entries, 1); assert.equal(controller.cacheStats().builds, bodyBuilds);

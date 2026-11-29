@@ -43,6 +43,7 @@ export type FileInputSnapshot = { reader: FileToolReader; source: FileSourceSnap
 export type ToolSyntaxState = {
   attempt: number; revision: number; sourceRevision: number; serviceRevision: number; identity: unknown[]; service: unknown[];
   fileInput?: FileInputSnapshot;
+  previewSize?: { width: number; padding: number };
   palette?: number; paletteColors?: WeakRef<object>; mode?: TerminalColorMode; complete: boolean; live: boolean; applied: boolean; paused?: boolean; owned?: boolean;
   refreshPending?: boolean; refreshToken?: object; refused?: boolean; paintRetry?: boolean;
   unreflected?: 'refresh' | 'bash-update';

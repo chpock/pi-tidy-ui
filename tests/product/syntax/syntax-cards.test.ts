@@ -13,7 +13,6 @@ import { highlightCode } from '@earendil-works/pi-coding-agent';
 import { getThemeByName, initTheme, setThemeInstance } from '../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
 import { CardSources, type CardPreparation, type CardSourceHost, type SyntaxCardClient } from '../../../src/syntax/cards.ts';
 import type { CardDisplayInput } from '../../../src/cards/display-input.ts';
-import { filePreviewSource } from '../../../src/cards/file-input.ts';
 import type { PreparedCard, ReadyCardPaint, FlatRangeReader } from '../../../src/rendering/card-values.ts';
 import { DataBudget, DataCharge } from '../../../src/resources/data-budget.ts';
 import type { DiagnosticSink } from '../../../src/diagnostics.ts';
@@ -115,7 +114,11 @@ function fixture(ready = false, options: SourceExecutionOptions = {}, maxBookkee
   const createConsumer = () => new CardSources(client, host, { maxBookkeepingBytes });
   cards = createConsumer();
   const updateConsumer = (consumer: CardSources<Owner>, owner: Owner, input: CardDisplayInput) => {
-    trackOwner(owner); const current = { ...input, palette: paletteRevision }; owner.input = current; return consumer.updateDisplay(owner, current);
+    trackOwner(owner);
+    const current = input.kind === 'file' && input.viewMode === 'preview'
+      ? { ...input, previewSize: input.previewSize ?? { width: 80, padding: 1 }, palette: paletteRevision }
+      : { ...input, palette: paletteRevision };
+    owner.input = current; return consumer.updateDisplay(owner, current);
   };
   const f = { env, calls, sources, cards, runtime, paletteInputs, sampled, createConsumer,
     updateConsumer,
@@ -319,28 +322,100 @@ test('file preview identity separates bounded excerpts from full saved-file prep
   if (modeOwner.input?.kind === 'file') assert.equal(modeOwner.input.reader.argsRef.content, fullSource, 'the original full call data stays with the live owner');
 });
 
-test('real mixed preview stays unified and keeps its click hint after the bounded-source note', async () => {
+test('a wide mixed preview pairs both sides and uses one overflow hint', async () => {
   const f = fixture(), owner: Owner = {};
   const changes = Array.from({ length: 12 }, (_, i) => `-const old_preview_${i} = ${i};\n+const new_preview_${i} = ${i + 1};`).join('\n');
-  const input = { ...edited(`@@ -1,12 +1,12 @@\n${changes}`), viewMode: 'preview' as const };
+  const input = { ...edited(`@@ -1,12 +1,12 @@\n${changes}`), viewMode: 'preview' as const, previewSize: { width: 160, padding: 1 } };
   f.use(owner, input); await settle();
   const funding = f.sources.geometryFunding()!;
   const retainedBeforeLayout = funding.budget.stats().retainedBytes;
   inspect(f, owner, (display, preparedPaint) => {
     assert.equal(display.kind, 'file'); if (display.kind !== 'file') throw Error('missing file preview');
-    assert.equal(display.preview, true); assert.equal(display.omitted, true); assert.ok(display.note);
+    assert.equal(display.preview, true); assert.equal(display.omitted, true);
     const layout = layoutCard(display, { width: 160 }, funding)!;
     const painted = layout.paint(display, preparedPaint, funding)!;
     const visible = rowsFromLayout(painted).map(stripVTControlCharacters);
     const oldRow = visible.findIndex(row => row.includes('old_preview_0'));
     const newRow = visible.findIndex(row => row.includes('new_preview_0'));
-    assert.ok(oldRow >= 0 && newRow >= 0 && oldRow !== newRow, `wide bounded edit previews remain unified instead of using split columns:\n${visible.join('\n')}`);
-    assert.ok(visible.some(row => row.includes('Preview is limited')), `the prepared bounded note remains visible:\n${visible.join('\n')}`);
+    assert.ok(oldRow >= 0 && oldRow === newRow, `the same pair occupies one physical row:\n${visible.join('\n')}`);
     assert.ok(visible.some(row => row.includes('Click to expand')), `visual overflow gets a separate literal expansion hint:\n${visible.join('\n')}`);
     assert.ok(visible.filter(row => /(?:old|new)_preview_\d/u.test(row)).length <= 10);
     painted.dispose(); layout.dispose();
   });
   assert.equal(funding.budget.stats().retainedBytes, retainedBeforeLayout, 'direct scene layout releases only its new geometry receipts');
+});
+
+test('split preview replaces provisional context measurements and reuses the funded geometry on resize', async () => {
+  const f = fixture(), owner: Owner = {};
+  f.env.enabled = false; f.sources.setEnabled(false);
+  const long = 'SHARED_CONTEXT_' + 'x'.repeat(1600);
+  const input = { ...edited(`@@ -1,2 +1,2 @@\n ${long}\n-old\n+new`), viewMode: 'preview' as const };
+  const budget = f.sources.geometryFunding()!.budget;
+  let revision = 0;
+  const at = async (width: number) => {
+    f.use(owner, { ...input, revision: ++revision, previewSize: { width, padding: 1 } });
+    await settle();
+    inspect(f, owner, display => {
+      assert.equal(display.kind, 'file');
+      if (display.kind === 'file') assert.equal(display.previewGeometry?.width, width);
+    });
+    return budget.stats().retainedBytes;
+  };
+  await at(122); // Each context row uses two unequal pane widths here.
+  const unified = await at(120);
+  const split = await at(122);
+  for (let i = 0; i < 3; i++) {
+    assert.equal(await at(120), unified);
+    assert.equal(await at(122), split);
+  }
+  f.cards.remove(owner);
+  await settle();
+  // The fixture's disposal checks also verify that no superseded receipt leaked.
+});
+
+test('growing a split preview does not classify its unchanged side again', async () => {
+  const f = fixture(), owner: Owner = {};
+  f.env.enabled = false; f.sources.setEnabled(false);
+  const old = 'const OLD_VALUE = ' + 'x'.repeat(2400), next = 'const NEW_VALUE = 1;';
+  const input = { ...edited(`-1 ${old}\n+1 ${next}`), viewMode: 'preview' as const };
+  f.use(owner, { ...input, previewSize: { width: 121, padding: 1 } }); await settle();
+  assert.equal(f.env.classifications.length, 2);
+  const first = f.env.classifications.find(text => text.startsWith('const OLD_VALUE'))!;
+  assert.ok(first.length < old.length && old.startsWith(first));
+  assert.ok(f.env.classifications.includes(next));
+
+  f.use(owner, { ...input, revision: 2, previewSize: { width: 141, padding: 1 } }); await settle();
+  assert.equal(f.env.classifications.length, 3, 'only the side whose admitted text grew is passed to Pi again');
+  const grown = f.env.classifications[2]!;
+  assert.ok(grown.length > first.length && grown.length < old.length && old.startsWith(grown));
+  assert.equal(f.env.classifications.filter(text => text === next).length, 1);
+  f.cards.useful(owner, 2); await settle();
+  assert.equal(f.env.classifications.length, 3, 'a settled view does not classify either side on reuse');
+});
+
+test('preview submits hidden preceding comment context without measuring or displaying it', async t => {
+  const f = fixture(), owner = {};
+  f.env.enabled = false; f.sources.setEnabled(false);
+  const context = ['/* HIDDEN_COMMENT_START', ...Array.from({ length: 6 }, (_, i) => `comment_context_${i}`)];
+  const patch = ['@@ -1,8 +1,8 @@', ...context.map(row => ` ${row}`), '-old_comment_end */', '+new_comment_end */'].join('\n');
+  const original = Intl.Segmenter.prototype.segment;
+  let hidden = 0;
+  t.mock.method(Intl.Segmenter.prototype, 'segment', function(this: Intl.Segmenter, value: string) {
+    if (value.includes('HIDDEN_COMMENT_START')) hidden++;
+    return original.call(this, value);
+  });
+  f.use(owner, { ...edited(patch), viewMode: 'preview' });
+  await settle();
+  inspect(f, owner, display => {
+    assert.equal(display.kind, 'file'); if (display.kind !== 'file') return;
+    const text = display.rows.map(row => row.region?.text).join('\n');
+    assert.doesNotMatch(text, /HIDDEN_COMMENT_START|comment_context_2/);
+    assert.match(text, /comment_context_3/);
+    assert.match(text, /new_comment_end/);
+  });
+  assert.equal(hidden, 0);
+  assert.ok(f.env.classifications.includes([...context, 'old_comment_end */'].join('\n')));
+  assert.ok(f.env.classifications.includes([...context, 'new_comment_end */'].join('\n')));
 });
 
 test('funding refusal cold-discards a full file view without unregistering same-index execution authority', async () => {
@@ -1026,35 +1101,14 @@ test('cards successful write and logical file preparation reuse existing saved d
 });
 
 
-test('file preview collects complete physical rows within the original UTF-16 limit', () => {
-  assert.deepEqual(filePreviewSource('a\r\nb\rc\nTAIL', 7), { text: 'a\nb\nc', omitted: true });
-  assert.deepEqual(filePreviewSource('a\r\nTAIL', 2), { text: 'a', omitted: true }, 'a CR at the cut is a row terminator');
-  assert.deepEqual(filePreviewSource('a\n\nxyz', 4, 2), { text: 'a', omitted: true });
-  assert.deepEqual(filePreviewSource('a\n\n\nxyz', 5, 2), { text: 'a\n', omitted: true });
-  assert.deepEqual(filePreviewSource('🦊TAIL', 1), { text: '', omitted: true }, 'never show a cut surrogate or incomplete row');
-  assert.deepEqual(filePreviewSource('a\nb\n', 4, 2), { text: 'a\nb', omitted: false });
-  assert.deepEqual(filePreviewSource('a\nb\n\n', 5, 2), { text: 'a\nb', omitted: true });
-  const prefix = 'a\n'.repeat(10), source = prefix + 'X'.repeat(30000);
-  const read = String.prototype.charCodeAt;
-  let units = 0, preview: ReturnType<typeof filePreviewSource>;
-  String.prototype.charCodeAt = function(index: number) {
-    if (String(this) === source) units++;
-    return read.call(this, index);
-  };
-  try { preview = filePreviewSource(source); } finally { String.prototype.charCodeAt = read; }
-  assert.deepEqual(preview, { text: prefix.slice(0, -1), omitted: true });
-  assert.equal(units, prefix.length, 'after the tenth complete row the collector does not inspect the long eleventh row');
-});
-
-test('file preview accounting and row construction never scan beyond the raw source or diff prefix', () => {
+test('saved diff validation projects ten rows without measuring a much larger diff or unused write input', () => {
   const f = fixture(), owner = {};
   const source = 'VISIBLE_SOURCE\n' + 'x'.repeat(16_384) + '\nHIDDEN_SOURCE_SUFFIX';
   const diff = Array.from({ length: 1200 }, (_, i) => `+${i + 1} visible_${i + 1}`).join('\n') + '\n+1201 HIDDEN_DIFF_SUFFIX';
-  const original = String.prototype.charCodeAt; let sourceReads = 0, diffReads = 0;
-  String.prototype.charCodeAt = function(index: number) {
-    if (this.length === source.length) sourceReads++;
-    if (this.length === diff.length) diffReads++;
-    return original.call(this, index);
+  const original = Intl.Segmenter.prototype.segment; let hiddenMeasurements = 0;
+  Intl.Segmenter.prototype.segment = function(value: string) {
+    if (/HIDDEN_|VISIBLE_SOURCE|visible_11\b/.test(value)) hiddenMeasurements++;
+    return original.call(this, value);
   };
   try {
     const input = withFileCall({ ...written(source), viewMode: 'preview' as const },
@@ -1066,10 +1120,9 @@ test('file preview accounting and row construction never scan beyond the raw sou
       assert.ok(display.rows.some(row => row.region?.text.includes('visible_1')));
       assert.ok(display.rows.every(row => !row.region?.text.includes('HIDDEN')));
     });
-    assert.ok(sourceReads <= 2 * 8192, `source accounting read ${sourceReads} code units`);
-    assert.ok(diffReads <= 2 * 8192, `diff accounting read ${diffReads} code units`);
+    assert.equal(hiddenMeasurements, 0);
     assert.equal(f.calls.length, 0, 'display preparation alone does not dispatch source work');
-  } finally { String.prototype.charCodeAt = original; f.cards.dispose(); }
+  } finally { Intl.Segmenter.prototype.segment = original; f.cards.dispose(); }
 });
 
 test('cards lifecycle cold native preparation has zero SOURCE STYLE and classifier demand', async () => {

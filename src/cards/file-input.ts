@@ -1,8 +1,9 @@
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { shebangLanguage } from './shebang-language.ts';
-import type { FileCardInput, FileChangeClass, FileLogicalLine as DiffLine, FileView, SourceFileView, PreparedFileCard } from './file-model.ts';
+import type { FileCardInput, FileChangeClass, FileDisplayLine as RawDiffLine, FileLogicalLine as DiffLine, FilePreviewBody, FilePreviewOrigin, FilePreviewRow, FileSide, SourceFileView, PreparedFileCard } from './file-model.ts';
 import { fileSources } from './file-sources.ts';
-import { cleanFileDisplayText as clean } from './file-display.ts';
+import { cleanFileDisplayText as clean, fileRowNumber, projectContext } from './file-display.ts';
+import { FILE_CARD_PREVIEW_ROWS } from '../rendering/file-geometry.ts';
 export const FILE_PREVIEW_MAX_UNITS = 8192;
 export const FILE_PREVIEW_MAX_ROWS = 10;
 
@@ -36,48 +37,37 @@ export function* sourceRows(diff: string, trimFinalNewline = false, maxRows = Nu
   }
 }
 
+type DecodedDiff = 'numbered' | 'unified' | 'inline';
+const newFormat = Symbol('unified diff follows');
+type DiffRows = Generator<RawDiffLine | typeof newFormat, DecodedDiff | undefined>;
+
 /** Numbered context uses old-file coordinates; the unified projection uses new-file coordinates. */
-function numberedDiff(diff: string, content: boolean, kinds: Set<" " | "+" | "-"> | undefined,
-  logicalOnly: boolean, maxRows: number, detectUnified = false): DiffLine[] | undefined {
-  const rows = sourceRows(diff, detectUnified, maxRows), result: DiffLine[] = [];
-  let delta = 0, collecting = kinds;
-  const unsupported = (row: string) => {
-    if (!detectUnified) return undefined;
-    // None of the prior valid numbered rows can start a unified hunk.
-    // An arbitrary preamble is allowed; continue from this row without rewinding.
-    function* remaining() { yield row; yield* rows; }
-    kinds?.clear();
-    return unifiedDiff(remaining(), content, kinds, logicalOnly, false);
-  };
-  for (const row of rows) {
-    if (/^ +\.\.\.$/u.test(row)) { if (content) result.push({ kind: "gap" }); continue; }
-    const match = /^([ +\-]) *(\d+) (.*)$/u.exec(row);
-    if (!match) return unsupported(row);
-    const kind = match[1] as " " | "+" | "-", number = Number(match[2]);
-    if (!validNumber(number) || number < 1 || (kind === " " && (!validNumber(number + delta) || number + delta < 1))) return unsupported(row);
-    if (collecting) {
-      collecting.add(kind);
-      // A removal settles the type, but the remaining rows must still validate.
-      if (kind === '-') collecting = undefined;
+function* numberedDiff(diff: string, detect: boolean): DiffRows {
+  const remaining = sourceRows(diff, detect);
+  let delta = 0;
+  for (const row of remaining) {
+    if (/^ +\.\.\.$/u.test(row)) { yield { kind: 'gap' }; continue; }
+    const match = /^([ +\-]) *(\d+) (.*)$/u.exec(row), kind = match?.[1] as ' ' | '+' | '-' | undefined;
+    const number = Number(match?.[2]);
+    if (!kind || !validNumber(number) || number < 1 || (kind === ' ' && (!validNumber(number + delta) || number + delta < 1))) {
+      if (!detect) return undefined;
+      // Rows already accepted as numbered cannot contain a hunk header.
+      // In a unified input those rows are a preamble, not part of the diff.
+      yield newFormat;
+      function* tail() { yield row; yield* remaining; }
+      return yield* unifiedDiff(tail());
     }
-    if (content) {
-      const old = kind !== "+" ? number : undefined, next = kind === " " ? number + delta : kind === "+" ? number : undefined;
-      const line = match[3]!;
-      const candidate = old === 1 || next === 1 ? shebangLanguage(line) : undefined;
-      result.push({ kind, ...sourceText(line, logicalOnly), old, next, ...(candidate ? { languageHint: candidate } : {}) });
-    }
-    if (kind === "+") delta++;
-    if (kind === "-") delta--;
+    const old = kind !== '+' ? number : undefined, next = kind === ' ' ? number + delta : kind === '+' ? number : undefined;
+    yield { kind, text: match![3]!, old, next };
+    if (kind === '+') delta++;
+    if (kind === '-') delta--;
   }
-  // Detection skipped the terminal empty row in case this was unified.
-  if (detectUnified && (diff.endsWith('\n') || diff.endsWith('\r'))) return undefined;
-  return result;
+  if (detect && (diff.endsWith('\n') || diff.endsWith('\r'))) return undefined;
+  return 'numbered';
 }
 
 /** Accept single-file unified patches only, and validate hunk counts before painting any edits. */
-function unifiedDiff(rows: Iterable<string>, content: boolean, kinds: Set<" " | "+" | "-"> | undefined,
-  logicalOnly: boolean, allowIncomplete: boolean): DiffLine[] | undefined {
-  const result: DiffLine[] = [];
+function* unifiedDiff(rows: Iterable<string>): DiffRows {
   let old = 0, next = 0, oldRemaining = 0, newRemaining = 0, hunks = 0;
   for (const row of rows) {
     const header = row[0] === '@' ? /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?:.*)$/u.exec(row) : null;
@@ -96,56 +86,65 @@ function unifiedDiff(rows: Iterable<string>, content: boolean, kinds: Set<" " | 
     if (kind !== " " && kind !== "+" && kind !== "-") return undefined;
     if (kind !== "+" && --oldRemaining < 0) return undefined;
     if (kind !== "-" && --newRemaining < 0) return undefined;
-    if (kinds) {
-      kinds.add(kind);
-      // A removal settles the type, but the remaining rows must still validate.
-      if (kind === '-') kinds = undefined;
-    }
-    if (content) {
-      const text = row.slice(1), oldLine = kind !== "+" ? old : undefined, nextLine = kind !== "-" ? next : undefined;
-      const candidate = oldLine === 1 || nextLine === 1 ? shebangLanguage(text) : undefined;
-      result.push({ kind, ...sourceText(text, logicalOnly), old: oldLine, next: nextLine, hunk: hunks, ...(candidate ? { languageHint: candidate } : {}) });
-    }
+    yield { kind, text: row.slice(1), old: kind !== '+' ? old : undefined,
+      next: kind !== '-' ? next : undefined, hunk: hunks };
     if (kind !== "+") old++;
     if (kind !== "-") next++;
   }
-  return hunks && (allowIncomplete || !oldRemaining && !newRemaining) ? result : undefined;
+  return hunks && !oldRemaining && !newRemaining ? 'unified' : undefined;
+}
+
+function* readSavedDiff(saved: FileCardInput['saved']): DiffRows {
+  if (!saved) return 'inline';
+  if (typeof saved.value !== 'string') return undefined;
+  if (saved.value === '') return saved.format === 'unified' ? 'unified' : 'numbered';
+  return saved.format === 'unified' ? yield* unifiedDiff(sourceRows(saved.value, true)) : yield* numberedDiff(saved.value, saved.format === 'detect');
+}
+
+function collectSavedDiff<T>(saved: FileCardInput['saved'], collect: (rows: Iterable<RawDiffLine>) => T): { format: DecodedDiff; value: T } | undefined {
+  const source = readSavedDiff(saved);
+  let format: DecodedDiff | undefined, restart = false;
+  function* rows() {
+    let row = source.next();
+    while (!row.done) {
+      if (row.value === newFormat) { restart = true; return; }
+      yield row.value; row = source.next();
+    }
+    format = row.value;
+  }
+  try {
+    let value = collect(rows());
+    if (restart) value = collect(rows());
+    return format ? { format, value } : undefined;
+  } finally { source.return(undefined); }
+}
+
+function materializeRow(line: RawDiffLine, logicalOnly: boolean): DiffLine {
+  if (line.kind === 'gap') return line;
+  const candidate = line.old === 1 || line.next === 1 ? shebangLanguage(line.text) : undefined;
+  return { ...line, ...sourceText(line.text, logicalOnly), ...(candidate ? { languageHint: candidate } : {}) };
 }
 
 /** Validation-only calls collect no source rows and do no cleaning, segmentation or highlighting. */
 function savedDiff(saved: FileCardInput['saved'], failed: boolean, content = true, kinds?: Set<" " | "+" | "-">,
-  logicalOnly = false, maxRows = Number.POSITIVE_INFINITY, allowIncomplete = false): DiffLine[] | "inline" | undefined {
-  if (failed) return "inline";
-  if (!saved) return "inline";
-  if (typeof saved.value !== 'string') return undefined;
-  if (saved.value === '') return [];
-  return saved.format === 'unified' ? unifiedDiff(sourceRows(saved.value, true, maxRows), content, kinds, logicalOnly, allowIncomplete)
-    : numberedDiff(saved.value, content, kinds, logicalOnly, maxRows, saved.format === 'detect');
+  logicalOnly = false): DiffLine[] | 'inline' | undefined {
+  if (failed) return 'inline';
+  const result = collectSavedDiff(saved, lines => {
+    const rows: DiffLine[] = [];
+    kinds?.clear();
+    let remainingKinds = kinds;
+    for (const line of lines) {
+      if (remainingKinds && line.kind !== 'gap') {
+        remainingKinds.add(line.kind);
+        if (line.kind === '-') remainingKinds = undefined;
+      }
+      if (content) rows.push(materializeRow(line, logicalOnly));
+    }
+    return rows;
+  });
+  return result?.format === 'inline' ? 'inline' : result?.value;
 }
 type PreviewText = { text: string; omitted: boolean };
-export function filePreviewSource(source: string, maxUnits = FILE_PREVIEW_MAX_UNITS, maxRows = FILE_PREVIEW_MAX_ROWS): PreviewText {
-  const end = Math.min(maxUnits, source.length), clipped = source.length > end;
-  const rows: string[] = [];
-  let start = 0;
-  for (let index = 0; index < end; index++) {
-    const code = source.charCodeAt(index);
-    if (code !== 13 && code !== 10) continue;
-    // After a raw-unit cut, the old prefix excludes a final empty row. Another
-    // complete line is enough to prove an empty row at the row limit stays.
-    if (rows.length === maxRows) return { text: rows.join("\n"), omitted: true };
-    rows.push(source.slice(start, index));
-    if (code === 13 && index + 1 < end && source.charCodeAt(index + 1) === 10) index++;
-    start = index + 1;
-    if (rows.length === maxRows && (!clipped || rows.at(-1) !== ""))
-      return { text: rows.join("\n"), omitted: clipped || start < end };
-  }
-  if (clipped && rows.at(-1) === "") rows.pop();
-  if (!clipped && (start < end || end === 0)) {
-    if (rows.length === maxRows) return { text: rows.join("\n"), omitted: true };
-    rows.push(source.slice(start, end));
-  }
-  return { text: rows.join("\n"), omitted: clipped };
-}
 export function filePreviewText(source: string, maxUnits = FILE_PREVIEW_MAX_UNITS, maxRows = FILE_PREVIEW_MAX_ROWS): PreviewText {
   // Pending display excerpts select cleaned rows rather than raw source rows.
   const bounded = clean(source.slice(0, maxUnits).replace(/\r\n?/gu, "\n")), clipped = source.length > maxUnits;
@@ -154,39 +153,121 @@ export function filePreviewText(source: string, maxUnits = FILE_PREVIEW_MAX_UNIT
   const rows = Array.from(sourceRows(complete, true, maxRows + 1));
   return { text: rows.slice(0, maxRows).join("\n"), omitted: clipped || rows.length > maxRows };
 }
-function previewRows(source: string, logicalOnly: boolean): DiffLine[] {
-  if (!source) return [];
-  const lines: DiffLine[] = []; let next = 1;
-  for (const text of sourceRows(source, false, FILE_PREVIEW_MAX_ROWS + 1)) {
-    const candidate = next === 1 ? shebangLanguage(text) : undefined;
-    lines.push({ kind: " ", ...sourceText(text, logicalOnly), next: next++, ...(candidate ? { languageHint: candidate } : {}) });
+/** A physical row or a split pair occupies at least one visual row. The two
+ * candidate prefixes therefore never retain more than the visual budget allows. */
+function collectPreview(lines: Iterable<FilePreviewRow>, paired: boolean, digits?: number) {
+  const unified: FilePreviewRow[] = [], split: FilePreviewRow[] = [];
+  const limit = FILE_CARD_PREVIEW_ROWS;
+  let count = 0, pairs = 0, removed = 0, added = 0, hunk: number | undefined, max = 1;
+  for (const line of lines) {
+    if (digits === undefined) max = Math.max(max, fileRowNumber(line));
+    if (count <= limit && count++ < limit) unified.push(line);
+    if (!paired || pairs > limit) continue;
+    if (line.kind === '+' || line.kind === '-') {
+      if (hunk !== line.hunk) { pairs += Math.max(removed, added); added = removed = 0; hunk = line.hunk; }
+      const index = line.kind === '+' ? added++ : removed++;
+      if (pairs + index < limit) split.push(line);
+    } else {
+      pairs += Math.max(removed, added); added = removed = 0; hunk = undefined;
+      if (pairs++ < limit) split.push(line);
+    }
   }
-  return lines;
+  return { unified, split: paired ? split : undefined, digits: digits ?? String(max).length, moreUnified: count > limit, moreSplit: pairs + Math.max(removed, added) > limit };
 }
-function previewPresentation(input: FileCardInput, logicalOnly: boolean): SourceFileView | undefined {
-  if (!input.complete || input.failed) return undefined;
-  let lines: DiffLine[] = [], omitted = true, mode: FileView["mode"] = "diff";
-  const useContent = input.kind === 'write' && (input.truncated === true || !input.saved);
-  if (useContent) {
+
+function* codeRows(text: string, knownDigits?: number): Generator<FilePreviewRow> {
+  if (!text) return;
+  let next = 1, previous: FilePreviewOrigin | undefined;
+  const limit = knownDigits === undefined ? undefined : FILE_CARD_PREVIEW_ROWS + 1;
+  for (const row of sourceRows(text, false, limit)) {
+    if (previous) previous.more = true;
+    const index = next - 1;
+    previous = index <= FILE_CARD_PREVIEW_ROWS ? { index: 0, depth: index } : undefined;
+    yield { kind: ' ', text: row, next: next++, index, origins: previous ? { next: previous } : undefined };
+  }
+}
+
+function writeChange(add: boolean, remove: boolean, context: boolean): FileChangeClass {
+  return remove ? 'Replaced' : !add ? 'Wrote' : context ? 'Edited' : 'Created';
+}
+
+function previewCard(input: FileCardInput): PreparedFileCard | undefined {
+  if (input.failed || !input.complete || input.kind === 'edit' && !input.saved) return undefined;
+  const geometry = input.knownGeometry;
+  let label: FileChangeClass = 'Wrote', mode: SourceFileView['mode'] = 'code', previewBody: FilePreviewBody;
+  let oldLanguage: string | undefined, nextLanguage: string | undefined;
+  if (input.kind === 'write' && (input.truncated === true || input.knownChange === 'Wrote' || !input.saved)) {
     if (typeof input.content !== 'string') return undefined;
-    const bounded = filePreviewSource(input.content), parsed = previewRows(bounded.text, logicalOnly);
-    omitted = bounded.omitted || parsed.length > FILE_PREVIEW_MAX_ROWS;
-    lines = parsed.slice(0, FILE_PREVIEW_MAX_ROWS); mode = "code";
+    const body = collectPreview(codeRows(input.content, geometry?.digits), false, geometry?.digits);
+    const first = body.unified[0];
+    nextLanguage = first && first.kind !== 'gap' ? shebangLanguage(first.text) : undefined;
+    previewBody = body;
   } else {
-    if (!input.saved || typeof input.saved.value !== 'string') return undefined;
-    const bounded = filePreviewSource(input.saved.value);
-    const saved = { ...input.saved, value: bounded.text };
-    const parsed = savedDiff(saved, false, true, undefined, logicalOnly, FILE_PREVIEW_MAX_ROWS, bounded.omitted);
-    if (!parsed || parsed === "inline") return undefined;
-    omitted = bounded.omitted;
-    lines = parsed;
+    const decoded = collectSavedDiff(input.saved, lines => {
+      let add = false, remove = false, context = false;
+      const classify = input.kind === 'write' && input.knownChange === undefined;
+      const collectCode = classify || input.knownChange === 'Created';
+      oldLanguage = nextLanguage = undefined;
+      // Created bodies use the code projection. Until the change facts settle,
+      // keep both candidate prefixes, not an array of every decoded row.
+      const code = { rows: [] as FilePreviewRow[], count: 0, max: 1 };
+      const previous: Partial<Record<FileSide, { line: number; origin: FilePreviewOrigin }>> = {};
+      function* both(): Generator<FilePreviewRow> {
+        let index = -1;
+        for (const line of lines) {
+          index++;
+          let row: FilePreviewRow = line;
+          if (line.kind === 'gap') previous.old = previous.next = undefined;
+          else {
+            const origins: Partial<Record<FileSide, FilePreviewOrigin>> = {};
+            for (const side of ['old', 'next'] as const) {
+              const position = line[side], prior = previous[side];
+              if (position === undefined) continue;
+              const continuous = prior && prior.line + 1 === position;
+              if (continuous) prior.origin.more = true;
+              const origin = continuous ? { index: prior.origin.index, depth: prior.origin.depth + 1 } : { index, depth: 0 };
+              origins[side] = origin; previous[side] = { line: position, origin };
+            }
+            row = { ...line, index, origins };
+            if (classify || !geometry) { add ||= row.kind === '+'; remove ||= row.kind === '-'; }
+            if (classify) context ||= row.kind === ' ';
+            if (row.old === 1 && oldLanguage === undefined) oldLanguage = shebangLanguage(row.text);
+            if (row.next === 1 && nextLanguage === undefined) nextLanguage = shebangLanguage(row.text);
+          }
+          if (collectCode && !context && !remove) {
+            if (code.count <= FILE_CARD_PREVIEW_ROWS && code.count++ < FILE_CARD_PREVIEW_ROWS) code.rows.push(row);
+            if (!geometry) code.max = Math.max(code.max, fileRowNumber(row));
+          }
+          yield row;
+        }
+      }
+      const diff = collectPreview(projectContext(both()), geometry?.mixed ?? true, geometry?.digits);
+      return { diff, code, add, remove, context };
+    });
+    if (!decoded) return undefined;
+    const { diff, code, add, remove, context } = decoded.value;
+    if (input.kind === 'edit') { label = 'Edited'; mode = decoded.format === 'inline' ? 'inline' : 'diff'; }
+    else label = input.knownChange ?? writeChange(add, remove, context);
+    if (label === 'Wrote') {
+      if (typeof input.content !== 'string') return undefined;
+      const body = collectPreview(codeRows(input.content, geometry?.digits), false, geometry?.digits);
+      const first = body.unified[0];
+      oldLanguage = undefined;
+      nextLanguage = first && first.kind !== 'gap' ? shebangLanguage(first.text) : undefined;
+      return { path: input.path, view: { label, mode, lines: [], preview: true, note: input.note }, previewBody: { ...body, nextLanguage }, sources: [] };
+    }
+    if (input.kind === 'write') mode = label === 'Created' ? 'code' : 'diff';
+    const { format } = decoded, saved = input.saved;
+    previewBody = mode === 'code' ? { unified: code.rows, digits: geometry?.digits ?? String(code.max).length, moreUnified: code.count > FILE_CARD_PREVIEW_ROWS, moreSplit: false }
+      : { ...diff, split: (geometry?.mixed ?? (add && remove)) ? diff.split : undefined,
+        preceding: format !== 'inline' && saved ? () => precedingDiff(saved, format) : undefined };
   }
-  const label = input.kind === "write" ? "Write" : "Edit";
-  const note = [input.noOp === true && input.kind === "write" ? "No changes." : undefined,
-    input.truncated === true && input.kind === "write" ? "Diff truncated by tool; showing supplied content." : undefined,
-    omitted ? "Preview is limited to a bounded source prefix; expand for the complete card." : undefined].filter(Boolean).join(" ");
-  return { label, mode, lines, preview: true, omitted, note: note || undefined };
+  return { path: input.path, view: { label, mode, lines: [], preview: true, note: input.note }, previewBody: { ...previewBody, oldLanguage, nextLanguage }, sources: [] };
 }
+function* precedingDiff(saved: NonNullable<FileCardInput['saved']>, format: 'numbered' | 'unified'): Generator<RawDiffLine> {
+  for (const row of readSavedDiff({ value: saved.value, format })) if (row !== newFormat) yield row;
+}
+
 function readPresentation(input: FileCardInput, logicalOnly: boolean): SourceFileView | undefined {
   if (!input.complete) return undefined;
   if (input.viewMode === "preview") return { label: "Read", mode: "code", lines: [], preview: true };
@@ -199,7 +280,6 @@ function readPresentation(input: FileCardInput, logicalOnly: boolean): SourceFil
 /** Classify supplied rows before projecting context; validation-only calls never materialize code. */
 export function filePresentation(input: FileCardInput, content = true, logicalOnly = false): SourceFileView | undefined {
   if (input.kind === 'read') return readPresentation(input, logicalOnly);
-  if (input.viewMode === "preview") return previewPresentation(input, logicalOnly);
   if (input.kind === 'edit') {
     const diff = savedDiff(input.saved, input.failed, content, undefined, logicalOnly);
     return diff === "inline" ? { label: "Edited", mode: "inline", lines: [] } :
@@ -222,15 +302,10 @@ export function filePresentation(input: FileCardInput, content = true, logicalOn
   const kinds = input.knownChange ? undefined : new Set<" " | "+" | "-">();
   const diff = savedDiff(input.saved, false, content, kinds, logicalOnly);
   if (!diff) return undefined;
-  if (diff === "inline" || (kinds && !kinds.has("+") && !kinds.has("-"))) return suppliedCode();
-  const label = input.knownChange ?? (kinds!.has('-') ? 'Replaced' : kinds!.has(' ') ? 'Edited' : 'Created');
+  if (diff === "inline") return suppliedCode();
+  const label = input.knownChange ?? writeChange(kinds!.has('+'), kinds!.has('-'), kinds!.has(' '));
+  if (label === 'Wrote') return suppliedCode();
   return { label, mode: label === 'Created' ? 'code' : 'diff', lines: diff };
-}
-
-export function classifySavedFileChange(input: FileCardInput): FileChangeClass | null {
-  if (!input.complete || input.failed || !input.path || input.kind === 'read') return null;
-  const label = filePresentation({ ...input, viewMode: 'full' }, false)?.label;
-  return label === 'Edited' || label === 'Created' || label === 'Replaced' || label === 'Wrote' ? label : null;
 }
 
 /** Lifecycle/demand preparation, never classifier work or a render-time callback.
@@ -239,6 +314,7 @@ export function classifySavedFileChange(input: FileCardInput): FileChangeClass |
  */
 export function prepareFileCard(input: FileCardInput, logicalOnly = false): PreparedFileCard | undefined {
   if (!input.complete || !input.path) return undefined;
+  if (input.kind !== 'read' && input.viewMode === 'preview') return previewCard(input);
   const view = filePresentation(input, true, logicalOnly);
   if (!view) return undefined;
   return { path: input.path, view, sources: logicalOnly ? [] : fileSources(view) };

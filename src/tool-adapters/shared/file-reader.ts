@@ -1,4 +1,4 @@
-import type { FileChangeClass, PreparedFileCard } from '../../cards/file-model.ts';
+import type { FileChangeClass, FileGeometryFacts, PreparedFileCard } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
 import type { FileToolReader, PendingFileDetail, ReaderEstimateContext, ToolCallSnapshot, ToolDiagnosticsIdentity, FileDiagnostic, FileDetailSource } from '../contracts.ts';
 
@@ -13,7 +13,7 @@ export interface FileReaderBehavior {
   language(path: string | undefined): string | undefined;
   summaryArgs(call: ToolCallSnapshot): Record<string, unknown>;
   estimateBytes(call: ToolCallSnapshot, context: ReaderEstimateContext): number;
-  prepareFile(call: ToolCallSnapshot, mode: FilePreviewMode, logicalOnly: boolean, path: string | undefined, knownChange?: FileChangeClass): PreparedFileCard | undefined;
+  prepareFile(call: ToolCallSnapshot, mode: FilePreviewMode, logicalOnly: boolean, path: string | undefined, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts): PreparedFileCard | undefined;
   pendingDetail(call: ToolCallSnapshot, mode: FilePreviewMode): PendingFileDetail;
 }
 
@@ -40,7 +40,7 @@ export function createFileReader(call: ToolCallSnapshot, behavior: FileReaderBeh
     language: () => behavior.language(path()),
     summaryArgs: () => behavior.summaryArgs(call),
     estimateBytes: context => behavior.estimateBytes(call, context),
-    prepareFile: (mode, logicalOnly = false, knownChange) => behavior.prepareFile(call, mode, logicalOnly, path(), knownChange),
+    prepareFile: (mode, logicalOnly = false, knownChange, knownGeometry) => behavior.prepareFile(call, mode, logicalOnly, path(), knownChange, knownGeometry),
     pendingDetail: mode => behavior.pendingDetail(call, mode),
     errorSources: function* (): IterableIterator<FileDetailSource> {
       for (const part of resultRef?.content ?? []) if (part.type === 'text' && typeof part.text === 'string')

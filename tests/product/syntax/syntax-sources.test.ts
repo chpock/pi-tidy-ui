@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { filePreviewText } from '../../../src/cards/file-input.ts';
 import { fileSources } from '../../../src/cards/file-sources.ts';
-import { bashToolReaderFixture, prepareFileToolCall } from '../../fixtures/tool-adapters/reader-fixture.ts';
-import { fileCardFixture as renderFileCard, bashCardFixture as renderBashCard } from '../../fixtures/prepared-card.ts';
+import { bashToolReaderFixture, fileToolReaderFixture, prepareFileToolCall } from '../../fixtures/tool-adapters/reader-fixture.ts';
+import { fileCardFixture as renderFileCard, bashCardFixture as renderBashCard, preparedCard } from '../../fixtures/prepared-card.ts';
 import { stripVTControlCharacters } from 'node:util';
 
 import { getThemeByName } from '../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
@@ -121,55 +121,43 @@ test('Created and Replaced use saved diff; Wrote and explicitly truncated diff u
   assert.equal(prepareFileToolCall(write('same', { noOp: true }))!.view.note, 'No changes.');
 });
 
-test('bounded saved previews count data overflow, validate genuine EOF and preserve selected diff surfaces', () => {
-  const preview = (node: Parameters<typeof prepareFileToolCall>[0]) => prepareFileToolCall(node, false, 'preview');
-  for (const count of [10, 11, 12]) {
-    const context = Array.from({ length: count }, (_, index) => ` context_${index + 1}`).join('\n');
-    const patch = `--- a/sample.ts\n+++ b/sample.ts\n@@ -1,${count} +1,${count} @@\n${context}`;
-    const card = preview({ ...edit('ignored'), result: { details: { patch } } })!;
-    assert.equal(card.view.preview, true);
-    assert.equal(card.view.omitted, true, `${count} hidden data rows remain explicitly omitted despite file/hunk headers`);
-    assert.equal(card.view.mode, 'diff');
-    assert.ok(card.view.lines.length <= 10);
-  }
+function previewText(node: Parameters<typeof prepareFileToolCall>[0]): string {
+  const reader = fileToolReaderFixture(node);
+  return preparedCard({ kind: 'file', reader, viewMode: 'preview', diagnostics: false, revision: 1,
+    sourceRevision: 1, serviceRevision: 1, palette: 1, mode: 'truecolor' }, 80, theme).rows.map(stripVTControlCharacters).join('\n');
+}
 
-  const multipleHunks = ['--- a/sample.ts', '+++ b/sample.ts', '@@ -1,2 +1,2 @@', ' keep_a', ' keep_b',
+test('saved preview counts only projected visual rows, not hunk headers or omitted context', () => {
+  const fromPatch = (patch: string) => ({ ...edit('ignored'), result: { details: { patch } } });
+  const noChanges = ['--- a/sample.ts', '+++ b/sample.ts', '@@ -1,2 +1,2 @@', ' keep_a', ' keep_b',
     '@@ -10,12 +10,12 @@', ...Array.from({ length: 12 }, (_, i) => ` keep_${i + 1}`)].join('\n');
-  const multi = preview({ ...edit('ignored'), result: { details: { patch: multipleHunks } } })!;
-  assert.equal(multi.view.omitted, true, 'multiple valid hunks preserve an explicit data-row overflow witness');
-  assert.equal(multi.view.mode, 'diff');
+  assert.doesNotMatch(previewText(fromPatch(noChanges)), /keep_|Click to expand/u, 'context-only hunks contribute no visible diff rows');
+  for (const count of [10, 11]) {
+    const rows = Array.from({ length: count }, (_, i) => `+visible_${i + 1}_end`).join('\n');
+    const text = previewText(fromPatch(`--- a/sample.ts\n+++ b/sample.ts\n@@ -0,0 +1,${count} @@\n${rows}`));
+    assert.deepEqual([...text.matchAll(/visible_(\d+)_end/gu)].map(match => Number(match[1])), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert.equal(text.includes('Click to expand'), count > 10);
+  }
+  assert.equal(prepareFileToolCall(fromPatch('@@ -1,2 +1,2 @@\n only_one_row'), false, 'preview'), undefined,
+    'a malformed hunk is not accepted as an artificial prefix');
+});
 
-  const carriageRows = preview(write('first carriage row\rsecond carriage row'))!;
-  assert.deepEqual(carriageRows.view.lines.map(line => line.kind === 'gap' ? '' : line.logical), ['first carriage row', 'second carriage row'],
-    'CR and CRLF normalization happens inside the bounded prefix before display cleaning can remove control characters');
+test('saved write preview trusts the selected diff and normalizes visible plain source', () => {
+  const context = Array.from({ length: 10 }, (_, i) => ` context_${i + 1}_end`).join('\n');
+  const replaced = previewText(write('UNRELATED_ARGUMENT_SOURCE', { patch: `@@ -1,11 +1,11 @@\n${context}\n-old_later\n+new_later` }));
+  assert.match(replaced, /Replaced sample\.ts/u);
+  assert.match(replaced, /context_8_end[\s\S]*old_later[\s\S]*new_later/u);
+  assert.doesNotMatch(replaced, /context_7_end|UNRELATED_ARGUMENT_SOURCE|Click to expand/u);
+  const added = previewText(write('UNRELATED_ARGUMENT_SOURCE', { patch: '@@ -1,1 +1,2 @@\n context\n+added_source' }));
+  assert.match(added, /Edited sample\.ts[\s\S]*1\s+context[\s\S]*2 \+ added_source/u);
+  assert.equal(prepareFileToolCall(write('source', { patch: 7 }), false, 'preview'), undefined);
 
-  const malformedEof = preview({ ...edit('ignored'), result: { details: { patch: '@@ -1,2 +1,2 @@\n only_one_row' } } });
-  assert.equal(malformedEof, undefined, 'a short fully inspected malformed hunk is not accepted as an artificial prefix');
-  const cutHunk = preview({ ...edit('ignored'), result: { details: { patch:
-    `@@ -1,12 +1,12 @@\n${Array.from({ length: 12 }, (_, i) => ` context_${i + 1}`).join('\n')}` } } })!;
-  assert.equal(cutHunk.view.omitted, true);
-  assert.equal(cutHunk.view.lines.length, 9, 'only complete selected data rows are retained');
-
-  const savedContext = Array.from({ length: 10 }, (_, i) => ` context_${i + 1}`).join('\n');
-  const sourceWinsOnlyWhenMetadataIsAbsent = preview({ ...write('UNRELATED_ARGUMENT_SOURCE'), result: { details: {
-    diff: `@@ -1,12 +1,12 @@\n${savedContext}\n-old_later\n+new_later` } } })!;
-  assert.equal(sourceWinsOnlyWhenMetadataIsAbsent.view.mode, 'diff');
-  assert.equal(sourceWinsOnlyWhenMetadataIsAbsent.view.label, 'Write');
-  assert.doesNotMatch(sourceWinsOnlyWhenMetadataIsAbsent.view.lines.map(line => line.kind === 'gap' ? '' : line.logical).join('\n'), /UNRELATED_ARGUMENT_SOURCE/u);
-  const added = preview({ ...write('UNRELATED_ARGUMENT_SOURCE'), result: { details: { patch:
-    '@@ -1,1 +1,2 @@\n context\n+added_source' } } })!;
-  assert.equal(added.view.mode, 'diff', 'a prefix containing only context/additions is not whole-patch Created classification');
-  assert.deepEqual(added.view.lines.map(line => line.kind), [' ', '+']);
-  assert.equal(preview({ ...write('source'), result: { details: { patch: 7 } } }), undefined, 'unsupported selected metadata stays native');
-
-  const unicode = '名\t👩‍👩‍👧‍👦';
-  const crlf = prepareFileToolCall(write(`${Array.from({ length: 9 }, (_, i) => `line_${i}`).join('\r\n')}\r\n\x1b[31m${unicode}\x1b[0m\r\nHIDDEN`), true, 'preview')!;
-  assert.equal(crlf.view.lines.length, 10);
-  assert.equal(crlf.view.lines[9]!.kind === 'gap' ? '' : crlf.view.lines[9]!.text, unicode, 'CRLF, tabs, graphemes and terminal-control cleaning survive the exact row cut');
-  assert.equal(crlf.view.omitted, true);
-  const longFirstLine = preview({ ...write('x'.repeat(8193) + '\nVISIBLE_SUFFIX') })!;
-  assert.deepEqual(longFirstLine.view.lines, [], 'a single over-window row is omitted whole rather than sliced into a false code row');
-  assert.equal(longFirstLine.view.omitted, true);
+  const lines = Array.from({ length: 9 }, (_, i) => `line_${i}`);
+  const plain = previewText(write(`${lines.join('\r')}\r\n\x1b[31m名\t👩‍👩‍👧‍👦\x1b[0m\r\nHIDDEN`));
+  assert.deepEqual([...plain.matchAll(/line_\d/gu)].map(match => match[0]), lines);
+  assert.match(plain, /名 {2}👩‍👩‍👧‍👦/u);
+  assert.match(plain, /Click to expand/u);
+  assert.doesNotMatch(plain, /HIDDEN/u);
 });
 
 test('unsupported metadata, incomplete/failed write and failed edit never create parser sources', () => {

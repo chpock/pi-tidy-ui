@@ -72,7 +72,7 @@ The distinction is deliberate: do not hide what is being executed, but do not le
 
 ### Code changes worth reviewing
 
-Successful **edit** calls show syntax-colored diffs with original line numbers, clear additions/removals and a little surrounding context. Full views show all available changed lines; mixed additions and removals switch to side-by-side above 120 columns, while narrower and one-sided views stay unified. Bounded live previews remain unified at every width so their selected saved prefix is not split or rearranged.
+Successful **edit** calls show syntax-colored diffs with original line numbers, clear additions/removals and a little surrounding context. Mixed additions and removals switch to side-by-side above 120 columns in both views. Narrower windows and one-sided diffs stay unified. Collapsed Edit and Write cards show the first ten visual body rows at the current width; expand to see the complete saved change.
 
 Successful **write** calls show the supplied source with line numbers, or a saved diff when the tool provides one. This covers new content, additions and replacements without hiding changed lines. If a tool explicitly reports a truncated diff, the card says so and shows the submitted content instead of pretending the partial diff is complete.
 

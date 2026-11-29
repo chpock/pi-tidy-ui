@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 export function readPendingJson(path) {
@@ -69,4 +70,26 @@ export async function semanticPhaseReady(observe, readEvents, markers, palette) 
   if (!markers.every(marker => semanticStyle(readEvents(), marker))) return false;
   const snapshot = await observe();
   return nativeReady(snapshot) && snapshot.client.effective.id === palette ? snapshot : false;
+}
+
+/** Reconstructs file input offered to the real helper, including incremental growth. */
+export function fileSourceEvents(events, path, after = 0) {
+  const previous = new Map(), accepted = [];
+  for (const [index, event] of events.entries()) {
+    if (event.type !== 'syntax_native_dispatch' || event.kind !== 'source') continue;
+    const request = event.payload;
+    for (const source of request.sources ?? []) {
+      if (source.hint?.path !== path) continue;
+      previous.set(`${source.key}:${source.generation}`, source.text);
+      if (index >= after) accepted.push({ text: source.text, complete: request.op === 'highlight' });
+    }
+    if (request.op !== 'stream.append') continue;
+    const id = `${request.key}:${request.generation}`, prefix = previous.get(id);
+    if (prefix === undefined) continue;
+    assert.equal(Buffer.byteLength(prefix), request.base_bytes, 'append extends the previously observed file source');
+    const text = prefix + request.append;
+    previous.set(id, text);
+    if (index >= after) accepted.push({ text, complete: request.final === true });
+  }
+  return accepted;
 }

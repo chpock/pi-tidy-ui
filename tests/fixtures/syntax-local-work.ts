@@ -65,7 +65,7 @@ export type WriteCaptureObservation = {
 };
 type CardTicket = Parameters<CardSources<object>['prepare']>[0];
 type CardState = NonNullable<ReturnType<CardTicket['state']['deref']>>;
-type WriteReceipt = { revision: number; version: number; palette: number; theme: number; publication: number };
+type WriteReceipt = { version: number; palette: number; theme: number; publication: number };
 type WriteCaptureJournal = {
   activate(call: string, owner: object): void;
   observe(event: WriteCaptureObservation, owner: object): void;
@@ -92,8 +92,7 @@ function currentEmptyPiPaint(state: CardState): boolean {
 // No source/projection borrowing here: successful work and compiled token maps
 // are inspected only at the original preparation and accepted-visit boundaries.
 function processingStamp(state: CardState): string {
-  const view = state.input?.kind === 'file' ? state.input.viewMode ?? 'full' : 'bash';
-  return `${state.sourceRevision}:${view}`;
+  return state.input?.kind === 'file' ? `file:${state.version}` : `bash:${state.sourceRevision}`;
 }
 function writeReceipt(state: CardState, before: { processed?: string; palette?: string; publication?: number }): WriteReceipt | undefined {
   const input = state.input, paint = state.paint;
@@ -107,7 +106,7 @@ function writeReceipt(state: CardState, before: { processed?: string; palette?: 
   // A new source/palette cannot reuse the old compiled token map if compilation
   // was refused after successful classification. Repeated cached work may reuse it.
   if (slots.length && (before.processed !== processingStamp(state) || before.palette !== paint.palette) && before.publication === paint.publication) return;
-  return { revision: state.sourceRevision, version: state.version, palette: input.palette, theme: state.preparedTheme, publication: paint.publication };
+  return { version: state.version, palette: input.palette, theme: state.preparedTheme, publication: paint.publication };
 }
 
 export function observeSyntaxCards(record: (event: SyntaxCardObservation) => void,
@@ -150,7 +149,9 @@ export function observeSyntaxCards(record: (event: SyntaxCardObservation) => voi
       prepare.call(this, ticket);
       if (options.writeCapture && identities && association && state?.ticket === ticket) association.receipt = writeReceipt(state, prior);
     } finally { if (association) Reflect.deleteProperty(association, 'prior'); }
-    if (identities && identity && state?.ticket === ticket && state.preparedTheme !== before && state.processed === processingStamp(state))
+    if (identities && identity && state?.ticket === ticket && state.preparedTheme !== undefined
+      && (state.preparedTheme !== before || state.processed !== prior.processed || state.preparedPalette !== prior.palette)
+      && state.processed === processingStamp(state))
       record({ type: 'syntax_card_prepared', ...identity });
   };
   const observedVisit: typeof visit = function(this: CardSources<object>, owner, consume) {
@@ -183,13 +184,13 @@ export function observeSyntaxCards(record: (event: SyntaxCardObservation) => voi
         && [...state.slots.values()].every(slot => slot.version === state.version && slot.palette === state.input?.palette);
       const bad = currentSource && state && [...state.slots.values()].find(slot => slot.outcome === 'failed' || slot.outcome === 'refused' || slot.outcome === 'stale');
       const currentPaint = currentSource && receipt && state?.input?.palette === receipt.palette && state.version === receipt.version
-        && state.sourceRevision === receipt.revision && state.preparedTheme === receipt.theme
+        && state.preparedTheme === receipt.theme
         && (state.slots.size ? write.publication === receipt.publication : currentEmptyPiPaint(state))
         && state.paint?.publication === write.publication && state.paint.mode === state.input?.mode;
       publishWrite(owner, { call: write.call, id: identity?.id, path: write.path, revision: write.revision, version: state?.version,
         palette: state?.input?.palette, theme: state?.preparedTheme, publication: write.publication, sources: state?.slots.size ?? 0,
         preparation: state ? { processed: state.processed, sourceRevision: state.sourceRevision, palette: state.preparedPalette, lease: state.paletteInput?.paletteRevision,
-          receipt: receipt ? `${receipt.revision}/${receipt.version}/${receipt.palette}/${receipt.publication}` : undefined } : undefined,
+          receipt: receipt ? `${receipt.version}/${receipt.palette}/${receipt.publication}` : undefined } : undefined,
         status: write.origin === 'owned' ? 'owned' : bad ? bad.outcome as 'failed' | 'refused' | 'stale'
           : currentPaint ? 'ready' : receipt ? 'stale' : currentSource ? 'waiting' : 'pending' });
     }

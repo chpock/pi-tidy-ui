@@ -22,7 +22,8 @@ export function preparedCard(input: CardDisplayInput, width: number, theme: PiIn
     { preparePaletteInput: (palette, revision, mode, funding) => preparePaletteInput(theme, palette.id, revision, mode, funding), classify: (text, info) => classify!(text, info.path!), invalidate() {}, requestRender() {} });
   const funding = sources.geometryFunding()!;
   try {
-    assert.equal(cards.updateDisplay(owner, input), true);
+    const displayInput = input.kind === 'file' && input.viewMode === 'preview' ? { ...input, previewSize: { width, padding: outputPad } } : input;
+    assert.equal(cards.updateDisplay(owner, displayInput), true);
     if (classify) { cards.useful(owner, 1); sources.flush(); }
     let result: { rows: string[]; framed: boolean; expandable: boolean; geometry: Readonly<CardGeometry> } | undefined;
     assert.equal(cards.visit(owner, (display, paint) => {

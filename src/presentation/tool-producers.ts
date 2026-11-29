@@ -1,12 +1,16 @@
 import { captureToolCall, createToolReader, isToolArgs, toolCards } from '../tool-adapters/registry.ts';
 import type { ToolCallObservation } from '../tool-adapters/registry.ts';
-import type { FileChangeClass } from '../cards/file-model.ts';
+import type { FileChangeClass, FileGeometryFacts } from '../cards/file-model.ts';
 import type { FileToolReader, ToolCallSnapshot, ToolReader } from '../tool-adapters/contracts.ts';
 import type { ToolCallStates, ToolCallState } from './tool-call-state.ts';
 
 export type ToolFieldAccessors<Owner> = {
   [Key in keyof ToolCallObservation]-?: (owner: Owner) => ToolCallObservation[Key];
 };
+
+function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return a === b || a.length === b.length && a.every((value, index) => value === b[index]);
+}
 
 export class ToolProducerPresenter<Owner extends object> {
   private readonly fields: ToolFieldAccessors<Owner>;
@@ -71,11 +75,14 @@ export class ToolProducerPresenter<Owner extends object> {
       // File readers interpret saved data and finality, not the UI's expansion flag.
       if (changedInput || input.kind === 'bash') state.reader = undefined;
       if (inputsMayHaveChanged || prior?.result !== next.result) state.hasImage = undefined;
-      if (state.fileChange && changedInput) {
+      if (changedInput && (state.fileChange || state.fileGeometry)) {
         const reader = this.reader(owner);
-        const key = reader?.kind !== 'bash' && reader?.succeeded ? reader.changeIdentity?.() : undefined;
-        if (!key || key.length !== state.fileChange.key.length || key.some((value, index) => value !== state.fileChange!.key[index]))
-          state.fileChange = undefined;
+        const file = reader?.kind !== 'bash' && reader?.kind !== 'read' && reader?.succeeded ? reader : undefined;
+        if (state.fileChange) {
+          const key = file?.changeIdentity?.();
+          if (!key || !sameKey(key, state.fileChange.key)) state.fileChange = undefined;
+        }
+        if (state.fileGeometry && (!file || !sameKey(file.source('full'), state.fileGeometry.key))) state.fileGeometry = undefined;
       }
     }
     return state.snapshot!;
@@ -100,6 +107,16 @@ export class ToolProducerPresenter<Owner extends object> {
   acceptFileChange(owner: Owner, reader: FileToolReader, key: readonly unknown[], value: FileChangeClass | null): void {
     const state = this.calls.peek(owner);
     if (state?.reader === reader && reader.call.id === this.fields.id(owner)) state.fileChange = { key, value };
+  }
+
+  fileGeometry(owner: Owner, key: readonly unknown[]): FileGeometryFacts | undefined {
+    const memo = this.state(owner).fileGeometry;
+    return memo && sameKey(memo.key, key) ? memo.value : undefined;
+  }
+
+  acceptFileGeometry(owner: Owner, reader: FileToolReader, key: readonly unknown[], value: FileGeometryFacts): void {
+    const state = this.calls.peek(owner);
+    if (state?.reader === reader && reader.call.id === this.fields.id(owner)) state.fileGeometry = { key, value };
   }
 
   reader(owner: Owner): ToolReader | undefined {

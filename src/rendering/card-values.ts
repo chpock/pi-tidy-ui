@@ -14,7 +14,7 @@ export type BashServiceInput = Omit<BashService, 'description' | 'heading'> & { 
  * Gaps are neutral. False invalidates the complete candidate, never permission. */
 export type FlatRangeReader = (consume: (start: number, end: number, style: AnsiStyle) => void) => boolean;
 
-export interface PreparedRegion { readonly text: string; readonly measured: MeasuredText }
+export interface PreparedRegion { readonly text: string; readonly measured: MeasuredText; readonly partial?: boolean }
 export interface PreparedBashRegions {
   readonly description?: PreparedRegion; readonly heading?: PreparedRegion;
   /** Original service.output indices. Collapsed sections prepare only their first
@@ -37,7 +37,9 @@ export type PreparedCard = { readonly kind: 'bash'; readonly revision: number; r
   { readonly kind: 'file'; readonly revision: number; readonly geometryStamp: number; readonly path?: string;
     readonly label?: string; readonly mode?: string; readonly preview?: boolean; readonly omitted?: boolean; readonly note?: PreparedRegion; readonly heading?: PreparedRegion;
     readonly error: boolean; readonly diagnostics: readonly PreparedRegion[];
-    readonly rows: readonly FileRowDescriptor[] };
+    readonly rows: readonly FileRowDescriptor[];
+    readonly fileGeometry?: { readonly digits: number; readonly mixed: boolean };
+    readonly previewGeometry?: { readonly width: number; readonly padding: number }; };
 export interface ReadyCardPaint {
   readonly publication: number; readonly paintStamp: number; readonly mode: TerminalColorMode;
   readonly origin: 'owned' | 'pi'; readonly roles: Readonly<Record<CardRole, AnsiStyle>>;

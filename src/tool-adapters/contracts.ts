@@ -1,5 +1,5 @@
 import type { BashService } from '../rendering/card-values.ts';
-import type { FileCardInput, FileChangeClass, PreparedFileCard } from '../cards/file-model.ts';
+import type { FileCardInput, FileChangeClass, FileGeometryFacts, PreparedFileCard } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 
 export interface SavedToolResult {
@@ -55,6 +55,7 @@ export interface FileToolReader {
   readonly failed: boolean;
   readonly succeeded: boolean;
   path(): string | undefined;
+  /** Edit/Write identify saved body inputs independently of the selected view. Read can select different inputs. */
   source(mode: FilePreviewMode): readonly unknown[];
   diagnostics(mode: FilePreviewMode): ToolDiagnosticsIdentity;
   diagnosticText(): readonly FileDiagnostic[];
@@ -65,8 +66,7 @@ export interface FileToolReader {
   summaryArgs(): Record<string, unknown>;
   estimateBytes(context: ReaderEstimateContext): number;
   changeIdentity?(): readonly unknown[];
-  classifyChange?(): FileChangeClass | null;
-  prepareFile(mode: FilePreviewMode, logicalOnly?: boolean, knownChange?: FileChangeClass): PreparedFileCard | undefined;
+  prepareFile(mode: FilePreviewMode, logicalOnly?: boolean, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts): PreparedFileCard | undefined;
   pendingDetail(mode: FilePreviewMode): PendingFileDetail;
   errorSources(): Iterable<FileDetailSource>;
 }

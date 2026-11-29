@@ -45,6 +45,8 @@ function sourceMatches({ inputKey }, state) {
   const input = state.input;
   if (!input || (input.kind !== 'file' && input.kind !== 'bash')) return false;
   const view = input.kind === 'file' ? input.viewMode ?? 'full' : 'bash';
+  if (state.processed.startsWith('file:')) return view !== 'bash' && state.processed === `file:${state.version}`;
+  if (state.processed.startsWith('bash:')) return view === 'bash' && state.processed === `bash:${state.sourceRevision}`;
   return state.processed === `${state.sourceRevision}:${view}`;
 }
 

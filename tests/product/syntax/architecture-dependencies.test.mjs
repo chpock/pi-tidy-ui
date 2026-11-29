@@ -68,7 +68,7 @@ const cardModules = ['src/cards/file-model.ts', 'src/cards/file-sources.ts', 'sr
   'src/cards/preparation.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts'];
 const renderingModules = ['src/rendering/card-values.ts', 'src/rendering/card-styles.ts',
   'src/rendering/measured-rows.ts', 'src/rendering/flat-paint.ts', 'src/rendering/card-layout.ts',
-  'src/rendering/scene-model.ts', 'src/rendering/bash-scene.ts', 'src/rendering/file-scene.ts'];
+  'src/rendering/scene-model.ts', 'src/rendering/bash-scene.ts', 'src/rendering/file-scene.ts', 'src/rendering/file-geometry.ts'];
 const presentationModules = [
   'src/presentation/cache-owner.ts', 'src/presentation/card-preparation.ts', 'src/presentation/file-details.ts', 'src/presentation/tool-call-state.ts',
   'src/presentation/file-detail-presenter.ts', 'src/presentation/prepared-layout-presenter.ts',
@@ -927,7 +927,8 @@ const paidReadTypes = new Map([
 ]);
 const cardLeaves = new Map([
   ['src/syntax/card-display.ts', {
-    values: new Set(['src/file-card.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts', 'src/rendering/measured-rows.ts']),
+    values: new Set(['src/file-card.ts', 'src/card-frame.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts',
+      'src/cards/file-display.ts', 'src/rendering/measured-rows.ts', 'src/highlighting/limits.ts', 'src/syntax/card-coverage.ts']),
     types: new Set(['src/cards/file-model.ts', 'src/cards/preparation.ts', 'src/cards/display-input.ts', 'src/rendering/card-values.ts', 'src/resources/data-budget.ts']),
   }],
   ['src/syntax/card-palette.ts', {
@@ -1457,7 +1458,7 @@ test('card preparation accepts only its own models, rendering, numeric funding a
 
 test('rendering accepts concrete style and numeric data, never preparation or source-work owners', () => {
   for (const source of ['src/rendering/new-owner.ts', 'src/rendering/card-layout.ts', 'src/rendering/measured-rows.ts',
-    'src/rendering/scene-model.ts', 'src/rendering/bash-scene.ts', 'src/rendering/file-scene.ts']) {
+    'src/rendering/scene-model.ts', 'src/rendering/bash-scene.ts', 'src/rendering/file-scene.ts', 'src/rendering/file-geometry.ts']) {
     for (const kind of ['type-only', 'value', 'mixed']) {
       for (const target of ['src/cards/file-model.ts', 'src/cards/file-sources.ts', 'src/syntax/cards.ts',
         'src/syntax/work.ts', 'src/highlighting/source-ports.ts', 'src/highlighting/source-execution.ts',
@@ -1573,7 +1574,7 @@ test('saved file decoding and bounded logical preparation belong to cards, not h
   const sources = productionFiles().filter(path => sourceExtensions.has(extname(path))
     && (path.startsWith('src/cards/') || legacy.has(path)))
     .map(path => ({ path, names: declarationExportNames(parseSource(path)) }));
-  for (const name of ['sourceRows', 'filePreviewSource', 'filePreviewText', 'prepareFileCard', 'shebangLanguage']) {
+  for (const name of ['sourceRows', 'filePreviewText', 'prepareFileCard', 'shebangLanguage']) {
     const owners = sources.filter(source => source.names.has(name)).map(source => source.path);
     assert.equal(owners.length, 1, `${name} requires one declaration owner`);
     assert.ok(owners[0].startsWith('src/cards/'), `${name} belongs to logical cards, not ${owners[0]}`);

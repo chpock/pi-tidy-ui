@@ -40,7 +40,7 @@ export function summaryConsumer(tool: Tool, Summary = ToolSummaryPresenter) {
     facts: { ...facts, workActive: facts.active, quiescing: () => false, cwd: () => '/project', live: () => false },
     palette: { needsInput: () => false, input: unexpected, mode: () => 'truecolor', generation: unexpected },
     invalidate: unexpected, forget: (owner, cause) => view.forget(owner, cause),
-    refreshTarget: unexpected, requestRender: noop, flush: unexpected,
+    refreshTarget: unexpected, requestRender: noop, flush: unexpected, padding: () => 1,
   });
   const prepared = new PreparedLayoutPresenter({ sessions, ordinaryCache: cache, cardCache: cache,
     expanded: toolFields.expanded, kind: owner => producer.kind(owner),

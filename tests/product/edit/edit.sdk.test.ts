@@ -5,7 +5,7 @@ import { withFileContext } from '../../fixtures/source-policy-variant.ts';
 import xterm from "@xterm/headless";
 import { visibleWidth, parseColor, colorToRgb, rgbColor, colorToOklch, Container } from "@earendil-works/pi-tui";
 import { ToolExecutionComponent as NativeToolExecution, createEditToolDefinition, highlightCode, getLanguageFromPath, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { fileCardFixture as renderFileCard } from "../../fixtures/prepared-card.ts";
+import { fileCardFixture as renderFileCard, preparedCard } from "../../fixtures/prepared-card.ts";
 import type { PiInputTheme } from "../../../src/syntax/pi-input.ts";
 import { CardSources } from "../../../src/syntax/cards.ts";
 import { samplePiCardPalette } from "../../../src/syntax/pi-palette.ts";
@@ -13,7 +13,8 @@ import { compileStyleAnsi } from "../../../src/appearance/style-ansi.ts";
 import { cardGeometry } from "../../../src/card-frame.ts";
 import { measureFileCard } from '../../fixtures/file-card-reference.ts';
 import { prepareFileCard } from '../../../src/cards/file-input.ts';
-import { prepareFileToolCall } from '../../fixtures/tool-adapters/reader-fixture.ts';
+import { projectContext } from '../../../src/cards/file-display.ts';
+import { fileToolReaderFixture, prepareFileToolCall, type ToolCallFixture } from '../../fixtures/tool-adapters/reader-fixture.ts';
 import { generateDiffString, generateUnifiedPatch } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/edit-diff.js";
 import type { CardTheme } from "../../../src/card-theme.ts";
 import { Theme, initTheme, loadThemeFromPath, setThemeInstance, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
@@ -69,23 +70,69 @@ test("one-sided edits use full-width unified rows for numbered and unified metad
   }
 });
 
-test("edit preview bounds prepared diff rows and keeps unsupported prefixes generic", () => {
+test("edit preview selects raw context rows and rejects unsupported saved diff", () => {
   const diff = Array.from({ length: 20 }, (_, i) => i === 9 ? "+10 new_10" : ` ${i + 1} old_${i + 1}`).join("\n");
   const node = { toolName: "edit", args: { path: "example.txt" }, isPartial: false,
     result: { details: { diff } } };
   const preview = prepareFileToolCall(node, true, "preview")!
-  assert.equal(preview.view.label, "Edit");
+  assert.equal(preview.view.label, "Edited");
   assert.equal(preview.view.preview, true);
-  assert.equal(preview.view.omitted, true);
-  assert.equal(preview.view.lines.length, 10);
-  assert.ok(preview.view.lines.some(line => line.kind !== "gap" && line.logical.includes("new_10")));
-  assert.ok(preview.view.lines.every(line => line.kind === "gap" || !line.logical.includes("old_20")));
+  assert.equal(preview.previewBody?.moreUnified, false);
+  assert.ok(preview.previewBody?.unified.some(line => line.kind !== "gap" && line.text.includes("new_10")));
+  assert.ok(preview.previewBody?.unified.every(line => line.kind === "gap" || !line.text.includes("old_20")));
   const full = prepareFileToolCall(node, true, "full")!
   assert.equal(full.view.label, "Edited");
   assert.ok(full.view.lines.some(line => line.kind !== "gap" && line.logical.includes("old_20")));
 
   const unsupported = prepareFileToolCall({ ...node, result: { details: { patch: "not a unified patch\nUNAVAILABLE_SUFFIX" } } }, true, "preview");
   assert.equal(unsupported, undefined, "unsupported saved metadata does not produce prepared preview rows; the host owns its bounded placeholder");
+});
+
+function savedFileRows(input: ToolCallFixture, viewMode: 'preview' | 'full', width: number) {
+  const reader = fileToolReaderFixture(input);
+  return preparedCard({ kind: 'file', reader, diagnostics: reader.diagnostics(viewMode), viewMode,
+    revision: 1, sourceRevision: 1, serviceRevision: 1, palette: 1, mode: 'truecolor' }, width, nativeTheme).rows.map(plain);
+}
+
+test('collapsed edit projects context before allocating visual rows', () => {
+  const before = Array.from({ length: 36 }, (_, i) => `context_${i + 1}_end`).join('\n') + '\n';
+  const after = before.replace('context_20_end', 'edited_20_end');
+  for (const details of [{ diff: generateDiffString(before, after, 30).diff }, { patch: generateUnifiedPatch('edit.txt', before, after, 30) }]) {
+    const input = { args: { path: 'edit.txt' }, result: { content: [], details } };
+    const expected = [17, 18, 19, 20, 21, 22, 23].map(n => `context_${n}_end`);
+    for (const mode of ['full', 'preview'] as const) {
+      const text = savedFileRows(input, mode, 120).join('\n');
+      assert.deepEqual([...text.matchAll(/context_\d+_end/g)].map(([value]) => value), expected, mode);
+      assert.match(text, /20 \+ edited_20_end/, mode);
+    }
+  }
+});
+
+test('collapsed mixed edit pairs with additions after the first ten input rows', () => {
+  const added = Array.from({ length: 12 }, (_, i) => `+${i + 1} new_${i + 1}_end`);
+  const removed = Array.from({ length: 12 }, (_, i) => `-${i + 1} old_${i + 1}_end`);
+  const input = { args: { path: 'edit.txt' }, result: { content: [], details: { diff: [...removed, ...added].join('\n') } } };
+  for (const mode of ['full', 'preview'] as const) {
+    const unified = savedFileRows(input, mode, 120);
+    assert.ok(!unified.some(row => row.includes('old_1_end') && row.includes('new_1_end')), mode);
+    const split = savedFileRows(input, mode, 121);
+    assert.ok(split.some(row => /1 - old_1_end.*1 \+ new_1_end/.test(row)), `${mode} pairs the first deletion and addition at width 121`);
+    if (mode === 'preview') {
+      assert.equal(split.filter(row => /old_\d+_end/.test(row)).length, 10);
+      assert.ok(!split.some(row => /(?:old|new)_11_end/.test(row)));
+      assert.ok(split.some(row => row.includes('Click to expand')));
+    }
+  }
+});
+
+test('collapsed write lays out the visible part of a source line longer than the old raw preview cap', () => {
+  const input = { toolName: 'write', args: { path: 'long.txt', content: 'visible_start_' + 'x'.repeat(8500) }, result: { content: [] } };
+  const code = (rows: readonly string[]) => rows.filter(row => /visible_start_|x{10}/.test(row));
+  const complete = code(savedFileRows(input, 'full', 42));
+  assert.ok(complete.length > 10, 'expanded control shows the source');
+  const preview = savedFileRows(input, 'preview', 42);
+  assert.deepEqual(code(preview), complete.slice(0, 10));
+  assert.ok(preview.some(row => row.includes('Click to expand')));
 });
 
 test("one-sided mode is selected globally across hunks and invalidated on metadata updates", () => {
@@ -165,6 +212,25 @@ test("edit context merges overlapping windows once and marks omitted interiors",
       for (const token of ["OLD_A", "NEW_A", "OLD_B", "NEW_B"]) assert.match(text, new RegExp(token));
     }
   }
+});
+
+test('context projection returns without traversing the rest of a run when its leading rows suffice', () => {
+  let visited = 0, returned = false;
+  function* source() {
+    try {
+      visited++; yield { kind: '-' as const, old: 1 };
+      for (let old = 2; old <= 1000; old++) { visited++; yield { kind: ' ' as const, old }; }
+      visited++; yield { kind: '-' as const, old: 1001 };
+    } finally { returned = true; }
+  }
+  const selected: number[] = [];
+  for (const row of projectContext(source())) {
+    if (row.kind !== 'gap') selected.push(row.old);
+    if (selected.length === 4) break;
+  }
+  assert.deepEqual(selected, [1, 2, 3, 4]);
+  assert.equal(visited, 4, 'no rest-of-run lookahead is needed after accepting these rows');
+  assert.equal(returned, true);
 });
 
 test("edit context constant controls projection without fetching unavailable source", async () => {
@@ -449,12 +515,14 @@ test("edit adapter chooses syntax from the file type for TypeScript, Python, JSO
   } finally { output.dispose(); reference.dispose(); }
 });
 
-test("completed edit cards expand from panel cells but never margins, selection or pending state", () => {
+test("completed edit cards expand from panel cells but never margins, selection or pending state", async () => {
   const edit = new Tool("edit", { path: "example.ts" });
   edit.updateResult({ content: [], details: { diff: editDiff } }, edit.isPartial);
   const { root, controller, original } = setup([edit]);
   try {
-    const width = 80, count = edit.render(width).length;
+    const width = 80;
+    edit.render(width); await new Promise<void>(resolve => setImmediate(resolve));
+    const count = edit.render(width).length;
     const event = (x: number, y: number) => ({ ...mouse(y, width), x });
     assert.equal(edit.handleMouse(event(0, 1)), undefined, "left exterior is not the panel");
     assert.equal(edit.handleMouse(event(width - 1, 1)), undefined, "right exterior is not the panel");

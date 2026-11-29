@@ -207,12 +207,13 @@ test('syntax card observations follow actual preparation and only outer-accepted
     assert.ok(events.some(e => e.type === 'syntax_card_prepared' && e.kind === 'write'));
     const visit = CardSources.prototype.visit;
     const acceptedBefore = events.filter(e => e.type === 'syntax_card_publication').length;
-    node.render(24); assert.ok(events.filter(e => e.type === 'syntax_card_publication').length > acceptedBefore);
+    node.render(24); await Promise.resolve(); node.render(24);
+    assert.ok(events.filter(e => e.type === 'syntax_card_publication').length > acceptedBefore);
     const edit = new ToolExecutionComponent('edit', 'same-path-edit', { path: 'observer.ts', oldText: 'const observed=1;', newText: 'const observed=2;' }, undefined, resolvePublicFileToolDefinition('edit', undefined, '/tmp'), ui, '/tmp');
     ui.addChild(edit); edit.updateResult({ content: [], details: { diff: '-1 const observed=1;\n+1 const observed=2;' }, isError: false }, false);
     edit.render(60);
     for (let i = 0; i < 8; i++) await new Promise<void>(resolve => setImmediate(resolve));
-    node.render(24); edit.render(24);
+    node.render(24); edit.render(60);
     const written = events.findLast(e => e.type === 'syntax_card_prepared' && e.kind === 'write')!;
     const edited = events.findLast(e => e.type === 'syntax_card_prepared' && e.kind === 'edit')!;
     assert.notEqual(written.id, edited.id); assert.equal(written.path, edited.path);
@@ -648,7 +649,7 @@ for (const shape of ['empty', 'unsupported'] as const) test(`write capture disti
     assert.equal(await sources.whenSettled(), true); cards.visit(owner, display => {
       assert.equal(display.kind, 'file');
       if (display.kind === 'file') {
-        assert.equal(display.mode, shape === 'empty' ? 'diff' : undefined);
+        assert.equal(display.mode, shape === 'empty' ? 'code' : undefined);
         assert.equal(display.rows.length, 0);
       }
     });
@@ -656,7 +657,7 @@ for (const shape of ['empty', 'unsupported'] as const) test(`write capture disti
     let captured: string[] | undefined;
     waiting = gate.wait().then(events => { captured = events.map(event => event.call).sort(); }); waiting.catch(() => {});
     await Promise.resolve();
-    assert.deepEqual(captured, expected, 'empty diff participates, but unsupported service rows cannot block source readiness');
+    assert.deepEqual(captured, expected, 'empty supported content participates, but unsupported service rows cannot block source readiness');
     cards.updateDisplay(owner, source(2)); cards.visit(owner, () => {}); cards.useful(owner, 2);
     let ready = false;
     waiting = gate.wait().then(() => { ready = true; }); waiting.catch(() => {});

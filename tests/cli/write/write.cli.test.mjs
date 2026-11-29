@@ -132,11 +132,11 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
         assert.ok(rows.some(row => row.startsWith(' ┃'))); await assertFits(tool.lines, dump.width);
       }
       if (shape) {
-        const replacedPreview = lines(dump.tools[2]).join(' ').replace(/\s+/gu, '');
+        const replacedPreview = lines(dump.tools[2]).join(' ').replace(/[┃\s]/gu, '');
         assert.match(replacedPreview, /ADDED_PREFIX_1/u, 'the replacement preview shows a prefix with only additions');
         assert.doesNotMatch(replacedPreview, /BEFORE_WRITE|AFTER_WRITE/u, 'the later removal determines the title without entering the preview');
-        const unsupportedPreview = lines(dump.tools[7]).join(' ').replace(/\s+/gu, ' ');
-        assert.match(unsupportedPreview, /No saved file change details are available; expand for full validation\./u,
+        const unsupportedPreview = lines(dump.tools[7]).join(' ').replace(/[┃\s]/gu, '');
+        assert.match(unsupportedPreview, /Nosavedfilechangedetailsareavailable;expandforfullvalidation\./u,
           'unsupported metadata in the bounded preview uses an owned limitation, not native full rendering');
         assert.doesNotMatch(unsupportedPreview, /NATIVE_WRITE_RESULT_malformed/u);
         assert.deepEqual(dump.tools[9].lines, [], 'hidden same-name self renderer stays hidden in restored history');
@@ -522,12 +522,16 @@ test('real CLI: successful file cards roll across a batch and short turn; replay
     const replayEpoch = replayProbe.probes.at(-1).epoch;
     const restored = await captureReady(replay, 'restored-all-preview');
     const restoredStates = checkWindow(restored, Array(13).fill(false), 'restored-all-preview'); recordRedraw(replay, restored, 'restored-all-preview');
-    const fileWork = () => replay.events().filter(event => ['test_file_build', 'test_file_class'].includes(event.type));
+    const fileWork = () => replay.events().filter(event => ['test_file_build', 'test_file_class', 'test_file_geometry'].includes(event.type));
     const restoredWork = fileWork();
     assert.deepEqual(new Set(restoredWork.map(event => event.call)), new Set(byName(restored, 'write').map(tool => tool.id)),
       'the probe observes real bounded construction for every restored write');
     assert.deepEqual(restoredWork.filter(event => event.type === 'test_file_class').map(event => [event.call, event.value]).sort(),
       byName(restored, 'write').map(tool => [tool.id, 'Wrote']).sort(), 'cold replay establishes each heading exactly once');
+    const geometry = { digits: 2, mixed: false };
+    const geometryWork = restoredWork.filter(event => event.type === 'test_file_geometry');
+    assert.deepEqual(geometryWork.map(event => [event.call, event.digits, event.mixed]).sort(),
+      byName(restored, 'write').map(tool => [tool.id, geometry.digits, geometry.mixed]).sort(), 'cold replay computes the geometry facts once for each saved call');
     assert.ok(restoredWork.filter(event => event.type === 'test_file_build').every(event => event.mode === 'preview'),
       'cold classification does not build any full body');
     const tail = byName(restored, 'write').at(-1);
@@ -540,21 +544,21 @@ test('real CLI: successful file cards roll across a batch and short turn; replay
     const replayFull = await captureReady(replay, 'replay-selected-full');
     assert.ok(state(byName(replayFull, 'write').at(-1), 12).full);
     assert.deepEqual(fileWork().slice(restoredWork.length), [
-      { type: 'test_file_build', call: tail.id, mode: 'full', known: 'Wrote' },
+      { type: 'test_file_build', call: tail.id, mode: 'full', known: 'Wrote', geometry },
     ]);
     await clickTail(replayFull, 'Wrote');
     const replayPreview = await captureReady(replay, 'replay-selected-preview');
     const collapsedWork = fileWork();
     const condensed = state(byName(replayPreview, 'write').at(-1), 12);
     assert.ok(condensed.preview); assert.equal(condensed.title, 'Wrote');
-    assert.deepEqual(collapsedWork.slice(restoredWork.length + 1), [{ type: 'test_file_build', call: tail.id, mode: 'preview', known: null }]);
+    assert.deepEqual(collapsedWork.slice(restoredWork.length + 1), [{ type: 'test_file_build', call: tail.id, mode: 'preview', known: 'Wrote', geometry }]);
     await replay.observeAnimation();
     assert.deepEqual(fileWork(), collapsedWork, 'unchanged physical frames do not rebuild or classify');
     await clickTail(replayPreview, 'Wrote');
     const replayFullAgain = await captureReady(replay, 'replay-selected-full-again');
     assert.ok(state(byName(replayFullAgain, 'write').at(-1), 12).full);
-    assert.deepEqual(fileWork().slice(collapsedWork.length), [{ type: 'test_file_build', call: tail.id, mode: 'full', known: 'Wrote' }],
-      'full rows rebuild after release, but reuse the established type');
+    assert.deepEqual(fileWork().slice(collapsedWork.length), [{ type: 'test_file_build', call: tail.id, mode: 'full', known: 'Wrote', geometry }],
+      'full rows rebuild after release, but reuse the established type and geometry');
     assert.deepEqual(deferredNativePreparation(replay).attempts.filter(event => event.epoch === replayEpoch), [], 'restored history remains custom and cold');
     assert.deepEqual(sessionData(restored), sessionData(short), 'manual display choice is not persisted as Pi tool/session state');
     assert.deepEqual(replay.events().filter(event => ['call', 'result', 'model_context'].includes(event.type)), []);
@@ -563,7 +567,8 @@ test('real CLI: successful file cards roll across a batch and short turn; replay
       'automatic demotion keeps the previously established result title in the real transcript');
     const coverage = { successfulFiles: 13, turns: ['12 successful files', 'empty', '1 successful file'],
       afterBatch: batchStates, afterShortTurn: shortStates, replay: restoredStates, redraws,
-      counters: { calls: calls.length, results: results.length, modelContexts: 16 } };
+      counters: { calls: calls.length, results: results.length, modelContexts: 16,
+         replayGeometryDerivations: geometryWork.length, replayGeometryDerivationsAfterCold: fileWork().filter(event => event.type === 'test_file_geometry').length - geometryWork.length } };
     writeFileSync(join(artifacts, 'write-window-coverage.json'), JSON.stringify(coverage, null, 2));
     console.log(`WRITE_WINDOW_COVERAGE ${JSON.stringify(coverage)}`);
   } finally { await closeTerminals(terminals.reverse()); }

@@ -1,4 +1,6 @@
 export type FileChangeClass = 'Edited' | 'Created' | 'Replaced' | 'Wrote';
+export type FileGeometryFacts = { readonly digits: number; readonly mixed: boolean };
+export type FilePreparationFacts = { readonly change?: FileChangeClass | null; readonly geometry?: FileGeometryFacts };
 
 export type FileCardInput = {
   readonly kind: 'read' | 'write' | 'edit';
@@ -12,22 +14,40 @@ export type FileCardInput = {
   readonly noOp?: boolean;
   readonly note?: string;
   readonly knownChange?: FileChangeClass;
+  readonly knownGeometry?: FileGeometryFacts;
   readonly readRows?: readonly { readonly text: string; readonly line?: number }[];
 };
 export type FileSide = 'old' | 'next';
 export type FileDisplayLine = { kind: ' ' | '+' | '-'; text: string; old?: number; next?: number; hunk?: number } | { kind: 'gap' };
-export type FileLogicalLine = (Exclude<FileDisplayLine, { kind: 'gap' }> & { logical: string; languageHint?: string }) | { kind: 'gap' };
+type FileCodeLine = Exclude<FileDisplayLine, { kind: 'gap' }>;
+export type FilePreviewOrigin = { index: number; depth: number; more?: boolean };
+export type FilePreviewRow = (FileCodeLine & { index?: number; origins?: Partial<Record<FileSide, FilePreviewOrigin>> }) | { kind: 'gap' };
+export type FileLogicalLine = (FileCodeLine & { logical: string; languageHint?: string; partial?: boolean;
+  sourceOnly?: boolean; origins?: Partial<Record<FileSide, FilePreviewOrigin>>;
+  unknownSources?: readonly FileSide[] }) | { kind: 'gap'; displayOnly?: boolean };
 export type FileView = { label: FileChangeClass | 'Edit' | 'Write' | 'Read'; mode: 'inline' | 'diff' | 'code';
   lines: readonly FileDisplayLine[]; note?: string; preview?: boolean; omitted?: boolean };
-export type SourceFileView = Omit<FileView, 'lines'> & { lines: FileLogicalLine[] };
+export type SourceFileView = Omit<FileView, 'lines'> & { lines: FileLogicalLine[]; languageHints?: { old?: string; next?: string } };
 export interface FileSource {
   readonly side: FileSide;
   readonly text: string;
   readonly languageHint?: string;
   /** Full prepared-view indices, not visible-context or wrapped row indices. */
   readonly rows: readonly number[];
+  readonly complete?: false;
+}
+export interface FilePreviewBody {
+  readonly unified: readonly FilePreviewRow[];
+  readonly split?: readonly FilePreviewRow[];
+  readonly preceding?: () => Iterable<FileDisplayLine>;
+  readonly digits: number;
+  readonly moreUnified: boolean;
+  readonly moreSplit: boolean;
+  readonly oldLanguage?: string;
+  readonly nextLanguage?: string;
 }
 export interface PreparedFileCard {
+  readonly previewBody?: FilePreviewBody;
   readonly path: string;
   readonly view: SourceFileView;
   readonly sources: readonly FileSource[];

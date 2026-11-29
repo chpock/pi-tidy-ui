@@ -531,8 +531,21 @@ test('real CLI: minified edit keeps linear ANSI size, warm work, exact traffic a
       await live.close();
       for (const mode of ['fullscreen', 'regular']) {
         const replay = await start(`minified-replay-${mode}`, { tidyUi: true, session: wide.session, workspace: stock.work, mode });
-        const preview = await replay.capture('pointer-minified-preview');
-        assert.match(lines(preview.tools[0]).join('\n'), /← Edited edit-minified\.ts/);
+        const body = (dump) => lines(dump.tools[0]).filter(row => row.startsWith(' ┃') && /x\+=/.test(row));
+        for (const width of [120, 121]) {
+          await replay.resize(width);
+          const preview = await replay.capture(`pointer-minified-preview-${width}`);
+          assert.match(lines(preview.tools[0]).join('\n'), /← Edited edit-minified\.ts/);
+          const prefix = body(preview);
+          assert.equal(prefix.length, 10);
+          assert.equal(prefix[0].includes('1 +'), width === 121, 'the physical cut shares the full split threshold');
+          assert.ok(prefix.every(row => preview.screen.map(plain).includes(row)), 'the cropped body is physically visible');
+          replay.send('\x0f'); await replay.settle();
+          const full = await replay.capture(`pointer-minified-full-${width}`);
+          assert.deepEqual(prefix, body(full).slice(0, 10));
+          replay.send('\x0f'); await replay.settle();
+        }
+        await replay.resize(wide.width);
         replay.send('\x0f'); await replay.settle();
         await replay.settle();
         const resumed = await replay.capture('pointer-minified-replayed'); check(resumed);

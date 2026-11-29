@@ -43,16 +43,17 @@ export function observeDeferredNativePreparation(record: (event: unknown) => voi
 
 function observeFileCallWork(record: (event: unknown) => void): () => void {
   const update = CardSources.prototype.updateDisplay;
-  const observed: typeof update = function(this: CardSources<object>, owner, input, reportChange) {
-    if (input.kind !== 'file' || input.reader.kind !== 'write') return update.call(this, owner, input, reportChange);
+  const observed: typeof update = function(this: CardSources<object>, owner, input, reportFacts) {
+    if (input.kind !== 'file' || input.reader.kind !== 'write') return update.call(this, owner, input, reportFacts);
     const reader = input.reader, prepare = reader.prepareFile;
-    reader.prepareFile = (mode, logicalOnly, known) => {
-      record({ type: 'test_file_build', call: reader.call.id, mode, known: known ?? null });
-      return prepare(mode, logicalOnly, known);
+    reader.prepareFile = (mode, logicalOnly, known, geometry) => {
+      record({ type: 'test_file_build', call: reader.call.id, mode, known: known ?? null, geometry: geometry ?? null });
+      return prepare(mode, logicalOnly, known, geometry);
     };
-    try { return update.call(this, owner, input, reportChange && (value => {
-      record({ type: 'test_file_class', call: reader.call.id, value });
-      reportChange(value);
+    try { return update.call(this, owner, input, reportFacts && (({ change, geometry }) => {
+      if (change !== undefined) record({ type: 'test_file_class', call: reader.call.id, value: change });
+      if (geometry) record({ type: 'test_file_geometry', call: reader.call.id, ...geometry });
+      reportFacts({ change, geometry });
     })); }
     finally { reader.prepareFile = prepare; }
   };

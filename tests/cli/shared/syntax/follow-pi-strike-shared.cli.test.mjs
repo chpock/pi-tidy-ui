@@ -4,7 +4,7 @@ import test from 'node:test';
 import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal-cleanup.mjs';
 import { sharedSyntaxHost } from '../../../fixtures/shared-syntax-host.mjs';
-import { semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
+import { fileSourceEvents, semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
 import { paintProof, followPiMarkers, paintPreviewProof } from '../../../fixtures/follow-pi-physical.mjs';
 import { prepareSyntaxNative, requiredSharedHost, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady, peerSource } from '../../../fixtures/syntax-cli-support.mjs';
 
@@ -20,7 +20,7 @@ function assertFollowPiPreview(dump) {
   const text = body(dump).filter(({ name }) => name === 'write' || name === 'edit').flatMap(({ lines }) => lines).join('\n');
   assert.match(text, /← Wrote follow-pi\.md/u);
   assert.match(text, /← Edited follow-pi\.md/u);
-  assert.match(text, /Preview is limited to a bounded source prefix/u); assert.match(text, /Click to expand/u);
+  assert.match(text, /Click to expand/u);
   assert.doesNotMatch(text, /LIST_HEADING/u);
 }
 function savedDiffSources(patch) {
@@ -34,11 +34,6 @@ function savedDiffSources(patch) {
   }
   return [oldRows.join('\n'), newRows.join('\n')];
 }
-function fileSourceEvents(events) {
-  return events.filter(event => event.type === 'syntax_native_dispatch' && event.kind === 'source')
-    .flatMap(event => event.payload.sources).filter(source => source.hint?.path === 'follow-pi.md');
-}
-
 for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode} real Markdown, palette rebind and saved replay`, { timeout: 180000 }, async () => {
   const host = await sharedSyntaxHost(requiredSharedHost(), binary), terminals = [];
   const create = (name, options = {}) => {
@@ -92,8 +87,9 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     assert.equal(replayCold.counts.piBridges, 3, 'each restored file fragment adopts its bounded Pi projection once');
     const captures = replay.events().filter(event => event.type === 'follow_pi_capture' && event.accepted);
     assert.equal(captures.length, 3);
-    const initialFileSources = fileSourceEvents(replay.events());
+    const initialFileSources = fileSourceEvents(replay.events(), 'follow-pi.md');
     assert.equal(initialFileSources.length, captures.length);
+    assert.ok(initialFileSources.every(source => !source.complete), 'restored fragments do not invent an end of file');
     assert.deepEqual(initialFileSources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(), 'each finite restore capture receives shared SOURCE parsing');
     const initialSourceDispatches = replay.events().filter(event => event.type === 'syntax_native_dispatch' && event.kind === 'source');
     const initialFileDispatches = initialSourceDispatches.filter(event => event.payload.sources.some(source => source.hint?.path === 'follow-pi.md'));
@@ -119,10 +115,11 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     const beforeExpand = replay.events().length;
     replay.send('\x0f'); await replay.settle();
     const expanded = await captureThenRenderDiagnostics(replay, 'shared-pi-expanded'), expandedCold = expanded.sample;
-    const expandedFileSources = fileSourceEvents(replay.events().slice(beforeExpand));
+    const expandedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeExpand);
     const expandedInputs = expanded.tools.filter(tool => tool.name === 'write' || tool.name === 'edit');
     const expectedFullSources = [expandedInputs.find(tool => tool.name === 'write')?.args.content,
       ...savedDiffSources(expandedInputs.find(tool => tool.name === 'edit')?.details?.patch ?? '')];
+    assert.ok(expandedFileSources.every(source => source.complete), 'expanded file fragments are completed');
     assert.equal(expandedFileSources.length, expectedFullSources.length, 'full selection parses one write and two saved edit-side fragments');
     assert.deepEqual(expandedFileSources.map(source => source.text).sort(), expectedFullSources.sort(), 'expanded SOURCE texts come from full content and saved diff');
     assert.equal(expandedCold.counts.sourceRequests - replayCold.counts.sourceRequests, expectedFullSources.length);
@@ -137,7 +134,7 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     const beforeCollapse = replay.events().length;
     replay.send('\x0f'); await replay.settle();
     const collapsed = await captureThenRenderDiagnostics(replay, 'shared-pi-collapsed'), collapsedCold = collapsed.sample;
-    const collapsedFileSources = fileSourceEvents(replay.events().slice(beforeCollapse));
+    const collapsedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeCollapse);
     assert.equal(collapsedFileSources.length, captures.length);
     assert.deepEqual(collapsedFileSources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(), 'collapse reclassifies exactly the initial bounded prefixes');
     assert.equal(collapsedCold.counts.sourceRequests - expandedCold.counts.sourceRequests, captures.length);

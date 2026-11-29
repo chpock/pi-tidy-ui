@@ -1,12 +1,12 @@
 import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
 import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
 import { createSyntaxStockReferences, assertSyntaxStockReference } from '../../../fixtures/syntax-stock-reference.mjs';
-import { semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
+import { fileSourceEvents, semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
 import { paintPreviewProof, paintProof, publications } from '../../../fixtures/follow-pi-physical.mjs';
 import { prepareSyntaxNative, stats, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, until, syntaxReady } from '../../../fixtures/syntax-cli-support.mjs';
 
@@ -26,7 +26,6 @@ function assertFollowPiPreview(dump) {
   const text = body(dump).filter(({ name }) => name === 'write' || name === 'edit').flatMap(({ lines }) => lines).join('\n');
   assert.match(text, /← Wrote follow-pi\.md/u);
   assert.match(text, /← Edited follow-pi\.md/u);
-  assert.match(text, /Preview is limited to a bounded source prefix/u);
   assert.match(text, /Click to expand/u);
   assert.doesNotMatch(text, /LIST_HEADING/u, 'rows beyond the restored prefix are not shown yet');
 }
@@ -41,11 +40,6 @@ function savedDiffSources(patch) {
   }
   return [oldRows.join('\n'), newRows.join('\n')];
 }
-function fileSourceEvents(events) {
-  return events.filter(event => event.type === 'syntax_native_dispatch' && event.kind === 'source')
-    .flatMap(event => event.payload.sources).filter(source => source.hint?.path === 'follow-pi.md');
-}
-
 const stock = createSyntaxStockReferences(async mode => {
   const terminal = new PiTerminal(`follow-pi-stock-${mode}`, { mode, tidyUi: false, extraEnv: { TIDY_UI_TEST_SYNTAX_CARDS: '1' } });
   try {
@@ -111,24 +105,33 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     assertFollowPiPreview(restored); paintPreviewProof(restored);
     const captures = replay.events().filter(event => event.type === 'follow_pi_capture' && event.accepted);
     assert.equal(captures.length, 3, 'the write and both edit fragments each have one finite fallback capture before expansion');
-    const sources = replay.events().filter(event => event.type === 'syntax_native_dispatch' && event.kind === 'source')
-      .flatMap(event => event.payload.sources);
+    const sources = fileSourceEvents(replay.events(), 'follow-pi.md');
+    assert.ok(sources.every(source => !source.complete), 'a preview cut is not reported as a complete file');
     // Protocol SOURCE keys are opaque, not the adapter's Pi-capture keys.
-    assert.deepEqual(sources.filter(source => source.hint?.path === 'follow-pi.md').map(source => source.text).sort(),
-      captures.map(capture => capture.text).sort(), 'every initial captured fragment gets its first native SOURCE before expansion');
+    assert.deepEqual(sources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(),
+      'every initial captured fragment gets its first native SOURCE before expansion');
     assert.deepEqual(persisted(restored), saved);
     assert.equal(traffic(replay).length, 0);
     await replay.observeAnimation();
     assert.equal(replayCold.counts.sourceRequests, 5, 'two Bash commands plus three bounded file fragments are each parsed once');
     assert.deepEqual(work(await settledStats(replay, 'replay-preview-warm')), work(replayCold));
+    for (const width of [restored.width - 1, restored.width]) {
+      await replay.resize(width);
+      const resized = await captureThenRenderDiagnostics(replay, `follow-pi-replay-width-${width}`);
+      assert.equal(resized.width, width);
+      assertFollowPiPreview(resized); paintPreviewProof(resized);
+      assert.deepEqual(work(resized.sample), work(replayCold), 'the same saved fragments at a different width add no measurement, SOURCE or STYLE work');
+      assert.equal(resized.sample.counts.piCaptures, replayCold.counts.piCaptures);
+    }
 
     const beforeExpand = replay.events().length;
     replay.send('\x0f'); await replay.settle();
     const expanded = await captureThenRenderDiagnostics(replay, 'follow-pi-expanded'), expandedCold = expanded.sample;
-    const expandedFileSources = fileSourceEvents(replay.events().slice(beforeExpand));
+    const expandedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeExpand);
     const expandedToolInputs = expanded.tools.filter(tool => tool.name === 'write' || tool.name === 'edit');
     const expectedFullSources = [expandedToolInputs.find(tool => tool.name === 'write')?.args.content,
       ...savedDiffSources(expandedToolInputs.find(tool => tool.name === 'edit')?.details?.patch ?? '')];
+    assert.ok(expandedFileSources.every(source => source.complete), 'expanded file fragments are completed');
     assert.equal(expandedFileSources.length, expectedFullSources.length, 'expansion dispatches one source per full write/diff-side fragment and no Bash source');
     assert.deepEqual(expandedFileSources.map(source => source.text).sort(), expectedFullSources.sort(), 'full SOURCE texts are derived from the complete write content and saved edit patch');
     assert.equal(expandedCold.counts.sourceRequests - replayCold.counts.sourceRequests, expectedFullSources.length, 'the cold expansion delta is exactly the newly exposed full fragments');
@@ -143,7 +146,7 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     const beforeCollapse = replay.events().length;
     replay.send('\x0f'); await replay.settle();
     const collapsed = await captureThenRenderDiagnostics(replay, 'follow-pi-collapsed');
-    const collapsedFileSources = fileSourceEvents(replay.events().slice(beforeCollapse));
+    const collapsedFileSources = fileSourceEvents(replay.events(), 'follow-pi.md', beforeCollapse);
     assert.equal(collapsedFileSources.length, captures.length, 'returning to the prefix reclassifies only the three previously captured file fragments');
     assert.deepEqual(collapsedFileSources.map(source => source.text).sort(), captures.map(capture => capture.text).sort(), 'collapse SOURCE texts match the exact initial bounded prefixes');
     assertFollowPiPreview(collapsed); paintPreviewProof(collapsed);
@@ -173,5 +176,69 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
       piCaptures: [cold.counts.piCaptures, final.counts.piCaptures, replayCold.counts.piCaptures], warmDelta: 0, recolorSourceDelta: 0, recolorStyleDelta: 0 } }));
     await finish(replay);
     assertSyntaxStockReference(await stock(mode), { traffic: liveTraffic, persisted: saved });
+  } finally { await closeTerminals(terminals); }
+});
+
+test('Follow Pi CLI: a restored split edit grows only its long side and preserves the full layout prefix', { timeout: 120000 }, async () => {
+  const terminals = [], start = (name, options = {}) => {
+    const terminal = new PiTerminal(`follow-pi-split-${name}`, { tidyUi: false, extensions: [fixture], dimensions: { columns: 121, rows: 80 },
+      extraEnv: { ...descriptor, TIDY_UI_TEST_CARD_OBSERVE: '1', TIDY_UI_TEST_PALETTE_OBSERVE: '1',
+        TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'pi' } }) }, ...options });
+    terminals.push(terminal); return terminal;
+  };
+  const path = 'resize-physical.ts', head = 'const OLD_RESIZE = "', unit = 'xy\t界é👩‍💻 ';
+  const cleanOld = head + unit.repeat(370) + '";', next = 'const NEW_RESIZE = 1;';
+  const old = head + 'xy\x1b[31m\t界e\x1b]8;;https://example.invalid\x07\u0301\u2066👩‍💻\x1b[0m ' + unit.repeat(369) + '";';
+  const rows = dump => body(dump).find(tool => tool.name === 'edit').lines.filter(line => line.startsWith(' ┃')).slice(3, -1);
+  const visible = dump => rows(dump).filter(line => !line.includes('Click to expand'));
+  try {
+    const live = start('live'); await live.ready(); await syntaxReady(live);
+    writeFileSync(join(live.work, path), old);
+    writeFileSync(join(live.output, 'highlighting-limits.json'), JSON.stringify({ calls: [{ name: 'edit', arguments: { path, oldText: old, newText: next } }] }));
+    await live.run('highlighting-limits-edit');
+    const saved = await captureThenRenderDiagnostics(live, 'split-saved');
+    assert.equal(readFileSync(join(live.work, path), 'utf8'), next);
+    const bytes = readFileSync(saved.session);
+    await finish(live);
+
+    const replay = start('replay', { session: saved.session, workspace: live.work }); await replay.ready();
+    const initial = await captureThenRenderDiagnostics(replay, 'split-121');
+    assert.equal(initial.width, 121);
+    assert.equal(visible(initial).length, 10);
+    assert.match(visible(initial)[0], /OLD_RESIZE.*NEW_RESIZE/u);
+    const initialSources = fileSourceEvents(replay.events(), path);
+    const oldPrefix = initialSources.find(source => source.text.startsWith(head));
+    assert.ok(oldPrefix && !oldPrefix.complete && cleanOld.startsWith(oldPrefix.text) && oldPrefix.text.length < cleanOld.length);
+    assert.deepEqual(initialSources.filter(source => source !== oldPrefix), [{ text: next, complete: true }]);
+
+    const boundary = replay.events().length;
+    await replay.resize(141);
+    const wide = await captureThenRenderDiagnostics(replay, 'split-141');
+    const delta = fileSourceEvents(replay.events(), path, boundary);
+    assert.equal(delta.length, 1, 'the unchanged new side is not requested again');
+    assert.ok(!delta[0].complete && delta[0].text.startsWith(oldPrefix.text) && delta[0].text.length > oldPrefix.text.length
+      && delta[0].text.length < cleanOld.length && cleanOld.startsWith(delta[0].text));
+    assert.equal(wide.sample.counts.sourceRequests - initial.sample.counts.sourceRequests, 1);
+    await replay.observeAnimation();
+    assert.deepEqual(work(await settledStats(replay, 'split-141-warm')), work(wide.sample));
+
+    for (const width of [121, 120]) {
+      await replay.resize(width);
+      const preview = await captureThenRenderDiagnostics(replay, `exact-prefix-${width}`);
+      const prefix = visible(preview);
+      assert.equal(prefix.length, 10);
+      assert.ok(prefix.every(row => preview.screen.includes(row)), 'all ten preview rows are physically present');
+      assert.match(prefix.join('\n'), /界é👩‍💻/u);
+      assert.doesNotMatch(prefix.join('\n'), /https:|\u2066/u);
+      replay.send('\x0f'); await replay.settle();
+      const full = await captureThenRenderDiagnostics(replay, `exact-full-${width}`);
+      assert.deepEqual(prefix, visible(full).slice(0, 10), 'both views use the same wrapped geometry for sanitized Unicode');
+      replay.send('\x0f'); await replay.settle();
+    }
+    assert.deepEqual(traffic(replay), []);
+    assert.deepEqual(readFileSync(saved.session), bytes);
+    console.log(JSON.stringify({ splitPreviewReplay: { initialOldUnits: oldPrefix.text.length, widerOldUnits: delta[0].text.length,
+      unchangedNewRequests: 0, newOldRequests: 1, warmDelta: 0, replayTraffic: 0 } }));
+    await finish(replay);
   } finally { await closeTerminals(terminals); }
 });

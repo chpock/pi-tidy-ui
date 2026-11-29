@@ -1,7 +1,8 @@
 import type { TerminalColorMode } from '@earendil-works/pi-tui';
 import { diagnose, type DiagnosticFields, type DiagnosticSink } from '../diagnostics.ts';
+import type { PreviewRegions } from '../cards/file-preparation.ts';
 import { cardSourceKey as sourceKey } from '../cards/preparation.ts';
-import type { FileChangeClass, PreparedFileCard } from '../cards/file-model.ts';
+import type { FilePreparationFacts, PreparedFileCard } from '../cards/file-model.ts';
 import { fileSources } from '../cards/file-sources.ts';
 import { CONTROLLER_LIMITS } from '../highlighting/controller-limits.ts';
 import type { CardSourcePort, GroupDisplayBasis, GroupDisplayMember } from '../highlighting/source-ports.ts';
@@ -49,13 +50,13 @@ type PaintTarget = { group?: GroupDisplayBasis; identity: string; isOwned: boole
   token: string; effects: string; eligibility: string };
 type PaintAttempt = { charge?: DataCharge; holds: DataCharge[] };
 type State = { input?: CardDisplayInput; revision: number; sourceRevision: number; serviceRevision: number;
-  version: number; slots: ReadonlyMap<string, Slot>; sourceEligible?: boolean; display?: PreparedCard; file?: PreparedFileCard;
+  version: number; slots: ReadonlyMap<string, Slot>; sourceEligible?: boolean; display?: PreparedCard; file?: PreparedFileCard; previewRegions?: PreviewRegions;
   paletteInput?: PaletteInputLease; paletteFallback?: string; paint?: Compiled; ticket?: RecordTicket; paused?: boolean; frozen?: boolean; expanded?: boolean;
   useful?: boolean; processed?: string; preparedTheme?: number; preparedPalette?: string; mutation: number; geometry: number; bashPrefix?: number };
 type RecordTicket = { id: number; owner: WeakRef<object>; state: WeakRef<State>; keys: Set<string>; bytes: number;
   consumer: WeakRef<CardSources<object>>; prepare(): void; acceptsSelection(palette: string, rules: string): boolean;
   needsRefresh(newest: boolean): boolean; requiresCredit(): boolean; work?: SourceWorkGroup;
-  measured: Set<DataCleanupReceipt>; descriptorCharge?: DataCharge; paletteCleanup?: DataCleanupReceipt; compiledCharge?: DataCharge; coverage?: readonly DataCharge[] };
+  measured: Set<DataCleanupReceipt>; textCharges: Set<DataCharge>; descriptorCharge?: DataCharge; paletteCleanup?: DataCleanupReceipt; compiledCharge?: DataCharge; coverage?: readonly DataCharge[] };
 type Release = { consumer: WeakRef<CardSources<object>>; sources: WeakRef<CardSourcePort>; ticket: RecordTicket };
 let sequence = 0;
 const collected = new FinalizationRegistry<Release>(release => {
@@ -72,6 +73,9 @@ function releaseCardResources(ticket: RecordTicket): void {
   for (const charge of coverage ?? []) charge.release();
   for (const receipt of measured) receipt.release();
   measured.clear();
+  const textCharges = ticket.textCharges;
+  ticket.textCharges = new Set();
+  for (const charge of textCharges) charge.release();
 }
 function prepareTicket(this: RecordTicket) { this.consumer.deref()?.prepare(this); }
 function acceptsTicket(this: RecordTicket, palette: string, rules: string) { return this.consumer.deref()?.acceptsSelection(this, palette, rules) ?? false; }
@@ -82,7 +86,7 @@ const keyBytes = (key: string) => RETENTION_LIMITS.entryAllowance + 2 * key.leng
 function wireHint(value: string | undefined, cap: number) {
   return value && value.length <= cap && Buffer.byteLength(value) <= cap && !/[\p{Cc}\p{Cs}]/u.test(value) ? value : undefined;
 }
-function sourceStamp(input: CardDisplayInput) { return `${input.sourceRevision}:${input.kind === 'file' ? input.viewMode ?? 'full' : 'bash'}`; }
+function sourceStamp(input: CardDisplayInput, state: State) { return input.kind === 'file' ? `file:${state.version}` : `bash:${input.sourceRevision}`; }
 function inputBytes(input: CardDisplayInput) {
   return input.reader.estimateBytes({ mode: input.kind === 'file' ? input.viewMode ?? 'full' : undefined,
     cwd: input.kind === 'file' ? input.cwd : undefined, directory: input.kind === 'bash' ? input.directory : undefined,
@@ -122,7 +126,7 @@ export class CardSources<Owner extends object> {
     if (state.ticket) return state.ticket;
     if (this.bytes + RETENTION_LIMITS.entryAllowance > this.maxBytes) return undefined;
     const ticket: RecordTicket = { id: ++sequence, owner: new WeakRef(owner), state: new WeakRef(state), keys: new Set(), bytes: RETENTION_LIMITS.entryAllowance,
-      consumer: this.owner, prepare: prepareTicket, acceptsSelection: acceptsTicket, needsRefresh: refreshTicket, requiresCredit: creditTicket, measured: new Set() };
+      consumer: this.owner, prepare: prepareTicket, acceptsSelection: acceptsTicket, needsRefresh: refreshTicket, requiresCredit: creditTicket, measured: new Set(), textCharges: new Set() };
     ticket.work = this.client.cardSource.registerPreparation(ticket); if (!ticket.work) return undefined;
     state.ticket = ticket; this.records.set(ticket.id, ticket); this.groups.set(ticket.work.id, ticket); this.bytes += ticket.bytes;
     collected.register(owner, { consumer: this.owner, sources: new WeakRef(this.client.cardSource), ticket }, ticket);
@@ -131,7 +135,7 @@ export class CardSources<Owner extends object> {
     return ticket;
   }
   /** Explicit cold lifecycle boundary. Never call from render. */
-  updateDisplay(owner: Owner, input: CardDisplayInput, observeChange?: (value: FileChangeClass | null) => void): boolean {
+  updateDisplay(owner: Owner, input: CardDisplayInput, observeFacts?: (value: FilePreparationFacts) => void): boolean {
     if (this.disposed || !this.client.cardSource.active) return false;
     let state = this.states.get(owner);
     if (!state) {
@@ -141,8 +145,8 @@ export class CardSources<Owner extends object> {
     const ticket = this.register(owner, state);
     if (!ticket?.work) return false;
     const entry = displayEntry(state, input);
-    if (entry.refresh && !observeChange) return this.refreshUnchangedDisplay(owner, state, ticket, input, entry.refreshInput);
-    return this.replaceDisplay(owner, state, ticket, input, entry, observeChange);
+    if (entry.refresh && !observeFacts) return this.refreshUnchangedDisplay(owner, state, ticket, input, entry.refreshInput);
+    return this.replaceDisplay(owner, state, ticket, input, entry, observeFacts);
   }
 
   private refreshUnchangedDisplay(owner: Owner, state: State, ticket: RecordTicket, input: CardDisplayInput, replaceInput: boolean): boolean {
@@ -157,7 +161,7 @@ export class CardSources<Owner extends object> {
   }
 
   private replaceDisplay(owner: Owner, state: State, ticket: RecordTicket, input: CardDisplayInput, entry: DisplayEntry,
-    observeChange?: (value: FileChangeClass | null) => void): boolean {
+    observeFacts?: (value: FilePreparationFacts) => void): boolean {
     const funding = this.client.cardSource.geometryFunding(ticket.work);
     if (!funding) return this.refuseDisplay(owner, state, ticket, input, entry);
     const reuse = reuseFileDescriptor(state, input, entry);
@@ -166,13 +170,13 @@ export class CardSources<Owner extends object> {
     const mutation = ++state.mutation;
     const charge = reuse ? undefined : fund(funding, inputBytes(input));
     if (!charge && !reuse) return this.refuseDisplay(owner, state, ticket, input, entry);
-    let change: FileChangeClass | null | undefined;
+    let facts: FilePreparationFacts | undefined;
     const operation = beginDisplayBuild(funding, ticket.id, () => ++state.geometry,
-      observeChange ? value => { change = value; } : undefined);
+      observeFacts ? value => { facts = { ...facts, ...value }; } : undefined);
     try {
       const built = operation.build(input, state, entry);
-      if (change !== undefined && this.client.cardSource.active && this.owned(owner, state, ticket) && state.mutation === mutation)
-        observeChange?.(change);
+      if (facts && this.client.cardSource.active && this.owned(owner, state, ticket) && state.mutation === mutation)
+        observeFacts?.(facts);
       if (!built) {
         if (this.owned(owner, state, ticket) && state.mutation === mutation) this.refuseDisplay(owner, state, ticket, input, entry);
         return false;
@@ -181,10 +185,12 @@ export class CardSources<Owner extends object> {
       const measured = built.adoptMeasurements(ticket.measured);
       if (!measured) return false;
       ticket.measured = measured;
+      ticket.textCharges = built.adoptText(ticket.textCharges);
       if (charge) {
         ticket.descriptorCharge?.release(); ticket.descriptorCharge = charge.retain();
       }
-      this.installDisplay(state, input, entry.expanded, built, sourceChanged);
+      const syntaxChanged = entry.nextView === 'preview' && entry.previousView === 'preview' ? built.previewSourceChanged === true : sourceChanged;
+      this.installDisplay(state, input, entry.expanded, built, syntaxChanged);
       this.reconcileSelection(state, funding);
       if (!this.owned(owner, state, ticket) || state.mutation !== mutation) return false;
       this.finishDisplayUpdate(owner, state, ticket, input, sourceChanged || completed);
@@ -208,7 +214,7 @@ export class CardSources<Owner extends object> {
   }
 
   private installDisplay(state: State, input: CardDisplayInput, expanded: boolean, built: BuiltDisplay, sourceChanged: boolean): void {
-    state.display = built.display; state.file = built.file; state.input = input; state.expanded = expanded;
+    state.display = built.display; state.file = built.file; state.input = input; state.expanded = expanded; state.previewRegions = built.previewRegions;
     state.sourceEligible = input.kind === 'bash' ? built.bashSourceEligible ?? state.sourceEligible : !!built.file && !input.reader.failed;
     if (sourceChanged) { state.version++; this.updateBashPrefix(state); }
     state.sourceRevision = input.sourceRevision; state.serviceRevision = input.serviceRevision; state.revision = input.revision;
@@ -223,8 +229,8 @@ export class CardSources<Owner extends object> {
       if (!resumed && state.useful && state.input && this.selectionConsidered(state, state.input)) return;
       state.useful = true; this.enqueue(ticket, true); return;
     }
-    if (!resumed && state.useful && state.input && state.processed === sourceStamp(state.input) && this.selectionConsidered(state, state.input)) return;
-    state.useful = true; this.enqueue(ticket, state.processed !== undefined && (state.processed !== sourceStamp(state.input!)
+    if (!resumed && state.useful && state.input && state.processed === sourceStamp(state.input, state) && this.selectionConsidered(state, state.input)) return;
+    state.useful = true; this.enqueue(ticket, state.processed !== undefined && (state.processed !== sourceStamp(state.input!, state)
       || !!state.input && !this.inputConsidered(state, state.input)));
   }
   private reconcileSelection(state: State, funding: GeometryFunding): void {
@@ -265,7 +271,7 @@ export class CardSources<Owner extends object> {
 
   requiresCredit(ticket?: RecordTicket): boolean {
     const state = ticket?.state.deref(), palette = this.paletteSelection.effective(state?.input, state?.paletteFallback);
-    if (state?.processed !== undefined && state.processed === sourceStamp(state.input!) && ticket?.work
+    if (state?.processed !== undefined && state.processed === sourceStamp(state.input!, state) && ticket?.work
       && state.input && this.client.cardSource.groupPresentation(ticket.work)?.palette === groupKey(palette, state.input)) return false;
     return this.paletteSelection.enabled && this.paletteSelection.providerReady;
   }
@@ -274,7 +280,7 @@ export class CardSources<Owner extends object> {
     if (!owner || !state) { this.release(ticket); return false; }
     if (!this.current(owner, state, ticket) || !state.useful) return false;
     if (state.frozen) return !this.selectionConsidered(state, state.input!);
-    if (state.processed !== sourceStamp(state.input!) || !this.selectionConsidered(state, state.input!)) return true;
+    if (state.processed !== sourceStamp(state.input!, state) || !this.selectionConsidered(state, state.input!)) return true;
     for (const slot of state.slots.values()) {
       if (slot.fallback === 'pi' && (newest || slot.outcome === 'waiting') && !this.retainedPi(state, state.input!, slot)
         && resolveSyntax(this.client.sourceWork, this.client.pi, slot).needsPi) return true;
@@ -347,7 +353,7 @@ export class CardSources<Owner extends object> {
   }
 
   private preparedGroupIsCurrent(state: State, input: CardDisplayInput, group: SourceWorkGroup): boolean {
-    return state.processed === sourceStamp(state.input!) && state.preparedTheme === this.paletteSelection.revision
+    return state.processed === sourceStamp(state.input!, state) && state.preparedTheme === this.paletteSelection.revision
       && [...state.slots.values()].every(slot => input.kind === 'file' || slot.complete === input.complete)
       && this.inputConsidered(state, input) && !!this.client.cardSource.groupPresentation(group);
   }
@@ -373,7 +379,7 @@ export class CardSources<Owner extends object> {
         const key = sourceKey(ticket.id, index);
         if (!this.admitKey(ticket, key)) { refused++; continue; }
         const demand = demands[index]!;
-        const slot = this.makeSlot(key, input, state, demand.languageHint, piFallback);
+        const slot = this.makeSlot(key, input, state, demand.languageHint, piFallback, demand.complete);
         slots.set(key, slot);
         this.requestSlot(owner, state, input, slot, demand.text, piFallback, funding);
         if (!this.current(owner, state, ticket) || state.mutation !== mutation) {
@@ -385,7 +391,7 @@ export class CardSources<Owner extends object> {
     } finally { scratch.release(); }
   }
 
-  private sourceDemands(state: State, input: CardDisplayInput): readonly { text: string; languageHint?: string }[] {
+  private sourceDemands(state: State, input: CardDisplayInput): readonly { text: string; languageHint?: string; complete?: boolean }[] {
     const display = state.display!;
     if (state.sourceEligible && input.kind === 'bash' && display.kind === 'bash') return [{ text: display.command.text }];
     return state.file && input.kind === 'file' && !input.reader.failed ? fileSources(state.file.view) : [];
@@ -399,10 +405,10 @@ export class CardSources<Owner extends object> {
     return true;
   }
 
-  private makeSlot(key: string, input: CardDisplayInput, state: State, hint: string | undefined, piFallback: boolean): Slot {
+  private makeSlot(key: string, input: CardDisplayInput, state: State, hint: string | undefined, piFallback: boolean, complete?: boolean): Slot {
     const language = wireHint(input.kind === 'bash' ? input.reader.language() : hint, 128);
     const piLanguage = input.kind === 'file' ? wireHint(input.reader.language(), 128) : undefined;
-    return { key, version: state.version, language, piLanguage, complete: input.kind === 'file' || input.complete,
+    return { key, version: state.version, language, piLanguage, complete: input.kind === 'file' ? complete !== false : input.complete,
       palette: input.palette, fallback: piFallback ? 'pi' : 'neutral', outcome: 'refused' };
   }
 
@@ -430,7 +436,7 @@ export class CardSources<Owner extends object> {
       const bytes = keyBytes(key); ticket.bytes -= bytes; this.bytes -= bytes;
     }
     state.slots = slots;
-    state.processed = sourceStamp(input);
+    state.processed = sourceStamp(input, state);
     this.markConsideredSelection(state, input);
     this.client.cardSource.updatePreparation(ticket.work!);
     const applied = this.refreshPaint(owner, state);
@@ -579,7 +585,8 @@ export class CardSources<Owner extends object> {
       if (!bash && slot.version !== state.version) continue;
       const published = member?.(slot.key), basis = published && this.client.cardSource.displayBasis(slot.key);
       if (basis && published.generation === basis.generation && published.version === basis.version && published.stamp === basis.stamp
-        && basis.language === slot.language && (bash || basis.complete && (basis.version === slot.version || basis.exactVersion === slot.version))) {
+        && basis.language === slot.language && (bash || (basis.complete || !slot.complete)
+           && (basis.version === slot.version || basis.exactVersion === slot.version))) {
         const coverage = captureNative(basis, read, bash, slot.version, funding);
         if (!coverage) return;
         attempt.holds.push(coverage.charge); native.set(slot.key, coverage); continue;
@@ -677,14 +684,14 @@ export class CardSources<Owner extends object> {
     collected.unregister(ticket); if (ticket.work) { this.groups.delete(ticket.work.id); this.client.cardSource.unregisterPreparation(ticket.work); }
     for (const key of ticket.keys) this.keys.delete(key); ticket.keys.clear(); this.bytes -= ticket.bytes;
     releaseCardResources(ticket);
-    const s = ticket.state.deref(); if (s) { s.mutation++; s.ticket = undefined; s.display = s.file = s.input = s.paint = s.paletteInput = undefined; s.slots = noSlots; }
+    const s = ticket.state.deref(); if (s) { s.mutation++; s.ticket = undefined; s.display = s.file = s.input = s.paint = s.paletteInput = s.previewRegions = undefined; s.slots = noSlots; }
   }
   private discardFileDisplay(owner: Owner, state: State, ticket: RecordTicket, revision: number): void {
     if (!this.owned(owner, state, ticket) || state.input?.kind !== 'file') return;
     state.mutation++;
     if (ticket.work) this.client.cardSource.pausePreparation(ticket.work);
     releaseCardResources(ticket);
-    state.display = state.file = state.input = state.paint = state.paletteInput = undefined;
+    state.display = state.file = state.input = state.paint = state.paletteInput = state.previewRegions = undefined;
     state.sourceEligible = false; state.paused = true; state.useful = false; state.processed = undefined;
     state.preparedTheme = state.preparedPalette = state.paletteFallback = undefined;
     state.expanded = false; state.revision = revision;
@@ -697,7 +704,7 @@ export class CardSources<Owner extends object> {
   renderPrepared(): void { this.renderScheduled = false; if (!this.disposed) this.host.requestRender(); }
   private observePreparation(owner: Owner, state: State, phase: CardPreparation['phase'], applied = false, refused = 0): void {
     if (!this.host.preparation || !state.input || !state.ticket) return;
-    const input = state.input, update = `${state.ticket.id}:${state.sourceRevision}:${input.palette}`;
+    const input = state.input, update = `${state.ticket.id}:${sourceStamp(input, state)}:${input.palette}`;
     const sourceEligible = state.sourceEligible === true;
     const receipt: CardPreparation = phase === 'updated' ? { phase, update, revision: input.revision, palette: input.palette, sourceEligible }
       : { phase, update, revision: input.revision, palette: input.palette, sourceEligible, applied, refused, publication: state.paint?.publication ?? 0,

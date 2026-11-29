@@ -1,4 +1,4 @@
-import type { FileChangeClass } from '../cards/file-model.ts';
+import type { FileChangeClass, FileGeometryFacts } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import type { ToolCallSnapshot, ToolReader, ToolCardKind } from '../tool-adapters/contracts.ts';
 
@@ -14,6 +14,7 @@ export type ToolCallState = {
   reader?: ToolReader | null;
   hasImage?: boolean;
   fileChange?: { key: readonly unknown[]; value: FileChangeClass | null };
+  fileGeometry?: { key: readonly unknown[]; value: FileGeometryFacts };
   manualView?: FilePreviewMode;
   currentTurn?: object;
   nativeUpdateDepth?: number;

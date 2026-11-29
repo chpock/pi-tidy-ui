@@ -95,6 +95,94 @@ class Words {
     this.#header.release();
   }
 }
+function glyphWidths(budget: DataBudget, funding: DataGrantFactory | undefined) {
+  const header = fund(budget, widthMemoHeader, funding), memo = new Map<string, WidthEntry>();
+  let entries: WidthEntry | undefined;
+  return {
+    read(segment: string) {
+      const tab = segment === '\t', newline = segment === '\n';
+      let width = 0;
+      if (!tab && !newline) {
+        let entry = memo.get(segment);
+        if (!entry) {
+          const charge = fund(budget, widthEntryHeader + 2 * segment.length, funding);
+          entry = { width: 0, charge, next: entries }; entries = entry;
+          const scratch = fund(budget, widthScratchHeader + widthScratchUnit * segment.length, funding);
+          try { entry.width = visibleWidth(segment); } finally { scratch.release(); }
+          memo.set(segment, entry);
+        }
+        width = entry.width;
+      }
+      if (!Number.isInteger(width) || width < 0 || width > 0xffffffff) throw new Error('invalid geometry glyph width');
+      return width;
+    },
+    dispose() {
+      memo.clear();
+      while (entries) { const next: WidthEntry | undefined = entries.next; entries.next = undefined; entries.charge.release(); entries = next; }
+      header.release();
+    },
+  };
+}
+
+function glyphFlags(segment: string, fragments: boolean): number {
+  return (fragments ? wrapFlags(segment) : /\s/u.test(segment) ? GlyphFlag.Whitespace : 0)
+    | (segment === '\t' ? GlyphFlag.Tab : 0) | (segment === '\n' ? GlyphFlag.Newline : 0);
+}
+
+/** Segmenter copies its input. Feed it windows and keep the undecided last
+ * grapheme until the next window, rather than handing it an unneeded suffix. */
+function* fileGraphemes(text: string, start: number, budget: DataBudget, funding?: DataGrantFactory): Generator<string, void> {
+  const initialWindow = 64;
+  let window = initialWindow;
+  while (start < text.length) {
+    let end = Math.min(start + window, text.length);
+    const high = text.charCodeAt(end - 1), low = text.charCodeAt(end);
+    if (high >= 0xd800 && high <= 0xdbff && low >= 0xdc00 && low <= 0xdfff) end++;
+    const scratch = fund(budget, widthScratchHeader + widthScratchUnit * (end - start), funding);
+    try {
+      const part = text.slice(start, end);
+      for (const { segment, index } of segmenter.segment(part)) {
+        if (index + segment.length === part.length && end < text.length) {
+          start += index;
+          window = index ? initialWindow : window * 2;
+          break;
+        }
+        yield segment;
+      }
+      if (end === text.length) return;
+    } finally { scratch.release(); }
+  }
+}
+
+export type FileDisplayUnits = (start: number) => Generator<{ unit: string; end: number }, void>;
+
+function* filteredGraphemes(units: FileDisplayUnits, start: number, budget: DataBudget, funding?: DataGrantFactory): Generator<{ segment: string; end: number }, void> {
+  const initialWindow = 64, source = units(start);
+  let text = '', positions: number[] = [], target = initialWindow, scratch: DataCharge | undefined;
+  try {
+    scratch = fund(budget, widthScratchHeader + widthScratchUnit * (target + 1), funding);
+    let next = source.next();
+    while (!next.done || text) {
+      while (!next.done && (text.length < target || text.length === target && /[\uD800-\uDBFF]$/.test(text) && /[\uDC00-\uDFFF]/.test(next.value.unit))) {
+        text += next.value.unit; positions.push(next.value.end); next = source.next();
+      }
+      let carry = 0;
+      for (const part of segmenter.segment(text)) {
+        const end = part.index + part.segment.length;
+        if (end === text.length && !next.done) { carry = part.index; break; }
+        yield { segment: part.segment, end: positions[end - 1]! };
+      }
+      if (next.done) return;
+      text = text.slice(carry); positions = positions.slice(carry);
+      const nextTarget = carry && text.length < initialWindow ? initialWindow : target * 2;
+      if (nextTarget !== target) {
+        const replacement = fund(budget, widthScratchHeader + widthScratchUnit * (nextTarget + 1), funding);
+        scratch.release(); scratch = replacement; target = nextTarget;
+      }
+    }
+  } finally { source.return(); scratch?.release(); }
+}
+
 function utf8Length(text: string): number {
   let bytes = 0;
   for (let i = 0; i < text.length; i++) {
@@ -145,31 +233,15 @@ class Measurement {
   }
   static create(text: string, budget: DataBudget, funding?: DataGrantFactory, fragments = false): Measurement | undefined {
     let header: DataCharge | undefined, builder: Words | undefined, data: Packed | undefined;
-    let memoHeader: DataCharge | undefined, memo: Map<string, WidthEntry> | undefined, entries: WidthEntry | undefined;
+    let metrics: ReturnType<typeof glyphWidths> | undefined;
     try {
       header = fund(budget, measuredHeader, funding); builder = new Words(budget, fund(budget, builderHeader, funding), funding);
-      memoHeader = fund(budget, widthMemoHeader, funding); memo = new Map();
+      metrics = glyphWidths(budget, funding);
       let bytes = 0;
       for (const { segment, index } of segmenter.segment(text)) {
         bytes += utf8Length(segment);
         if (bytes > 0xffffffff) throw new Error('geometry source exceeds numeric endpoints');
-        const tab = segment === '\t', newline = segment === '\n';
-        let width = 0;
-        if (!tab && !newline) {
-          let entry = memo.get(segment);
-          if (!entry) {
-            const charge = fund(budget, widthEntryHeader + 2 * segment.length, funding);
-            entry = { width: 0, charge, next: entries }; entries = entry;
-            const scratch = fund(budget, widthScratchHeader + widthScratchUnit * segment.length, funding);
-            try { entry.width = visibleWidth(segment); } finally { scratch.release(); }
-            memo.set(segment, entry);
-          }
-          width = entry.width;
-        }
-        if (!Number.isInteger(width) || width < 0 || width > 0xffffffff) throw new Error('invalid geometry glyph width');
-        builder.push(index + segment.length); builder.push(bytes); builder.push(width);
-        builder.push((fragments ? wrapFlags(segment) : /\s/u.test(segment) ? GlyphFlag.Whitespace : 0)
-          | (tab ? GlyphFlag.Tab : 0) | (newline ? GlyphFlag.Newline : 0));
+        builder.push(index + segment.length); builder.push(bytes); builder.push(metrics.read(segment)); builder.push(glyphFlags(segment, fragments));
       }
       data = builder.finish();
       return new Measurement(budget, data, header, undefined, fragments);
@@ -177,12 +249,73 @@ class Measurement {
       data?.charge.release(); header?.release();
       if (error === denied) return undefined;
       throw error;
-    } finally {
-      // Only this measurement owns the memo. Drop all key holders before
-      // returning their charges; no text or memo survives in Measurement.
-      memo?.clear();
-      while (entries) { const next = entries.next; entries.next = undefined; entries.charge.release(); entries = next; }
-      memoHeader?.release(); builder?.dispose();
+    } finally { metrics?.dispose(); builder?.dispose(); }
+  }
+  /** The caller supplies the same immutable logical text for any reused prefix. */
+  static filePrefix(text: string, width: number, maxRows: number, budget: DataBudget, funding?: DataGrantFactory, previous?: Measurement,
+    filtered?: { units: FileDisplayUnits; start: number; append(segment: string): void }): FileMeasuredPrefix | undefined {
+    if (!Number.isSafeInteger(width) || width < 1 || width > 0xffffffff || !Number.isSafeInteger(maxRows) || maxRows < 1)
+      throw new Error('invalid file prefix geometry');
+    const basis = previous && previous.#data, basisHeader = previous && previous.#header;
+    if (previous && (!basis || !basisHeader)) return undefined;
+    if (previous && (previous.#budget !== budget || previous.fragmentWrap)) throw new Error('incompatible file measurement');
+    basis?.charge.retain(); basisHeader?.retain();
+    const known = previous?.glyphCount ?? 0;
+    let end = known ? basis!.words[known * 4 - 4]! : 0, bytes = known ? basis!.words[known * 4 - 3]! : 0;
+    let generated = 0, suffix: Packed | undefined, combined: Packed | undefined, header: DataCharge | undefined;
+    let rawEnd = filtered?.start ?? end, complete = rawEnd === text.length;
+    let metrics: ReturnType<typeof glyphWidths> | undefined, segments: Generator<string, void> | undefined;
+    let logical: Generator<{ segment: string; end: number }, void> | undefined;
+    try {
+      const at = (index: number) => {
+        if (index < known) return packedMetrics(basis!.words, index);
+        const i = index - known;
+        if (i < generated) return packedMetrics(suffix!.words, i);
+        if (complete) return -1;
+        if (i !== generated) throw new Error('nonsequential glyph demand');
+        let segment: string;
+        if (filtered) {
+          logical ??= filteredGraphemes(filtered.units, rawEnd, budget, funding);
+          const next = logical.next();
+          if (next.done) { complete = true; return -1; }
+          segment = next.value.segment; rawEnd = next.value.end;
+          filtered.append(segment);
+        } else {
+          segments ??= fileGraphemes(text, end, budget, funding);
+          const next = segments.next();
+          if (next.done) { complete = true; return -1; }
+          segment = next.value; rawEnd += segment.length;
+        }
+        complete = rawEnd === text.length;
+        if (!suffix || generated * 4 === suffix.words.length) {
+          const next = vector(budget, suffix ? suffix.words.length * 2 : 16, funding);
+          if (suffix) { next.words.set(suffix.words); suffix.charge.release(); }
+          suffix = next;
+        }
+        metrics ??= glyphWidths(budget, funding);
+        end += segment.length; bytes += utf8Length(segment);
+        if (bytes > 0xffffffff) throw new Error('geometry source exceeds numeric endpoints');
+        const width = metrics.read(segment), flags = glyphFlags(segment, false), offset = generated++ * 4;
+        suffix.words[offset] = end; suffix.words[offset + 1] = bytes;
+        suffix.words[offset + 2] = width; suffix.words[offset + 3] = flags;
+        return width * 8 + flags;
+      };
+      let rowCount = 0;
+      const overflow = buildFileRows(at, width, () => {}, () => ++rowCount === maxRows);
+      if (previous && previous.#data !== basis) return undefined;
+      if (!generated && previous) return { measured: previous, rowCount, overflow, end, rawEnd, complete };
+      header = fund(budget, measuredHeader, funding);
+      combined = vector(budget, (known + generated) * 4, funding);
+      if (previous && previous.#data !== basis) return undefined;
+      for (let i = 0; i < known * 4; i++) combined.words[i] = basis!.words[i]!;
+      for (let i = 0; i < generated * 4; i++) combined.words[known * 4 + i] = suffix!.words[i]!;
+      const measured = new Measurement(budget, combined, header);
+      combined = header = undefined;
+      return { measured, rowCount, overflow, end, rawEnd, complete };
+    } catch (error) { if (error === denied) return undefined; throw error; }
+    finally {
+      logical?.return(); segments?.return(); metrics?.dispose(); suffix?.charge.release(); combined?.charge.release(); header?.release();
+      basis?.charge.release(); basisHeader?.release();
     }
   }
   /** Prepare only the possibly extended final grapheme and new suffix. No old
@@ -441,15 +574,19 @@ function buildBashRows(glyphs: Uint32Array, count: number, width: number, append
   row();
 }
 
-function buildFileRows(glyphs: Uint32Array, count: number, width: number, append: AppendSpan, row: FinishRow): void {
+// Width and flags fit exactly in a Number; -1 is the only end marker.
+function packedMetrics(words: Uint32Array, index: number): number { return words[index * 4 + 2]! * 8 + (words[index * 4 + 3]! & 7); }
+
+function buildFileRows(at: (index: number) => number, width: number, append: AppendSpan, row: FinishRow): boolean {
   // File tabs use logical-line columns, not soft-wrap columns. Cursors may
   // stop inside one original tab; no expanded source string/vector is built.
   let glyph = 0, tabUsed = 0, logical = 0;
   do {
     let end = glyph, used = tabUsed, lineColumn = logical, cells = 0, units = 0;
     let boundary = -1, boundaryUsed = 0, boundaryColumn = 0, boundaryCells = 0;
-    while (end < count && !(glyphs[end * 4 + 3]! & GlyphFlag.Newline)) {
-      const flags = glyphs[end * 4 + 3]!, tab = !!(flags & GlyphFlag.Tab), size = glyphs[end * 4 + 2]!;
+    let metrics: number;
+    while ((metrics = at(end)) >= 0 && !(metrics & GlyphFlag.Newline)) {
+      const flags = metrics & 7, tab = !!(flags & GlyphFlag.Tab), size = Math.floor(metrics / 8);
       const amount = tab ? 1 : Math.min(size, width);
       if (cells + amount > width) break;
       cells += amount; units++;
@@ -462,12 +599,12 @@ function buildFileRows(glyphs: Uint32Array, count: number, width: number, append
         boundary = end; boundaryUsed = used; boundaryColumn = lineColumn; boundaryCells = cells;
       }
     }
-    if (end < count && !(glyphs[end * 4 + 3]! & GlyphFlag.Newline) && boundary >= 0 && boundaryCells > 0) {
+    if (metrics >= 0 && !(metrics & GlyphFlag.Newline) && boundary >= 0 && boundaryCells > 0) {
       end = boundary; used = boundaryUsed; lineColumn = boundaryColumn;
     }
     while (glyph < end || glyph === end && tabUsed < used) {
-      const flags = glyphs[glyph * 4 + 3]!, size = glyphs[glyph * 4 + 2]!;
-      if (flags & GlyphFlag.Tab) {
+      const word = at(glyph), size = Math.floor(word / 8);
+      if (word & GlyphFlag.Tab) {
         const total = 4 - (logical - tabUsed) % 4;
         const amount = glyph === end ? used - tabUsed : total - tabUsed;
         append(SpanKind.Tab, glyph, glyph + 1, amount); logical += amount; tabUsed += amount;
@@ -478,12 +615,15 @@ function buildFileRows(glyphs: Uint32Array, count: number, width: number, append
         logical += size; glyph++;
       }
     }
-    logical = lineColumn; if (row()) return;
-    if (glyph < count && (glyphs[glyph * 4 + 3]! & GlyphFlag.Newline)) {
+    logical = lineColumn;
+    const following = at(glyph);
+    if (row()) return following >= 0;
+    if (following >= 0 && (following & GlyphFlag.Newline)) {
       glyph++; tabUsed = 0; logical = 0;
-      if (glyph === count) row();
+      if (at(glyph) < 0) { row(); return false; }
     }
-  } while (glyph < count);
+  } while (at(glyph) >= 0);
+  return false;
 }
 
 function buildRows(glyphs: Uint32Array, count: number, mode: 'file' | 'bash', width: number, spans: Words, rows: Words, prompt: boolean, maxRows: number): void {
@@ -502,11 +642,18 @@ function buildRows(glyphs: Uint32Array, count: number, mode: 'file' | 'bash', wi
   };
   const row = () => { flush(); rows.push(spanCount); rows.push(columns); columns = 0; return rows.length / 2 >= maxRows; };
   if (mode === 'bash') buildBashRows(glyphs, count, width, append, row, () => columns, prompt);
-  else buildFileRows(glyphs, count, width, append, row);
+  else buildFileRows(index => index < count ? packedMetrics(glyphs, index) : -1, width, append, row);
 }
 
 export interface MeasuredAppend { readonly measured: MeasuredText; commit(): boolean; dispose(): void }
 export type MeasuredText = Measurement;
+export type FileMeasuredPrefix = { readonly measured: MeasuredText; readonly end: number; readonly rowCount: number; readonly overflow: boolean; readonly rawEnd: number; readonly complete: boolean };
+/** No prior measurement is changed on success or refusal. If no new glyphs are
+ * needed, the returned measurement is the caller's existing handle. */
+export function measureFilePrefix(text: string, width: number, maxRows: number, budget: DataBudget, funding?: DataGrantFactory, previous?: MeasuredText,
+  filtered?: { units: FileDisplayUnits; start: number; append(segment: string): void }): FileMeasuredPrefix | undefined {
+  return Measurement.filePrefix(text, width, maxRows, budget, funding, previous, filtered);
+}
 /** Caller verifies append-only source identity, then commits after its final
  * ownership check; do not read the candidate before commit succeeds. Disposal
  * before commit leaves all previous geometry intact. */

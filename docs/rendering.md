@@ -56,7 +56,7 @@ There is no universal “sanitize and wrap” operation. Each input has a differ
 | --- | --- | --- |
 | Compact arguments | Select bounded raw grapheme prefixes, sanitize and serialize a bounded logical description | Structural punctuation and selected argument meanings; not complete source/output |
 | Bash / queued plain blocks | Strip terminal sequences, normalize CR/CRLF to LF, remove unsafe terminal/bidi controls; retain logical newlines and indentation | Complete supplied text, joining marks and tabs until display layout |
-| Saved file rows | Select the requested full or bounded raw source window, then normalize line endings while iterating selected rows; sanitize text and keep logical tabs/positions | Supplied hunk boundaries and omitted-source gaps; no file reread; preview rows beyond the selected prefix |
+| Saved file rows | Validate the saved envelope; select context and pairs, then sanitize source while keeping logical tabs and line positions | Supplied hunk boundaries and omitted-source gaps; no file reread; successful previews prepare only the text needed for the first ten wrapped body rows |
 | Expanded read text | Prepare saved result text parts as one plain file-code view, starting at the supplied valid offset | Returned notices and text; no reconstruction of missing source, no body preparation while compact |
 | Read image rows | Borrow current public host Image output at useful content width, preserving opaque protocol/empty reservation rows | Host image IDs, conversion and width-cache ownership; no syntax measurement or retained payload copy |
 | Native user rows | Ask native Markdown to render at a paired width, then remove known padding | Native transformations, syntax/link ANSI and interior blank rows |

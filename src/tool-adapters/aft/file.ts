@@ -1,5 +1,5 @@
-import { classifySavedFileChange, filePreviewSource, prepareFileCard } from '../../cards/file-input.ts';
-import type { FileCardInput, FileChangeClass, PreparedFileCard } from '../../cards/file-model.ts';
+import { prepareFileCard } from '../../cards/file-input.ts';
+import type { FileCardInput, FileChangeClass, FileGeometryFacts, PreparedFileCard } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
 import type { FileDiagnostic, FileToolReader, ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
 import { pendingPiFile, piFileReader } from '../pi/file.ts';
@@ -43,35 +43,25 @@ function selectedSource(call: ToolCallSnapshot, kind: FileKind) {
 function source(base: FileToolReader, call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode): readonly unknown[] {
   if (kind === 'read') return base.source(mode);
   const data = fileData(call), selected = selectedSource(call, kind);
-  const text = typeof selected.value === 'string' ? selected.value : undefined;
-  const bounded = text === undefined ? undefined : mode === 'preview' ? filePreviewSource(text) : { text, omitted: false };
-  return [kind, mode, base.path(), selected.type, bounded?.text, bounded?.omitted,
-    mode === 'full' ? call.args.content : undefined, data.truncated === true, data.noOp === true, call.partial, call.resultFailed];
+  return [kind, base.path(), selected.type, selected.value,
+    call.args.content, data.truncated === true, data.noOp === true, call.partial, call.resultFailed];
 }
 function note(call: ToolCallSnapshot, kind: FileKind, view: Pick<PreparedFileCard['view'], 'label' | 'mode'>): string | undefined {
   if (kind !== 'write' || !call.hasResult || call.partial || call.resultFailed || view.label !== 'Wrote' || view.mode !== 'code') return undefined;
   const data = fileData(call);
   return data.truncated === true ? 'Diff truncated by tool; showing supplied content.' : data.noOp === true ? 'No changes.' : undefined;
 }
-function diffFormat(value: unknown, mode: FilePreviewMode): 'unified' | 'numbered' {
-  if (typeof value !== 'string') return 'numbered';
-  const text = mode === 'preview' ? filePreviewSource(value).text : value;
-  return /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/mu.test(text) ? 'unified' : 'numbered';
-}
-function savedFile(call: ToolCallSnapshot, kind: 'edit' | 'write', path: string, mode: FilePreviewMode,
-  resolveFormat: (value: unknown, mode: FilePreviewMode) => NonNullable<FileCardInput['saved']>['format'], knownChange?: FileChangeClass): FileCardInput {
+function savedFile(call: ToolCallSnapshot, kind: 'edit' | 'write', path: string, mode: FilePreviewMode, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts): FileCardInput {
   const data = fileData(call), selected = selectedSource(call, kind);
   let saved: FileCardInput['saved'];
   if (selected.type === 'patch') saved = { format: 'unified', value: selected.value };
-  else if (selected.type === 'diff' && (mode === 'preview' || knownChange !== 'Wrote')) saved = { format: resolveFormat(selected.value, mode), value: selected.value };
+  else if (selected.type === 'diff' && knownChange !== 'Wrote') saved = { format: 'detect', value: selected.value };
   return { kind, path, complete: call.hasResult && !call.partial, failed: call.resultFailed, viewMode: mode,
-    content: call.args.content, saved, knownChange, truncated: data.truncated === true, noOp: data.noOp === true,
+    content: call.args.content, saved, knownChange, knownGeometry, truncated: data.truncated === true, noOp: data.noOp === true,
     note: note(call, kind, { label: 'Wrote', mode: 'code' }) };
 }
 export function aftFileReader(call: ToolCallSnapshot, kind: FileKind): FileToolReader {
   const base = piFileReader(call, kind);
-  const formats: Partial<Record<FilePreviewMode, ReturnType<typeof diffFormat>>> = {};
-  const resolveFormat: typeof diffFormat = (value, mode) => formats[mode] ??= diffFormat(value, mode);
   return {
     ...base,
     source: mode => source(base, call, kind, mode),
@@ -85,8 +75,8 @@ export function aftFileReader(call: ToolCallSnapshot, kind: FileKind): FileToolR
         for (let index = 0; index < text.length; index++) if (text.charCodeAt(index) === 10 || text.charCodeAt(index) === 13) rows++;
         return text.length;
       };
-      for (const value of [kind === 'edit' ? undefined : data.diff, data.patch]) if (typeof value === 'string')
-        units += size(context.mode === 'preview' ? filePreviewSource(value).text : value);
+      if (context.mode !== 'preview') for (const value of [kind === 'edit' ? undefined : data.diff, data.patch])
+        if (typeof value === 'string') units += size(value);
       if (Array.isArray(data.diagnostics)) {
         if (context.mode === 'preview') { if (data.diagnostics.length) { units += 64; rows++; } }
         else for (const item of data.diagnostics) if (item && typeof item === 'object' && typeof item.message === 'string') {
@@ -101,11 +91,10 @@ export function aftFileReader(call: ToolCallSnapshot, kind: FileKind): FileToolR
       const value = selected.type === 'newText' ? undefined : typeof selected.value === 'string' ? selected.value : null;
       return [kind, selected.type, value, hasContent];
     },
-    classifyChange: kind === 'read' ? undefined : () => classifySavedFileChange(savedFile(call, kind, base.path()!, 'full', () => 'detect')),
-    prepareFile(mode, logicalOnly = false, knownChange) {
+    prepareFile(mode, logicalOnly = false, knownChange, knownGeometry) {
       if (kind === 'read' || !call.hasResult || call.partial || call.resultFailed) return base.prepareFile(mode, logicalOnly);
       const path = base.path();
-      return path ? prepareFileCard(savedFile(call, kind, path, mode, resolveFormat, knownChange), logicalOnly) : undefined;
+      return path ? prepareFileCard(savedFile(call, kind, path, mode, knownChange, knownGeometry), logicalOnly) : undefined;
     },
     pendingDetail: mode => !call.partial && call.resultFailed ? base.pendingDetail(mode)
       : pendingPiFile(call, kind, mode, kind === 'edit' && Array.isArray(call.args.edits) ? call.args.edits : undefined),

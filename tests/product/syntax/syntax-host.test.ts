@@ -559,8 +559,9 @@ test('host keyed notices retire only affected layout while metadata upgrades eve
   assert.equal(f.env.pi.length, 2);
 });
 
-test('same-object image invalidation relinquishes a previously owned file card to the native renderer', () => {
+test('same-object image invalidation relinquishes a previously owned file card to the native renderer', async () => {
   const f = fixture(), tool = written(f, 'IMAGE_GUARD_SOURCE');
+  f.render(tool); await settled();
   const owned = plain(f.render(tool)); assert.ok(owned.some(row => row.includes('← Wrote')));
   const native = plain(nativeToolRender.call(tool, 60));
   tool.result!.content.push({ type: 'image' }); tool.invalidate();
@@ -806,10 +807,13 @@ test('P1 injected stock edit is the actual stock self-shell Box and skips all na
     const prepared = watch.counts();
     await settled(); // Finish the one-shot host-yield barrier before warm measurements.
     assert.deepEqual(watch.counts(), prepared, 'an empty controller continuation does not revisit card preparation');
-    const before = watch.counts().slice(1);
-    for (const width of [24, 60, 121]) f.render(tool, width);
-    tool.handleMouse({ type: 'move', width: 60, height: 8, x: 0, y: 0 });
-    await settled(); assert.deepEqual(watch.counts().slice(1), before);
+    const before = sourceCounts(f);
+    for (const width of [24, 60, 121]) {
+      f.render(tool, width); await settled();
+      assert.match(plain(f.render(tool, width)).join('\n'), /Edited/u, 'the current geometry renders the same classified file');
+    }
+    tool.handleMouse({ type: 'move', width: 121, height: 8, x: 0, y: 0 });
+    await settled(); assert.deepEqual(sourceCounts(f), before, 'width and split changes add no classification, capture, observation or native RPC for unchanged fragments');
     assert.equal(native.mock.calls.length, 0, 'injected stock Box exception does not discard native renders');
   } finally { watch.restore(); f.adapter.restore(); }
 });
@@ -855,8 +859,9 @@ test('host full reinstall may repeat file highlighting with an old native reques
   const newKey = f.env.capturedKeys[0]!;
   assert.notEqual(newKey, oldKey);
   const warm = f.render(tool), before = counts(f);
-  assert.deepEqual(plain(warm), plain(cold));
-  for (const width of [24, 60, 121, 60]) f.render(tool, width);
+  assert.match(plain(cold).join('\n'), /Preparing file preview/u);
+  assert.match(plain(warm).join('\n'), /1 x/u);
+  for (const width of [24, 60, 121, 60]) { f.render(tool, width); await settled(); f.render(tool, width); }
   f.document(); await settled(); assert.deepEqual(counts(f), before);
   answer(f, 0, 'x'); await settled();
   assert.equal(f.sources.stats().globalUnsettledJobs, 0);
@@ -982,7 +987,9 @@ test('logging actual SDK final paint separates cached plain Pi, waiting file, na
 test('logging observer failure cannot change SDK rendering, fallback or native dispatch', async () => {
   const f = fixture(false, false, { diagnostic: () => { throw Error('untrusted diagnostic observer'); } });
   const tool = written(f, 'const x=1;'); const cold = f.render(tool); await settled();
-  const fallback = f.render(tool); assert.deepEqual(plain(cold), plain(fallback)); assert.equal(f.env.pi.length, 1);
+  const fallback = f.render(tool);
+  assert.match(plain(cold).join('\n'), /Preparing file preview/u);
+  assert.match(plain(fallback).join('\n'), /const x=1;/u); assert.equal(f.env.pi.length, 1);
   const before = counts(f); for (let i = 0; i < 50; i++) f.document(); await settled(); assert.deepEqual(counts(f), before);
   f.env.ready = true; f.adapter.syntaxMetadataChanged(); await settled(); assert.equal(f.calls.length, 1);
   answer(f, 0, 'const x=1;'); await settled(); assert.deepEqual(plain(f.render(tool)), plain(fallback));
@@ -1545,7 +1552,7 @@ test('prepared host owned palette paints every card surface without Pi on warm r
 
 test('prepared host outer refusal and throw release provisional candidates without publishing or leaking funded rows', async () => {
   const f = fixture(), tool = written(f, 'const retained=1;');
-  f.render(tool); await settled(); const accepted = f.render(tool);
+  tool.setExpanded(true); f.render(tool); await settled(); const accepted = f.render(tool);
   const visit = CardSources.prototype.visit;
   let refuse = true;
   CardSources.prototype.visit = function(owner, consume) {
@@ -2128,7 +2135,7 @@ test('completion boundary: held native notification includes actual Bash prefix 
 });
 
 
-test('compatible third-party file renderers keep file cards while self-shell visibility stays native-owned', () => {
+test('compatible third-party file renderers keep file cards while self-shell visibility stays native-owned', async () => {
   const f = fixture(true);
   const args = { path: '/tmp/foreign-write.ts', content: 'const foreign = 1;\n' };
   const result = { content: [{ type: 'text' as const, text: 'FOREIGN_RESULT' }], isError: false };
@@ -2162,6 +2169,7 @@ test('compatible third-party file renderers keep file cards while self-shell vis
   const renderNativeCall = nativeCall.render.bind(nativeCall);
   nativeCall.render = (width) => { nativeCallRenders++; return renderNativeCall(width); };
   const mixedCallsBeforePresentation = mixedResult;
+  f.render(mixed, 80); await settled();
   const mixedRows = plain(f.render(mixed, 80)).join('\n');
   assert.match(mixedRows, /← Wrote mixed-write\.ts/u, 'a mixed stock/third-party pair retains the compatible preview');
   assert.match(mixedRows, /1 const mixed = 1;/u, 'the bounded source rows remain visible');
@@ -2324,7 +2332,8 @@ test(`supported collapsed ${kind} preview reports refused ${refusal} and recover
       : { path: 'preview-retry.ts', oldText: 'old', newText: content },
       kind === 'write' ? createWriteToolDefinition('/tmp') : createEditToolDefinition('/tmp'), true);
     tool.updateResult({ content: [{ type: 'text', text: 'saved' }], isError: false,
-      ...(kind === 'edit' ? { details: { diff: `@@ -1 +1 @@\n-old\n+${content}` } } : {}) }, false); await settled();
+      ...(kind === 'edit' ? { details: { diff: `@@ -1 +1 @@\n-old\n+${content}` } } : {}) }, false);
+    f.render(tool, 60); await settled();
     const refused = plain(f.render(tool, 60)).join('\n');
     assert.ok(acceptedPreviewInputs > 0, 'CardSources accepted the supported collapsed preview');
     assert.ok(probe.snapshot().deniedPreparationBytes > 0, `the actual preview ${refusal} grant was refused`);

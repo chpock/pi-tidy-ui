@@ -159,17 +159,21 @@ try {
    writeNode.updateResult({ content: [{ type: "text", text: "STOCK_WRITE_RESULT" }], isError: false }); writeRoot.addChild(writeNode);
     segments = 0; enabled = true;
     const writeController = installTidyUi(writeRoot as never, () => theme, { diagnostic });
-    enabled = false; const writePreparedSegments = segments;
+    enabled = false; assert.equal(segments, 0, 'no source is measured before a width is known');
    const writeFrame = () => { segments = 0; enabled = true; renderLayoutFrame(writeViewport, 80, 24, () => {}); enabled = false; return segments; };
    try {
-     assert.equal(writePreparedSegments, 1); assert.equal(writeFrame(), 0); const cold = writeController.cacheStats();
+     assert.equal(writeFrame(), 0, 'first render only records the width');
+     enabled = true; await Promise.resolve(); enabled = false;
+     const writePreparedSegments = segments;
+     assert.ok(writePreparedSegments > 0, 'the queued geometry prepares the visible source outside render');
+     assert.equal(writeFrame(), 0); const cold = writeController.cacheStats();
      assert.equal(cold.cards.entries, 1); assert.equal(cold.ordinary.entries, 0);
      assert.equal(writeFrame(), 0); assert.equal(writeController.cacheStats().builds, cold.builds);
      const reference = new WeakRef(writeNode); writeRoot.removeChild(writeNode); writeNode = undefined;
      assert.equal(writeController.cacheStats().entries, 0); writeFrame();
      for (let i = 0; i < 12; i++) { await new Promise<void>(resolve => setImmediate(resolve)); globalThis.gc!(); }
      assert.equal(reference.deref(), undefined, "active write hooks and retained code rows do not own the first write installer");
-     observations.push({ firstWriteInstallerCollected: true, writePreparedSegments: 1, writeColdSegments: 0, writeWarmSegments: 0, ...writeController.cacheStats() });
+     observations.push({ firstWriteInstallerCollected: true, writePreparedSegments, writeColdSegments: 0, writeWarmSegments: 0, ...writeController.cacheStats() });
    } finally { writeController.restore(); }
     const editorRoot = Object.assign(new Root(), { terminal: { rows: 24 } });
     let editor: CustomEditor | undefined = new CustomEditor(editorRoot as never,

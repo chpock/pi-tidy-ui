@@ -5,6 +5,7 @@ import { registerHooks } from 'node:module';
 import { setImmediate as turn } from 'node:timers/promises';
 import { DataBudget } from '../../../src/resources/data-budget.ts';
 import { wrapText } from '../../../src/text-wrap.ts';
+import { cleanFileDisplayText, fileDisplayUnits } from '../../../src/cards/file-display.ts';
 import { visibleWidth as piWidth } from '@earendil-works/pi-tui';
 
 const widthKey = Symbol.for('test.measured-rows.width');
@@ -14,7 +15,7 @@ const loader = registerHooks({ resolve(specifier, context, next) {
   if (specifier === '@earendil-works/pi-tui' && context.parentURL?.endsWith('/src/rendering/measured-rows.ts')) return { url: widthModule, shortCircuit: true };
   return next(specifier, context);
 } });
-const { measure, prepareMeasuredAppend, reflow, GlyphFlag, SpanKind } = await import('../../../src/rendering/measured-rows.ts');
+const { measure, measureFilePrefix, prepareMeasuredAppend, reflow, GlyphFlag, SpanKind } = await import('../../../src/rendering/measured-rows.ts');
 loader.deregister();
 type Measured = NonNullable<ReturnType<typeof measure>>;
 type Layout = NonNullable<ReturnType<typeof reflow>>;
@@ -443,6 +444,160 @@ test('measured rows: bounded reflow is the exact complete row prefix across tabs
     }
     measured.dispose(); assert.equal(budget.stats().retainedBytes, 0); assert.equal(budget.stats().outstandingPeakBytes, 0);
   }
+});
+
+test('file glyph demand stops once visual rows fit and extends without reading old glyphs', () => {
+  const prefix = 'abc  def\t界 é👩‍💻 X '; const short = prefix.repeat(40), long = short + prefix.repeat(800);
+  const budget = new DataBudget(4_000_000), widths = [9, 4, 18];
+  const expectedRows = new Map(widths.map(width => [width, project(short, 'file', width).slice(0, 10)]));
+  const windows: string[] = [], originalSegment = Intl.Segmenter.prototype.segment;
+  Intl.Segmenter.prototype.segment = function(text) {
+    // Width lookup may also segment a single grapheme, none this long in this fixture.
+    if (text.length > 8) windows.push(text);
+    return originalSegment.call(this, text);
+  };
+  try {
+    const a = measureFilePrefix(short, 9, 10, budget)!;
+    const first = windows.splice(0);
+    const b = measureFilePrefix(long, 9, 10, budget)!;
+    try {
+      assert.deepEqual(windows.splice(0), first, 'a larger suffix does not add segmentation work or enlarge its input');
+      assert.ok(first.length > 0);
+      const units = first.reduce((sum, window) => sum + window.length, 0);
+      assert.ok(units < short.length);
+      assert.equal(a.end, b.end);
+      assert.equal(a.measured.glyphCount, b.measured.glyphCount);
+      assert.equal(b.rowCount, 10); assert.equal(b.overflow, true);
+      const additional: { width: number; segmentedUnits: number; glyphs: number }[] = [];
+      for (const width of widths) {
+        const prepared = measureFilePrefix(long, width, 10, budget, undefined, b.measured)!;
+        const delta = windows.splice(0);
+        const actual = reflow(prepared.measured, { mode: 'file', width, maxRows: 10 })!;
+        try {
+          assert.deepEqual(rows(long, prepared.measured, actual), expectedRows.get(width));
+          if (width <= 9) {
+            assert.equal(delta.length, 0);
+            assert.equal(prepared.measured === b.measured, true);
+          } else {
+            assert.ok(delta.length > 0);
+            assert.equal(delta[0], long.slice(b.end, b.end + delta[0]!.length), 'extension begins at the first unmeasured grapheme');
+            assert.ok(prepared.measured.glyphCount - b.measured.glyphCount > 0);
+          }
+          additional.push({ width, segmentedUnits: delta.reduce((sum, window) => sum + window.length, 0), glyphs: prepared.measured.glyphCount - b.measured.glyphCount });
+        } finally { actual.dispose(); if (prepared.measured !== b.measured) prepared.measured.dispose(); }
+      }
+      console.log(JSON.stringify({ fileGlyphWork: { shortUnits: short.length, longUnits: long.length, segmentedUnits: units, measuredGlyphs: b.measured.glyphCount, additional } }));
+      assert.equal(measureFilePrefix(long, 18, 10, budget, () => undefined, b.measured), undefined);
+      assert.equal(b.measured.isValid, true, 'a refused extension leaves the previous measurement usable');
+    } finally { a.measured.dispose(); b.measured.dispose(); }
+  } finally { Intl.Segmenter.prototype.segment = originalSegment; }
+  assert.equal(budget.stats().retainedBytes, 0);
+});
+
+test('file glyph windows do not split long clusters, regional sequences or surrogate pairs', () => {
+  const budget = new DataBudget(1_000_000);
+  for (const source of ['a' + '\u0301'.repeat(196) + 'tail', '🇧🇪🇺🇸🇺'.repeat(100), '👩🏾‍💻界'.repeat(100), 'क्ष'.repeat(100)]) {
+    for (const width of [1, 11, 73]) {
+      const expected = project(source, 'file', width).slice(0, 10);
+      const bounded = measureFilePrefix(source, width, 10, budget)!;
+      const layout = reflow(bounded.measured, { mode: 'file', width, maxRows: 10 })!;
+      try { assert.deepEqual(rows(source, bounded.measured, layout), expected); }
+      finally { layout.dispose(); bounded.measured.dispose(); }
+    }
+  }
+  assert.equal(budget.stats().retainedBytes, 0);
+});
+
+test('file glyph windows preserve endpoints at traffic-independent Unicode and newline offsets', () => {
+  const budget = new DataBudget(1_000_000);
+  const endpoints = (value: Measured) => {
+    const result: number[][] = [];
+    value.visitGlyphs(0, value.glyphCount, (...glyph) => result.push(glyph));
+    return result;
+  };
+  for (const token of ['\r\n', '\uD800x\uDC00', '😀', '🇧🇪🇺', 'e\u0301', '👩🏾‍💻']) for (let offset = 0; offset < 64; offset++) {
+    const text = 'a'.repeat(offset + 64) + token + 'x'.repeat(70);
+    const full = measure(text, budget)!;
+    const narrow = measureFilePrefix(text, 3, 4, budget)!;
+    const extended = measureFilePrefix(text, 23, 10, budget, undefined, narrow.measured)!;
+    try {
+      assert.deepEqual(endpoints(narrow.measured), endpoints(full).slice(0, narrow.measured.glyphCount));
+      assert.deepEqual(endpoints(extended.measured), endpoints(full).slice(0, extended.measured.glyphCount), `${offset}: ${JSON.stringify(token)}`);
+    } finally {
+      if (extended.measured !== narrow.measured) extended.measured.dispose(); narrow.measured.dispose(); full.dispose();
+    }
+  }
+  assert.equal(budget.stats().retainedBytes, 0);
+});
+
+test('file glyph extension refunds each refused or thrown grant and rejects reentrant retirement', () => {
+  const budget = new DataBudget(1_000_000), text = 'the\t source 👩‍💻 '.repeat(100);
+  const prefix = measureFilePrefix(text, 7, 5, budget)!;
+  const before = budget.stats(); let grants = 0;
+  const candidate = measureFilePrefix(text, 39, 10, budget, bytes => { grants++; return budget.reserve(bytes); }, prefix.measured)!;
+  assert.ok(candidate.measured !== prefix.measured && grants > 1);
+  candidate.measured.dispose();
+  assert.deepEqual(budget.stats(), before);
+  for (let stop = 1; stop <= grants; stop++) {
+    let seen = 0;
+    assert.equal(measureFilePrefix(text, 39, 10, budget, bytes => ++seen === stop ? undefined : budget.reserve(bytes), prefix.measured), undefined);
+    assert.deepEqual(budget.stats(), before); assert.equal(prefix.measured.isValid, true);
+    seen = 0;
+    assert.throws(() => measureFilePrefix(text, 39, 10, budget, bytes => {
+      if (++seen === stop) throw Error('prefix allocation failure'); return budget.reserve(bytes);
+    }, prefix.measured), /prefix allocation failure/);
+    assert.deepEqual(budget.stats(), before); assert.equal(prefix.measured.isValid, true);
+  }
+  let seen = 0;
+  assert.equal(measureFilePrefix(text, 39, 10, budget, bytes => {
+    if (++seen === grants) {
+      prefix.measured.dispose();
+      assert.ok(budget.stats().retainedBytes >= before.retainedBytes);
+    }
+    return budget.reserve(bytes);
+  }, prefix.measured), undefined);
+  assert.equal(prefix.measured.isValid, false);
+  assert.equal(budget.stats().retainedBytes, 0); assert.equal(budget.stats().outstandingPeakBytes, 0);
+});
+
+test('file preview cleans only the raw text that feeds its admitted graphemes', () => {
+  const budget = new DataBudget(4_000_000);
+  const decorated = '\x1b[31mA\x1b[0m\t界e\x1b]8;;https://example.invalid\x07\u0301\u2066👩🏾‍💻\x1b_ignored\x1b\\ ';
+  const raw = decorated.repeat(600), clean = cleanFileDisplayText(raw.slice(0, decorated.length * 30));
+  const visited: number[] = [];
+  const read = function* (start: number) {
+    for (const item of fileDisplayUnits(raw, start)) { visited.push(item.end); yield item; }
+  };
+  let text = '';
+  const narrow = measureFilePrefix(raw, 11, 10, budget, undefined, undefined, { units: read, start: 0, append: s => { text += s; } })!;
+  const first = visited.splice(0);
+  const wider = measureFilePrefix(raw, 15, 10, budget, undefined, narrow.measured, { units: read, start: narrow.rawEnd, append: s => { text += s; } })!;
+  const layout = reflow(wider.measured, { mode: 'file', width: 15, maxRows: 10 })!;
+  try {
+    assert.ok(first.at(-1)! < decorated.length * 20, 'a large hidden suffix does not enter the cleaner');
+    assert.ok(visited[0]! > narrow.rawEnd, 'extension does not clean the visible prefix again');
+    assert.deepEqual(rows(text, wider.measured, layout), project(clean, 'file', 15).slice(0, 10));
+    assert.doesNotMatch(text, /[\x1b\u2066]/u);
+  } finally { layout.dispose(); if (wider.measured !== narrow.measured) wider.measured.dispose(); narrow.measured.dispose(); }
+  assert.equal(budget.stats().retainedBytes, 0);
+});
+
+test('incremental cleanup preserves the Pi/Node terminal-stripping rules on original lines', () => {
+  const atoms = ['\x1b[31m', '\x1b[2A', '\x1b[', '\x1b]8;;uri\x07', '\x1b]', '\x1b_', '\x1b', '\x1b\\', '\x9b', '\x9c', '\x07', '\u2067', '[12:03', ']a', '\\m', 'text', '\t', '👩🏾‍💻'];
+  for (const a of atoms) for (const b of atoms) for (const c of atoms) {
+    const source = a + b + c;
+    assert.equal(Array.from(fileDisplayUnits(source, 0), item => item.unit).join(''), cleanFileDisplayText(source), JSON.stringify(source));
+  }
+});
+
+test('file glyph demand proves overflow without laying out an extra row', () => {
+  const budget = new DataBudget(100_000);
+  for (const [text, width, limit, overflow] of [['abc', 3, 1, false], ['abcd', 3, 1, true], ['abc\n', 3, 1, true], ['abc\n', 3, 2, false], ['\t', 1, 3, true], ['', 1, 1, false]] as const) {
+    const prefix = measureFilePrefix(text, width, limit, budget)!;
+    try { assert.equal(prefix.overflow, overflow, JSON.stringify(text)); assert.equal(prefix.rowCount, limit); }
+    finally { prefix.measured.dispose(); }
+  }
+  assert.equal(budget.stats().retainedBytes, 0);
 });
 
 test('measured rows: bounded candidate denial, throw and reentrant invalidation preserve funded complete geometry', () => {

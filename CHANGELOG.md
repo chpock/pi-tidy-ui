@@ -12,6 +12,9 @@ been reconstructed.
 - Show Pi's configured select and cancel keys in `/tidy-ui` menu hints.
 - Show the confirmed result title on collapsed edit and write cards, including
   after restoring a saved session without expanding the cards.
+- Make collapsed edit and write cards show the first ten rows of the full
+  layout, with the same context and side-by-side diffs on wide screens. Long
+  lines no longer disappear from the preview.
 
 ## [0.3.1] - 2026-11-27
 

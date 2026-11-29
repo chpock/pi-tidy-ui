@@ -392,7 +392,7 @@ test("stock renderer functions cannot prove visibility of a reused custom call B
   }
 });
 
-test("split caches classify rendered Bash/diff bodies separately from all ordinary views", () => {
+test("split caches classify rendered Bash/diff bodies separately from all ordinary views", async () => {
   initTheme("dark");
   const read = new Tool(), bash = bashTool("echo card"), pending = new Tool("edit", { path: "pending.ts" });
   pending.updateResult(undefined, pending.isPartial); pending.executionStarted = false;
@@ -406,7 +406,7 @@ test("split caches classify rendered Bash/diff bodies separately from all ordina
     const empty = controller.cacheStats();
     assert.equal(empty.retainedBytes, 0, "component storage does not preallocate retained bodies");
     assert.equal("limitBytes" in empty, false);
-    root.render(100);
+    root.render(100); await Promise.resolve(); root.render(100);
     const cold = controller.cacheStats();
     assert.equal(cold.ordinary.entries, 5, "read, pending/error edit, inline heading and user card are ordinary");
     assert.equal(cold.cards.entries, 2, "only Bash and actual diff bodies enter the card cache");
@@ -422,7 +422,8 @@ test("split caches classify rendered Bash/diff bodies separately from all ordina
     diff.updateResult({ content: [] }); root.render(100);
     assert.equal(controller.cacheStats().ordinary.entries, 6); assert.equal(controller.cacheStats().cards.entries, 1);
     bash.setExpanded(true); root.render(100); assert.equal(controller.cacheStats().cards.entries, 1);
-    root.render(101); assert.equal(controller.cacheStats().entries, 7, "one latest width, not one retained entry per pool/width");
+    root.render(101); await Promise.resolve(); root.render(101);
+    assert.equal(controller.cacheStats().entries, 7, "one latest width, not one retained entry per pool/width");
     controller.clearCache(); assert.equal(controller.cacheStats().ordinary.entries, 0); assert.equal(controller.cacheStats().cards.entries, 0);
     root.render(101); controller.restore(); assert.equal(controller.cacheStats().retainedBytes, 0);
   } finally { controller.restore(); }
@@ -520,7 +521,7 @@ test("Output padding sets transcript frame margins at both native values and kee
   }
 });
 
-test("Output padding updates every tool layout cache, inline measurement and panel clicks live", () => {
+test("Output padding updates every tool layout cache, inline measurement and panel clicks live", async () => {
   let padding = 1, settingsReads = 0;
   const compact = new Tool("tidy_ui_padding", { query: "PAD_" + "x".repeat(100) });
   const bash = bashTool(); bash.updateResult({ content: [{ type: "text", text: Array(11).fill("BASH_PAD").join("\n") }] }, bash.isPartial);
@@ -534,6 +535,7 @@ test("Output padding updates every tool layout cache, inline measurement and pan
     for (const value of [1, 0, 1]) {
       padding = value; settingsReads = 0; root.render(24);
       assert.equal(settingsReads, 1, "one effective-settings snapshot per document pass, not per tool/neighbor");
+      await Promise.resolve(); root.render(24);
       const cold = controller.cacheStats().builds;
       for (const node of [compact, bash, edit, write, inline]) {
         const rows = node.render(24).filter(row => row !== "").map(plain);
@@ -643,7 +645,7 @@ async function cacheMenuStats(command: Parameters<typeof withMenu>[0], ctx: Para
   return { ...observedCacheLayouts(layouts.split('\n')), ...observedCacheActivity(activity.split('\n')), layouts, clearedLayouts };
 }
 
-test("review F5: file service rows fit narrow widths with output padding", () => {
+test("review F5: file service rows fit narrow widths with output padding", async () => {
   let padding = 0;
   const waiting = new Tool("write", { path: "waiting.ts" });
   waiting.updateResult(undefined, true); waiting.setExpanded(true);
@@ -660,8 +662,9 @@ test("review F5: file service rows fit narrow widths with output padding", () =>
   try {
     for (padding of [0, 1, 2]) for (const width of [1, 2, 24, 60, 100]) {
       for (const [name, tool] of [["waiting", waiting], ["omitted", omitted], ["error", error], ["unsupported", unsupported]] as const) {
+        const initial = tool.render(width); await Promise.resolve();
         const rows = tool.render(width);
-        assert.ok(rows.every(row => visibleWidth(row) <= width), `${name}: width=${width}, padding=${padding}, rows=${JSON.stringify(rows)}`);
+        assert.ok([...initial, ...rows].every(row => visibleWidth(row) <= width), `${name}: width=${width}, padding=${padding}, rows=${JSON.stringify(rows)}`);
       }
       SourceExecution.prototype.geometryFunding = () => undefined;
       try {
@@ -673,6 +676,7 @@ test("review F5: file service rows fit narrow widths with output padding", () =>
     assert.ok(waiting.render(100).some(row => plain(row).includes("Waiting for file content.")));
     assert.ok(omitted.render(100).some(row => plain(row).includes("additional file content is omitted")));
     assert.ok(error.render(100).some(row => plain(row).includes("error without text details")));
+    unsupported.render(100); await Promise.resolve();
     assert.ok(unsupported.render(100).some(row => plain(row).includes("No saved file change details are available")));
     SourceExecution.prototype.geometryFunding = () => undefined;
     try { assert.ok(refused.render(100).some(row => plain(row).includes("Full file view unavailable"))); }

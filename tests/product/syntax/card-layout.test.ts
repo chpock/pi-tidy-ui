@@ -175,7 +175,7 @@ test('card layout: bounded file preview limits wrapped visual code rows and sign
   const mixedText = rows(mixedRows).map(plain);
   assert.ok(mixedText.some(row => row.includes('context row')) && mixedText.some(row => row.includes('old value')) && mixedText.some(row => row.includes('new value')),
     `bounded mixed previews preserve the unified prefix: ${mixedText.join(String.fromCharCode(10))}`);
-  assert.ok(!mixedText.some(row => row.includes('old value') && row.includes('new value')), 'preview mode never switches to split columns that can duplicate or lose prefix rows');
+  assert.ok(mixedText.some(row => row.includes('old value') && row.includes('new value')), 'preview aligns both sides of the same change like the full view');
   assert.ok(mixedText.some(row => row.includes('Click to expand')), 'the common overflow marker is independent of the normal note');
 
   d.preview = undefined; d.note = undefined;

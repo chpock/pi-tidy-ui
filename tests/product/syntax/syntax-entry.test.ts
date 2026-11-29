@@ -1053,6 +1053,7 @@ test('warm bounded file renders do not reread, segment or reclassify saved sourc
   try {
     await h.ready; await h.start();
     t.mock.method(Intl.Segmenter.prototype, 'segment', function (this: Intl.Segmenter, text: string) {
+      if (!text.includes('warm_row_')) return segment.call(this, text);
       segmentationCalls++;
       const iterator = segment.call(this, text);
       return { [Symbol.iterator]: function* () { for (const item of iterator) { segmentedUnits++; yield item; } } };
@@ -1067,26 +1068,27 @@ test('warm bounded file renders do not reread, segment or reclassify saved sourc
     tool.setArgsComplete(); tool.updateResult({ content: [], isError: false }, false);
     h.root.render(120); await settled();
     assert.ok(reads > 0, 'cold admission reads the bounded source');
-    const coldSourceUpdates = preparations.filter(event => event.phase === 'updated').length;
+    const syntaxUpdates = () => new Set(preparations.filter(event => event.phase === 'updated').map(event => event.update)).size;
+    const coldSourceUpdates = syntaxUpdates();
     assert.ok(segmentationCalls > 0 && segmentedUnits > 0, 'cold prepared rows are measured from segmented source glyphs');
     reads = 0; segmentationCalls = 0; segmentedUnits = 0;
     h.root.render(120);
-    h.root.render(72);
-    h.root.render(72);
+    h.root.render(72); await settled();
+    assert.match(h.root.render(72).join('\n'), /warm_row_0/u, 'the resized preview is accepted');
     assert.equal(reads, 0, 'same-width and resized warm frames reuse the bounded source snapshot');
     assert.equal(segmentationCalls, 0, 'warm and resized frames do not construct another measurement');
     assert.equal(segmentedUnits, 0, 'warm and resized frames do not segment source glyphs');
-    assert.equal(preparations.filter(event => event.phase === 'updated').length, coldSourceUpdates, 'warm and resized frames do not reclassify the file source');
+    assert.equal(syntaxUpdates(), coldSourceUpdates, 'warm and resized frames do not reclassify the file source');
 
-    const lines = content.split('\\n');
+    const lines = content.split('\n');
     const replacement = [...lines.slice(0, 10), ...Array.from({ length: 4 }, (_, i) => `const changed_hidden_tail_${i} = ${i};`), ''].join('\n');
     const nextArgs: Record<string, unknown> = { path: 'warm-file.ts' }; let nextReads = 0;
     Object.defineProperty(nextArgs, 'content', { enumerable: true, get() { nextReads++; return replacement; } });
     tool.updateArgs(nextArgs as never); await settled();
     assert.ok(nextReads > 0, 'hidden-suffix replacement refreshes the current bounded raw-source guard');
-    assert.equal(preparations.filter(event => event.phase === 'updated').length, coldSourceUpdates, 'same selected prefix keeps its source identity');
+    assert.equal(syntaxUpdates(), coldSourceUpdates, 'same selected prefix keeps its source identity');
     reads = 0; nextReads = 0; segmentationCalls = 0; segmentedUnits = 0;
-    for (const width of [120, 120, 72, 72]) h.root.render(width);
+    h.root.render(120); await settled(); h.root.render(120); h.root.render(72); await settled(); h.root.render(72);
     assert.equal(nextReads, 0, 'warm frames do not reread the replacement argument');
     assert.equal(segmentationCalls, 0, 'warm frames after hidden-only argument replacement do not create new measurement');
     assert.equal(segmentedUnits, 0, 'warm frames after hidden-only argument replacement do no grapheme work');
@@ -1094,7 +1096,7 @@ test('warm bounded file renders do not reread, segment or reclassify saved sourc
     tool.updateResult({ content: [], isError: false, details: { diagnostics: [] } }, false); await settled();
     assert.ok(nextReads > 0, 'result replacement refreshes the weak source input guard once');
     nextReads = 0; segmentationCalls = 0; segmentedUnits = 0;
-    for (const width of [120, 120, 72, 72]) h.root.render(width);
+    h.root.render(120); await settled(); h.root.render(120); h.root.render(72); await settled(); h.root.render(72);
     assert.equal(nextReads, 0, 'warm frames do not reread the refreshed result-backed source guard');
     assert.equal(segmentationCalls, 0, 'result-only hidden replacement performs no repeated measurement');
     assert.equal(segmentedUnits, 0, 'result-only hidden replacement performs no repeated segmentation');
@@ -1182,7 +1184,8 @@ test('hidden-only saved patch result replacement refreshes warm source cache wit
     assert.ok(nextReads.reads > 0, 'the source snapshot inspects the visible replacement prefix');
     assert.ok(preparations.filter(event => event.phase === 'updated' && event.call === 'hidden-result-preview').length > beforeVisibleChange,
       'a changed row inside the selected patch prefix receives new source identity');
-    const visibleRows = tool.render(120).join(newline);
+    tool.render(120); await settled();
+    const visibleRows = plainRows(tool.render(120));
     assert.match(visibleRows, /selected_value = 2/u);
     assert.doesNotMatch(visibleRows, /selected_value = 1/u, 'visible selected-source changes cannot reuse stale prepared rows');
   } finally { await h.stop(); }
@@ -2604,20 +2607,20 @@ test('only the latest ten live successful file cards remain automatically full a
   } finally { await h.stop(); }
 });
 
-test('a real wide mixed preview keeps unified rows, a visual cap and the common overflow hint', async () => {
+test('a real wide mixed preview pairs both sides and retains the visual cap and overflow hint', async () => {
   const h = fixture();
   try {
     await h.ready; await h.start();
-    const long = (tag: string) => `const ${tag} = "${tag.repeat(35)}";`;
+    const long = (tag: string) => `const ${tag} = "${tag.repeat(180)}";`;
     const patch = ['@@ -1,14 +1,14 @@', ' context_before', `-${long('removed')}`, `+${long('added')}`,
       ...Array.from({ length: 12 }, (_, index) => ` context_${index}`)].join('\n');
     const tool = new ToolExecutionComponent('edit', 'wide-mixed-preview', { path: 'wide-mixed.ts', oldText: '', newText: '' }, undefined,
       editToolDefinition(h), h.root as unknown as ConstructorParameters<typeof ToolExecutionComponent>[5], '/tmp');
     h.root.addChild(tool); tool.setArgsComplete();
     tool.updateResult({ content: [], isError: false, details: { patch } }, false);
+    h.root.render(160); await settled();
     const rows = h.root.render(160), output = rows.join('\n');
-    assert.ok(output.includes('removed') && output.includes('added'), 'the bounded raw prefix contains both change sides');
-    assert.ok(!rows.some(row => row.includes('removed') && row.includes('added')), 'a real prepared preview does not split old/new columns');
+    assert.ok(rows.some(row => row.includes('removed') && row.includes('added')), 'the old and new changes occupy the same split row');
     assert.ok(output.includes('Click to expand'), `the common overflow marker stays visible beside the preview note:\n${output}`);
     assertNativeRendererCold(tool, 'call', 'wide preview does not construct the stock edit/preflight renderer');
     assertNativeRendererCold(tool, 'result', 'wide preview does not construct the stock result renderer');
@@ -2882,13 +2885,15 @@ test('following-tool spacing never invokes native rows for owned pending, failed
 
     const refused = writeOwner(h, 'neighbor-refused-preview', writeSource('neighbor_refused'));
     refused.updateResult({ content: [], isError: false }, false);
-    assert.ok(refused.render(80).length > 0, 'the owned preview is prepared at useful width');
+    refused.render(80); await settled();
+    assert.match(refused.render(80).join('\n'), /neighbor_refused_row_0/u, 'the owned preview is prepared at useful width');
     const afterRefused = writeOwner(h, 'after-refused', writeSource('after_refused'));
     const originalFunding = SourceExecution.prototype.geometryFunding; let refusals = 0;
     SourceExecution.prototype.geometryFunding = () => { refusals++; return undefined; };
     try {
+      refused.render(81); await settled();
       const refusedRows = refused.render(81);
-      assert.ok(refusedRows.length > 0, 'a funded-preparation refusal still shows the bounded owned preview');
+      assert.match(refusedRows.join('\n'), /File preview unavailable/u, 'a preparation refusal keeps an owned limitation');
       assert.ok(refusals > 0, 'the current file layout actually encounters the funding refusal');
       assert.doesNotThrow(() => afterRefused.render(81), 'sibling spacing remains safe after a file layout refuses funding');
       assertNativeRendererCold(refused, 'call', 'following-tool spacing keeps refused preview data on the owned path');
@@ -2903,6 +2908,7 @@ test('unsupported saved-file preview uses the owned fallback for sibling spacing
     await h.ready; await h.start();
     const unsupported = editOwner(h, 'neighbor-unsupported-preview');
     unsupported.updateResult({ content: [], isError: false, details: { patch: { invalid: true } } }, false);
+    unsupported.render(80); await settled();
     const ownRows = unsupported.render(80);
     assert.match(ownRows.join('\\n'), /No saved file change details are available/);
     assert.ok(ownRows.length > 1, 'the unavailable preview has more than the ordinary one-row summary');
@@ -2988,6 +2994,7 @@ test('unsupported full file metadata reuses exact current native leaves across p
       displayUpdates++; return nativeUpdateDisplay.apply(this, args);
     });
 
+    tool.render(80); await settled();
     const preview = tool.render(80).join('\n');
     assert.match(preview, /No saved file change details are available; expand for full validation/, 'unsupported bounded preview explains that the saved change is unavailable');
     assert.equal(Reflect.get(tool, 'callRendererComponent'), callWrapper, 'custom preview keeps the current native call leaf');
@@ -3280,7 +3287,7 @@ test('unsupported saved edit preview spacing stays on the bounded owned fallback
     unsupported.updateResult({ content: [], isError: false, details: { patch: 3 } }, false);
     const successor = writeOwner(h, 'unsupported-spacing-successor', writeSource('unsupported_spacing_successor'));
     completeLiveWrite(h, successor);
-    h.root.render(80);
+    h.root.render(80); await settled();
     assertNativeRendererCold(unsupported, 'call', 'an accepted unsupported preview uses the same owned fallback for spacing as for display');
     assertNativeRendererCold(unsupported, 'result', 'spacing cannot materialize the unsupported edit result renderer');
     const unsupportedRows = unsupported.render(80).map(row => row.replace(/\x1b\[[0-9;]*m/gu, ''));

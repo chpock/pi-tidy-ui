@@ -68,7 +68,7 @@ export interface ToolViewPorts<Owner extends object, NativeRows extends readonly
 /** Coordinates current view, spacing and hit geometry without owning source work or native component shapes. */
 export function createToolViewPresenter<Owner extends object, NativeRows extends readonly string[]>(ports: ToolViewPorts<Owner, NativeRows>) {
   const { fields, producer, sessions, policy, routing, preparation, host, animation, cards } = ports;
-  const { pauseSyntax, usefulSyntax, syntaxEligible, requestFilePreparation, observePalette, observeSyntax,
+  const { pauseSyntax, usefulSyntax, syntaxEligible, requestFilePreparation, filePreparationCurrent, observePalette, observeSyntax,
     unsupportedFullFile, prepareFileDetail } = preparation;
   const fileMode = (node: Owner) => policy.fileMode(node);
   const filePreviewMode = (node: Owner) => policy.filePreviewMode(node);
@@ -134,7 +134,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     }
     if (cardKind(node) === 'read' && mode !== 'full')
       return { ...summaryLayout(node, width), framed: false, native: false };
-    const layout = preparedLayout(node, width);
+    const layout = filePreparationCurrent(node, width) ? preparedLayout(node, width) : undefined;
     if (layout) return { geometry: layout.scene.geometry, framed: layout.scene.framed, native: false, rows: preparedRows(layout) };
     if (cardKind(node) !== 'read' && (mode === undefined || mode === 'full' && unsupportedFullFile(node)))
       return { rows: nativeRows(node, width), framed: false, native: true };
@@ -181,7 +181,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     };
     if (width < 1 && fileMode(node) !== undefined) { pauseSyntax(node); return { framed: false, height: 0 }; }
     if (!fileSucceeded(node)) return withImageRows(fallback());
-    if (!sessions.syntax(node)?.applied || sessions.syntax(node)?.paintRetry) {
+    if (!filePreparationCurrent(node, width) || sessions.syntax(node)?.paintRetry) {
       if (fileMode(node) !== undefined && width > 0 && routing.fileVisible(node, width)) {
         sessions.setLastRenderWidth(node, width);
         requestFilePreparation(node, width);
@@ -319,14 +319,15 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       if (fileSucceeded(node)) {
         animation.remove(node);
         if (cardKind(node) === 'read' && fileMode(node) !== 'full') pauseSyntax(node);
-        else if (!sessions.syntax(node)?.applied || sessions.syntax(node)?.paintRetry) requestFilePreparation(node, width);
+        else if (!filePreparationCurrent(node, width) || sessions.syntax(node)?.paintRetry) requestFilePreparation(node, width);
         else observePalette(node, ports.paletteOrigin());
       }
       else { if (!executing(node)) animation.remove(node); pauseSyntax(node); }
       const layout = fileLayout(node, width);
       if ((routing.fileRenderer(node) || routing.readRenderer(node)) && !layout.native && (fileSucceeded(node) || fields.expanded(node))) host.releaseFileRenderer(node);
-      if (!layout.native && layout.rows.length && (layout.framed || fileSucceeded(node))) usefulSyntax(node);
-      else pauseSyntax(node);
+      if (!layout.native && layout.rows.length && (layout.framed || fileSucceeded(node) && filePreparationCurrent(node, width))) usefulSyntax(node);
+      // A pending resize changes what can be painted, not the current source's usefulness.
+      else if (layout.native || !sessions.syntax(node)?.applied || !fileSucceeded(node) || filePreviewMode(node) !== 'preview') pauseSyntax(node);
       const rows = layout.native || layout.framed || fileSucceeded(node) || cardKind(node) === 'read' && fileMode(node) === 'full' ? layout.rows : [
         ...paintSummary(node, width), ...layout.rows.slice(summaryLayout(node, width).rows.length),
       ];

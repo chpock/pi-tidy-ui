@@ -1,6 +1,7 @@
 import { getLanguageFromPath } from '@earendil-works/pi-coding-agent';
-import { classifySavedFileChange, FILE_PREVIEW_MAX_ROWS, FILE_PREVIEW_MAX_UNITS, filePreviewSource, filePreviewText, prepareFileCard, sourceRows } from '../../cards/file-input.ts';
-import type { FileCardInput, FileChangeClass } from '../../cards/file-model.ts';
+import { FILE_PREVIEW_MAX_ROWS, FILE_PREVIEW_MAX_UNITS, filePreviewText, prepareFileCard, sourceRows } from '../../cards/file-input.ts';
+import { FILE_CARD_PREVIEW_ROWS } from '../../rendering/file-geometry.ts';
+import type { FileCardInput, FileChangeClass, FileGeometryFacts } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
 import type { FileToolReader, PendingFileDetail, ReaderEstimateContext, ToolCallSnapshot } from '../contracts.ts';
 import { createFileReader, type FileReaderBehavior } from '../shared/file-reader.ts';
@@ -29,10 +30,8 @@ function source(call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode, p
   }
   const diff = kind === 'edit' ? fileData(call).diff : undefined;
   const value = kind === 'write' ? args.content : diff !== undefined ? diff : args.newText;
-  const text = typeof value === 'string' ? value : undefined;
-  const bounded = text === undefined ? undefined : mode === 'preview' ? filePreviewSource(text) : { text, omitted: false };
-  return [kind, mode, path, kind === 'write' ? 'content' : diff !== undefined ? 'diff' : 'newText', bounded?.text, bounded?.omitted,
-    mode === 'full' ? args.content : undefined, false, false, call.partial, call.resultFailed];
+  return [kind, path, kind === 'write' ? 'content' : diff !== undefined ? 'diff' : 'newText', value,
+    call.partial, call.resultFailed];
 }
 function estimateBytes(call: ToolCallSnapshot, context: ReaderEstimateContext, kind: FileKind): number {
   let rows = 1;
@@ -42,8 +41,9 @@ function estimateBytes(call: ToolCallSnapshot, context: ReaderEstimateContext, k
   };
   let units = (context.cwd?.length ?? 0) + (context.directory?.length ?? 0) + (context.language?.length ?? 0);
   for (const key of ['command', 'description', 'content', 'path', 'file_path', 'filePath']) {
+    if (context.mode === 'preview' && key === 'content') continue;
     const value = call.args[key];
-    if (typeof value === 'string') units += size(context.mode === 'preview' && key === 'content' ? filePreviewSource(value).text : value);
+    if (typeof value === 'string') units += size(value);
   }
   if (kind === 'read' && context.mode !== 'preview') {
     let first = true;
@@ -55,20 +55,21 @@ function estimateBytes(call: ToolCallSnapshot, context: ReaderEstimateContext, k
     if (note) { units += note.length; rows++; }
   }
   const diff = kind === 'edit' ? fileData(call).diff : undefined;
-  if (typeof diff === 'string') units += size(context.mode === 'preview' ? filePreviewSource(diff).text : diff);
+  if (typeof diff === 'string' && context.mode !== 'preview') units += size(diff);
+  if (context.mode === 'preview' && kind !== 'read') rows += FILE_CARD_PREVIEW_ROWS * 4;
   return 4096 + units * 6 + rows * 1024;
 }
-function savedFile(call: ToolCallSnapshot, kind: 'edit' | 'write', path: string, viewMode: FilePreviewMode, knownChange?: FileChangeClass): FileCardInput {
+function savedFile(call: ToolCallSnapshot, kind: 'edit' | 'write', path: string, viewMode: FilePreviewMode, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts): FileCardInput {
   const diff = kind === 'edit' ? fileData(call).diff : undefined;
   return { kind, path, complete: call.hasResult && !call.partial, failed: call.resultFailed, viewMode,
-    content: call.args.content, knownChange, saved: diff === undefined ? undefined : { format: 'numbered', value: diff } };
+    content: call.args.content, knownChange, knownGeometry, saved: diff === undefined ? undefined : { format: 'numbered', value: diff } };
 }
-function prepare(call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode, logicalOnly: boolean, path: string | undefined, knownChange?: FileChangeClass) {
+function prepare(call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode, logicalOnly: boolean, path: string | undefined, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts) {
   if (!call.hasResult || call.partial) return undefined;
   if (!path) return undefined;
   const common = { kind, path, complete: call.hasResult && !call.partial, failed: call.resultFailed, viewMode: mode };
   if (call.resultFailed && kind !== 'read') return kind === 'edit' ? prepareFileCard(common, logicalOnly) : undefined;
-  if (kind !== 'read') return prepareFileCard(savedFile(call, kind, path, mode, knownChange), logicalOnly);
+  if (kind !== 'read') return prepareFileCard(savedFile(call, kind, path, mode, knownChange, knownGeometry), logicalOnly);
   const rawOffset = call.args.offset;
   const offset = typeof rawOffset === 'number' && Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 1;
   const readRows = mode === 'preview' ? [] : Array.from(sourceRows(savedParts(call).join('\n')), (text, index) => ({ text, line: offset + index }));
@@ -151,7 +152,7 @@ function behavior(kind: FileKind): FileReaderBehavior {
     language: path => path ? getLanguageFromPath(path) : undefined,
     summaryArgs: call => (kind === 'write' || kind === 'edit') && typeof call.args.path === 'string' && call.args.path.length ? { path: call.args.path } : call.args,
     estimateBytes: (call, context) => estimateBytes(call, context, kind),
-    prepareFile: (call, mode, logicalOnly, path, knownChange) => prepare(call, kind, mode, logicalOnly, path, knownChange),
+    prepareFile: (call, mode, logicalOnly, path, knownChange, knownGeometry) => prepare(call, kind, mode, logicalOnly, path, knownChange, knownGeometry),
     pendingDetail: (call, mode) => pendingPiFile(call, kind, mode),
   };
 }
@@ -162,7 +163,6 @@ export function piFileReader(call: ToolCallSnapshot, kind: FileKind): FileToolRe
   else {
     reader.changeIdentity = () => kind === 'edit'
       ? [kind, 'numbered', fileData(call).diff] : [kind, 'content', false, typeof call.args.content === 'string'];
-    reader.classifyChange = () => classifySavedFileChange(savedFile(call, kind, reader.path()!, 'full'));
   }
   return reader;
 }
