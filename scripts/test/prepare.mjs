@@ -6,6 +6,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { childEnv, digest, readInputs, rustLoaderEnvironment, validateHost, validateNative } from './context.mjs';
+import { readNpmMetadata } from './npm-metadata.mjs';
 
 const project = resolve(import.meta.dirname, '../..');
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -266,9 +267,7 @@ export async function prepare(options) {
       const selected = json(join(deps, 'package.json'));
       if (selected.dependencies?.['@earendil-works/pi-coding-agent'] !== version || !selected.dependencies?.['@earendil-works/pi-tui']) throw new Error('Offline preparation requires the previously resolved exact selected-host manifest and lock');
     } else {
-      const response = await fetch(`https://registry.npmjs.org/@earendil-works%2fpi-coding-agent/${version}`, { signal: AbortSignal.timeout(30000) });
-      if (!response.ok) throw new Error(`Selected Pi release unavailable: HTTP ${response.status}`);
-      const selected = await response.json();
+      const selected = await readNpmMetadata(`https://registry.npmjs.org/@earendil-works%2fpi-coding-agent/${version}`, 'Selected Pi release metadata');
       if (selected.version !== version || !selected.dependencies?.['@earendil-works/pi-tui']) throw new Error('Selected Pi release lacks coherent TUI dependency metadata');
       const dependencies = { ...manifest.devDependencies, ...manifest.optionalDependencies,
         '@earendil-works/pi-coding-agent': version, '@earendil-works/pi-tui': selected.dependencies['@earendil-works/pi-tui'] };

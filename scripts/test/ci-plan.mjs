@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { enabledTargets, platforms } from '../release/platforms.mjs';
 import { parseVersion } from '../../src/occipital/version.ts';
+import { readNpmMetadata } from './npm-metadata.mjs';
 
 const packageManifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 export const MINIMUM_PI = packageManifest.devDependencies['@earendil-works/pi-coding-agent'];
@@ -61,9 +62,7 @@ export async function buildCIPlan(options) {
   const nightly = kind === 'nightly', daemon = kind === 'occipital-release', extension = kind === 'extension-release';
   let latest = null, resolvedAt = null;
   if (!daemon) {
-    const response = await fetchLatest(metadataURL,{redirect:'error',signal:AbortSignal.timeout(30000)});
-    if (!response.ok) throw new Error('Pi latest metadata HTTP status ' + response.status);
-    const metadata = await response.json();
+    const metadata = await readNpmMetadata(metadataURL, 'Pi latest metadata', { fetcher: fetchLatest, redirect: 'error' });
     if (metadata?.name !== packageName) throw new Error('Unexpected Pi latest package identity');
     const parsed = parseVersion(metadata.version);
     if (!parsed || metadata.version.includes('+')) throw new Error('Expected an exact npm Pi latest version');

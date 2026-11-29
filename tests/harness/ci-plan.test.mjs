@@ -269,7 +269,7 @@ test('malformed events, refs, SHAs and runtime flags fail before any metadata re
   await assert.rejects(buildCIPlan());
 });
 
-test('invalid or unavailable latest metadata fails without fallback, retry or minimum-only success', async () => {
+test('invalid or exhausted latest metadata fails without fallback or minimum-only success', async () => {
   const versions = ['0.9.9','1.0.0-alpha','latest','^1.7.3','1.7','01.7.3','1.7.03','1.7.3-01','1.7.3+build','1.7.3\n',null,17];
   for (const version of versions) {
     let calls = 0;
@@ -278,7 +278,7 @@ test('invalid or unavailable latest metadata fails without fallback, retry or mi
   }
   for (const fetchLatest of [
     async () => Response.json({name:'other-package',version:'1.7.3'}),
-    async () => new Response('',{status:503}),
+    async () => new Response('',{status:503,headers:{'Retry-After':'0'}}),
     async () => new Response('',{status:302,headers:{location:'https://example.invalid'}}),
     async () => new Response('not-json'),
     async () => { throw new Error('transport unavailable'); },

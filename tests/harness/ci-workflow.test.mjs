@@ -43,12 +43,13 @@ test('every ordinary push and PR runs fixed complete profiles without diff routi
 
 test('actual metadata step pins one latest, records exact source and emits complete Node and CLI matrices',t=>{
  const root=fixture(t),output=join(root,'outputs'),trace=join(root,'fetches'),preload=join(root,'fetch.mjs');
- writeFileSync(preload,`import {appendFileSync} from 'node:fs';globalThis.fetch=async(url,options)=>{if(url!=='https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest'||options.redirect!=='error')throw new Error('Unexpected metadata request');appendFileSync(process.env.FETCH_TRACE,'fetch\\n');return Response.json({name:'@earendil-works/pi-coding-agent',version:'1.3.0'});};`);
+ writeFileSync(preload,`import {appendFileSync} from 'node:fs';let calls=0;globalThis.fetch=async(url,options)=>{if(url!=='https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest'||options.redirect!=='error')throw new Error('Unexpected metadata request');appendFileSync(process.env.FETCH_TRACE,'fetch\\n');if(++calls===1 && process.env.FIRST_METADATA_429==='true')return new Response(null,{status:429,headers:{'Retry-After':'0'}});return Response.json({name:'@earendil-works/pi-coding-agent',version:'1.3.0'});};`);
  const script=javascript(step(ci(),'Plan the complete fixed event obligations'));
  for(const [eventName,ref] of [['push','refs/heads/main'],['schedule','refs/heads/main'],['push','refs/tags/pi-tidy-ui-v0.3.0'],['workflow_dispatch','refs/tags/pi-tidy-ui-v0.3.0']]){
   writeFileSync(output,'');writeFileSync(trace,'');
-  const result=executeScript(root,script,{EVENT_NAME:eventName,EVENT_REF:ref,SOURCE_SHA:commit,WINDOWS_ARM64:'false',GITHUB_OUTPUT:output,FETCH_TRACE:trace},preload);
-  assert.equal(result.status,0,result.stdout+result.stderr);assert.equal(readFileSync(trace,'utf8'),'fetch\n');
+  const retry = eventName==='push' && ref==='refs/heads/main';
+  const result=executeScript(root,script,{EVENT_NAME:eventName,EVENT_REF:ref,SOURCE_SHA:commit,WINDOWS_ARM64:'false',GITHUB_OUTPUT:output,FETCH_TRACE:trace,FIRST_METADATA_429:String(retry)},preload);
+  assert.equal(result.status,0,result.stdout+result.stderr);assert.equal(readFileSync(trace,'utf8'),'fetch\n'.repeat(retry?2:1));
   const outputs=Object.fromEntries(readFileSync(output,'utf8').trim().split('\n').map(line=>{const at=line.indexOf('=');return [line.slice(0,at),line.slice(at+1)];}));
   const plan=JSON.parse(outputs.plan),profiles=JSON.parse(outputs.profiles).include,shards=JSON.parse(outputs.cli_profiles).include;
   assert.equal(outputs.source,commit);assert.equal(plan.sourceRef,commit);assert.deepEqual(profiles,plan.profiles);
@@ -131,7 +132,7 @@ test('only real release push tags can run publication or public-consumer release
 
 test('actual metadata step preserves explicit ARM64 opt-in and rejects invalid inputs before writing outputs',t=>{
  const root=fixture(t),output=join(root,'outputs'),trace=join(root,'fetches'),preload=join(root,'metadata.mjs');
- writeFileSync(preload,`import {appendFileSync} from 'node:fs';globalThis.fetch=async(url,options)=>{if(url!=='https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest'||options.redirect!=='error')throw new Error('Unexpected metadata request');appendFileSync(process.env.FETCH_TRACE,'fetch\\n');if(process.env.RESPONSE_MODE==='unavailable')throw new Error('CONTROLLED_METADATA_UNAVAILABLE');const metadata=JSON.parse(process.env.METADATA);return Response.json(metadata,{status:Number(process.env.HTTP_STATUS)});};`);
+ writeFileSync(preload,`import {appendFileSync} from 'node:fs';globalThis.fetch=async(url,options)=>{if(url!=='https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest'||options.redirect!=='error')throw new Error('Unexpected metadata request');appendFileSync(process.env.FETCH_TRACE,'fetch\\n');if(process.env.RESPONSE_MODE==='unavailable')throw new Error('CONTROLLED_METADATA_UNAVAILABLE');const metadata=JSON.parse(process.env.METADATA);return Response.json(metadata,{status:Number(process.env.HTTP_STATUS),headers:{'Retry-After':'0'}});};`);
  const script=javascript(step(ci(),'Plan the complete fixed event obligations'));
  const execute=extra=>{
   writeFileSync(output,'');writeFileSync(trace,'');
@@ -145,7 +146,7 @@ test('actual metadata step preserves explicit ARM64 opt-in and rejects invalid i
  const cases=[
   ...['typo','TRUE','1',''].map(value=>({extra:{WINDOWS_ARM64:value},fetches:'',error:/CI_WINDOWS_ARM64 must be true or false/})),
   {extra:{RESPONSE_MODE:'unavailable'},error:/CONTROLLED_METADATA_UNAVAILABLE/},
-  {extra:{HTTP_STATUS:'503'},error:/Pi latest metadata HTTP status 503/},
+  {extra:{HTTP_STATUS:'503'},fetches:'fetch\n'.repeat(4),error:/Pi latest metadata HTTP status 503/},
   {extra:{METADATA:JSON.stringify({name:'wrong-package',version:'1.3.0'})},error:/Unexpected Pi latest package identity/},
   ...[undefined,'^1.3.0','latest'].map(version=>({extra:{METADATA:JSON.stringify({name:'@earendil-works/pi-coding-agent',version})},error:/Expected an exact npm Pi latest version/})),
   {extra:{METADATA:JSON.stringify({name:'@earendil-works/pi-coding-agent',version:'0.9.0'})},error:/Pi latest is below minimum/},

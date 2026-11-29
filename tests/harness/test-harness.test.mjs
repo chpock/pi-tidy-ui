@@ -693,11 +693,14 @@ function preparationFixture(t) {
   const original = readInputs(), marker = join(f.root, 'npm-started'), compileMarker = join(f.root, 'compile-started');
   const npm = join(f.root, 'npm.mjs');
   writeFileSync(npm, `
-    import {mkdirSync, writeFileSync} from 'node:fs';
+    import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
     writeFileSync(${JSON.stringify(marker)}, 'started');
+    const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
+    if (!existsSync('package-lock.json')) writeFileSync('package-lock.json', '{"packages":{}}');
     for (const name of ['pi-coding-agent', 'pi-tui', 'pi-ai', 'pi-agent-core']) {
-      const root = 'node_modules/@earendil-works/' + name; mkdirSync(root, {recursive:true});
-      writeFileSync(root + '/package.json', JSON.stringify({name:'@earendil-works/' + name, version:'1.0.1', bin:{pi:'cli.js'}}));
+      const id = '@earendil-works/' + name, version = manifest.dependencies?.[id] ?? '1.0.1';
+      const root = 'node_modules/' + id; mkdirSync(root, {recursive:true});
+      writeFileSync(root + '/package.json', JSON.stringify({name:id, version, bin:{pi:'cli.js'}}));
       writeFileSync(root + '/cli.js', '');
     }
   `);
@@ -705,8 +708,9 @@ function preparationFixture(t) {
   for (const name of ['cargo', 'rustc']) writeFileSync(join(rustRoot, 'bin', name), `#!/bin/sh\nprintf started > '${compileMarker}'\nexit 1\n`, { mode: 0o755 });
   const tools = join(f.root, 'tools.json'); writeFileSync(tools, JSON.stringify({ npm }));
   const output = join(f.root, 'prepared'), runParent = join(f.root, 'runtime'); mkdirSync(runParent);
-  const invoke = (args = []) => spawnSync(original.node.path, [fileURLToPath(new URL('../../scripts/test/prepare.mjs', import.meta.url)),
-    '--root', f.checkout, '--output', output, '--run-root', runParent, '--tools', tools, '--offline', ...args],
+  const invoke = (args = [], preload) => spawnSync(original.node.path, [
+    ...(preload ? ['--import', pathToFileURL(preload).href] : []), fileURLToPath(new URL('../../scripts/test/prepare.mjs', import.meta.url)),
+    '--root', f.checkout, '--output', output, '--run-root', runParent, '--tools', tools, ...(preload ? [] : ['--offline']), ...args],
     { cwd: f.root, env: childEnv(join(f.root, 'caller'), {}, original), encoding: 'utf8', timeout: 15000 });
   return { ...f, output, runParent, marker, compileMarker, rustRoot, invoke };
 }
@@ -743,6 +747,37 @@ test('neutral runtime accepts owned project Cargo configuration and retains succ
   assert.deepEqual(readFileSync(receiptPath), receipt); assert.deepEqual(readdirSync(f.runParent), runtimeFiles);
   assert.deepEqual(readFileSync(join(inputs.pi.root, 'package.json')), before);
   assert.ok(existsSync(join(f.output, 'dependencies/node_modules'))); assert.ok(existsSync(join(f.output, 'environment/cache')));
+});
+
+test('online alternate-host preparation retries only the selected version and rejects invalid metadata before npm', t => {
+  for (const [statuses, version, error] of [
+    [[429, 200], '1.2.0', undefined],
+    [[404], '1.2.0', /HTTP status 404/],
+    [[200], '1.3.0', /lacks coherent TUI dependency metadata/],
+  ]) {
+    const f = preparationFixture(t), preload = join(f.root, 'registry.mjs'), trace = join(f.root, 'requests');
+    const url = 'https://registry.npmjs.org/@earendil-works%2fpi-coding-agent/1.2.0';
+    writeFileSync(preload, `import {appendFileSync} from 'node:fs';
+      const statuses = ${JSON.stringify(statuses)}; globalThis.fetch = async url => {
+        if (url !== ${JSON.stringify(url)} || !statuses.length) throw new Error('Unexpected registry request');
+        appendFileSync(${JSON.stringify(trace)}, url + '\\n');
+        return Response.json({version:${JSON.stringify(version)}, dependencies:{'@earendil-works/pi-tui':'1.2.1'}},
+          {status:statuses.shift(), headers:{'Retry-After':'0'}});
+      };`);
+    const result = f.invoke(['--pi-version', '1.2.0'], preload);
+    assert.equal(result.error, undefined);
+    assert.equal(readFileSync(trace, 'utf8'), (url + '\n').repeat(statuses.length));
+    assert.equal(existsSync(f.marker), !error);
+    if (error) {
+      assert.notEqual(result.status, 0); assert.match(result.stderr, error);
+      assert.equal(existsSync(join(f.output, 'inputs.json')), false);
+    } else {
+      assert.equal(result.status, 0, result.stderr);
+      const { pi } = JSON.parse(readFileSync(join(f.output, 'inputs.json')));
+      assert.equal(pi.version, '1.2.0');
+      assert.equal(pi.packages.find(entry => entry.name === '@earendil-works/pi-tui').version, '1.2.1');
+    }
+  }
 });
 
 test('first offline alternate-host preparation removes only its new runtime root on missing lock', t => {
