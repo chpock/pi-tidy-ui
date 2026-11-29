@@ -1,4 +1,4 @@
-import { prepareFileCard, sourceRows } from '../../cards/file-input.ts';
+import { literalReadRows, prepareFileCard, sourceRows } from '../../cards/file-input.ts';
 import type { FileCardInput } from '../../cards/file-model.ts';
 import type { FileToolReader, ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
 import { aftFileReader } from './file.ts';
@@ -32,7 +32,7 @@ function aftRows(call: ToolCallSnapshot) {
         if (!match || match[1] !== String(metadata.start + index)) { valid = false; break; }
         rows.push({ text: match[2]!, line: metadata.start + index });
       }
-      const saved = Array.from(sourceRows(text));
+      const saved = Array.from(sourceRows(text, true));
       for (let index = metadata.count; valid && index < saved.length; index++) {
         if (/^ *\d+: /u.test(saved[index]!)) { valid = false; break; }
         rows.push({ text: saved[index]! });
@@ -42,7 +42,7 @@ function aftRows(call: ToolCallSnapshot) {
   }
   const rawOffset = call.args.offset;
   const offset = typeof rawOffset === 'number' && Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 1;
-  return Array.from(sourceRows(text), (value, index) => ({ text: value, line: offset + index }));
+  return literalReadRows(text, offset);
 }
 function aftSource(base: FileToolReader, call: ToolCallSnapshot, mode: 'full' | 'preview') {
   const ordinary = base.source(mode);

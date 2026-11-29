@@ -15,7 +15,7 @@ export type FileCardInput = {
   readonly note?: string;
   readonly knownChange?: FileChangeClass;
   readonly knownGeometry?: FileGeometryFacts;
-  readonly readRows?: readonly { readonly text: string; readonly line?: number }[];
+  readonly readRows?: readonly { readonly text: string; readonly line?: number; readonly sourceOnly?: true }[];
 };
 export type FileSide = 'old' | 'next';
 export type FileDisplayLine = { kind: ' ' | '+' | '-'; text: string; old?: number; next?: number; hunk?: number } | { kind: 'gap' };

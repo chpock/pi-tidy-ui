@@ -37,20 +37,37 @@ test('read source keeps stock numeric text literal and decodes verified AFT disp
   assert.deepEqual(numeric.view.lines.map(row => row.kind === 'gap' ? undefined : row.next), [8, 9]);
 });
 
-test('captured actual AFT read keeps ranged Markdown and its trailing display newline separate', () => {
+test('literal Read highlighting retains its normalized final newline', () => {
+  for (const details of [undefined, { success: false }]) {
+    const node = read('const value = 1;\r\n\r\n', { offset: 41 }, details);
+    const saved = JSON.stringify(node);
+    assert.equal(prepareFileToolCall(node)!.sources[0]!.text, 'const value = 1;\n\n');
+    assert.equal(JSON.stringify(node), saved);
+  }
+});
+
+test('captured actual AFT read does not display a row after its final newline', () => {
   const captured = JSON.parse(readFileSync(new URL('../../../../fixtures/tool-adapters/aft/read-result.json', import.meta.url), 'utf8'));
   const result = captured.result, saved = JSON.stringify(result);
   const card = prepareFileToolCall({ toolName: 'read', args: { path: 'saved.md', ...captured.arguments }, isPartial: false, result })!;
   assert.equal(card.sources.length, 1);
   assert.equal(card.sources[0]!.text, captured.source);
-  assert.deepEqual(card.view.lines.map(row => row.kind === 'gap' ? undefined : row.next), [2, 3, 4, 5, 6, 7, 8, undefined]);
+  assert.deepEqual(card.view.lines.map(row => row.kind === 'gap' ? undefined : row.next), [2, 3, 4, 5, 6, 7, 8]);
   assert.equal(card.view.lines[2]!.kind === 'gap' ? '' : card.view.lines[2]!.logical, '1: SOURCE_LITERAL_AFT');
   assert.equal(JSON.stringify(result), saved, 'the actual persisted AFT response remains byte-equivalent');
 });
 
+test('AFT read preserves real trailing blank rows, numbered and unnumbered', () => {
+  for (const newline of ['\n', '\r\n', '\r']) {
+    const node = aftRead(Array.from({ length: 10 }, () => ''), 41, newline.repeat(2));
+    const rows = prepareFileToolCall(node)!.view.lines.map(row => row.kind === 'gap' ? undefined : [row.logical, row.next]);
+    assert.deepEqual(rows, [...Array.from({ length: 10 }, (_, index) => ['', 41 + index]), ['', undefined]]);
+  }
+});
+
 test('AFT read preserves a producer footer without classifying or numbering it as file source', () => {
   const source = ['## Returned heading', 'source text'], notice = '(Showing lines 41-42 of 100. Use startLine/endLine to read other sections.)';
-  const node = aftRead(source, 41, `\n\n${notice}`), before = JSON.stringify(node);
+  const node = aftRead(source, 41, `\n\n${notice}\n`), before = JSON.stringify(node);
   const card = prepareFileToolCall(node)!;
   assert.deepEqual(card.sources, [{ side: 'next', text: source.join('\n'), rows: [0, 1] }]);
   assert.deepEqual(card.view.lines.map(row => row.kind === 'gap' ? undefined : [row.logical, row.next]),

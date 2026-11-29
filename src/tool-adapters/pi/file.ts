@@ -1,5 +1,5 @@
 import { getLanguageFromPath } from '@earendil-works/pi-coding-agent';
-import { FILE_PREVIEW_MAX_ROWS, FILE_PREVIEW_MAX_UNITS, filePreviewText, prepareFileCard, sourceRows } from '../../cards/file-input.ts';
+import { FILE_PREVIEW_MAX_ROWS, FILE_PREVIEW_MAX_UNITS, filePreviewText, literalReadRows, prepareFileCard } from '../../cards/file-input.ts';
 import { FILE_CARD_PREVIEW_ROWS } from '../../rendering/file-geometry.ts';
 import type { FileCardInput, FileChangeClass, FileGeometryFacts } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
@@ -72,7 +72,7 @@ function prepare(call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode, 
   if (kind !== 'read') return prepareFileCard(savedFile(call, kind, path, mode, knownChange, knownGeometry), logicalOnly);
   const rawOffset = call.args.offset;
   const offset = typeof rawOffset === 'number' && Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 1;
-  const readRows = mode === 'preview' ? [] : Array.from(sourceRows(savedParts(call).join('\n')), (text, index) => ({ text, line: offset + index }));
+  const readRows = mode === 'preview' ? [] : literalReadRows(savedParts(call).join('\n'), offset);
   return prepareFileCard({ ...common, readRows }, logicalOnly);
 }
 

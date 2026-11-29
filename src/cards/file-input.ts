@@ -36,6 +36,13 @@ export function* sourceRows(diff: string, trimFinalNewline = false, maxRows = Nu
   }
 }
 
+export function literalReadRows(text: string, offset: number) {
+  const rows = Array.from(sourceRows(text), (text, index): { text: string; line: number; sourceOnly?: true } => ({ text, line: offset + index }));
+  // Keep the final LF in classifier input without giving its empty tail a display row.
+  if (text.endsWith('\n') || text.endsWith('\r')) rows.at(-1)!.sourceOnly = true;
+  return rows;
+}
+
 type DecodedDiff = 'numbered' | 'unified' | 'inline';
 const newFormat = Symbol('unified diff follows');
 type DiffRows = Generator<RawDiffLine | typeof newFormat, DecodedDiff | undefined>;
@@ -277,7 +284,7 @@ function readPresentation(input: FileCardInput, logicalOnly: boolean): SourceFil
   const rows = input.readRows ?? [];
   const languageHint = rows[0]?.line === 1 ? shebangLanguage(rows[0].text) : undefined;
   const lines = rows.map((row, index): DiffLine => ({ kind: " ", ...sourceText(clean(row.text), logicalOnly), next: row.line,
-    ...(index === 0 && languageHint ? { languageHint } : {}) }));
+    ...(row.sourceOnly ? { sourceOnly: true } : {}), ...(index === 0 && languageHint ? { languageHint } : {}) }));
   return { label: "Read", mode: "code", lines };
 }
 /** Classify supplied rows before projecting context; validation-only calls never materialize code. */
