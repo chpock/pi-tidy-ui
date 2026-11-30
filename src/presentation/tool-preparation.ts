@@ -161,6 +161,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
   }
   function syntaxEligible(node: Owner, readVisible?: boolean, reader = toolReader(node)): boolean {
     if (!reader || !facts.active() || !facts.attached(node) || facts.hidden(node)) return false;
+    if (reader.kind !== 'bash' && reader.limitation?.noBody && !policy.hasImage(node)) return false;
     if (reader.kind === 'bash') {
       const cwd = facts.cwd(node);
       return policy.bashSourceSelected(node) && reader.hasCommand() && reader.directory(cwd) !== null
@@ -228,6 +229,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
       fileInput = { reader, source, diagnostics, previewHasDiagnostics, token };
       identity = [reader.kind, token, viewMode];
       service = [...reader.service(cwd, viewMode!), ...(Array.isArray(diagnostics) ? diagnostics : [diagnostics]), previewHasDiagnostics];
+      if (reader.limitation) service.push(reader.limitation.status, reader.limitation.explanation);
     }
     const readerChanged = !!fileInput && (state?.fileInput?.reader.argsRef !== fileInput.reader.argsRef
       || state?.fileInput?.reader.resultRef !== fileInput.reader.resultRef);
@@ -405,7 +407,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     filePreviewState.finishTurn(successful);
     let changed = false;
     for (const { owner, toolCallId } of live) {
-      if (!policy.filePresentationEligible(owner) || policy.fileDiffOmitted(owner)) continue;
+      if (!policy.filePresentationEligible(owner) || policy.fileServiceOnly(owner)) continue;
       const modeChanged = previous.get(owner) !== filePreviewState.mode(owner, toolCallId, fields.expanded(owner));
       if (modeChanged) { dropPrepared(owner); ports.forget(owner, 'file turn preview window changed'); }
       if (modeChanged || completed.has(owner)) { observeSyntax(owner); changed = true; }

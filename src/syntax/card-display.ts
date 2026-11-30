@@ -58,7 +58,7 @@ function collectMeasurements(display: PreparedCard, take: (region?: PreparedRegi
     for (const region of regions.output) take(region);
     take(regions.notice); take(regions.footer);
   } else {
-    take(display.heading); take(display.note);
+    take(display.heading); take(display.note); take(display.footer);
     for (const region of display.diagnostics) take(region);
     for (const row of display.rows) take(row.region);
   }
@@ -243,10 +243,10 @@ function samePreviewSource(a: PreparedFileCard | undefined, b: PreparedFileCard 
 }
 
 function reuseFileRows(input: FileInput, old: FileDisplay, file: PreparedFileCard | undefined,
-  service: Pick<FileDisplay, 'error' | 'note' | 'diagnostics' | 'sharedView'>, measurements: CardMeasurements, nextGeometry: () => number): FileDisplay {
+  service: Pick<FileDisplay, 'error' | 'note' | 'footer' | 'diagnostics' | 'sharedView'>, measurements: CardMeasurements, nextGeometry: () => number): FileDisplay {
   const text = file && headingText(file.path, input.cwd, input.reader.kind, input.knownChange ?? file.view.label);
   const heading = text === old.heading?.text ? old.heading : text ? measurements.region(text, 'fragments') : undefined;
-  const sameGeometry = heading === old.heading && service.diagnostics === old.diagnostics && service.note === old.note && service.sharedView === old.sharedView;
+  const sameGeometry = heading === old.heading && service.diagnostics === old.diagnostics && service.note === old.note && service.footer === old.footer && service.sharedView === old.sharedView;
   return Object.freeze({ ...old, revision: input.revision, label: input.knownChange ?? file?.view.label, heading, ...service, geometryStamp: sameGeometry ? old.geometryStamp : nextGeometry() });
 }
 

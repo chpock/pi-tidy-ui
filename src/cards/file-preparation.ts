@@ -1,6 +1,6 @@
 import type { FileRowDescriptor, PreparedCard, PreparedRegion } from '../rendering/card-values.ts';
 import type { DataCharge } from '../resources/data-budget.ts';
-import type { FileLogicalLine, FilePreviewBody, FilePreviewRow, FileSide, FileSyntaxProjection, FileSyntaxRun, FileView, PreparedFileCard } from './file-model.ts';
+import type { FileLimitNotice, FileLogicalLine, FilePreviewBody, FilePreviewRow, FileSide, FileSyntaxProjection, FileSyntaxRun, FileView, PreparedFileCard } from './file-model.ts';
 import { contextRows, fileDiagnosticText, fileRowNumber } from './file-display.ts';
 import { fileGutter, FILE_CARD_PREVIEW_ROWS, splitFileBody, visitFilePairs } from '../rendering/file-geometry.ts';
 import { visitFileSegments } from './file-sources.ts';
@@ -8,6 +8,7 @@ import { cardSourceKey, type CardMeasurements } from './preparation.ts';
 
 type FileDisplay = Extract<PreparedCard, { kind: 'file' }>;
 interface FileMetadata {
+  readonly limitation?: FileLimitNotice;
   diagnosticText(): readonly { readonly line?: number; readonly message: string }[];
   note(view: Pick<FileView, 'label' | 'mode'>): string | undefined;
 }
@@ -34,10 +35,12 @@ export function prepareFileServices(input: {
   const diagnostics = reuse ?? Object.freeze(selectedDiagnostic === 'notice'
     ? [measurements.region('Diagnostics available in the full file view.')]
     : selectedDiagnostic === 'messages' ? fileDiagnosticText(fullEntries!).map(text => measurements.region(text)) : []);
-  const noteText = project((preview ? file?.view.note : file?.previewNote) || undefined,
+  const limitation = file ? metadata.limitation : undefined;
+  const noteText = limitation?.explanation ?? project((preview ? file?.view.note : file?.previewNote) || undefined,
     (file && (!preview || sharedView) ? metadata.note(file.view) : undefined) || undefined);
-  const note = noteText ? previous?.note?.text === noteText ? previous.note : measurements.region(noteText) : undefined;
-  return { diagnostics, note, sharedView };
+  const region = (text: string | undefined, prior: PreparedRegion | undefined) => text
+    ? prior?.text === text ? prior : measurements.region(text) : undefined;
+  return { diagnostics, note: region(noteText, previous?.note), footer: region(limitation?.status, previous?.footer), sharedView };
 }
 
 type PreviewLine = Exclude<FilePreviewRow, { kind: 'gap' }>;

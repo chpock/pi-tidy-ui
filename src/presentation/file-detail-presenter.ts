@@ -59,6 +59,8 @@ export class FileDetailPresenter<Owner extends object> {
     const reader = ports.producer.reader(owner);
     if (reader?.kind === 'edit' && reader.diffOmitted)
       return ports.summaries.fileDiffOmitted(reader.path(), width, theme, padding, cwd, ports.details.peek(owner, 'full'));
+    if (reader?.kind !== 'bash' && reader?.limitation?.noBody && !ports.producer.hasImage(owner))
+      return ports.summaries.fileWithoutBody(kind, reader.path(), reader.limitation, width, theme, padding, cwd);
     const detail = mode === 'full' ? ports.details.peek(owner, mode) : undefined;
       if (mode === 'full' && !call.partial && call.resultFailed)
         return ports.summaries.fileError(kind, ports.producer.reader(owner)?.path(), width, theme, padding, cwd, detail);

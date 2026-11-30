@@ -1,6 +1,7 @@
 export type FileChangeClass = 'Edited' | 'Created' | 'Replaced' | 'Wrote';
 export type FileGeometryFacts = { readonly digits: number; readonly mixed: boolean };
 export type FilePreparationFacts = { readonly change?: FileChangeClass | null; readonly geometry?: FileGeometryFacts };
+export type FileLimitNotice = { readonly status: string; readonly explanation: string; readonly noBody: boolean };
 
 export type FileCardInput = {
   readonly kind: 'read' | 'write' | 'edit';

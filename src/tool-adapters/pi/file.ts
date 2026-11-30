@@ -7,6 +7,7 @@ import type { FileToolReader, PendingFileDetail, ReaderEstimateContext, ToolCall
 import { createFileReader, type FileReaderBehavior } from '../shared/file-reader.ts';
 import { weakIdentity } from '../shared/identity.ts';
 import { resultDetails as fileData } from '../shared/result-details.ts';
+import { piReadBody, piReadTruncation } from './read-truncation.ts';
 
 type FileKind = FileToolReader['kind'];
 function savedParts(call: ToolCallSnapshot): string[] {
@@ -64,7 +65,7 @@ function savedFile(call: ToolCallSnapshot, kind: 'edit' | 'write', path: string,
   return { kind, path, complete: call.hasResult && !call.partial, failed: call.resultFailed, viewMode,
     content: call.args.content, knownChange, knownGeometry, saved: diff === undefined ? undefined : { format: 'numbered', value: diff } };
 }
-function prepare(call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode, logicalOnly: boolean, path: string | undefined, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts) {
+function prepare(call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode, logicalOnly: boolean, path: string | undefined, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts, truncation?: ReturnType<typeof piReadTruncation>) {
   if (!call.hasResult || call.partial) return undefined;
   if (!path) return undefined;
   const common = { kind, path, complete: call.hasResult && !call.partial, failed: call.resultFailed, viewMode: mode };
@@ -72,7 +73,7 @@ function prepare(call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode, 
   if (kind !== 'read') return prepareFileCard(savedFile(call, kind, path, mode, knownChange, knownGeometry), logicalOnly);
   const rawOffset = call.args.offset;
   const offset = typeof rawOffset === 'number' && Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 1;
-  const readRows = mode === 'preview' ? [] : literalReadRows(savedParts(call).join('\n'), offset);
+  const readRows = mode === 'preview' ? [] : literalReadRows(piReadBody(savedParts(call).join('\n'), offset, truncation), offset);
   return prepareFileCard({ ...common, readRows }, logicalOnly);
 }
 
@@ -159,8 +160,13 @@ function behavior(kind: FileKind): FileReaderBehavior {
 const behaviors = { read: behavior('read'), write: behavior('write'), edit: behavior('edit') };
 export function piFileReader(call: ToolCallSnapshot, kind: FileKind): FileToolReader {
   const reader = createFileReader(call, behaviors[kind]);
-  if (kind === 'read') reader.compactNotice = () => readImageNotice(call);
-  else {
+  if (kind === 'read') {
+    reader.compactNotice = () => readImageNotice(call);
+    const truncation = piReadTruncation(call);
+    if (truncation) return { ...reader, limitation: truncation.limitation,
+      source: mode => [...reader.source(mode), truncation.content, truncation.outputLines, truncation.truncatedBy],
+      prepareFile: (mode, logicalOnly = false) => prepare(call, 'read', mode, logicalOnly, reader.path(), undefined, undefined, truncation) };
+  } else {
     reader.changeIdentity = () => kind === 'edit'
       ? [kind, 'numbered', fileData(call).diff] : [kind, 'content', false, typeof call.args.content === 'string'];
   }

@@ -7,7 +7,7 @@ import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import type { LayoutKind, RenderCache } from '../render-cache.ts';
 import type { ToolPresentationLayout, ToolPresentationSessions } from './tool-sessions.ts';
 import { wrapText } from '../text-wrap.ts';
-import type { FileCardInput } from '../cards/file-model.ts';
+import type { FileCardInput, FileLimitNotice } from '../cards/file-model.ts';
 import type { ToolProducerPresenter } from './tool-producers.ts';
 
 export interface SummaryPresentationLayout extends ToolPresentationLayout {
@@ -77,6 +77,16 @@ export class ToolSummaryPresenter<Owner extends object> {
     return { rows: frameRows(geometry, body, toolCardPaint(theme, 'warning')), framed: true };
   }
 
+  fileWithoutBody(kind: FileCardInput['kind'], path: string | undefined, notice: FileLimitNotice, width: number, theme: CardTheme,
+    padding: number, cwd: string | undefined): ToolPresentationLayout {
+    const geometry = cardGeometry(width, padding);
+    const service = (text: string, role: SummaryColor) => wrapText(text, geometry.contentWidth, { wide: 'replace' }).map(row => theme.fg(role, row));
+    const location = path ? argumentParts('write', { path }, cwd).object : undefined;
+    const heading = (kind === 'read' ? '→ Read' : '← Wrote') + (location ? ` ${location}` : '');
+    const rows = [...service(heading, 'muted'), '', ...service(notice.status, 'warning'), ...service(notice.explanation, 'muted')];
+    return { rows: frameRows(geometry, rows, toolCardPaint(theme, 'borderMuted')), framed: true };
+  }
+
   layout(owner: Owner, width: number, theme: CardTheme, padding: number, cwd: string | undefined, mode?: FilePreviewMode): SummaryPresentationLayout {
     const call = this.producer.capture(owner);
     const signature = ['summary', width, padding, theme, theme.fg, call.args, call.result, call.expanded, call.partial, cwd, mode];
@@ -116,6 +126,8 @@ export class ToolSummaryPresenter<Owner extends object> {
     } else if (object) parts.push({ color: 'muted', text: ` ${object}` });
     const parameterStart = parts.reduce((length, part) => length + part.text.length, 0) + 1;
     if (params) parts.push({ color: 'dim', text: ` ${params}` });
+    const limitation = reader?.kind === 'read' ? reader.limitation : undefined;
+    if (limitation) parts.push({ text: ' ' }, { color: 'warning', text: limitation.status });
     if (marker) parts.push({ text: ' ' }, { color: statusColor, text: marker });
     const plain = parts.map(part => part.text).join('');
     let end = 0;
@@ -134,7 +146,7 @@ export class ToolSummaryPresenter<Owner extends object> {
       }).join('');
       return (index === 0 ? prefix : ' '.repeat(indent)) + styled;
     });
-    if (reader?.kind === 'read') appendNotice(rows, reader.compactNotice?.(), theme, indent, available - indent);
+    if (reader?.kind === 'read') appendNotice(rows, limitation?.explanation ?? reader.compactNotice?.(), theme, indent, available - indent);
     return { rows, prefixLength: prefix.length, prefixLeft: padding, prefixSpace: true };
   }
 }

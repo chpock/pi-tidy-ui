@@ -35,7 +35,7 @@ export type PreparedCard = { readonly kind: 'bash'; readonly revision: number; r
   readonly command: PreparedRegion; readonly service: BashService;
   readonly regions: PreparedBashRegions } |
   { readonly kind: 'file'; readonly revision: number; readonly geometryStamp: number; readonly path?: string;
-    readonly label?: string; readonly mode?: string; readonly preview?: boolean; readonly omitted?: boolean; readonly note?: PreparedRegion; readonly heading?: PreparedRegion;
+    readonly label?: string; readonly mode?: string; readonly preview?: boolean; readonly omitted?: boolean; readonly note?: PreparedRegion; readonly footer?: PreparedRegion; readonly heading?: PreparedRegion;
     readonly error: boolean; readonly diagnostics: readonly PreparedRegion[];
     readonly rows: readonly FileRowDescriptor[];
     readonly sharedBody?: boolean; readonly sharedView?: boolean;

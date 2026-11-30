@@ -44,7 +44,9 @@ export function buildFileScene(display: Extract<PreparedCard, { kind: 'file' }>,
     visualOverflow = true;
     return false;
   });
-  if (display.note) { build.append(build.empty()); build.lines('note', 0, 'muted'); }
+  if (display.footer || display.note) build.append(build.empty());
+  if (display.footer) build.lines('footer', 0, 'warning');
+  if (display.note) build.lines('note', 0, 'muted');
   if (visualOverflow) build.append(build.empty(available, -2));
   current.expandable = visualOverflow;
   current.sameFileViews = display.sharedView === true && !visualOverflow && codeRows <= FILE_CARD_PREVIEW_ROWS;

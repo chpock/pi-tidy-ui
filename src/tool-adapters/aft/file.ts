@@ -1,5 +1,5 @@
 import { prepareFileCard } from '../../cards/file-input.ts';
-import type { FileCardInput, FileChangeClass, FileGeometryFacts, PreparedFileCard } from '../../cards/file-model.ts';
+import type { FileCardInput, FileChangeClass, FileGeometryFacts, FileLimitNotice, PreparedFileCard } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
 import type { FileDiagnostic, FileToolReader, ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
 import { pendingPiFile, piFileReader } from '../pi/file.ts';
@@ -49,7 +49,7 @@ function source(base: FileToolReader, call: ToolCallSnapshot, kind: FileKind, mo
 function note(call: ToolCallSnapshot, kind: FileKind, view: Pick<PreparedFileCard['view'], 'label' | 'mode'>): string | undefined {
   if (kind !== 'write' || !call.hasResult || call.partial || call.resultFailed || view.label !== 'Wrote' || view.mode !== 'code') return undefined;
   const data = fileData(call);
-  return data.truncated === true ? 'Diff truncated by tool; showing supplied content.' : data.noOp === true ? 'No changes.' : undefined;
+  return data.truncated !== true && data.noOp === true ? 'No changes.' : undefined;
 }
 function savedFile(call: ToolCallSnapshot, kind: 'edit' | 'write', path: string, mode: FilePreviewMode, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts): FileCardInput {
   const data = fileData(call), selected = selectedSource(call, kind);
@@ -60,14 +60,24 @@ function savedFile(call: ToolCallSnapshot, kind: 'edit' | 'write', path: string,
     content: call.args.content, saved, knownChange, knownGeometry, truncated: data.truncated === true, noOp: data.noOp === true,
     note: note(call, kind, { label: 'Wrote', mode: 'code' }) };
 }
+function writeLimitation(content: unknown): FileLimitNotice {
+  const noBody = typeof content !== 'string' || content === '';
+  return Object.freeze({ status: '[diff unavailable]', noBody, explanation:
+    'The write succeeded, but the tool did not return a complete diff. This can happen when the file or the diff exceeds a size limit. ' + (noBody
+      ? 'There is no submitted text to display.'
+      : 'The text shown is what was submitted; formatting may have changed what was saved.') });
+}
 export function aftFileReader(call: ToolCallSnapshot, kind: FileKind): FileToolReader {
   const base = piFileReader(call, kind);
   const data = fileData(call);
   const diffOmitted = kind === 'edit' && base.succeeded && data.truncated === true && data.noOp !== true
     && data.patch === undefined && data.diff === undefined;
+  let limitation = base.limitation;
+  if (kind === 'write' && base.succeeded && data.truncated === true) limitation = writeLimitation(call.args.content);
   return {
     ...base,
     ...(diffOmitted ? { diffOmitted: true } : {}),
+    ...(limitation ? { limitation } : {}),
     source: mode => source(base, call, kind, mode),
     diagnostics: mode => diagnostics(call, mode),
     diagnosticText: () => diagnosticText(call),

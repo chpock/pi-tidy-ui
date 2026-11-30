@@ -52,7 +52,7 @@ test("write success selects Created/Edited/Replaced/Wrote from saved source, not
         if (label === "Replaced" && source === "const replaced")
           assert.equal(rows.some(row => row.includes("const removed") && row.includes("const replaced")), width > 120);
         if ((details as { noOp?: boolean })?.noOp) assert.match(text, /No changes/);
-        if ((details as { truncated?: boolean })?.truncated) assert.match(text, /Diff truncated by tool/);
+        if ((details as { truncated?: boolean })?.truncated) assert.match(text, /\[diff unavailable\]/);
         assert.ok(rows.every(row => visibleWidth(row) <= width));
         const builds = controller.cacheStats().builds;
         assert.deepEqual(tool.render(width).map(plain), rows); assert.equal(controller.cacheStats().builds, builds);

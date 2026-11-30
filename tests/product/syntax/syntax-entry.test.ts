@@ -1180,7 +1180,7 @@ test('file preview host identity ignores hidden suffixes and follows changed sou
     output = h.root.render(120).join('\n');
     assert.ok(output.includes('visible_change'), `truncated output returns to the supplied content: ${output}`);
     assert.ok(!output.includes('selected_patch_value'));
-    assert.ok(output.includes('Diff truncated by tool'));
+    assert.ok(output.includes('[diff unavailable]'));
     assert.ok(output.includes('visible_change'));
   } finally { await h.stop(); }
 });

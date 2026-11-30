@@ -117,7 +117,7 @@ test('Created and Replaced use saved diff; Wrote and explicitly truncated diff u
   const truncated = prepareFileToolCall(write('\twhole\ntext\n', { truncated: true, diff: '-1 incomplete' }))!;
   assert.equal(truncated.view.label, 'Wrote');
   assert.equal(truncated.sources[0]!.text, '\twhole\ntext\n');
-  assert.equal(truncated.view.note, 'Diff truncated by tool; showing supplied content.');
+  assert.equal(fileToolReaderFixture(write('', { truncated: true }))?.limitation?.status, '[diff unavailable]');
   assert.equal(prepareFileToolCall(write('same', { noOp: true }))!.view.note, 'No changes.');
 });
 

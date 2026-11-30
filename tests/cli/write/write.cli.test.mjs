@@ -77,7 +77,9 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
         assert.ok(lines(dump.tools[2]).join('').replace(/[┃\s]/gu, '').includes('12+constAFTER_WRITE=3;'));
         assert.ok(lines(dump.tools[3]).join('').replace(/[┃\s]/gu, '').includes('1-constERASED_WRITE=1;'));
         assert.match(lines(dump.tools[4]).join('\n'), /No changes\./);
-        assert.ok(lines(dump.tools[6]).join('').replace(/[┃\s]/gu, '').includes('Difftruncatedbytool;showingsuppliedcontent.'));
+        const warning = lines(dump.tools[6]).join('').replace(/[┃\s]/gu, '');
+        assert.ok(warning.includes('[diffunavailable]'));
+        assert.ok(warning.includes('Thewritesucceeded,butthetooldidnotreturnacompletediff.'));
         assert.doesNotMatch(lines(dump.tools[6]).join('\n'), /INCOMPLETE_DIFF/);
         assert.ok(lines(dump.tools[7]).join('').replace(/\s/gu, '').includes('NATIVE_WRITE_RESULT_malformed'));
         nativeAfterMultiline(dump.tools[7], nativeControl.tools[7]);

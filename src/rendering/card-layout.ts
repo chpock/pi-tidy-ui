@@ -56,6 +56,7 @@ function region(display: PreparedCard, entry: Pick<Entry, 'kind' | 'index'>): Pr
     switch (entry.kind) {
       case 'heading': return display.heading;
       case 'note': return display.note;
+      case 'footer': return display.footer;
       case 'diagnostic': return display.diagnostics[entry.index];
       case 'file': return display.rows[entry.index]?.region;
     }

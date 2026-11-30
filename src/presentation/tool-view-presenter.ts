@@ -211,7 +211,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     return [...rows.slice(0, insertion), ...images, ...rows.slice(insertion)];
   }
   function fileMeasure(node: Owner, width: number) {
-    if (policy.fileDiffOmitted(node)) {
+    if (policy.fileServiceOnly(node)) {
       const layout = fileDetailLayout(node, width);
       return { framed: true, height: layout.rows.length };
     }
@@ -375,11 +375,12 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     if (width >= 1 && host.isTool(node) && routing.file(node, width)) {
       const hidden = !routing.fileVisible(node, width);
       if (hidden) { pause(node); return []; }
-      if (policy.fileDiffOmitted(node)) {
+      if (policy.fileServiceOnly(node)) {
         pause(node);
-        preparation.requestOmittedDiffDiagnostics(node);
+        const diffOmitted = policy.fileDiffOmitted(node);
+        if (diffOmitted) preparation.requestOmittedDiffDiagnostics(node);
         const { rows } = fileDetailLayout(node, width);
-        ports.decision(node, 'File diff omitted by the tool', width, rows.length);
+        ports.decision(node, diffOmitted ? 'File diff omitted by the tool' : 'File body omitted by the tool', width, rows.length);
         return sessions.presentRows(node, rows, previousLayout(node, width) ? 1 : 0);
       }
       let observedMode: TerminalColorMode | undefined;
@@ -451,7 +452,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       if (imageWindow && imageWindow.width === event.width && imageWindow.start < event.height &&
         event.y >= imageWindow.start && event.y < Math.min(imageWindow.end, event.height)) return undefined;
       if (!host.attached(node) || !routing.fileVisible(node, event.width)) return originalMouse.call(node, event);
-      if (policy.fileDiffOmitted(node)) return undefined;
+      if (policy.fileServiceOnly(node)) return undefined;
       if (event.type !== 'click' || event.button !== 'left' || !producer.capture(node).hasResult || producer.capture(node).partial || host.selection()) {
         if (cardKind(node) === 'read') return undefined;
         const mode = fileMode(node);

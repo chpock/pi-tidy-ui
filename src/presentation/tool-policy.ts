@@ -55,6 +55,11 @@ export class ToolPresentationPolicy<Owner extends object> {
     return reader?.kind === 'edit' && reader.diffOmitted === true;
   }
 
+  fileServiceOnly(owner: Owner): boolean {
+    const reader = this.producer.reader(owner);
+    return reader?.kind !== 'bash' && (reader?.diffOmitted === true || reader?.limitation?.noBody === true && !this.hasImage(owner));
+  }
+
   hasImage(owner: Owner): boolean {
     return this.producer.hasImage(owner);
   }
@@ -128,7 +133,8 @@ export class ToolPresentationPolicy<Owner extends object> {
 
   fileIntent(owner: Owner, width: number): ToolPresentationIntent {
     const call = this.producer.capture(owner), kind = this.kind(owner);
-    const selected = this.fileEligible(owner, call, kind) && (kind !== 'read' || this.facts.expanded(owner));
+    const selected = this.fileEligible(owner, call, kind) && (kind !== 'read' || this.facts.expanded(owner) ||
+      call.hasResult && !call.partial && !call.resultFailed && this.fileServiceOnly(owner));
     return selectToolPresentationIntent(width, selected, false, false);
   }
 }

@@ -1,5 +1,5 @@
 import type { BashService } from '../rendering/card-values.ts';
-import type { FileCardInput, FileChangeClass, FileGeometryFacts, PreparedFileCard } from '../cards/file-model.ts';
+import type { FileCardInput, FileChangeClass, FileGeometryFacts, FileLimitNotice, PreparedFileCard } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 
 export interface SavedToolResult {
@@ -55,6 +55,7 @@ export interface FileToolReader {
   readonly failed: boolean;
   readonly succeeded: boolean;
   readonly diffOmitted?: true;
+  readonly limitation?: FileLimitNotice;
   path(): string | undefined;
   /** Edit/Write identify saved body inputs independently of the selected view. Read can select different inputs. */
   source(mode: FilePreviewMode): readonly unknown[];

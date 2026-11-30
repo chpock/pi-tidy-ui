@@ -13,6 +13,8 @@ been reconstructed.
   cards. Keep actual blank lines and the card's bottom padding.
 - Show a stable warning card when a successful Edit result omits its diff and
   reports truncation, without offering to expand an unavailable diff.
+- Explain missing Write diffs and incomplete Read output without marking successful
+  calls as errors or showing warnings for fully returned Read ranges.
 
 ## [0.3.2] - 2026-11-29
 
