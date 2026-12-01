@@ -1,4 +1,4 @@
-import type { FileChangeClass, FileGeometryFacts, PreparedFileCard } from '../../cards/file-model.ts';
+import type { FileChangeClass, FileGeometryFacts, FileLimitNotice, PreparedFileCard } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
 import type { FileToolReader, PendingFileDetail, ReaderEstimateContext, ToolCallSnapshot, ToolDiagnosticsIdentity, FileDiagnostic, FileDetailSource } from '../contracts.ts';
 
@@ -15,6 +15,10 @@ export interface FileReaderBehavior {
   estimateBytes(call: ToolCallSnapshot, context: ReaderEstimateContext): number;
   prepareFile(call: ToolCallSnapshot, mode: FilePreviewMode, logicalOnly: boolean, path: string | undefined, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts): PreparedFileCard | undefined;
   pendingDetail(call: ToolCallSnapshot, mode: FilePreviewMode): PendingFileDetail;
+}
+
+export function readLimitNotice(reason: string, noBody: boolean): FileLimitNotice {
+  return Object.freeze({ summaryStatus: '[read output truncated]', status: `[read output truncated: ${reason}]`, noBody });
 }
 
 export function createFileReader(call: ToolCallSnapshot, behavior: FileReaderBehavior): FileToolReader {

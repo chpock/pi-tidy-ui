@@ -2,6 +2,7 @@ import { literalReadRows, prepareFileCard, sourceRows } from '../../cards/file-i
 import type { FileCardInput, FileLimitNotice } from '../../cards/file-model.ts';
 import type { FileToolReader, ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
 import { aftFileReader } from './file.ts';
+import { readLimitNotice } from '../shared/file-reader.ts';
 import { resultDetails as details } from '../shared/result-details.ts';
 
 function textParts(call: ToolCallSnapshot): string[] {
@@ -49,10 +50,8 @@ function readLimitation(call: ToolCallSnapshot): FileLimitNotice | undefined {
     }
     if (line !== end) return;
   }
-  const explanation = scanGap ? 'The tool reached a line or scan limit before returning all the requested text.'
-    : capped ? 'The tool reached its output size limit before returning all the requested text.'
-      : 'The tool returned less text than requested. It did not report the reason.';
-  return Object.freeze({ status: '[read output truncated]', explanation, noBody });
+  const reason = scanGap ? 'line or scan limit reached' : capped ? 'output size limit reached' : 'reason not reported';
+  return readLimitNotice(reason, noBody);
 }
 function readBlockMatches(text: string, content: string): boolean {
   return text.startsWith(content) && (text.length === content.length || /[\r\n]/u.test(content.charAt(content.length - 1)) ||

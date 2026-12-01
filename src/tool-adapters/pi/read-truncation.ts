@@ -1,5 +1,5 @@
-import type { FileLimitNotice } from '../../cards/file-model.ts';
 import type { ToolCallSnapshot } from '../contracts.ts';
+import { readLimitNotice } from '../shared/file-reader.ts';
 import { resultDetails } from '../shared/result-details.ts';
 
 export function piReadTruncation(call: ToolCallSnapshot) {
@@ -19,12 +19,9 @@ export function piReadTruncation(call: ToolCallSnapshot) {
     const advice = /^\[Line (\d+) is [\d.]+ *[A-Za-z]+, exceeds [\d.]+ *[A-Za-z]+ limit\. Use bash: sed -n '\1p' .+ \| head -c \d+\]$/u;
     if (saved?.length !== 1 || (first.text !== '' && !advice.test(first.text))) return;
   } else if (!first.text.startsWith(content)) return;
-  const explanation = noBody
-    ? 'The first requested line exceeds the size limit, so the tool did not return any file text.'
-    : truncatedBy === 'lines' ? 'The tool reached its line limit before returning all the requested text.'
-      : 'The tool reached its output size limit before returning all the requested text.';
-  const limitation: FileLimitNotice = Object.freeze({ status: '[read output truncated]', explanation, noBody });
-  return { limitation, content, outputLines, truncatedBy };
+  const reason = noBody ? 'first requested line exceeds the size limit'
+    : truncatedBy === 'lines' ? 'line limit reached' : 'output size limit reached';
+  return { limitation: readLimitNotice(reason, noBody), content, outputLines, truncatedBy };
 }
 
 export function piReadBody(text: string, offset: number, truncation: ReturnType<typeof piReadTruncation>): string {

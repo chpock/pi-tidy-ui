@@ -8,7 +8,10 @@ import { PiTerminal, plain } from '../../fixtures/terminal-harness.mjs';
 import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
 import { referenceCell } from '../../fixtures/main-cli-support.mjs';
 
-const readWarning = '[read output truncated]', writeWarning = '[diff unavailable]';
+const readWarning = '[read output truncated]';
+const readSizeLimit = '[read output truncated: output size limit reached]';
+const readFirstLineLimit = '[read output truncated: first requested line exceeds the size limit]';
+const writeWarning = '[diff unavailable]';
 const aft = JSON.parse(readFileSync(new URL('../../fixtures/tool-adapters/aft/read-result.json', import.meta.url), 'utf8'));
 const text = dump => dump.screen.map(plain).join('\n');
 async function assertWarningInk(dump, badge, occurrences) {
@@ -60,20 +63,20 @@ for (const mode of ['regular', 'fullscreen']) test(`Read and Write limitation st
       dimensions: { columns: 140, rows: 62 }, tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false } });
     terminals.push(terminal); await terminal.ready();
     const before = await terminal.capture('compact');
-    await assertWarningInk(before, readWarning, 2);
+    await assertWarningInk(before, readWarning, 1);
+    await assertWarningInk(before, readFirstLineLimit, 1);
     await assertWarningInk(before, writeWarning, 1);
-    assert.doesNotMatch(text(before), /RETURNED_BY_PI|Showing lines|Use bash/);
-    assert.match(text(before), /first requested line exceeds the size limit/);
+    assert.doesNotMatch(text(before), /RETURNED_BY_PI|Showing lines|Use bash|output size limit|before returning all the requested text/);
     assert.match(text(before), /SUBMITTED_BY_AGENT/);
     terminal.send('\x0f'); await terminal.settle();
     const full = await terminal.capture('full');
-    await assertWarningInk(full, readWarning, 2);
+    await assertWarningInk(full, readSizeLimit, 1);
+    await assertWarningInk(full, readFirstLineLimit, 1);
     await assertWarningInk(full, writeWarning, 1);
     assert.match(text(full), /1 RETURNED_BY_PI/);
     assert.match(text(full), /2 ## SAVED_AFT_HEADING/);
-    assert.match(text(full), /output size limit before returning/);
     assert.match(text(full), /formatting may have changed/);
-    assert.doesNotMatch(text(full), /UNRETURNED_PI_LINE|Showing lines|Use offset=|Use bash|\[error:/);
+    assert.doesNotMatch(text(full), /UNRETURNED_PI_LINE|Showing lines|Use offset=|Use bash|\[error:|\[read output truncated\]|before returning all the requested text/);
     assert.equal(full.session, session);
     assert.ok(readFileSync(session).equals(bytes), 'session bytes remain unchanged');
     assert.equal(terminal.events().filter(event => ['call', 'result', 'model_context'].includes(event.type)).length, 0);

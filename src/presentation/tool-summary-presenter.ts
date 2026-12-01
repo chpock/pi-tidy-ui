@@ -83,7 +83,8 @@ export class ToolSummaryPresenter<Owner extends object> {
     const service = (text: string, role: SummaryColor) => wrapText(text, geometry.contentWidth, { wide: 'replace' }).map(row => theme.fg(role, row));
     const location = path ? argumentParts('write', { path }, cwd).object : undefined;
     const heading = (kind === 'read' ? '→ Read' : '← Wrote') + (location ? ` ${location}` : '');
-    const rows = [...service(heading, 'muted'), '', ...service(notice.status, 'warning'), ...service(notice.explanation, 'muted')];
+    const rows = [...service(heading, 'muted'), '', ...service(notice.status, 'warning')];
+    if (notice.explanation) rows.push(...service(notice.explanation, 'muted'));
     return { rows: frameRows(geometry, rows, toolCardPaint(theme, 'borderMuted')), framed: true };
   }
 
@@ -127,7 +128,7 @@ export class ToolSummaryPresenter<Owner extends object> {
     const parameterStart = parts.reduce((length, part) => length + part.text.length, 0) + 1;
     if (params) parts.push({ color: 'dim', text: ` ${params}` });
     const limitation = reader?.kind === 'read' ? reader.limitation : undefined;
-    if (limitation) parts.push({ text: ' ' }, { color: 'warning', text: limitation.status });
+    if (limitation) parts.push({ text: ' ' }, { color: 'warning', text: limitation.summaryStatus ?? limitation.status });
     if (marker) parts.push({ text: ' ' }, { color: statusColor, text: marker });
     const plain = parts.map(part => part.text).join('');
     let end = 0;
@@ -146,7 +147,7 @@ export class ToolSummaryPresenter<Owner extends object> {
       }).join('');
       return (index === 0 ? prefix : ' '.repeat(indent)) + styled;
     });
-    if (reader?.kind === 'read') appendNotice(rows, limitation?.explanation ?? reader.compactNotice?.(), theme, indent, available - indent);
+    if (reader?.kind === 'read' && !limitation) appendNotice(rows, reader.compactNotice?.(), theme, indent, available - indent);
     return { rows, prefixLength: prefix.length, prefixLeft: padding, prefixSpace: true };
   }
 }

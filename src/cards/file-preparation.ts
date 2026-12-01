@@ -36,7 +36,7 @@ export function prepareFileServices(input: {
     ? [measurements.region('Diagnostics available in the full file view.')]
     : selectedDiagnostic === 'messages' ? fileDiagnosticText(fullEntries!).map(text => measurements.region(text)) : []);
   const limitation = file ? metadata.limitation : undefined;
-  const noteText = limitation?.explanation ?? project((preview ? file?.view.note : file?.previewNote) || undefined,
+  const noteText = limitation ? limitation.explanation : project((preview ? file?.view.note : file?.previewNote) || undefined,
     (file && (!preview || sharedView) ? metadata.note(file.view) : undefined) || undefined);
   const region = (text: string | undefined, prior: PreparedRegion | undefined) => text
     ? prior?.text === text ? prior : measurements.region(text) : undefined;

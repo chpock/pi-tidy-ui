@@ -5,6 +5,11 @@ import { visibleWidth } from '@earendil-works/pi-tui';
 import { cardInputTheme, installTidyUi, mouse, plain, Root, Tool } from '../../fixtures/sdk-contract-support.ts';
 
 const readStatus = '[read output truncated]';
+const readLineLimit = '[read output truncated: line limit reached]';
+const readSizeLimit = '[read output truncated: output size limit reached]';
+const readScanLimit = '[read output truncated: line or scan limit reached]';
+const readFirstLineLimit = '[read output truncated: first requested line exceeds the size limit]';
+const readUnknownLimit = '[read output truncated: reason not reported]';
 const writeStatus = '[diff unavailable]';
 const result = (text: string, details: unknown) => ({ content: [{ type: 'text', text }], details });
 function fixture(kind: string, args: Record<string, unknown>) {
@@ -37,18 +42,17 @@ test('Pi read reports its actual limit without treating the tool notice as sourc
     const saved = result(`${content}\n\n[Showing lines 11-11 of 30. Use offset=12 to continue.]`, details);
     tool.updateResult(saved);
     assert.ok(tool.render(120).some(row => row.includes(cardInputTheme.fg('warning', readStatus))));
-    assert.match(rows(), /line limit/);
+    assert.doesNotMatch(rows(), /line limit|PI_SAVED/);
     tool.setExpanded(true);
     assert.match(rows(), /11 PI_SAVED/);
-    assert.ok(rows().includes(readStatus));
-    assert.match(rows(), /line limit/);
+    assert.ok(rows().split('\n').some(row => row.includes(readLineLimit)));
     assert.doesNotMatch(rows(), /Use offset|\[error:/);
     assert.ok(tool.render(24).every(row => visibleWidth(row) <= 24));
 
     details.truncation.truncatedBy = 'bytes';
     tool.updateResult(saved);
-    assert.match(rows(), /size limit/);
-    assert.doesNotMatch(rows(), /line limit/);
+    assert.ok(rows().includes(readSizeLimit));
+    assert.ok(!rows().includes(readLineLimit));
   } finally { close(); }
 });
 
@@ -62,16 +66,15 @@ test('AFT read warns for a confirmed output cap but not when an explicit range e
     tool.updateResult(result(content, details));
     tool.setExpanded(true);
     assert.match(rows(), /4 AFT_SAVED/);
-    assert.match(rows(), /\[read output truncated\]/);
-    assert.match(rows(), /size limit/);
+    assert.ok(rows().includes(readSizeLimit));
     assert.doesNotMatch(rows(), /use start_line/);
     tool.updateResult(result(source, { ...details, content: source, read_output_tail: null, total_lines: 4 }));
     assert.doesNotMatch(rows(), /truncat|Showing lines/);
     tool.updateResult(result(source, { ...details, content: source, read_output_tail: null }));
-    assert.match(rows(), /did not report the reason/);
+    assert.ok(rows().includes(readUnknownLimit));
     tool.updateResult(result(' 4: DIFFERENT_SAVED_TEXT\n', { ...details, content: source, read_output_tail: null }));
     assert.match(rows(), /DIFFERENT_SAVED_TEXT/);
-    assert.doesNotMatch(rows(), /\[read output truncated\]/);
+    assert.doesNotMatch(rows(), /\[read output truncated[:\]]/);
   } finally { close(); }
 });
 
@@ -82,10 +85,16 @@ test('AFT scan budget warnings preserve numbered rows and drop only the qualifie
     const content = `${source}\nshown 1 of at least 5 examined lines (line or response scan budget) · narrow: start_line/end_line; 180 bytes scanned\n`;
     tool.updateResult(result(content, { success: true, content, truncated: true, lines_read: 1, start_line: 5, end_line: 5,
       scan_gap: 'line or response scan budget', read_output_tail: Buffer.byteLength(source) }));
+    assert.ok(tool.render(120).some(row => row.includes(cardInputTheme.fg('warning', readStatus))));
+    assert.doesNotMatch(rows(), /line or scan limit|THIS_WAS_RETURNED/);
     tool.setExpanded(true);
     assert.match(rows(), /5 THIS_WAS_RETURNED/);
-    assert.match(rows(), /line or scan limit/);
-    assert.doesNotMatch(rows(), /narrow: start_line/);
+    assert.ok(rows().split('\n').some(row => row.includes(readScanLimit)));
+    assert.doesNotMatch(rows(), /narrow: start_line|before returning all the requested text/);
+    assert.ok(!rows().includes(readStatus));
+    const narrow = rows(31).split('\n');
+    assert.ok(!narrow.some(row => row.includes(readScanLimit)));
+    assert.ok(narrow.map(row => row.replace(/^[\s┃]+/, '').trimEnd()).join(' ').includes(readScanLimit));
   } finally { close(); }
 });
 
@@ -95,33 +104,33 @@ test('unqualified Pi truncation metadata neither warns nor hides saved text', ()
     for (const truncation of [{ truncated: true }, { truncated: true, content: '', truncatedBy: 'bytes', outputLines: 0,
       firstLineExceedsLimit: true, totalLines: 1 }]) {
       tool.updateResult(result('LITERAL_SAVED_TEXT', { truncation }));
-      assert.doesNotMatch(rows(), /\[read output truncated\]/);
+      assert.doesNotMatch(rows(), /\[read output truncated[:\]]/);
       tool.setExpanded(true);
       assert.match(rows(), /1 LITERAL_SAVED_TEXT/);
-      assert.doesNotMatch(rows(), /\[read output truncated\]/);
+      assert.doesNotMatch(rows(), /\[read output truncated[:\]]/);
       tool.setExpanded(false);
     }
   } finally { close(); }
 });
 
 test('successful file limitations without body never open an empty view', () => {
-  for (const [kind, status, explanation, output] of [
-    ['read', readStatus, /first requested line.*size limit/, result("[Line 1 is 70.0KB, exceeds 50.0KB limit. Use bash: sed -n '1p' no-body.txt | head -c 51200]", { truncation: {
+  for (const [kind, status, output] of [
+    ['read', readFirstLineLimit, result("[Line 1 is 70.0KB, exceeds 50.0KB limit. Use bash: sed -n '1p' no-body.txt | head -c 51200]", { truncation: {
       truncated: true, content: '', truncatedBy: 'bytes', outputLines: 0, totalLines: 1, firstLineExceedsLimit: true,
     } })],
-    ['read', readStatus, /line or scan limit/, result('shown 0 of at least 3 examined lines (scan budget before requested range; 350 bytes scanned) · narrow: earlier start_line or smaller file', {
+    ['read', readScanLimit, result('shown 0 of at least 3 examined lines (scan budget before requested range; 350 bytes scanned) · narrow: earlier start_line or smaller file', {
       success: true, truncated: true, start_line: 8, end_line: 8, lines_read: 0,
       scan_gap: 'line or response scan budget; narrow: earlier start_line, smaller range',
       content: 'shown 0 of at least 3 examined lines (scan budget before requested range; 350 bytes scanned) · narrow: earlier start_line or smaller file',
     })],
-    ['write', writeStatus, /did not return a complete diff/, result('success', { truncated: true })],
+    ['write', writeStatus, result('success', { truncated: true })],
   ] as const) {
     const { tool, rows, close } = fixture(kind, { path: 'no-body.txt' });
     try {
       tool.updateResult(output);
       const before = rows();
       assert.ok(before.includes(status), before);
-      assert.match(before, explanation);
+      if (kind === 'write') assert.match(before, /did not return a complete diff/);
       assert.doesNotMatch(before, /Use bash|narrow:|Click to expand|\[error:/);
       assert.equal(tool.handleMouse(mouse(2, 120)), undefined);
       assert.equal(tool.expanded, false);
