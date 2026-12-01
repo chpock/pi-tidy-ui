@@ -144,6 +144,29 @@ function fixture(ready = false, useDefaultClassifier = false, options: Pick<Tidy
     } };
   fixtures.push(value); return value;
 }
+test('a user-only reminder still obtains its owned foreground when Pi stops before palette preparation', async () => {
+  const { UserMessageComponent } = await import('../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/user-message.js');
+  const f = fixture();
+  f.env.selected = palettePreference('github-dark'); f.adapter.syntaxMetadataChanged();
+  f.ui.addChild(new UserMessageComponent('<system-reminder>\nUSER_ONLY_REMINDER\n</system-reminder>'));
+  f.document(); f.sources.suspend(); await turn();
+  f.sources.resume(); f.document(); await turn();
+  const rows = f.document(), plain = rows.map(stripVTControlCharacters), y = plain.findIndex(row => row.includes('USER_ONLY_REMINDER'));
+  const rgb = JSON.parse(await fs.readFile(new URL('../../../src/themes/palettes/github-dark.json', import.meta.url), 'utf8')).roles.reminder.foreground;
+  assert.ok(y >= 0); assert.equal((await hostCells(rows))[y]![plain[y]!.indexOf('USER_ONLY_REMINDER')]!.fg, Number.parseInt(rgb.slice(1), 16));
+  assert.equal(f.calls.length, 0); assert.equal(f.env.pi.length, 0);
+});
+
+test('changed palette metadata requests a frame for a Follow Pi user-only reminder but repeated metadata does not', async () => {
+  const { UserMessageComponent } = await import('../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/user-message.js');
+  const f = fixture(); f.ui.addChild(new UserMessageComponent('<system-reminder>\nUSER_ONLY_REMINDER\n</system-reminder>'));
+  f.document(); await settled();
+  const before = f.ui.requests;
+  f.env.selected = palettePreference('github-dark'); f.adapter.syntaxMetadataChanged();
+  assert.equal(f.ui.requests, before + 1, 'a change must wake an idle terminal without any tool card');
+  f.adapter.syntaxMetadataChanged(); assert.equal(f.ui.requests, before + 1);
+});
+
 async function settled() { for (let i = 0; i < 8; i++) await turn(); }
 const plain = (rows: readonly string[]) => rows.map(stripVTControlCharacters);
 function counts(f: ReturnType<typeof fixture>) { return [f.env.pi.length, f.env.observes, f.env.captures, f.env.reads, f.calls.length]; }

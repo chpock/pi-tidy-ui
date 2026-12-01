@@ -45,6 +45,7 @@ import { resolveTheme, type ThemeDescription } from './themes/selection.ts';
 import { SourceExecution } from './highlighting/source-execution.ts';
 import type { SourceLifecyclePort, SourcePumpPort, SourceStatisticsPort } from './highlighting/source-ports.ts';
 import type { GeometryFunding } from './resources/data-budget.ts';
+import { foregroundInkAnsi } from './appearance/style-ansi.ts';
 import type { PiClassifier } from "./syntax/work.ts";
 import { createSyntaxOptions } from "./application/syntax-options.ts";
 import { SyntaxRuntime, type SyntaxRuntimeOptions } from "./application/syntax-runtime.ts";
@@ -198,7 +199,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     if (options.diagnostic) decision(node, 'tool', choice, width, rows, { call: toolFields.id(node), tool: toolFields.name(node),
       expanded: toolFields.expanded(node), hidden: native.tool.hidden(node), partial: toolFields.partial(node), complete: toolFields.argsComplete(node) });
   }
-  const userPresenter = new UserPresenter<object, UserRows>(cache, options.diagnostic, options.presentationConstructionObserver);
+  const userPresenter = new UserPresenter<object, UserRows>(cache, options.diagnostic, options.presentationConstructionObserver, userReminderForeground);
   const queuedPresenter = new QueuedPresenter<object>(cache, options.diagnostic, options.presentationConstructionObserver);
   const clearCache = () => {
     fileDetails.clear(); const cleared = cacheOwner.clear(); toolSessions.clearLayouts(); userPresenter.clear(); queuedPresenter.clear();
@@ -242,6 +243,44 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
       throw new Error('Custom cards require coherent public Pi theme input');
     return { theme, mode: theme.getColorMode() };
   }
+  let reminderInk: { id: string; mode: TerminalColorMode; foreground?: string } | undefined;
+  let userReminderShown = false;
+  function preparePalette(effective: ThemeDescription, revision: number, mode: TerminalColorMode, funding: GeometryFunding, usePiFallback?: boolean) {
+    const input = needsPiTheme(effective) ? publicInput() : undefined;
+    const fallbackTheme = () => publicInput().theme;
+    const lease = options.preparePaletteInput
+      ? options.preparePaletteInput(effective, input?.theme, revision, mode, funding, usePiFallback, fallbackTheme)
+      : paletteOwner.prepare(input?.theme, effective, revision, mode, funding, usePiFallback, fallbackTheme);
+    const waiting = reminderInk;
+    if (waiting && !waiting.foreground && waiting.id === effective.id && waiting.mode === mode && lease?.paletteId === effective.id) {
+      let foreground: string | undefined;
+      if (lease.visit(read => { foreground = foregroundInkAnsi(read.roles.reminder.foreground, mode); }, funding.grant) && reminderInk === waiting) {
+        waiting.foreground = foreground;
+        tui.requestRender();
+      }
+    }
+    return lease;
+  }
+  // A user-only transcript can be the first consumer of an owned palette. Share
+  // the ordinary palette loader outside render; retain one color, not its table.
+  function userReminderForeground(): string | undefined {
+    userReminderShown = true;
+    if (selectedPalette.kind === 'pi' || !cardClient) return;
+    const { id } = selectedPalette, mode = terminalMode();
+    if (reminderInk?.id === id && reminderInk.mode === mode) return reminderInk.foreground;
+    if (quiescing || !cardClient.cardSource.active) return;
+    const wanted = reminderInk = { id, mode };
+    queueMicrotask(() => {
+      if (wanted !== reminderInk || reminderInk.foreground || !active() || quiescing || selectedPalette.id !== id || terminalMode() !== mode) return;
+      const funding = cardClient!.cardSource.geometryFunding();
+      // A terminal stop can land after the draw and before this job. There was
+      // no palette attempt; the first useful frame after resume must try again.
+      if (!funding) { reminderInk = undefined; return; }
+      const revision = externalPaletteOwner ? options.syntax!.palette() : paletteOwner.palette(needsPiTheme(selectedPalette) ? publicInput().theme : undefined, selectedPalette);
+      preparePalette(selectedPalette, revision, mode, funding, true)?.dispose();
+    });
+    return undefined;
+  }
   function ensureCards(): CardSources<object> {
     if (syntax) return syntax;
     if (!cardClient) {
@@ -260,12 +299,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     syntax = new CardSources(cardClient, {
       diagnostic: options.diagnostic, identify: node => ({ call: toolFields.id(node), tool: toolFields.name(node) }),
       preparation: options.cardPreparation ? (node, receipt) => options.cardPreparation?.({ ...receipt, call: toolFields.id(node), tool: toolFields.name(node) }) : undefined,
-      preparePaletteInput: (effective, revision, mode, funding, usePiFallback) => {
-        const input = needsPiTheme(effective) ? publicInput() : undefined;
-        const fallbackTheme = () => publicInput().theme;
-        if (options.preparePaletteInput) return options.preparePaletteInput(effective, input?.theme, revision, mode, funding, usePiFallback, fallbackTheme);
-        return paletteOwner.prepare(input?.theme, effective, revision, mode, funding, usePiFallback, fallbackTheme);
-      },
+      preparePaletteInput: preparePalette,
       classify: options.syntax?.classify ?? classifyNativeCode,
       invalidate: node => toolPreparation.invalidated(node), revealChanged: node => toolView.fileRevealChanged(node),
       requestRender: () => { if (active() && !quiescing) tui.requestRender(); },
@@ -347,7 +381,12 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     finishFileTurn,
     syntaxMetadataChanged() {
       if (active() && !quiescing) {
+        const previous = selectedPalette.id;
         selectedPalette = cardClient?.snapshot().effective ?? resolveTheme({ kind: 'pi', variant: 'dark' }).effective;
+        if (selectedPalette.id !== previous) {
+          reminderInk = undefined;
+          if (userReminderShown) { userReminderShown = false; tui.requestRender(); }
+        }
         const paletteRevision = externalPaletteOwner ? options.syntax!.palette()
           : paletteOwner.palette(needsPiTheme(selectedPalette) ? publicInput().theme : undefined, selectedPalette);
         syntax?.metadataChanged(paletteRevision);

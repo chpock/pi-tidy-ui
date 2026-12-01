@@ -4,6 +4,7 @@ import test from "node:test";
 import { Spacer, visibleWidth } from "@earendil-works/pi-tui";
 import { cardGeometry } from "../../../src/card-frame.ts";
 import { renderUserCard } from "../../../src/user-card.ts";
+import { hostCells } from '../../fixtures/host-cells.ts';
 import type { CardTheme } from "../../../src/card-theme.ts";
 import { UserMessageComponent } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/user-message.js";
 import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
@@ -190,3 +191,108 @@ test('active user prototype hooks do not retain the first removed native message
     assert.equal(controller.cacheStats().byKind.user.entries, 1);
   } finally { controller.restore(); }
 });
+
+const reminderOpen = '<system-reminder>', reminderClose = '</system-reminder>';
+const reminderText = `${reminderOpen}\nHEAD\n\n**bold** and [link](https://example.org)\n${reminderClose}`;
+
+test('user reminders change only the foreground, including wrapped tags and multiple complete blocks', async () => {
+  initTheme('dark', false);
+  const text = ['BEFORE', reminderText, 'MIDDLE', reminderText, 'AFTER'].join('\n\n');
+  const user = new UserMessageComponent(text), original = user.render, root = new Root(); root.addChild(user);
+  const control = (width: number) => renderUserCard(user, width, 1, nativeTheme, original).rows;
+  const controller = installTidyUi(root, () => nativeTheme);
+  try {
+    const muted = (await hostCells([nativeTheme.fg('muted', 'x')]))[0]![0]!;
+    for (const width of [80, 18]) {
+      const before = control(width), result = user.render(width), geometry = cardGeometry(width);
+      assert.deepEqual(result.map(stripVTControlCharacters), before.map(stripVTControlCharacters));
+      const oldCells = await hostCells(before), newCells = await hostCells(result);
+      const labels = before.map(row => stripVTControlCharacters(sliceByColumn(row, geometry.contentX, geometry.contentWidth)).trimEnd());
+      const outside = labels.map((value, index) => ['BEFORE', 'MIDDLE', 'AFTER'].includes(value) ? index : -1).filter(index => index >= 0);
+      assert.equal(outside.length, 3);
+      for (let y = 0; y < labels.length; y++) for (let x = 0; x < width; x++) {
+        const old = oldCells[y]![x]!, cell = newCells[y]![x]!;
+        const inside = y > outside[0]! && y < outside[2]! && y !== outside[1]!
+          && x >= geometry.contentX && x < geometry.contentX + geometry.contentWidth && !!old.text.trim();
+        assert.deepEqual(cell, inside ? { ...old, fg: muted.fg, fgMode: muted.fgMode } : old, `width=${width}, row=${y}, col=${x}`);
+      }
+    }
+  } finally { controller.restore(); }
+});
+
+test('quoted, nested, incomplete and transformer-removed user reminders keep native Markdown', () => {
+  initTheme('dark', false);
+  const block = [reminderOpen, 'not service text', reminderClose].join('\n');
+  const cases: [string, ((text: string) => string)?][] = [
+    ['```text\n' + block + '\n```'], ['~~~~\n' + block + '\n~~~~'], [block.split('\n').map(s => '    ' + s).join('\n')],
+    ['`' + block + '`'], [block.split('\n').map(s => '> ' + s).join('\n')], ['<pre>\n' + block + '\n</pre>'], ['<!--\n' + block + '\n-->'],
+    [reminderOpen + '\n' + block + '\n' + reminderClose], [reminderOpen + '\nunfinished'], [block, s => s.replace(reminderClose, 'removed')],
+    [block, s => '```\n' + s + '\n```'], [block, s => '<pre>\n' + s + '\n</pre>'], [block, s => '<!--\n' + s + '\n-->'], ['no reminder', () => block],
+  ];
+  for (const [source, transform] of cases) {
+    const user = new UserMessageComponent(source, undefined, 1, transform ? [transform] : []), root = new Root(); root.addChild(user);
+    // Pi can hide an entire HTML comment, leaving only its two zoned padding rows.
+    const native = user.render(58);
+    const expected = native.length === 2 ? native : renderUserCard(user, 58, 1, nativeTheme, user.render).rows;
+    const controller = installTidyUi(root, () => nativeTheme);
+    try {
+      assert.deepEqual(user.render(58), expected, source);
+      assert.equal(controller.active, true, 'a hidden example must not disable styling for other cards');
+    } finally { controller.restore(); }
+  }
+});
+
+const realPair = `${reminderOpen}\nNOTICE\n${reminderClose}`, example = `${reminderOpen}\nEXAMPLE\n${reminderClose}`;
+for (const [name, message] of [
+  ['an HTML comment', `<!--\n${example}\n-->\n\n${realPair}`],
+  ['an immediately following HTML comment', `${realPair}\n<!--\n${example}\n-->`],
+  ['a fenced example', `\`\`\`text\n${example}\n\`\`\`\n\n${realPair}`],
+  ['inline raw code', `lead <code>\n${example}\n</code> end\n\n${realPair}`],
+] as const) {
+  test(`a genuine user reminder alongside ${name} retains its own foreground`, async () => {
+    initTheme('dark', false);
+    const user = new UserMessageComponent(message), root = new Root(); root.addChild(user);
+    const original = user.render, controller = installTidyUi(root, () => nativeTheme);
+    try {
+      const muted = (await hostCells([nativeTheme.fg('muted', 'x')]))[0]![0]!;
+      for (const width of [80, 22, 18]) {
+        const rows = user.render(width), before = renderUserCard(user, width, 1, nativeTheme, original).rows;
+        const plain = rows.map(stripVTControlCharacters), cells = await hostCells(rows), native = await hostCells(before);
+        const real = plain.findIndex(row => row.includes('NOTICE')), quoted = plain.findIndex(row => row.includes('EXAMPLE'));
+        assert.ok(real >= 0); const notice = cells[real]![plain[real]!.indexOf('NOTICE')]!;
+        assert.deepEqual([notice.fgMode, notice.fg], [muted.fgMode, muted.fg], `genuine reminder at width ${width}`);
+        if (quoted < 0) { assert.match(name, /comment/u); continue; }
+        const x = plain[quoted]!.indexOf('EXAMPLE'); assert.deepEqual(cells[quoted]![x], native[quoted]![x], `example at width ${width}`);
+      }
+    } finally { controller.restore(); }
+  });
+}
+
+for (const [name, text] of [
+  ['single', ['`' + reminderClose + '`', 'BEFORE', realPair, 'AFTER'].join('\n\n')],
+  ['paired', [['`' + reminderOpen + '`', '`' + reminderClose + '`'].join('\n'), 'BEFORE', realPair, 'AFTER'].join('\n\n')],
+  ['adjacent raw HTML', ['BEFORE', realPair + '\n`' + reminderClose + '`', 'AFTER'].join('\n\n')],
+] as const) {
+  test(`standalone inline-code example (${name}) cannot hide or replace a genuine notification`, async () => {
+    initTheme('dark', false);
+    const user = new UserMessageComponent(text), root = new Root(); root.addChild(user);
+    const original = user.render, controller = installTidyUi(root, () => nativeTheme);
+    try {
+      const muted = (await hostCells([nativeTheme.fg('muted', 'x')]))[0]![0]!;
+      for (const width of [80, 18]) {
+        const result = user.render(width), control = renderUserCard(user, width, 1, nativeTheme, original).rows;
+        assert.equal(controller.active, true, 'an adjacent example must not disable the adapter');
+        const native = await hostCells(control), cells = await hostCells(result), plain = control.map(stripVTControlCharacters);
+        const before = plain.findIndex(s => s.includes('BEFORE')), after = plain.findIndex(s => s.includes('AFTER'));
+        assert.ok(before >= 1 && after > before);
+        const geometry = cardGeometry(width);
+        const example = name === 'adjacent raw HTML' ? plain.findIndex((row, y) => y > before && row.includes('`<')) : after;
+        assert.ok(example > before && example <= after, 'Pi retained the literal backtick after the closing tag');
+        for (let y = 0; y < cells.length; y++) for (let x = 0; x < width; x++) {
+          const old = native[y]![x]!, changed = y > before && y < example && x >= geometry.contentX && x < geometry.contentX + geometry.contentWidth && !!old.text.trim();
+          assert.deepEqual(cells[y]![x], changed ? { ...old, fg: muted.fg, fgMode: muted.fgMode } : old, `width=${width}, row=${y}, col=${x}`);
+        }
+      }
+    } finally { controller.restore(); }
+  });
+}

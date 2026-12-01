@@ -59,7 +59,7 @@ There is no universal “sanitize and wrap” operation. Each input has a differ
 | Saved file rows | Validate the saved envelope; select context and pairs, then sanitize source while keeping logical tabs and line positions | Supplied hunk boundaries and omitted-source gaps; no file reread; successful previews prepare only the text needed for the first ten wrapped body rows |
 | Expanded read text | Prepare saved result text parts as one plain file-code view, starting at the supplied valid offset | Returned notices and text; no reconstruction of missing source, no body preparation while compact |
 | Read image rows | Borrow current public host Image output at useful content width, preserving opaque protocol/empty reservation rows | Host image IDs, conversion and width-cache ownership; no syntax measurement or retained payload copy |
-| Native user rows | Ask native Markdown to render at a paired width, then remove known padding | Native transformations, syntax/link ANSI and interior blank rows |
+| Native user rows | Render native Markdown at the content width, remove known padding, and apply the Bash reminder foreground only to recognized AFT blocks | Native transformations, surrounding Markdown colors, link targets, attributes and interior blank rows |
 | Native editor rows | Native wrapping first, sentinel-delimited projection and cursor-safe column slices | Editing state, semantic inverse/selection and cursor marker; not a replacement editor |
 | Footer producer statuses | Keep opaque producer ANSI and fit/pack whole entries, isolating boundaries | Producer content, not parsed native-footer output |
 

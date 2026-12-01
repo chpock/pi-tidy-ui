@@ -19,6 +19,8 @@ export function compileStyleAnsi(style: ConcreteStyle, mode: TerminalColorMode):
   return Object.freeze({ open, close });
 }
 
+export function foregroundInkAnsi(ink: LiteralInk, mode: TerminalColorMode): string { return color(ink, mode, false); }
+
 function color(ink: LiteralInk, mode: TerminalColorMode, background: boolean): string {
   if (ink.kind === 'terminal-default') return background ? '\x1b[49m' : '\x1b[39m';
   const value = ink.kind === 'rgb' ? rgbColor(ink.r, ink.g, ink.b) : indexedColor(ink.index);
