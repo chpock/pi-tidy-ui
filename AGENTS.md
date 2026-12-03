@@ -9,6 +9,8 @@ Subagents are optional for implementation.
 
 ## Pi compatibility review
 
+Apply this procedure whenever the operator asks how one or more Pi releases affect pi-tidy-ui, regardless of wording. Use the full procedure unless the operator explicitly asks for a narrower check.
+
 When the operator asks to check compatibility with a Pi version or version range:
 
 1. **Pin scope.** Record the pi-tidy-ui source snapshot, exact Pi releases and their [resolved Pi package versions](docs/testing.md#requirements-and-commands).
@@ -16,3 +18,5 @@ When the operator asks to check compatibility with a Pi version or version range
 3. **Trace impact.** Tie each finding to current pi-tidy-ui code. Separate confirmed incompatibilities from plausible regressions (including silent fallback) and opportunities to simplify code, improve speed or reduce RAM. Distinguish public APIs from [Pi internals](docs/host-integration.md#what-is-hooked-and-what-remains-native) and indirect dependency behavior. For new capabilities, identify the code they could replace and which supported Pi versions have them.
 4. **Write a response plan.** For each finding, propose a change or explain why none is needed. Prioritize the changes and state their effect on older supported hosts. Specify [affected checks](docs/testing.md#test-selection-and-cadence) on exact, isolated Pi versions and how to measure proposed speed or RAM gains.
 5. **Report to the operator.** Summarize all findings, recommended actions and remaining gaps. Obtain separate authorization before implementing the plan.
+
+Report separate conclusions on regressions and on opportunities to simplify code, improve speed, or reduce RAM. Consider capabilities available only on newer Pi versions: older hosts may keep the existing implementation. If no opportunity is worth pursuing, identify the relevant release changes and explain why they do not improve the current code.
