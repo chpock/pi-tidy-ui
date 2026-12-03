@@ -105,4 +105,4 @@ Collapsed Bash wrapping stops as soon as an eleventh visual output row proves ov
 
 ## Validation reference
 
-See [retained-layout and animation validation](testing.md#retained-layouts-and-animation) for work counters, weak ownership, native rendering and physical-terminal controls.
+See [retained-layout and animation validation](testing/layout.md) for work counters, weak ownership, native rendering and physical-terminal controls.

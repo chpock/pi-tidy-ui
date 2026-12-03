@@ -86,4 +86,4 @@ This latest numeric/projection state is outside both transcript accounting group
 
 ## Validation reference
 
-See [terminal-default and lifecycle validation](testing.md#terminal-defaults-and-lifecycle) for actual OSC traffic, public-hook ownership, shell job control and physical repaint checks. Terminal support remains dependent on the host terminal; controlled headless behavior is not a guarantee of identical graphical-terminal pixels.
+See [terminal-default and lifecycle validation](testing/terminal.md) for actual OSC traffic, public-hook ownership, shell job control and physical repaint checks. Terminal support remains dependent on the host terminal; controlled headless behavior is not a guarantee of identical graphical-terminal pixels.

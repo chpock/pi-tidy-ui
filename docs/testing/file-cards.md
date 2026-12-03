@@ -1,0 +1,332 @@
+# Edit and write cards
+
+[Testing](../testing.md) · [Shared preparation](file-preparation.md) · [Physical CLI and replay](cli.md) · [Host fixtures](host.md)
+
+## Cards and native data
+
+- **Edit cards**: Actual built-in successes/failures; argument-streaming and executing gates;
+  final failure summaries; old/new syntax including multiline tokens and hidden opening context;
+  metadata formats/hunks/numbers; context cap and omission rules; one-sided unified/mixed split;
+  semantic/contrast-bounded code and number/sign backgrounds; neutral/missing hints;
+  saturated/indexed gamut edges; empty-pane/right-padding paint; native click expansion
+
+- **Write cards**: Actual stock creation/empty-file fill/replacement/clearing/failure; isolated
+  compatible metadata shapes; Created/Edited/Replaced/Wrote classification before context
+  projection; no-op/truncated/malformed/hidden cases; full available numbered source without diff
+  signs/tint; shared diff geometry/syntax; native expansion and lifecycle/replay controls.
+
+  The test-only capture gate enrolls only currently useful write owners and retires them on
+  pause/removal; weak owner identity prevents a late old-owner retirement from removing a
+  same-call replacement. Hidden zero-row cards remain excluded, and capture must still match the
+  complete set of framed writes
+
+- **Edit computation**: Complete minified source and ANSI growth bounded by supplied style-command
+  lengths and glyph count; monotonic prepared-coordinate/range work; palette-generation colors;
+  validation-only uncached spacing/rejected input; malformed native fallback; large changed blocks
+  without argument-spread overflow
+
+- Edit/write checks cover both saved diff formats, numbering, one-sided versus mixed changes
+  across all hunks, context projection, unavailable gaps, hidden-context syntax, plain
+  Created/Wrote sources, empty/no-op/truncated/malformed metadata and
+  source-versus-submitted-content distinctions.
+
+  Bounded-preview tests also compare a complete short malformed hunk with a genuinely cut hunk,
+  count the physical input-row cap including headers, verify a hidden suffix adds no retained
+  descriptor funding or classifier input, preserve tabs/Unicode/control sanitization on the
+  visible prefix, prove preview-to-full source preparation includes the newly exposed suffix, and
+  prove accepted full-to-preview demotion releases full display/source charges, invalidates the
+  old measurement, and lets the old display-row array and a real measured region be collected
+  through WeakRefs while the owner, original full arguments and bounded preview remain live.
+
+  Pending tests use Pi's standard `edits[]` shape as well as the legacy top-level pair, prove
+  array precedence, and stop work at the shared per-call unit/row bounds. Final-error tests prove
+  array precedence and retain all funded saved entries and text beyond ten entries, 8,192 units
+  and ten rows, without target-file reads; the denial control retains only its bounded
+  unavailable-details message.
+
+  With malformed preview metadata, guard diagnostic entries and messages to ensure the bounded
+  notice remains O(1); full mode retains a positive diagnostics control. Check
+  streaming/partial/failure routing before any diff inspection, whole-summary error paint,
+  execution-only animation and native visibility/override/image guards.
+
+  The automatic file-view window is the rolling latest ten successful attached write/edit owners
+  across turns. During an active turn, an owner remains preview until its matching completion is
+  finalized. Eligible successes are batched and demoted only at `turn_end`; empty/non-file turns
+  leave the window unchanged.
+
+  The focused `file-preview-state.test.ts` also pins missing/mismatched completion rejection,
+  owner-record replacement, attached-owner filtering, reverse-order success recency, late
+  completions after turn end/reset and pruning candidates after their weakly held owner is
+  collected. Turn start/end share the clearing of pending/current-turn successes; reset
+  additionally clears manual and automatic history.
+
+  Record successful attachments before hidden/native presentation guards so completed hidden or
+  explicit-native file calls still occupy recency slots without changing how they render; apply
+  the ceiling to attached final-success candidates, and do not backfill an older demoted card when
+  a recent owner is removed.
+
+  Restored history starts bounded. Verify 3+2-turn accumulation, 9+2 retaining only the newest
+  ten, a batch above ten and reverse completion order; manual per-card choices, global Ctrl+O and
+  selection-safe clicks remain independent.
+
+- Compatible third-party write/edit result shapes must retain their saved-data cards with original
+  callbacks and producer state untouched. Cover visible foreign self-shell, genuinely empty
+  self-shell at actual width, and mixed stock/foreign call/result pairs. These controls prove
+  presentation compatibility, not zero native callback work; only the exact Pi 1.0.1 public
+  tool-renderer resolver may defer/evict stock callbacks.
+
+  Keep its stock laziness assertions separate. A mixed pair must also retain an
+  already-materialized deferred stock half across custom presentation, while a complete
+  exact-owned pair may release its native cache. The direct SDK `createToolHtmlRenderer` callback
+  control keeps HTML-renderer and TUI owner state distinct even for equal tool-call IDs, leaves
+  host renderer state untouched, and releases superseded native children when a custom preview
+  takes over while Pi still owns old mouse-layout wrappers.
+
+  Separately, Pi's real `/export <path>` command template-renders `write`/`edit` from saved
+  session data; it does not invoke their deferred TUI stock callbacks. Its real-CLI control
+  decodes the embedded session payload to check the full saved write call tail and matching
+  result, verifies session bytes/model/tool traffic are unchanged, and keeps positive native
+  callback evidence in the separate Appearance-Off TUI control.
+
+  For unsupported bounded previews, measure the following tool's gap from the same owned multi-row
+  fallback that the predecessor renders and prove the stock callback stays cold; preserve the
+  separate explicitly unsupported-full native control. Distinguish cache release from obsolete
+  callback retirement: genuine native callback replacement/invalidation must reuse the current
+  owner component/state, and the first completed native edit frame must reflect the available call
+  plus successful result.
+
+  Test native→custom→native without new callback regeneration or global invalidation. Throwing
+  native callbacks/components must produce bounded non-sensitive fallback and a visible
+  runtime-health issue which a later successful callback generation clears. Renderer-transfer
+  tests must preserve the accepted display/ticket across a transient clear and reattachment, apply
+  source changes made while detached on that same ticket, release ownership after actual removal,
+  and avoid rebuilding extension layouts during direct detached renders.
+
+- File paint identity includes whether retained source slots match the current card version; a
+  mode change can make otherwise identical source temporarily ineligible, then eligible after
+  local preparation. Keep Pi-following and owned-palette preview→full→preview controls with the
+  actual semantic foreground, exact full text/returned rows, no extra Pi/SOURCE/STYLE work, and
+  unrelated source jobs held.
+
+  This file-only identity must not change Bash projection/warm-prefix behavior. Check independent
+  diff backgrounds and actual emitted foreground contrast with dark/light, Gruvbox, saturated,
+  indexed and unknown colors. Cover Unicode/control/tab safety, tiny widths, unified/split layouts
+  and all source rows.
+
+  Count source preparation, glyph work, palette builds and warm reuse separately; cover
+  argument-spread-sized changed blocks and validation-only spacing/rejected clicks.
+
+- Retain sparse/minified and dense algorithmic edit controls; a physical sparse case does not
+  replace dense SDK complexity checks. Compact-summary controls cover punctuation, long words,
+  arrays/objects, bounded masking, failed paint, continuation clicks and native expansion without
+  overriding intentionally hidden renderers.
+
+## Actual stock calls, exports and replay
+
+CLI edit controls cover builtin dark/light and the isolated Gruvbox fixture, narrow/unified/wide
+layouts and regular/fullscreen same-session replay. Palette checks measure final physical RGB
+contrast for code, numbers and signs, preserve original foregrounds, and export small SVG color
+swatches plus numeric metrics under local terminal artifacts.
+
+These are terminal-cell color evidence, not pixel-identical graphical-terminal screenshots or a
+universal accessibility certification. The minified CLI control changes one final digit in a
+16000-character line and verifies complete old/new source rendering, physical colors, warm
+counters and exact traffic/replay; it does not benchmark Pi's word-diff algorithm.
+
+Dense substitutions at 400/800/1600/3200 repetitions remain in the unit regression with
+grapheme-work and ANSI-growth counters. Unit controls additionally cover file-type dispatch beyond
+the CLI TypeScript/HTML files, alternate metadata shapes, impossible tiny glyphs and native
+image-protocol fallback.
+
+These are distinct layers, not exhaustive parser or graphical-terminal coverage. Compact-preview
+CLI fixtures use CJK and combining characters for physical Unicode checks; joined-emoji
+preservation is additionally asserted in unit/source rows. The default headless Unicode 6 provider
+measures a joined family emoji as four cells while Pi measures two, so exact physical joined-emoji
+width is not claimed by this harness.
+
+- Real stock edit/write operations and representative metadata fixtures are separate controls. Use
+  actual Pi 1.0.1 and current Pi, regular/fullscreen live and same-session replay, widths
+  including 24/100/140, Ctrl+O, native appearance off/on, native tool overrides and `/reload`.
+  Pi's regular TUI mode does not parse SGR mouse input; run selection-safe pointer-click controls
+  only in fullscreen, and use Pi's actual global Ctrl+O key in regular mode to compare full and
+  bounded presentation.
+
+  Restored history starts with bounded file previews and validated result titles for supported
+  metadata; assert its visible rows and physical ink separately, then deliberately select the full
+  owned view before comparing complete live/replay colors or body rows. For source-replay checks,
+  keep initial capture/SOURCE counts separate from expansion work.
+
+  Derive each expected full input from the complete plain write or from the saved diff and its
+  visible context. Assert that exactly the changed inputs are submitted. On collapse, changed
+  inputs must match their exact initial bounded excerpts; unchanged inputs add no requests in
+  either direction.
+
+  Prove full physical content after it settles, compare warm frames to the full-view baseline, and
+  keep subsequent warm-preview frames quiet. After appearance re-enable, assert the Pi expansion
+  state actually retained: compare the bounded preview when collapsed, or the full owned view when
+  expanded, and only then compare matching rows.
+
+  A same-live-session `/reload` may retain expansion but restore Pi's `argsComplete=false`; for
+  failed edits, compare against a native replay in that same restored phase rather than a
+  live-native `argsComplete=true` result whose preflight and boxed error layout differ. A separate
+  real-Pi write history executes 12 successful files in one turn, an empty turn and one more
+  successful write; it checks the newest-ten rotation, an older manual full-view choice across the
+  empty turn, all-preview replay, exact saved tool/session data, and records observed full-redraw
+  and scrollback-clear counters in fullscreen 100×240 and regular 100×40 without imposing a timing
+  or zero-redraw threshold or promising scrollback preservation.
+
+  Large hidden-suffix equivalence remains a controlled source/unit proof; the real CLI
+  large-source gate separately verifies bounded source traffic. `nativeRenderCalls` counts host
+  component frames, not stock callback preparation; measure warm render deltas from the baseline
+  immediately after final On, because Off legitimately renders native components.
+
+  A new replayed session starts in bounded preview. Global Ctrl+O also expands other Pi tools;
+  compare their actual full output against native controls instead of applying compact-summary
+  border assertions to expanded tools. All successful file cards, HTML cells and session data
+  remain compared.
+
+  When both captures use the same full-view geometry, compare the original styled rows directly;
+  use body-only comparisons only where the header legitimately wraps at a different width, with
+  exact physical panel snapshots retained per width. Separately verify fixed service-row,
+  omission, unavailable and click-hint bounds after Output padding at widths 1, 2, 24, 60 and 100;
+  include regular-mode physical rendering so the stock renderer cannot throw on an overwide row.
+
+  In regular mode use this real global key because Pi does not dispatch SGR mouse events there;
+  fullscreen retains the individual selection-safe click controls. An expanded custom write error
+  presents the saved request and error detail rather than Pi's native expanded layout; compare
+  unrelated/native tools separately and assert the payload plus error code.
+
+  Owned file clicks change the file-view choice without claiming to set Pi's `node.expanded`;
+  stock-native expansion remains a separate control. The lifecycle smoke retains an exact
+  same-session Pi-native full write/edit reference with Appearance Off, separate from pi-tidy-ui's
+  custom full view under Appearance On.
+
+  During custom file views assert zero stock write highlight-cache/edit diff/preflight invocation
+  and retain positive native plus HTML export controls. The real minimum-host startup/lifecycle
+  CLI can enable a test-only observer on the internal `DeferredRenderer.materialize` method in the
+  same extension module graph, before any tool component is constructed.
+
+  It records effective per-tool/per-slot stock preparation attempts only when the wrapper is live,
+  has no materialized child, and retains its invocation callback; each extension epoch is checked
+  independently across reload. The probe verifies zero attempts through custom
+  construction/rendering and a positive callback path through Appearance Off or an explicit native
+  override.
+
+  Its prototype identity and positive control fail closed; a zero count alone is not evidence, and
+  the probe says nothing about arbitrary foreign callbacks or a raw renderer pair. File
+  preview↔full transitions that reuse identical text must regain current-version paint while
+  unrelated native jobs are held, with no added Pi classification, SOURCE or STYLE.
+
+  For an already accepted full logical file display, repeat same-width denied geometry grants and
+  count `CardSources.updateDisplay` separately from geometry attempts: source preparation stays at
+  zero additional calls, each frame retries geometry, and ordinary funded recovery uses the
+  retained display.
+
+  A geometry-grant denial does not prove paint was reached. Pending/error files use owned bounded
+  summaries and do not invoke stock renderers merely because `expanded` is true; test actual
+  updates, collapse/reopen, missing-path pending work, and saved error access. Collapsed and warm
+  layouts must not traverse result text; pending full details retain only the bounded excerpt, and
+  final-error sources are enumerated for funding before joining/measurement after the funded cold
+  input/mode transition.
+
+  Resize and following-sibling spacing reuse the prepared detail, while funding refusal retains no
+  copied body or hidden native layout. A collected expanded-error owner releases its funded
+  receipt without a per-turn scan of all retained error cards. Denied final-error details show a
+  bounded details-unavailable marker, distinct from a full successful-card funding refusal.
+
+  A native edit may have an asynchronous live preflight error preview absent from replay; native
+  override comparisons use same-session native replay rather than erasing this distinction.
+
+### Truncation and unavailable lines
+
+The truncated Edit checks use the saved AFT-compatible shape: successful result, explicit
+truncation, no patch or diff. The SDK checks zero source preparation, saved diagnostics before and
+after clearing the layout cache, and recovery when the same result object later supplies a diff.
+Real Pi replay checks the warning stripe, notice and comment foregrounds, the blank separator and
+wrapping, an inert fullscreen click, and unchanged rows under Ctrl+O.
+
+The saved session bytes and model/tool traffic stay unchanged. This is saved-shape coverage, not
+AFT execution.
+
+The Write/Read limitation controls verify the fallback submitted text, exact warning cells in
+ordinary and fullscreen Pi, a real Pi byte-capped read with surviving text, a real oversized first
+line with no file text, and replay of the captured AFT range that has `truncated: true` but
+delivered every requested line.
+
+A compact Read summary shows only the warning label. The expanded card and the no-text panel show
+the reason inside the warning, which can wrap. The SDK also verifies AFT cap evidence, normal EOF
+and same-object metadata refresh. Replayed results must leave the session bytes unchanged and
+produce no model or tool traffic.
+
+### Preview versus full-view replay
+
+The fullscreen identical-view replay control runs real built-in write/edit calls and reopens the
+saved session. The saved Edit has an undisplayed opening and closing comment line. Assert the
+actual native requests include the hidden opener and the LF after the last shown line, but not the
+hidden closer.
+
+The same rows and syntax input must survive Ctrl+O. After positive native SOURCE and STYLE work,
+repeated clicks in both accepted views must preserve physical cells and add zero file
+preparations, body builds and SOURCE/STYLE requests. The SDK independently asserts the exact
+classifier input for preview/full, numbered/unified and Edit/Write, using native requests and the
+Pi fallback callback.
+
+It checks a clipped line, an omitted interior row, and an unused discontinuous fragment. It
+contrasts inert clicks with wrapping, preceding UTF-8 context over the preview budget, and
+different diagnostics (including a same-object update that changes only the preview notice). The
+separate owned and shared Follow Pi replay controls require one SOURCE for the changed Write input
+at each Ctrl+O transition, and zero for the two unchanged Edit inputs.
+
+The call-state replay control counts actual `prepareFile` entries and classification outcomes
+separately from native SOURCE/STYLE and layout counts. Cold saved writes must construct only
+bounded previews and establish each result class once. Opening one preview builds one full body
+using that class.
+
+Closing it builds a bounded preview with the same heading. Cold replay must also establish the
+numbering and mixed-change facts once per call. Later view switches pass those same facts to each
+body build without deriving them again. Warm physical frames add no builds, class evaluations or
+geometry-fact calculations.
+
+Reopening builds the released full body with the known class and shared facts. The lifecycle smoke
+compares the same bounded rows and titles before expansion and after the second Ctrl+O. File
+preview tests cover raw-unit and row stops, including CRLF at a cut. A same-object hidden suffix
+can change a title or revoke it when the remainder is malformed.
+
+SDK controls start in each view, switch at 120 and 121 columns, and require one calculation for a
+mixed diff with a late five-digit coordinate. They also replace saved metadata and submitted plain
+content in place, require new facts, and check that refusal and superseded preparation cannot
+publish geometry for the wrong body.
+
+A 101-row plain write reads only eleven source rows when reopened as a preview with the known
+three-digit field. SDK controls mutate the AFT path and diff format in place and verify the new
+display after invalidation. A reentrant result update during measurement must keep the latest
+heading after collapse, not adopt the older validated class.
+
+The live SDK also counts lookups of the write producer: cold setup must resolve it, and warm
+render, spacing, passive input and view-only updates must not repeat that work. SDK controls count
+argument/path reads separately from Pi's own renderer-context borrow, change a diff beyond the
+preview boundary in place, and replace a call ID on the same component while keeping the same
+argument and result references.
+
+## Selecting the producer
+
+The routing controls count reads of execution state and saved format fields: asking which card
+handles `edit` must read neither. Separate reader tests decode numbered and unified changes under
+the same `edit` name. On a real Pi tool component, an unregistered name carrying a valid patch
+keeps its ordinary summary and expands to its own renderer; a malformed argument update cannot
+create a card or disable presentation for the session.
+
+Transfer that owner between regular and fullscreen renderers before restoring valid arguments, and
+check that its sibling keeps its card. On a failed expanded file, verify that both detail charges
+are released during the update. Before the next native frame, render a retained stock child for
+the first time and check that its callback receives the updated arguments.
+
+A glyph-only summary must not inspect the saved format. Four test-only aliases exercise
+collapsed/full/reopened cards and unchanged foreign callbacks without loading a third-party
+extension. Producer-specific file controls observe the real format detector's input length as well
+as visible rows, so a native regexp scan cannot evade a `charCodeAt` counter.
+
+They also add/remove diagnostics through same-array mutation, a compatible no-op expansion
+notification and explicit invalidation, requiring the notice to agree with its source snapshot.
+The inert delivery contract checks the real `npm pack --dry-run --offline` inventory for every
+adapter module and the canonical adapter chapter. See [producer boundaries](../tool-adapters.md).

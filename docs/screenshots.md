@@ -1,24 +1,90 @@
 # README screenshot generation
 
-The checkout-only `npm run screenshot` command creates the preview from actual Pi output, rendered by **foot** and captured by **grim** in an active **Wayland/Hyprland** session. All maintained inputs live under [`scripts/screenshot/`](../scripts/screenshot/); previous task outputs, personal Pi sessions and model credentials are not inputs.
+The checkout-only `npm run screenshot` command creates the preview from actual Pi output, rendered by **foot** and captured by **grim** in an active **Wayland/Hyprland** session. All maintained inputs live under [`scripts/screenshot/`](https://github.com/chpock/pi-tidy-ui/tree/main/scripts/screenshot); previous task outputs, personal Pi sessions and model credentials are not inputs.
 
-The current example uses **160 columns × 104 rows**, the tracked **gruvbox-dark-hard** theme, **GPT-6 Astra / openai-codex / max**, ten demonstration cache reports and the native **Working** indicator. Its private Pi settings set `editorPaddingX: 1`, `outputPad: 1` and visible thinking. The native input editor holds a one-line, unsent follow-up draft ending with “and returns”, with its real cursor at the unfinished sentence's end. It has no extra blank draft lines; the larger code example belongs to the edit-tool diff card, not the input editor. An ordinary assistant research summary precedes the user's request, rather than starting the image at an isolated user card. Compact read/find/grep/AFT-search summaries sit between the edit/write/Bash cards: consecutive one-line calls stay adjacent, while a long search query wraps and the following call receives the normal blank separator. A missing-test-file read has a completed `isError: true` result, followed by successful discovery/read calls; its red compact summary is rendered by the extension, not recolored by the screenshot script. The enlarged router edit adds query-string normalization and a JSON health response while preserving the root route and not-found behavior. One Bash card immediately after the write card shows an ordinary `&&` chain: check the router and test-file syntax, run the focused Node test with an environment assignment and quoted full test name, then inspect diff whitespace, change statistics and Git status for those files. It is a single logical command, naturally soft-wrapped into three visual rows at 160 columns rather than a shell script with arrays or control-flow blocks. The failing test short-circuits the trailing Git commands; those checks are not claimed as executed. The terminal height leaves only the normal separator above Working, accounting for the extra command row. The just-written test fails because the implementation lacks `Cache-Control: no-store`; the normal footer shows only `[exit code: 1]`, without an execution-error label. A subsequent edit adds query-parameter coverage with no removed rows, so the normal presenter uses full-width unified diff even at 160 columns. Working remains visible while the agent continues the task. Terminal background/foreground synchronization is explicitly On for the private demo; the product default remains Off.
+The current example uses **160 columns × 104 rows**, the tracked **gruvbox-dark-hard** theme,
+**GPT-6 Astra / openai-codex / max**, ten demonstration cache reports and the native **Working**
+indicator. Its private Pi settings set `editorPaddingX: 1`, `outputPad: 1` and visible thinking.
+The native input editor holds a one-line, unsent follow-up draft ending with “and returns”, with
+its real cursor at the unfinished sentence's end. It has no extra blank draft lines; the larger
+code example belongs to the edit-tool diff card, not the input editor.
+
+An ordinary assistant research summary precedes the user's request, rather than starting the
+image at an isolated user card. Compact read/find/grep/AFT-search summaries sit between the
+edit/write/Bash cards: consecutive one-line calls stay adjacent, while a long search query wraps
+and the following call receives the normal blank separator. A missing-test-file read has a
+completed `isError: true` result, followed by successful discovery/read calls; its red compact
+summary is rendered by the extension, not recolored by the screenshot script. The enlarged
+router edit adds query-string normalization and a JSON health response while preserving the root
+route and not-found behavior.
+
+One Bash card immediately after the write card shows an ordinary `&&` chain: check the router
+and test-file syntax, run the focused Node test with an environment assignment and quoted full
+test name, then inspect diff whitespace, change statistics and Git status for those files. It is
+a single logical command, naturally soft-wrapped into three visual rows at 160 columns rather
+than a shell script with arrays or control-flow blocks. The failing test short-circuits the
+trailing Git commands; those checks are not claimed as executed. The terminal height leaves only
+the normal separator above Working, accounting for the extra command row.
+
+The just-written test fails because the implementation lacks `Cache-Control: no-store`; the
+normal footer shows only `[exit code: 1]`, without an execution-error label. A subsequent edit
+adds query-parameter coverage with no removed rows, so the normal presenter uses full-width
+unified diff even at 160 columns. Working remains visible while the agent continues the task.
+Terminal background/foreground synchronization is explicitly On for the private demo; the
+product default remains Off.
 
 ## What is real and what is simulated
 
-The preceding assistant reply, prompt, thinking, restored tool calls/results (including the missing-file error), model identity and cache/context figures are scripted examples, not a real model-catalog or billing claim. The offline model declares a 272,000-token window; saved assistant usage and Pi's own trailing-message estimate produce approximately **147k/272k** in the real footer. Tool summaries, wrapping, separators, thinking and draft geometry use the normal Pi/extension presenters; none are painted onto the PNG. The restored AFT call does not install or execute AFT. The failed read is also restored history, not an intentionally failing host operation. Only the router and health-test files are staged in the demo clone; the preceding home-test discovery is illustrative history, not a claim about that clone's tracked tests. The example's single Bash command actually executes against the base health test and must preserve its exit status 1. The failed assertion compares only a missing header value and the string `no-store`, not a live UI/process object. Generation records actual stdout/stderr and numeric `details.exit_code`. The scripted tool result has `isError: false`, modeling a completed command with a nonzero process status rather than a tool execution failure; the normal presenter therefore supplies the exit-only footer. No production error-handling code or renderer is changed to hide an error label. Unexpected exit codes, signals or execution errors fail generation. The later addition-only query test is staged after this command and is not rerun in the demo. The command stays inside the existing capture scope; this is demo production, not regression-suite acceptance. Pi restores the saved history without replaying those tools. One hidden custom-message turn then starts the private offline provider: it emits an empty assistant-stream start and waits for cancellation. This keeps Pi's real Working indicator active and removes Idle from the metadata. Capture saves the active frame, sends Escape, awaits the aborted stream and `agent_end`, then closes Pi. No authentication or external model request is involved.
+The preceding assistant reply, prompt, thinking, restored tool calls/results (including the
+missing-file error), model identity and cache/context figures are scripted examples, not a real
+model-catalog or billing claim. The offline model declares a 272,000-token window; saved
+assistant usage and Pi's own trailing-message estimate produce approximately **147k/272k** in
+the real footer. Tool summaries, wrapping, separators, thinking and draft geometry use the
+normal Pi/extension presenters; none are painted onto the PNG. The restored AFT call does not
+install or execute AFT. The failed read is also restored history, not an intentionally failing
+host operation. Only the router and health-test files are staged in the demo clone; the
+preceding home-test discovery is illustrative history, not a claim about that clone's tracked
+tests.
 
-The **rendering is native**: after draining all admitted terminal-parser work, capture retains the cell grid and an immutable copy of the corresponding ANSI bytes together, before any asynchronous output writes or Pi cleanup. Later Working animation cannot change the retained frame. foot receives that ANSI stream and draws it with its own font shaping, cell metrics, antialiasing and box drawing. It does not receive a generated SVG or an image of the UI. A bounded raw-mode replay process discards terminal-query replies and keyboard input; it executes no pasted commands. foot reports its own cell metrics through its native terminal query. After any monitor/font-scale negotiation, the owner resizes only the demo window as needed and waits for the real PTY grid to become 160 × 104 before replay. A cursor-position response acknowledges parsing of the full frame before capture. `grim -T` captures only that foot toplevel, not a rectangle containing neighboring windows.
+The example's single Bash command actually executes against the base health test and must
+preserve its exit status 1. The failed assertion compares only a missing header value and the
+string `no-store`, not a live UI/process object. Generation records actual stdout/stderr and
+numeric `details.exit_code`. The scripted tool result has `isError: false`, modeling a completed
+command with a nonzero process status rather than a tool execution failure; the normal presenter
+therefore supplies the exit-only footer. No production error-handling code or renderer is
+changed to hide an error label. Unexpected exit codes, signals or execution errors fail
+generation. The later addition-only query test is staged after this command and is not rerun in
+the demo. The command stays inside the existing capture scope; this is demo production, not
+regression-suite acceptance.
+
+Pi restores the saved history without replaying those tools. One hidden custom-message turn then
+starts the private offline provider: it emits an empty assistant-stream start and waits for
+cancellation. This keeps Pi's real Working indicator active and removes Idle from the metadata.
+Capture saves the active frame, sends Escape, awaits the aborted stream and `agent_end`, then
+closes Pi. No authentication or external model request is involved.
+
+The **rendering is native**: after draining all admitted terminal-parser work, capture retains
+the cell grid and an immutable copy of the corresponding ANSI bytes together, before any
+asynchronous output writes or Pi cleanup. Later Working animation cannot change the retained
+frame. foot receives that ANSI stream and draws it with its own font shaping, cell metrics,
+antialiasing and box drawing. It does not receive a generated SVG or an image of the UI.
+
+A bounded raw-mode replay process discards terminal-query replies and keyboard input; it
+executes no pasted commands. foot reports its own cell metrics through its native terminal
+query. After any monitor/font-scale negotiation, the owner resizes only the demo window as
+needed and waits for the real PTY grid to become 160 × 104 before replay. A cursor-position
+response acknowledges parsing of the full frame before capture. `grim -T` captures only that
+foot toplevel, not a rectangle containing neighboring windows.
 
 The Working frame is a retained snapshot, not a second live Pi session running in foot. Layout, text and colors come from the captured Pi session; glyph pixels come from foot. The old SVG utility is not part of this capture path and is not an automatic fallback.
 
 ## Prerequisites
 
-Generation currently requires Linux, an active **Hyprland with its Lua window-rule API and direct-toplevel capture support**, and the existing [verified systemd/bubblewrap containment](testing.md#local-memory-containment-and-assertion-diagnostics). The host needs `foot`, `grim`, `hyprctl`, Python 3, Bash, Git, fontconfig, ripgrep and fd. `grim -T` must be supported by both the installed tool and compositor. There is no ImageMagick/browser dependency for native capture.
+Generation currently requires Linux, an active **Hyprland with its Lua window-rule API and direct-toplevel capture support**, and the existing [verified systemd/bubblewrap containment](testing/containment.md). The host needs `foot`, `grim`, `hyprctl`, Python 3, Bash, Git, fontconfig, ripgrep and fd. `grim -T` must be supported by both the installed tool and compositor. There is no ImageMagick/browser dependency for native capture.
 
-Use an explicitly prepared coherent Pi graph plus an admitted same-source Occipital build. See [ordinary preparation](testing.md#requirements-and-commands) and [fresh native provisioning](testing.md#provision-optional-inputs-from-a-fresh-clone). The current font is system-installed **Cousine Nerd Font Mono**, **12 pt**, as selected by the operator's foot configuration. Fonts are not bundled.
+Use an explicitly prepared coherent Pi graph plus an admitted same-source Occipital build. See [ordinary preparation](testing/prepare.md#requirements-and-commands) and [fresh native provisioning](testing/inputs.md). The current font is system-installed **Cousine Nerd Font Mono**, **12 pt**, as selected by the operator's foot configuration. Fonts are not bundled.
 
-[`tools.example.json`](../scripts/screenshot/tools.example.json) declares the extra tools at conventional Linux paths. Adjust a separate explicit copy where needed and prepare with it. Adding tools to an older descriptor requires fresh preparation, not hand-editing its receipts. Generation installs/downloads nothing.
+[`tools.example.json`](https://github.com/chpock/pi-tidy-ui/blob/main/scripts/screenshot/tools.example.json) declares the extra tools at conventional Linux paths. Adjust a separate explicit copy where needed and prepare with it. Adding tools to an older descriptor requires fresh preparation, not hand-editing its receipts. Generation installs/downloads nothing.
 
 The caller must supply `XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE` for the intended session, plus the user-bus access needed by the outer systemd supervisor. Only the three desktop coordinates are forwarded to the foot/grim stage. Pi retains its separate private HOME/runtime and receives no desktop or model credentials.
 
@@ -90,7 +156,21 @@ The maintained [`docs/assets/pi-tidy-ui.png`](assets/pi-tidy-ui.png) is the sele
 
 ## Editing and validation
 
-Edit [`demo.mjs`](../scripts/screenshot/demo.mjs) for content, ordered `toolSequence` calls/results, cache/context samples, terminal dimensions, private Pi settings, editor draft, model/thinking and Working mode; [`foot.ini`](../scripts/screenshot/foot.ini) controls native font/profile appearance. Font dimensions and glyph spacing belong to foot, not custom SVG geometry. The tracked theme is a maintained snapshot of the operator's [gruvbox-dark-hard Pi theme](https://github.com/chpock/dotfiles/blob/master/.pi/agent/themes/gruvbox-dark-hard.json), not a runtime dependency on that URL or the personal home directory. It is a screenshot-generation input, not a theme installed with the extension. The README identifies this separate theme and opt-in terminal-color setting beside the image, rather than presenting those colors as installation defaults. Keep patch, tool arguments and example files consistent. With terminal-color On, readiness requires both real OSC channels; Working requires its native row and no Idle metadata; explicit workspaces require a visible actual path/branch.
+Edit [`demo.mjs`](https://github.com/chpock/pi-tidy-ui/blob/main/scripts/screenshot/demo.mjs)
+for content, ordered `toolSequence` calls/results, cache/context samples, terminal dimensions,
+private Pi settings, editor draft, model/thinking and Working mode;
+[`foot.ini`](https://github.com/chpock/pi-tidy-ui/blob/main/scripts/screenshot/foot.ini)
+controls native font/profile appearance. Font dimensions and glyph spacing belong to foot, not
+custom SVG geometry.
+
+The tracked theme is a maintained snapshot of the operator's
+[gruvbox-dark-hard Pi theme](https://github.com/chpock/dotfiles/blob/master/.pi/agent/themes/gruvbox-dark-hard.json),
+not a runtime dependency on that URL or the personal home directory. It is a
+screenshot-generation input, not a theme installed with the extension. The README identifies
+this separate theme and opt-in terminal-color setting beside the image, rather than presenting
+those colors as installation defaults. Keep patch, tool arguments and example files consistent.
+With terminal-color On, readiness requires both real OSC channels; Working requires its native
+row and no Idle metadata; explicit workspaces require a visible actual path/branch.
 
 After source edits refresh inside the ordinary guard, then choose a new output:
 
@@ -102,4 +182,51 @@ npm run screenshot -- --inputs "$INPUTS" \
   --output "$PWD/.test-artifacts/screenshots/foot-02"
 ```
 
-Manifest/lock/tool changes need fresh preparation; changed native inputs need a new admitted helper. Actual generation is a manual integration, not an automatic CI/registry step. Pure legacy SVG controls do not certify this renderer. Once screenshot editing is complete, refresh and run the affected harness feature checks before release. The screenshot controls cover complete readiness and one immutable drained frame. Linux lifecycle controls use declared inert tool executables to exercise toplevel-only capture, renderer failure, missing acknowledgement/wrong grid and SIGINT/SIGTERM cleanup without contacting a compositor or requiring a real helper. The fixture publishes complete JSON records through a same-directory pending-file rename, matching the replay producer; a controlled partial-write regression checks that an initial final file stays absent and a replacement retains its complete prior record until publication. Their sentinel PNG and simulated scope replies are orchestration fixtures, not native rendering, kernel-containment or release-admission evidence; the surrounding test runner still uses the real verified scope. A successful real foot/grim generation supplements these controls. Neither an image nor legacy SVG tests establish broader product or release acceptance.
+Manifest/lock/tool changes need fresh preparation; changed native inputs need a new admitted
+helper. Actual generation is a manual integration, not an automatic CI/registry step. Pure
+legacy SVG controls do not certify this renderer. Once screenshot editing is complete, refresh
+and run the affected harness feature checks before release. The screenshot controls cover
+complete readiness and one immutable drained frame.
+
+Linux lifecycle controls use declared inert tool executables to exercise toplevel-only capture,
+renderer failure, missing acknowledgement/wrong grid and SIGINT/SIGTERM cleanup without
+contacting a compositor or requiring a real helper.
+
+The fixture publishes complete JSON records through a same-directory pending-file rename,
+matching the replay producer; a controlled partial-write regression checks that an initial final
+file stays absent and a replacement retains its complete prior record until publication. Their
+sentinel PNG and simulated scope replies are orchestration fixtures, not native rendering,
+kernel-containment or release-admission evidence; the surrounding test runner still uses the
+real verified scope. A successful real foot/grim generation supplements these controls. Neither
+an image nor legacy SVG tests establish broader product or release acceptance.
+
+## Screenshot regression controls
+
+For the checkout command, tools, grid, draft, scripted traffic, colors and verified capture path,
+see [prerequisites](#prerequisites) and
+[what is real and what is simulated](#what-is-real-and-what-is-simulated).
+`tests/harness/screenshot.test.mjs` provides portable CLI/workspace/readiness/color/SVG controls,
+including tracked Gruvbox theme, model/thinking metadata, native Working presence with Idle
+exclusion, independent SVG raster scaling without changing the captured grid and actual-OSC
+default-color observation.
+
+The real `tests/cli/harness/terminal-workspace.cli.test.mjs` control verifies that normal
+`PiTerminal` fixture seeding remains enabled and `seedFixtures: false` preserves caller-owned
+files without creating the test fixture set. The screenshot opts out so its dedicated Git clone
+receives only the story files.
+
+The existing pure SVG controls do not certify native foot capture. Actual Pi/native/foot/PNG
+generation is an additional manual integration, not an automatic CI screenshot job or a substitute
+for the release gates.
+
+The portable screenshot controls require the complete visible story/context/exit-status metadata
+and preserve a drained cell/ANSI frame across newer parser work and asynchronous output writes.
+`tests/harness/linux/screenshot-native.test.mjs` uses explicit inert foot/grim/hyprctl/supervisor
+tools: successful toplevel-only capture, grim failure, missing acknowledgement, wrong grid and
+both catchable termination signals must stop/await the owned child before rule/runtime cleanup.
+
+These tests contact no compositor and require no actual Occipital artifact; their sentinel
+PNG/scope replies are contract fixtures, not real rendering, native admission or kernel
+verification. Run them through the ordinary real containment with refreshed sources, then perform
+a fresh real foot/grim capture for manual integration acceptance. SIGKILL/host crashes remain
+outside catchable cleanup.

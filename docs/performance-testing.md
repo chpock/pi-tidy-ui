@@ -14,7 +14,7 @@ Variants are `native` (extension not loaded), `off` (loaded, appearance disabled
 
 ## Execution environment
 
-Every trial uses an exact prepared Node/Pi environment and an owned synthetic history, never a live session or personal transcript. SDK history drivers build finished tool components from their matching full `toolResult` transcript messages, not just the raw payload; this preserves the role metadata used to recognize a completed Bash command. [Performance run procedures](testing.md#performance-runs) cover preparation, launch and comparison commands.
+Every trial uses an exact prepared Node/Pi environment and an owned synthetic history, never a live session or personal transcript. SDK history drivers build finished tool components from their matching full `toolResult` transcript messages, not just the raw payload; this preserves the role metadata used to recognize a completed Bash command. [Performance run procedures](performance-testing.md#running-performance-measurements) cover preparation, launch and comparison commands.
 
 `--inputs` must match both checkout and prepared source bytes; stale snapshots fail before measurement. The selected Node, not necessarily the command's launcher Node, executes each measured target. Each repetition gets a fresh application process and neutral settings/workspace. Dependency installation/native compilation is outside phase timing. Each CLI repetition has a fresh TMPDIR and fresh Node/Jiti application byte-cache directories; `preload-to-native-ready` includes subsequent cold application/extension loading and compilation. It is not isolated rendering time. SDK bootstrap/static modules and the initial extension import precede `cold-build-layout`; the runner installs no shared SDK compilation cache. The two policies are recorded separately rather than inventing a prepared/shared cache. Host filesystem/page caches are not cleared or claimed cold. Kernel group memory can include charged file-cache memory; it is not a sum of process RSS.
 
@@ -24,7 +24,7 @@ The orchestrator supplies a **120-second** scope limit and fixes affinity to the
 
 The maintained `scripts/test/performance/scope.py` entry loads the shared guard mechanism in `scripts/test/scope_core.py` by an explicit trusted path, retaining Python `-I -S` isolation. Its direct CLI accepts at most **300 seconds**; the benchmark orchestrator continues to select **120 seconds**. Both entries disable bytecode writes before loading the shared module so launching a guard does not modify an admitted source snapshot. Direct core-import controls also use Python `-B` and verify cold copied sources remain bytecode-free. Extraction does not change the benchmark receipt schema, environment replacement, output cap, cleanup or fixed affinity. Collector hashes include these files, so old and new collector receipts are not relabeled as comparable.
 
-The ordinary [`scripts/test/safe-run.py`](../scripts/test/safe-run.py) entry uses the same verification/handshake/cleanup with a **300-second default**, an explicit **600-second maximum**, the same aggregate memory/PID envelope and **no affinity pinning** (it preserves the launcher's allowed CPU set). It encloses the whole runner, not each worker separately. For example, from the checkout after preparation:
+The ordinary [`scripts/test/safe-run.py`](https://github.com/chpock/pi-tidy-ui/blob/main/scripts/test/safe-run.py) entry uses the same verification/handshake/cleanup with a **300-second default**, an explicit **600-second maximum**, the same aggregate memory/PID envelope and **no affinity pinning** (it preserves the launcher's allowed CPU set). It encloses the whole runner, not each worker separately. For example, from the checkout after preparation:
 
 ```sh
 /usr/bin/python3 -I -S scripts/test/safe-run.py \
@@ -62,7 +62,7 @@ The output directory must be new. `results.json` is checkpointed after each repe
 
 The queued fixture initializes both message queues and the native pending-Bash collection before invoking the selected host's real queue-display method. Its empty pending-Bash state does not simulate running commands or queue delivery; the Native/Off/On controls share that same host construction.
 
-The source-stream fixture installs a valid local generic-rule and palette binding before observing cards. SOURCE acknowledgement alone does not publish a `displayBasis`; readiness therefore requires current STYLE publication as well. The actual-helper regression at [performance-source-stream.native.test.mjs](../tests/integration/native/syntax/performance-source-stream.native.test.mjs) exercises this boundary, and its native integration placement makes the same-source helper a required input for the `syntax` group.
+The source-stream fixture installs a valid local generic-rule and palette binding before observing cards. SOURCE acknowledgement alone does not publish a `displayBasis`; readiness therefore requires current STYLE publication as well. The actual-helper regression at [performance-source-stream.native.test.mjs](https://github.com/chpock/pi-tidy-ui/blob/main/tests/integration/native/syntax/performance-source-stream.native.test.mjs) exercises this boundary, and its native integration placement makes the same-source helper a required input for the `syntax` group.
 
 The first useful SOURCE phase may legitimately parse a file that initially used Follow Pi fallback; it is not labeled pure STYLE computation. After the semantic contexts and generic expressions are available, changing only the selected palette must send zero SOURCE or STYLE work. A later source revision can require ordinary incremental SOURCE or newly missing-context STYLE work. Cached palette rollback and unchanged reselection reuse the same syntax data; repainting changed colors is allowed and measured separately from these work invariants.
 
@@ -146,3 +146,86 @@ Metric units are bytes, milliseconds, KiB or counts as named; relative tolerance
 Bounded performance modules and fixtures own versioned workload identity, warm/readiness proof, observed-work denominators, deterministic correctness assertions and failure receipts. They add no unconditional product counters, profiler listeners, live-session attachment or separate dependency installer. Workload modules are not `.test` files, so the ordinary catalogue does not run benchmark batches accidentally.
 
 Framework correctness controls live under `tests/harness/performance/`; real-Pi frame-proof controls live under `tests/cli/native/harness/performance/posix/` and require prepared native inputs. The dedicated readiness precondition verifies Pi-origin paint and completed frames without creating timing phases or a benchmark result. These controls check correctness and cleanup, not machine-dependent thresholds. In the SDK driver, Native uses raw stock renderer definitions; Off and On use the same lazy renderer resolver that the public extension entry registers, because the isolated `installTidyUi` adapter does not perform extension API registration. The resolver preserves each variant's actual behavior: Off restores the installed adapter while retaining native renderer identity, and On exercises owned file-card preparation. Raw stock definitions can still exercise compatible saved-data presentation, but they are not the public resolver pair and therefore do not measure its deferred stock-callback ownership or native-work savings; do not substitute them for On/Off comparisons of the public stock path. When interpreting an existing SDK `On` result, use its recorded source/fixture identity and observed workload to determine whether it exercised the public resolver-backed file owners. A result using raw definitions remains evidence for that recorded compatible-presentation workload, but not for resolver-owned native-work savings; collection date alone does not invalidate it. Benchmark output describes the selected workload and measurement conditions, not a general product-performance guarantee.
+
+## Running performance measurements
+
+This framework measures performance with the opt-in `test:perf` command, prepared inputs,
+synthetic SDK/real-Pi workloads, raw V8 counter/CPU/retention metrics, bounded process-tree peaks,
+profiling and saved-result comparison. The [metric boundaries](#metric-boundaries) explain
+allocation-buffer accounting and the influence of boundary sampling: cumulative counter deltas are
+not exact JS-object allocation traffic, and heap growth is neither allocated volume nor proof that
+no GC occurred.
+
+Normal CI runs framework correctness controls only; it does not run benchmark batches or enforce
+machine-dependent performance thresholds. Never interpret cumulative counter bytes as live
+heap/RSS, a sampled profile as an exact object count, or a kernel whole-tree peak as target-Pi
+RSS.
+
+The [workload and measurement contract](#what-a-result-means) defines metric meanings, workload
+identity, containment and comparability. Run only against owned prepared inputs and generated
+histories, never personal transcripts. Refresh source snapshots after changes. Native-required
+workloads need a same-source helper and its actual build policy; the label below is an example,
+not an inferred property of a binary hash.
+
+```sh
+npm run test:prepare -- --node /absolute/pinned/node --pi-version 1.3.0 \
+  --tools /absolute/tools.json --rust-root /absolute/pinned/rust --build-native \
+  --output /absolute/new-inputs
+# Or replace both Rust options with --native-inputs /absolute/native-inputs.json.
+
+npm run test:perf -- --inputs /absolute/new-inputs/inputs.json \
+  --output .test-artifacts/perf/baseline --profile quick \
+  --native-build-policy cargo-release-rust-1.99.0
+
+npm run test:perf -- --inputs /absolute/inputs.json \
+  --output .test-artifacts/perf/frame-scaling --profile standard --cases frames \
+  --repetitions 3 --native-build-policy cargo-release-rust-1.99.0
+
+npm run test:perf -- --inputs /absolute/node26-inputs.json \
+  --output .test-artifacts/perf/diagnostic --cases frames --cards 100 \
+  --variants on --repetitions 1 --allocation-profile --gc-profile \
+  --native-build-policy cargo-release-rust-1.99.0
+
+npm run test:perf -- compare \
+  .test-artifacts/perf/before/results.json .test-artifacts/perf/after/results.json \
+  --output .test-artifacts/perf/comparison.json
+```
+
+Keep all repetitions and failures. Compare the same variant under compatible
+environment/workload/observer identities; do not combine SDK passes with terminal frames, infer
+allocated volume from heap growth, treat unavailable metrics as zero or subtract unrelated
+observer overhead. Required Linux cgroup/systemd containment fails closed; do not raise resource
+limits to turn a failing run green.
+
+Diagnostic profiling changes measurement identity. Numeric threshold policies require the
+framework's repetition and matching rules; they do not replace deterministic work/data assertions.
+
+Add scenarios only in the bounded workload modules/fixtures with versioned inputs, explicit
+readiness/warmup proof, actual completed-work counts and cleanup. Run ordinary framework
+correctness tests and affected actual-Pi frame controls; ordinary CI does not run benchmark
+batches or impose machine-dependent latency/RAM thresholds. Product optimizations remain separate
+from measurement-tool changes.
+
+Test post-GC memory sampling against the values Node returns at the sampling point. A live buffer
+contributes at least its own size to the aggregate `arrayBuffers` value. Do not use a change of
+that size or larger between snapshots as proof that a particular buffer was collected: other
+allocations and frees also change the total.
+
+Use a separate bounded `WeakRef` check for collection of a specific JavaScript object. That check
+does not establish when the native backing memory is freed.
+
+## Readiness adapter compatibility
+
+The test-only performance readiness adapter supports the current split `sourceWork`/`pi`
+capabilities, the earlier combined `sourceWork`, and the frozen baseline's combined `sources`
+shape. `tests/harness/performance/readiness.test.mjs` executes all three with their genuine
+palette/source identity formats and unchanged readiness/invalidation checks.
+
+This harness file is not selected by ordinary `syntax,settings` groups: select it explicitly when
+changing the shared observer, in addition to affected product/integration checks. The real FILE
+regression in `tests/product/syntax/syntax-cards.test.ts` requires readiness with truecolor paint,
+denies the replacement paint-table grant and observes retained RGB colors with readiness false,
+then restores funding and requires readiness with actual indexed colors.
+
+A considered input identity or an accepted visit alone cannot prove that the requested terminal
+color mode was installed.

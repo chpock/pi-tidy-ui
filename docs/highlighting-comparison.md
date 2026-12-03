@@ -14,7 +14,7 @@ The first reference adapter targets OpenCode 1.19.5 TUI. The product adapter tar
 
 ## Running a source comparison
 
-Prepare a coherent Pi/Node graph and a same-source Occipital helper using the [testing procedure](testing.md#requirements-and-commands). The following checkout commands consume that descriptor; they do not install dependencies, discover a user helper or execute the Python examples. Real capture currently requires Linux with the documented verified memory/process scope and network-namespace tools. The comparison CLI enters that scope itself; do not nest it inside a second ordinary guard.
+Prepare a coherent Pi/Node graph and a same-source Occipital helper using the [testing procedure](testing/prepare.md#requirements-and-commands). The following checkout commands consume that descriptor; they do not install dependencies, discover a user helper or execute the Python examples. Real capture currently requires Linux with the documented verified memory/process scope and network-namespace tools. The comparison CLI enters that scope itself; do not nest it inside a second ordinary guard.
 
 Each output path must be fresh and outside tracked source locations. Reference preparation may acquire declared parser assets; subsequent collection and comparison run without public network access. The pinned OpenCode executable is a separate explicit prerequisite, not part of Pi dependency preparation.
 
@@ -49,7 +49,7 @@ The common CLI accepts normalized source and structural diff captures and dispat
 
 ## Fixture contract
 
-The [fixture provenance](../tests/fixtures/highlight-compare/README.md) documents independently authored, inert language specimens and language-independent diff pairs, including their official versioned references and source-license notices. The manifest names stable fixture/case IDs, target language versions, exact inclusive line ranges and feature lists. Diff witnesses identify original old/new coordinates and structural roles, not expected colors. Shared preparation derives neutral logical rows and a standard three-context-line patch; only application adapters encode saved-tool metadata. The existing patch library from the selected SDK graph validates exact whole-file before/after reconstruction, including unchanged margins outside the displayed hunks. Both raw normalization and persisted comparison re-derive the canonical logical rows from that reconstructing patch and reject missing, extra or altered hunk rows. Diff coverage refers to every declared hunk row and structural witness, not every unchanged line in both full files. The three-row context matches Pi's normal full-card context limit without disguising native omissions as neutral text. Pi's numbered context records use old-file coordinates, even after a net insertion/removal; the native presenter derives the displayed new-file number.
+The [fixture provenance](https://github.com/chpock/pi-tidy-ui/blob/main/tests/fixtures/highlight-compare/README.md) documents independently authored, inert language specimens and language-independent diff pairs, including their official versioned references and source-license notices. The manifest names stable fixture/case IDs, target language versions, exact inclusive line ranges and feature lists. Diff witnesses identify original old/new coordinates and structural roles, not expected colors. Shared preparation derives neutral logical rows and a standard three-context-line patch; only application adapters encode saved-tool metadata. The existing patch library from the selected SDK graph validates exact whole-file before/after reconstruction, including unchanged margins outside the displayed hunks. Both raw normalization and persisted comparison re-derive the canonical logical rows from that reconstructing patch and reject missing, extra or altered hunk rows. Diff coverage refers to every declared hunk row and structural witness, not every unchanged line in both full files. The three-row context matches Pi's normal full-card context limit without disguising native omissions as neutral text. Pi's numbered context records use old-file coordinates, even after a net insertion/removal; the native presenter derives the displayed new-file number.
 
 Language fixtures remain intact parse contexts, not full conformance suites. The bounded regression checks exercise selected JSON, YAML 1.2 Core, Markdown dialect-token (including CommonMark inline links/images/code spans/indented code and GFM bare-URL autolinks), JavaScript syntax, TypeScript syntax and CSS parser witnesses; they do not execute fixture source, test runtime behavior, or prove complete language conformance. Files must fit the product's full-source eligibility; a preview or missing viewport is not plain/neutral highlighting. Python 3.14 positive specimens remain parser inputs only. The root TypeScript project excludes this fixture-data directory, retaining its strict runtime/test compiler options; the separate parser checks accept full TypeScript syntax, including non-erasable declarations. The OpenCode source adapter still accepts only `.py`; adding fixture data does not expand native collection or replace the initial one-theme Python/diff acceptance.
 
@@ -85,3 +85,57 @@ Reports describe observed source positions, colors/fonts and separate structural
 
 
 Every successful `compare` run also writes `comparison.ansi` beside the exact JSON and Markdown reports. It is a bounded, side-by-side terminal excerpt rendered only from the validated comparison report's captured source projections or diff gutter/body/padding/alignment/card cells; it does not invoke another highlighter, infer styles from a palette, or replace the full JSON/raw-page audit trail. Source excerpts preserve source-byte order independently of serialized span order, prioritize a representative captured line from each declared feature range and report omitted lines; long lines and diff samples reflow within fixed pane and row limits without splitting wide cells. RGB, indexed and terminal-default colors plus all captured font attributes are emitted literally, with resets between cells and panes; terminal-default remains terminal-default rather than an assumed RGB value. Captured cell text containing C0, DEL or C1 controls is rejected at this ANSI output boundary so serialized header/card cells cannot inject terminal commands.
+
+## Framework regression controls
+
+The corpus CSS transformer, `esbuild`, is a direct development dependency, not an extension
+runtime dependency or an assumed Pi transitive package. Baseline preparation installs the
+repository manifest/lock; alternate Pi profiles carry the same declared tool into their
+selected-host manifest.
+
+Changing these dependency declarations requires fresh preparation rather than source-only refresh.
+Parser references intentionally supplied by the selected host graph are described in the
+[corpus validation contract](https://github.com/chpock/pi-tidy-ui/blob/main/tests/fixtures/highlight-compare/README.md#source-data-and-parse-only-validation).
+
+The opt-in checkout-only tool in `scripts/highlight-compare/` uses neutral source/diff inputs from
+`tests/fixtures/highlight-compare/` and adapter-local native session formats. See
+[maintained inputs](#maintained-and-generated-inputs),
+[execution boundaries](#current-execution-boundary) and
+[readiness and interpretation](#readiness-and-interpretation).
+
+Its unit controls live under `tests/harness/highlight-compare/` and are discovered as ordinary
+harness tests; use the prepared
+`test:group --files harness/highlight-compare/<file>.test.mjs --layer node` path during
+development. `fixtures.test.mjs` checks corpus IDs/ranges and diff reconstruction;
+`language-semantics.test.mjs` covers selected JSON, YAML, Markdown, JavaScript, TypeScript and CSS
+parser witnesses.
+
+These checks do not execute fixture source or establish language conformance, and the additional
+specimens do not enable native capture support. Full TypeScript specimens are parser data excluded
+only from the root project program; the runtime/test `erasableSyntaxOnly` setting remains enabled.
+
+Every comparison Node test entry imports the ordinary bootstrap guard first, including the
+otherwise pure controls; direct execution outside the prepared graph is rejected. The installed
+OpenCode application is not a prerequisite of those pure tests. Real collection needs its
+separately verified application/native inputs and is not replaced by passing unit controls.
+
+Native numbered-diff controls also cover empty/context-only gutters with no sign field, decimal
+widths driven by aligned visual rows instead of file coordinates, unequal replacement populations
+across a decimal boundary, and native pairing boundaries caused by no-final-LF markers. Their
+neutral before/after pairs live in `native-layout-inputs.mjs`; the independently constructed
+terminal rows assert native geometry without using color agreement as a position oracle.
+
+Passing these controls does not itself establish real-application acceptance. ANSI-report controls
+round-trip tiny independently authored captured cells through xterm, checking RGB/index/default
+modes, all six font attributes, resets, tab/Unicode column geometry, source-byte ordering, bounded
+feature excerpts, and literal blank/alignment/card surfaces.
+
+The output boundary also rejects terminal-control characters from serialized UI cells; these tests
+do not replace the original real-TUI capture evidence.
+
+Framework code, input fixtures, regression tests and documentation are maintained in Git.
+Generated sessions, ANSI streams, colored cell grids, source/role maps and reports are disposable
+explicit-output artifacts, never tracked colored-reference fixtures. Adding another reference
+source adds its adapter and registry entry while retaining the source-coordinate and
+structural-role comparison contracts; no product parser, palette or painter is patched to
+manufacture agreement.

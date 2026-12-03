@@ -76,4 +76,4 @@ A collapsed read does not paint an image, but Pi may still construct/retain its 
 
 ## Related contracts
 
-[Summaries](tool-summary-spec.md) own compact formatting and separators. [Host integration](host-integration.md) owns dispatch, native exceptions and cleanup. [Prepared cards](syntax/prepared-cards.md) and [storage](syntax/storage.md) own funding and publication; [rendering](rendering.md) owns text/geometry reuse. [Testing](testing.md#cards-and-native-data) distinguishes SDK controls, real CLI/replay checks and observed graphical-terminal behavior.
+[Summaries](tool-summary-spec.md) own compact formatting and separators. [Host integration](host-integration.md) owns dispatch, native exceptions and cleanup. [Prepared cards](syntax/prepared-cards.md) and [storage](syntax/storage.md) own funding and publication; [rendering](rendering.md) owns text/geometry reuse. [Testing](testing/read-cards.md) distinguishes SDK controls, real CLI/replay checks and observed graphical-terminal behavior.

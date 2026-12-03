@@ -146,7 +146,7 @@ Repeated suspension during reacquisition preserves the **current** recovery/inte
 
 Explicit Native Off/on clears suspend-specific origin/return intent and establishes ordinary fresh initial-selection intent, while preserving the automatic-acquisition deadline. If reacquisition terminates unavailable, deliberate-replay priority stops blocking otherwise-proven Pi fallback; ordinary pending work, frozen state and owned/shared unknown-execution guards remain authoritative.
 
-See [suspension validation](../testing.md#terminal-defaults-and-lifecycle) for real job-control and pending-request controls.
+See [suspension validation](../testing/terminal.md#real-suspend-and-resume) for real job-control and pending-request controls.
 
 ### Ownership exception
 
@@ -191,4 +191,4 @@ Real-version packages use shared-first selection, then the exact independent dae
 
 [Release delivery](../releases.md#extension-delivery) owns version selection and byte admission; [supported platforms](../releases.md#supported-platforms) owns the OS/architecture policy for the entire extension, including the current Windows ARM64 exclusion. The installed Pi/Node host's requirements apply in addition to the helper's ABI requirements.
 
-See [syntax validation](../testing.md#syntax-and-palette-validation) for counters, physical cells, exact data/replay and compatible-helper controls.
+See [provider recovery](../testing/syntax-recovery.md) for retry and suspension counters, [palette checks](../testing/syntax-palettes.md#native-and-shared-color-witnesses) for physical cells and exact replay, and [native checks](../testing/native.md#syntaxnative-checks) for compatible helpers.

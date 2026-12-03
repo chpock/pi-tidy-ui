@@ -152,4 +152,4 @@ Generic formatting is shared by all tools, except the exact `edit`/`write` path-
 
 ## Related contracts
 
-[Retained layouts and animation](render-cache-spec.md) define reuse and spinner scheduling. [Card validation](testing.md#cards-and-native-data) covers native-data preservation, delegation and physical-terminal behavior.
+[Retained layouts and animation](render-cache-spec.md) define reuse and spinner scheduling. [Card validation](testing/frames.md) covers native-data preservation, delegation and physical-terminal behavior.

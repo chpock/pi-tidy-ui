@@ -1,0 +1,132 @@
+# Prepare and refresh a Pi test graph
+
+[Testing](../testing.md) · [Optional inputs](inputs.md) · [Local guard](containment.md) · [Selection](selection.md)
+
+## Requirements and commands
+
+- Node.js >=22.19.0. CI selects exact Node 22.19.0 and 26.7.0.
+
+- An explicitly prepared Pi dependency graph. The compatibility matrix selects minimum Pi 1.0.1
+  and the exact version resolved once from npm's public `latest` dist-tag during workflow
+  planning, never an independently moving tag or an installed CLI. CLI, SDK, TUI, AI/core,
+  extension imports, type checks and child probes must use the selected coherent graph; Pi-family
+  package version strings need not all be equal.
+
+## Ordinary feature work
+
+Refresh the prepared source snapshot and run the affected `test:group` checks during the
+edit–test–fix loop. Before feature delivery, run `test:feature` for the common baseline plus
+affected real integrations. Run full unit/CLI unions and version/platform matrices only when
+contract impact requires them, including broad harness, compatibility or release changes.
+
+Start with one explicit graph (Linux, Node 22.19.0, Pi 1.0.1), not the operator's Pi or the entire
+compatibility matrix. A fresh Git clone with its reachable release history/tags is sufficient: no
+historical `.test-artifacts`, repository `node_modules`, installed Pi or personal transcripts are
+needed.
+
+The preparer itself uses Node built-ins and installs the selected graph into its owned runtime; do
+not install a second graph in the checkout first. Provision Node/npm compatible with each other,
+Git and the [platform tools for the selected checks](inputs.md). On local Linux graphical
+sessions, wrap **all fallible test commands** in the [verified ordinary scope](containment.md);
+raw runner examples show selection arguments, not permission to run uncontained.
+
+```sh
+npm run test:prepare -- --pi-version 1.0.1 --output /absolute/path/to/feature-inputs
+INPUTS=/absolute/path/to/feature-inputs/inputs.json
+
+# Tight edit loop: refresh sources without reinstalling/copying the sealed dependency tree.
+node scripts/test/prepare.mjs --refresh-inputs "$INPUTS"
+npm run test:group -- --inputs "$INPUTS" --groups footer --layer node
+
+# Feature acceptance: types + common product SDK/logic/GC + smoke + affected real CLI.
+npm run test:feature -- --inputs "$INPUTS" --features footer --refresh --output /absolute/path/to/footer-receipts
+```
+
+Replace `footer` with a comma-separated combination of
+`summaries,bash,edit,write,user,queued,editor,footer,layout,lifecycle,activity,settings,terminal-colors,logging,syntax,native,shared,profile,harness,delivery`.
+A coupled test belongs to one file but may be selected by multiple domains; the command
+de-duplicates it.
+
+`--features ''` is the common baseline. `--affected-only` is a local composition/debugging option
+that omits the common baseline and default type stage, not a CI selection mechanism or replacement
+for feature acceptance. Add `--check-types` to retain types with that local option. CI
+independently runs its fixed complete suites; a local feature command is not equivalent to full
+CI.
+
+`--refresh`/`--refresh-inputs` recheck the selected Node/host, manifest/lock, complete owned
+dependency bytes and neutral runtime ancestry. They remove old source files (including deleted
+tests) before copying current sources. Each runtime owns its source inventory; failed replacement
+preparation cannot overwrite the surviving runtime's inventory, and an interrupted refresh retains
+attempted additions for later cleanup.
+
+The runner rejects that incomplete inventory before launching children; successful refresh
+restores execution. Legacy unsealed descriptors retain byte-checked execution but cannot refresh
+without one fresh preparation. Reports count dependency installations/copies and source copies.
+Changed graph inputs require preparation again; changed native inputs require a new verified
+helper.
+
+Refresh does not relabel an old helper's provenance or regenerate a source-bound consumer archive
+closure; after source changes, prepare that closure again before consumer execution. It requires a
+sealed graph from the current preparer; older inputs need one fresh preparation.
+
+The 2–3-minute end-to-end target applies to the **local feature loop only**, not full CI. It is a
+guideline, not a timeout or pass condition; justified variation is acceptable. Include preparation
+and prerequisite costs, distinguish owned-cache/source-refresh runs from cold setup, and report
+longer required integrations rather than hiding them.
+
+Do not run full compatibility acceptance for a local presentation-only edit. The
+[structural catalogue](https://github.com/chpock/pi-tidy-ui/blob/main/scripts/test/catalog.mjs)
+discovers executable membership; feature subdirectories select local groups, not source-impact CI
+routes.
+
+## What preparation records
+
+Preparation owns dependency resolution, allowed public-network acquisition and native building. It
+records source commit/tree identity, native-source `nativeTree`, exact Node executable/version,
+selected Pi packages/lock, declared tools and required artifact hashes in `inputs.json`. It
+materializes a test tree with its own dependency graph without changing repository
+manifests/lockfiles or user installations.
+
+Preparation uses owned npm/Cargo stores and clean configuration, not user credentials, proxies,
+`.npmrc`, Cargo config or incidental caches. Unsupported Node engines fail preparation rather than
+merely warning. Prepared source copies, including Cargo's working directory, live outside the
+checkout and its ancestor configuration search; the original checkout is not rewritten.
+
+`npm run test:prepare -- ...` invokes the same preparer. Its default output is
+`.test-artifacts/harness/1.0.1` (or the selected Pi version); explicit separate outputs avoid
+mixing host/runtime inputs. For the broader native/Rust/shared/profile/consumer union, provision
+the pinned Rust sysroot and shared host, then
+[prepare the broader inputs](inputs.md#prepare-broader-inputs-then-execute).
+
+## Multiple Node and Pi versions
+
+Use separate output directories for each Node/Pi selection. To reuse the verified current-source
+helper in a second host graph, set `PI_VERSION` to the exact alternate version recorded by CI (not
+a tag/range):
+
+```sh
+node scripts/test/prepare.mjs --pi-version "$PI_VERSION" \
+  --native-inputs /absolute/path/to/prepared-pi-1.0.1/inputs.json \
+  --integration --archives --shared-host /absolute/path/to/ck-subc \
+  --output /absolute/path/to/prepared-pi-alternate
+npm run check -- --inputs /absolute/path/to/prepared-pi-alternate/inputs.json
+npm test -- --inputs /absolute/path/to/prepared-pi-alternate/inputs.json
+```
+
+Run the expanded Pi/Node matrix when host/runtime contracts change and for full
+compatibility/release acceptance, not after each ordinary feature edit. A → B → A controls detect
+cross-version contamination. These examples select checks, not a claim of full compatibility
+acceptance. Execution rejects a changed tested commit/tree; see
+[ordinary feature work](#ordinary-feature-work) for source-only refresh.
+
+## Source identity and selected prerequisites
+
+Preparation without native options supports types, product logic/SDK, smoke and affected
+UI/card/fallback-logging groups. Requirements come from discovered structural categories, not
+source-file impact or suite names alone. The complete `unit` union contains actual native and
+installed-profile integration tests and therefore needs their inputs; use `product`, groups or a
+feature command for local feature work.
+
+Every ordinary executed Occipital helper must match the tested commit and native source snapshot,
+not just `--version`. There is no published-binary fallback. A cached artifact is usable only when
+its recorded source and bytes still match.

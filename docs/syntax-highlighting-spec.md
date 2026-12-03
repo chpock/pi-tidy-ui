@@ -92,4 +92,4 @@ The complete inactive-work, connection-close, failed-start and re-entry rules ar
 - **A card stays neutral or work repeats:** [work and fallback authority](syntax/work.md), then [requests](syntax/requests.md) and [providers](syntax/providers.md).
 - **Memory does not fall after removal:** [local storage and captures](syntax/storage.md), [palette input ownership](syntax/palettes.md), [transcript row ownership](render-cache-spec.md), then [native delivery credit](occipital/requests-and-resources.md).
 - **Protocol or source limits:** [wire reference](occipital/protocol.md), [client prefix policy](syntax/work.md#highlighting-volume-policy), [native parser](occipital/source-engine.md).
-- **Build/compatibility:** [daemon assets and identities](occipital/assets.md), [delivery](releases.md), [testing](testing.md#syntaxnative-checks).
+- **Build/compatibility:** [daemon assets and identities](occipital/assets.md), [delivery](releases.md), [testing](testing/native.md#syntaxnative-checks).

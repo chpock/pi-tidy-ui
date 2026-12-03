@@ -73,17 +73,17 @@ The protocol reference ships with this manual. Its six current conformance JSON 
 | [Performance framework](performance-testing.md) | Workload/input identities, subprocess containment, metrics, diagnostics, comparison and artifact semantics |
 | [Highlighting comparison](highlighting-comparison.md) | Repository-maintained neutral fixtures and reference adapters, real TUI styles, source alignment, readiness and disposable generated results |
 | [README screenshots](screenshots.md) | Tracked offline demo, immutable Working frame, real Git workspace and terminal colors, actual foot/grim PNG capture on Hyprland, signal cleanup, prerequisites and explicit preview replacement |
-| [Testing](testing.md) | Fresh-clone provisioning, prepared inputs, bounded file jobs, diagnostic duration/RAM results, real integrations, containment and affected contract checks |
+| [Testing](testing.md) | Common rules and routes to [preparation](testing/prepare.md), [test selection](testing/selection.md), [harness diagnostics](testing/harness.md) and [subsystem checks](testing/coverage.md) |
 
 ## Find an explanation by question
 
 | Question | Reading route |
 |---|---|
 | Why is this component native, hidden or custom? | [Host dispatch](host-integration.md#presentation-dispatch) → [native visibility](host-integration.md#native-visibility) → the relevant presenter |
-| Where does support for another extension's tool belong? | [Producer adapters](tool-adapters.md) → [shared preparation](syntax/prepared-cards.md) → [test selection](testing.md#test-selection-and-cadence) |
+| Where does support for another extension's tool belong? | [Producer adapters](tool-adapters.md) → [shared preparation](syntax/prepared-cards.md) → [test selection](testing/selection.md#test-selection-and-cadence) |
 | What is shown from saved write/edit data, and when is it only a preview? | [Host dispatch](host-integration.md#presentation-dispatch) → [edit view selection](edit-card-spec.md#metadata-and-scope) or [write view selection](write-card-spec.md#saved-source-and-classification) → [prepared-file identity](syntax/prepared-cards.md) |
 | How does a compact read open without Pi's stock text card, and who owns its images? | [Read presentation](read-card-spec.md) → [lazy ownership](host-integration.md#lazy-stock-file-renderers) → [prepared text](syntax/prepared-cards.md) |
-| Does Pi's `/export` invoke the TUI file renderer, and what does the direct SDK HTML renderer cover? | [Host compatibility boundary](host-integration.md#compatibility-boundary) → [CLI versus SDK controls](testing.md#cards-and-native-data) |
+| Does Pi's `/export` invoke the TUI file renderer, and what does the direct SDK HTML renderer cover? | [Host compatibility boundary](host-integration.md#compatibility-boundary) → [CLI versus SDK controls](testing/file-cards.md#cards-and-native-data) |
 | What happens between a tool result and terminal pixels? | [Worked card](architecture.md#one-card-from-result-to-terminal) → [rendering](rendering.md) → [prepared cards](syntax/prepared-cards.md) |
 | How do I run or use Occipital without Pi? | [Daemon overview](occipital/README.md) → [runtime modes](occipital/runtime.md#executable-entry) → [protocol negotiation and requests](occipital/protocol.md) |
 | Why does a request stay pending after a caller stops waiting? | [Client request lifetime](syntax/requests.md) → [native request/delivery ownership](occipital/requests-and-resources.md) |
@@ -96,10 +96,10 @@ The protocol reference ships with this manual. Its six current conformance JSON 
 | Where can I observe a failure, and what does that evidence prove? | [Extension health/journals](debug-logging-spec.md) or [daemon runtime/descriptor/counters](occipital/README.md) → the owning request/recovery contract |
 | How does an extension identify a script without a useful filename? | [Shebang provenance and aliases](syntax/shebang-hints.md) → [SOURCE grammar precedence](occipital/source-engine.md#language-selection) → [source-hint protocol revision](occipital/protocol.md#descriptor-and-metadata-operation) |
 | How do I record changes or prepare release notes for either product? | [Changelog workflow](releases.md#changelogs-and-release-notes) → [format](changelog-format.md) → [extension history](../CHANGELOG.md) / [Occipital history](occipital/CHANGELOG.md) |
-| What must change when grammar, vocabulary or rule interpretation changes? | [Native assets/identities](occipital/assets.md) → [wire compatibility](occipital/protocol.md) → [delivery](releases.md) → [validation](testing.md) |
+| What must change when grammar, vocabulary or rule interpretation changes? | [Native assets/identities](occipital/assets.md) → [wire compatibility](occipital/protocol.md) → [delivery](releases.md) → [protocol and palette checks](testing/coverage.md#highlighting-and-occipital) |
 
 ## Boundaries of this manual
 
 The code is the authority for current behavior. Historical plans/reviews in `.test-artifacts` supply recorded decisions and explanations, not proof that an old implementation or acceptance run is still current. Plans, work stages, review reports and test results are not chapters of this manual. Exact technical policies are maintained at one canonical home and linked from broader explanations.
 
-The separately maintained [`research/syntax-highlighting/`](research/syntax-highlighting/README.md) directory is operator research, not the implemented contract. It is preserved unchanged and excluded from the npm documentation payload. The full [testing guide](testing.md) is the agreed procedural exception.
+The separately maintained [`research/syntax-highlighting/`](research/syntax-highlighting/README.md) directory is operator research, not the implemented contract. It is preserved unchanged and excluded from the npm documentation payload. The [testing guide](testing.md) and its scenario chapters ship with this manual. When adding a chapter, link it from the guide or the relevant scenario and list its path in `package.json` under `files`.

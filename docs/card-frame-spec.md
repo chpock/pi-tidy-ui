@@ -86,4 +86,4 @@ The stock-editor projection has its own [editor chapter](editor.md): paired nati
 
 ## Related contracts
 
-See [rendering](rendering.md), [editor](editor.md), [user/queued cards](user-queued-cards.md) and [frame/editor validation](testing.md#frames-queued-messages-and-stock-editor). The [manual index](README.md) provides the full subsystem map.
+See [rendering](rendering.md), [editor](editor.md), [user/queued cards](user-queued-cards.md) and [frame/editor validation](testing/coverage.md#editor-and-conversation). The [manual index](README.md) provides the full subsystem map.

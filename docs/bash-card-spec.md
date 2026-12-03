@@ -135,4 +135,4 @@ The [component-owned render-cache contract](render-cache-spec.md) governs reuse/
 
 ## 7. Related contracts
 
-The [streaming contract](bash-streaming-contract.md) defines display continuity and work ownership. [Card validation](testing.md#cards-and-native-data) defines the corresponding native-data and physical-terminal checks.
+The [streaming contract](bash-streaming-contract.md) defines display continuity and work ownership. [Card validation](testing/bash.md) defines the corresponding native-data and physical-terminal checks.

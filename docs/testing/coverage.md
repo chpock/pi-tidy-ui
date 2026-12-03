@@ -1,0 +1,61 @@
+# Find checks for an affected subsystem
+
+[Testing](../testing.md)
+
+## How to use these checks
+
+This is the maintained guide to reproducing pi-tidy-ui checks, not a journal of past runs. Use a
+repository checkout; the npm package contains runtime code/documentation, not the harness or
+fixtures. Visual behavior is specified in the
+[presentation contracts](../README.md#extension-host-and-presentation); the root
+[user guide](../../README.md) explains everyday use, and integration boundaries are described in
+[architecture](../architecture.md).
+
+Use the [catalogue groups](selection.md#test-layers), not historical task plans, to select checks.
+These requirements supplement those groups; they are not a second file registry or source-impact
+CI selector. They do not replace prepared-input provenance, real integrations or process
+containment.
+
+Controlled Node pipes, real Pi SDK classes, actual Pi/PTY, Rust helpers, real shared hosts and
+published-package consumers establish different things; none silently substitutes for another.
+
+## Tool cards
+
+- [Compact summaries, display paths and shared frames](frames.md): choose for argument formatting,
+  output padding, grapheme wrapping, user Markdown and queued-message presentation.
+- [Bash](bash.md): command/result rendering, live vs. saved paint, partial/final output, held replies.
+- [Edit and write](file-cards.md): built-in and third-party metadata, native renderers, export,
+  failure details, live and replay, unified and split views.
+- [Read](read-cards.md): saved result parts, images, AFT notices, no filesystem reread.
+- [Shared file preparation](file-preparation.md): preview/full identity, deferred work, coordinates,
+  hit testing, memory grants, refusal and weak ownership across Read/Edit/Write.
+
+## Editor and conversation
+
+- [Real SDK and host ownership](host.md): native vs. custom renderers, hidden components, readonly
+  rows, hook failure, lazy ownership, GC and lifecycle. [Static ownership](architecture.md) covers
+  source dependencies and compile-time capability boundaries.
+- [Editor and activity](editor.md): selectors, paste/cursor/undo, widgets, below-editor metadata,
+  [Git branch counters](editor.md#git-branch-counters), native indicators and foreign owners.
+- [Conversation cards](frames.md#user-and-queued-cards): current, saved and pending messages.
+- [Session footer](footer.md): usage, cache and context, session title and slot ownership.
+- [Retained layouts and spinners](layout.md): body rebuilds, memory accounting, cache clearing
+  and independent native/fallback animation counters.
+
+## Application and terminal
+
+- [Terminal colors and suspend](terminal.md): OSC, repaint, job control, owned/shared requests.
+- [Settings and preview](settings.md): menu ownership, rollback, live pages and theme selection.
+- [Diagnostics](diagnostics.md): session health, journal lifetimes, logging costs and user notices.
+
+## Highlighting and Occipital
+
+- [Scheduling, storage and publication](syntax-work.md): SOURCE/STYLE work, readiness, fallback,
+  cache pressure, limits, deadlines and zero-work assertions.
+- [Provider recovery](syntax-recovery.md): transport loss, reentry, retries, coalescing and suspend.
+- [Palette and physical color](syntax-palettes.md): Follow Pi, owned palettes, language corpus,
+  actual foreground/font witnesses, native and shared CLI, live and replay.
+- [Native integration and protocol](native.md): build prerequisites, actual stdio/shared SOURCE
+  and STYLE, language hints and Rust checks. See [delivery](delivery.md) for installed consumers.
+- [Reference TUI comparison](../highlighting-comparison.md) and [performance measurements](../performance-testing.md)
+  are separate opt-in experiments, not substitutes for these correctness checks.

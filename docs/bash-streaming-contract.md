@@ -106,4 +106,4 @@ Role/stop-reason fields come only from public semantic-boundary events. Do not s
 
 ## Validation reference
 
-See [streaming display validation](testing.md#streaming-display-versus-work) for observable counters, held-reply controls and real Pi live/replay checks.
+See [streaming display validation](testing/bash.md#streaming-display-versus-work) for observable counters, held-reply controls and real Pi live/replay checks.

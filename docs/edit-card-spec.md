@@ -118,4 +118,4 @@ For a successful owned `Edit` or `Write`, the accepted layout records whether th
 
 A click reads the retained decision without changing the per-card choice or scheduling preparation, painting or highlighting. The decision applies only to the accepted layout and current input. If it is unavailable or out of date, keep normal click behavior. For a view switch or the first live card, [ready file reveal](syntax/prepared-cards.md#revealing-a-ready-file-card) can hold the previous rows for up to 150 ms while syntax work proceeds. Ctrl+O and the automatic full-view window still select the view as before.
 
-See [card validation](testing.md#cards-and-native-data) for metadata, physical-terminal and native live/replay controls.
+See [card validation](testing/file-cards.md#cards-and-native-data) for metadata, physical-terminal and native live/replay controls.

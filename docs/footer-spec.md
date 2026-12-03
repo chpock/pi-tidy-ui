@@ -112,4 +112,4 @@ Retain one latest width/theme/data/status layout per component, outside both tra
 
 ## Related contracts
 
-[Input ownership and native activity](card-frame-spec.md#below-editor-metadata-working-directory-and-native-activity) define the complementary editor rows. See [footer validation](testing.md#footer) for accounting, fitting, lifecycle and real-terminal controls.
+[Input ownership and native activity](card-frame-spec.md#below-editor-metadata-working-directory-and-native-activity) define the complementary editor rows. See [footer validation](testing/footer.md) for accounting, fitting, lifecycle and real-terminal controls.
