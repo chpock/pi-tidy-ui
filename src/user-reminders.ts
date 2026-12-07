@@ -1,26 +1,67 @@
-import { Marked, stripTerminalSequences } from '@earendil-works/pi-tui';
+import { Marked, stripTerminalSequences, wrapTextWithAnsi, type Token } from '@earendil-works/pi-tui';
 
 const open = '<system-reminder>', close = '</system-reminder>';
 type Tag = typeof open | typeof close;
-type Marker = { tag: Tag; kind: 'reminder' | 'example' } | { tag: Tag; kind: 'codespan'; offset: number };
+type Marker = { tag: Tag; kind: 'reminder' | 'continuation' | 'example' | 'codespan'; offset: number };
 const delimiter = (text: string): Tag | undefined => text === open || text === close ? text : undefined;
 type VisibleTag = { tag: Tag; first: number; end: number };
 
+function exactLine(source: string, offset: number, tag: Tag): boolean {
+  const end = offset + tag.length;
+  return (offset === 0 || source[offset - 1] === '\n') && source.startsWith(tag, offset)
+    && (end === source.length || source[end] === '\n');
+}
+
+/** The lexer can consume source without emitting a token (duplicate link definitions).
+ * Observe where each top-level block starts before any token normalization. */
+function lexBlocks(source: string, splitRaw: boolean) {
+  const starts: number[] = [];
+  let top: Token[] | undefined, previous = 0;
+  const lexer = new Marked().use({ extensions: [{ name: 'reminderDelimiter', level: 'block', tokenizer(text, tokens) {
+    top ??= tokens;
+    if (tokens === top) {
+      if (tokens.length > starts.length) starts.push(previous);
+      previous = source.length - text.length;
+    }
+    if (splitRaw) {
+      const raw = /^<\/?system-reminder>(?:\n|$)/u.exec(text)?.[0];
+      if (raw) return { type: 'reminderDelimiter', raw };
+    }
+  } }] });
+  return lexer.lexer(source).map((block, index) => ({ block, start: starts[index] ?? previous }));
+}
+
+/** Splitting the opener can change how Marked reads the preview.
+ * Check for a literal tag in the original HTML block, or a tag that starts
+ * its own HTML block after native Markdown breaks out of the preview. */
+function recoverContinuations(source: string, markers: Marker[], candidates: Set<Marker>): void {
+  let next = 0;
+  for (const { block, start } of lexBlocks(source, false)) {
+    const end = start + block.raw.length;
+    while (next < markers.length && markers[next]!.offset < start) next++;
+    const first = markers[next];
+    const nativeTag = block.type === 'html' && first?.offset === start && source.startsWith(block.raw, start) ? first : undefined;
+    const inNotice = nativeTag?.tag === open && nativeTag.kind === 'reminder';
+    // Pi can hide HTML comments, so a tag in one cannot prove a visible boundary.
+    const comments = inNotice ? block.raw.matchAll(/<!--[\s\S]*?(?:-->|$)/gu) : undefined;
+    let comment = comments?.next().value;
+    while (next < markers.length && markers[next]!.offset < end) {
+      const marker = markers[next++]!, relative = marker.offset - start;
+      while (comment && relative >= comment.index + comment[0].length) comment = comments?.next().value;
+      if ((inNotice || marker === nativeTag) && (!comment || relative < comment.index) && candidates.has(marker)) {
+        marker.kind = 'continuation';
+      }
+    }
+  }
+}
+
 /** Keep literal occurrences in order too: an example can sit next to a real
  * notification. Marked keeps its last tokens on its tokenizer; don't retain it. */
-function sourceMarkers(source: string, splitRaw = true): Marker[] {
-  const markers: Marker[] = [];
-  let blockEnd = 0;
-  // Consume a standalone delimiter as one line. Marked's default HTML block
-  // would otherwise swallow a following code example or comment up to a blank line.
-  const lexer = new Marked();
-  if (splitRaw) lexer.use({ extensions: [{ name: 'reminderDelimiter', level: 'block', tokenizer(text) {
-    const raw = /^<\/?system-reminder>(?:\n|$)/u.exec(text)?.[0];
-    if (raw) return { type: 'reminderDelimiter', raw };
-  } }] });
-  for (const block of lexer.lexer(source)) {
-    const blockStart = blockEnd;
-    blockEnd += block.raw.length;
+function sourceMarkers(source: string, { recover = false, splitRaw = true } = {}): Marker[] {
+  source = source.replace(/\r\n?/gu, '\n');
+  const markers: Marker[] = [], candidates = recover ? new Set<Marker>() : undefined;
+  // A plain HTML block can swallow a code example or comment up to a blank line.
+  for (const { block, start: blockStart } of lexBlocks(source, splitRaw)) {
     if (!block.raw.includes('system-reminder>')) continue;
     let inline: Map<number, Marker> | undefined;
     if (block.type === 'paragraph' && block.tokens) {
@@ -28,14 +69,14 @@ function sourceMarkers(source: string, splitRaw = true): Marker[] {
       for (const token of block.tokens) {
         const end = offset + token.raw.length;
         if ((offset === 0 || block.raw[offset - 1] === '\n') && (end === block.raw.length || block.raw[end] === '\n')) {
-          if (token.type === 'html' && 'inRawBlock' in token && !token.inRawBlock) {
-            const tag = delimiter(token.raw);
-            if (tag) (inline ??= new Map()).set(offset, { tag, kind: 'reminder' });
+          const tag = delimiter(token.raw), absolute = blockStart + offset;
+          if (tag && token.type === 'html' && 'inRawBlock' in token && !token.inRawBlock && exactLine(source, absolute, tag)) {
+            (inline ??= new Map()).set(offset, { tag, kind: 'reminder', offset: absolute });
           } else if (token.type === 'codespan' && typeof token.text === 'string' && !token.raw.includes('\n')) {
             // Native Pi prints a code span without its backticks. Account for the
             // resulting delimiter row without treating it as a real boundary.
             const tag = delimiter(token.text);
-            if (tag) (inline ??= new Map()).set(offset, { tag, kind: 'codespan', offset: blockStart + offset });
+            if (tag) (inline ??= new Map()).set(offset, { tag, kind: 'codespan', offset: absolute });
           }
         }
         offset = end;
@@ -43,15 +84,21 @@ function sourceMarkers(source: string, splitRaw = true): Marker[] {
     }
     for (const match of block.raw.matchAll(/^.*<\/?system-reminder>.*$/gmu)) {
       const fromInline = inline?.get(match.index), tag = delimiter(match[0]);
-      if (fromInline) markers.push(fromInline);
-      else if (tag) markers.push({ tag, kind: block.type === 'reminderDelimiter' ? 'reminder' : 'example' });
+      if (fromInline) { markers.push(fromInline); continue; }
+      if (!tag) continue;
+      const offset = blockStart + match.index, exact = exactLine(source, offset, tag);
+      const marker: Marker = { tag, kind: block.type === 'reminderDelimiter' && exact ? 'reminder' : 'example', offset };
+      markers.push(marker);
+      if (exact && (block.type === 'list' || block.type === 'blockquote')) candidates?.add(marker);
     }
+  }
+  if (candidates?.size && markers.some(m => m.kind === 'reminder' && m.tag === open)) {
+    recoverContinuations(source, markers, candidates);
   }
   return markers;
 }
 
-/** Correlate whole native rows, not arbitrary occurrences in displayed prose.
- * Only a delimiter split at exactly the available width can continue on the next row. */
+/** Only a delimiter split at exactly the available width can continue on the next row. */
 function visibleTags(rows: string[], width: number): VisibleTag[] {
   const tags: VisibleTag[] = [];
   for (let i = 0; i < rows.length; i++) {
@@ -66,18 +113,49 @@ function visibleTags(rows: string[], width: number): VisibleTag[] {
   return tags;
 }
 
-/** Pi can hide a comment or wrap a code example's indentation away. Rejoin
- * split delimiters and consult the displayed Markdown context only when needed. */
-function excludeExamples(rows: string[], tags: VisibleTag[]): VisibleTag[] {
+/** After a transform, a wrapped literal can be the only remaining visible tag. */
+function ambiguousTransformedContinuation(source: string, expected: Marker[], width: number): boolean {
+  const continued = new Set(expected.flatMap(m => m.kind === 'continuation' ? [m.tag] : []));
+  if (!continued.size) return false;
+  for (const { 0: line } of source.matchAll(/^.*<\/?system-reminder>.*$/gmu)) {
+    if (delimiter(line)) continue;
+    // Pi's Markdown expands tabs before wrapping.
+    const wrapped = wrapTextWithAnsi(line.replace(/\t/gu, '   '), width).map(row => stripTerminalSequences(row).trimEnd());
+    if (visibleTags(wrapped, width).some(m => continued.has(m.tag))) return true;
+  }
+  return false;
+}
+
+/** Rejoin split tags for context, but a display-only continuation cannot supply
+ * a boundary that was not a continuation in the source. */
+function excludeExamples(rows: string[], tags: VisibleTag[], expected: Marker[]): VisibleTag[] {
   const display: string[] = [];
   for (let i = 0, j = 0; i < rows.length;) {
     const candidate = tags[j];
     if (candidate?.first === i) { display.push(candidate.tag); i = candidate.end; j++; }
     else display.push(rows[i++]!);
   }
-  const observed = sourceMarkers(display.join('\n')).filter(m => m.kind !== 'codespan');
+  const recover = expected.some(m => m.kind === 'continuation');
+  const observed = sourceMarkers(display.join('\n'), { recover }).filter(m => m.kind !== 'codespan');
   if (observed.length !== tags.length || observed.some((marker, i) => marker.tag !== tags[i]!.tag)) return [];
-  return tags.filter((_tag, i) => observed[i]!.kind === 'reminder');
+  const matches = (mark: Marker, target: Marker) => mark.tag === target.tag && mark.kind !== 'example'
+    && (mark.kind !== 'continuation' || target.kind === 'continuation');
+  const first: number[] = [];
+  let i = 0, strict = 0;
+  for (const target of expected) {
+    while (i < observed.length && !matches(observed[i]!, target)) i++;
+    if (i === observed.length) return [];
+    if (observed[i]!.kind === 'reminder') strict++;
+    first.push(i++);
+  }
+  if (strict !== observed.filter(m => m.kind === 'reminder').length) return [];
+  // Agree from both ends so an additional literal tag cannot take a real tag's place.
+  i = observed.length - 1;
+  for (let j = expected.length - 1; j >= 0; j--) {
+    while (i >= 0 && !matches(observed[i]!, expected[j]!)) i--;
+    if (i-- !== first[j]) return [];
+  }
+  return first.map(index => tags[index]!);
 }
 
 /** Override foreground after native SGR while preserving attributes and OSC 8 links. */
@@ -87,22 +165,22 @@ function recolor(row: string, ink: string) {
 
 export function paintUserReminders(body: string[], source: string, width: number, foreground: () => string, transformed: boolean): void {
   if (!source.includes(open) || !source.includes(close)) return;
-  const markers = sourceMarkers(source);
+  const markers = sourceMarkers(source, { recover: true });
   if (!markers.some(m => m.kind === 'reminder' && m.tag === open)) return;
   // Splitting HTML for boundary recognition must not predict whether native Pi
   // removes backticks. Check their original Markdown context only when present.
   const code = markers.some(m => m.kind === 'codespan')
-    ? new Set(sourceMarkers(source, false).flatMap(m => m.kind === 'codespan' ? [m.offset] : []))
+    ? new Set(sourceMarkers(source, { splitRaw: false }).flatMap(m => m.kind === 'codespan' ? [m.offset] : []))
     : undefined;
-  const expected = markers.filter(m => m.kind === 'reminder' || (m.kind === 'codespan' && code?.has(m.offset)));
+  const expected = markers.filter(m => m.kind === 'reminder' || m.kind === 'continuation' || (m.kind === 'codespan' && code?.has(m.offset)));
   const rows = body.map(row => stripTerminalSequences(row).trimEnd());
   let tags = visibleTags(rows, width);
-  if (!tags.length) return;
-  if (transformed || markers.some(m => m.kind === 'example') || tags.length !== expected.length) tags = excludeExamples(rows, tags);
+  if (!tags.length || (transformed && ambiguousTransformedContinuation(source, expected, width))) return;
+  if (transformed || markers.some(m => m.kind === 'example') || tags.length !== expected.length) tags = excludeExamples(rows, tags, expected);
   if (tags.length !== expected.length || tags.some((m, i) => m.tag !== expected[i]!.tag)) return;
   let first = 0, depth = 0, nested = false, ink: string | undefined;
   for (const [i, marker] of tags.entries()) {
-    if (expected[i]!.kind !== 'reminder') continue;
+    if (expected[i]!.kind === 'codespan') continue;
     if (marker.tag === open) {
       if (depth++ === 0) { first = marker.first; nested = false; } else nested = true;
     } else if (depth > 0 && --depth === 0 && !nested) {

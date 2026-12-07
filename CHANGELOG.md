@@ -17,7 +17,8 @@ been reconstructed.
   successful calls as errors. Read summaries show only the warning label;
   expanded cards and no-text notices include a short reason in the warning.
   Fully returned Read ranges show no warning.
-- Use the Bash reminder text color for AFT notifications in user messages.
+- Use the Bash reminder text color for AFT notifications in user messages,
+  including complete output previews with no truncation notice.
   Quoted examples and the surrounding Markdown keep their original colors.
 
 ## [0.3.2] - 2026-11-29

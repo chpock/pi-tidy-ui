@@ -98,12 +98,19 @@ arguments/results/session bytes and replay without executing tools. See
 - User cards compare actual SDK Markdown at equal content widths, preserving glyphs, attributes,
   OSC zones and copied text. For an AFT reminder, compare its foreground (including both tags)
   with a Bash reminder in the same terminal; check the user background and stripe separately.
-  Replay covers Follow Pi, an owned palette, resize and a settings-file palette switch in an idle
-  user-only transcript without a menu or another frame request.
+  Replay both complete output previews with the closing tag immediately after the last item and
+  previews with the truncation notice. Cover Follow Pi, an owned palette, resize and a settings-file
+  palette switch in an idle user-only transcript without a menu or another frame request.
+  Include adjacent notifications, quoted output, and unclosed fences in stdout in the SDK check.
+  Check that a tag printed by a command does not take the place of a closing tag hidden by HTML
+  or removed by a Markdown transformer. Cover both a space and a tab before the printed tag.
+  Include duplicate Markdown reference definitions before a notification.
 
   Place a real notice next to a standalone inline-code delimiter, a fenced example, raw code or an
-  HTML comment. Pi removes inline-code backticks, can wrap away code indentation and can hide the
-  whole comment. The example and surrounding Markdown keep their native colors. Include
+  HTML comment. Check that indented tags and fenced examples inside a list remain literal.
+  A closing tag with trailing spaces or one inside an HTML comment must not delimit a notification.
+  Pi removes inline-code backticks, can wrap away code indentation and can hide the whole comment.
+  The example and surrounding Markdown keep their native colors. Include
   zero/empty/tiny widths, native padding changes, image-protocol delegation, later-owner
   restoration and first-installer GC. Component protocol guards do not establish
   graphical-terminal image support.

@@ -30,7 +30,19 @@ For example, two six-row bodies with four decoration/metadata rows each require 
 
 Ordinary native `UserMessageComponent` instances use the same geometry and terminal-default stripe/exterior background as Bash. Use `customMessageLabel` for the stripe foreground and `userMessageBg` for the panel. Retain native `userMessageText` and semantic Markdown foregrounds/attributes inside; do not recolor syntax or links uniformly. The one foreground exception is a complete AFT reminder. No Bash command prefix, title, footer, truncation, expansion, spinner or hover behavior applies to user cards. Custom/skill/branch/compaction/assistant messages and separate image attachments remain native.
 
-An AFT notification uses the same `reminder` text color as in a Bash card (`muted` in Follow Pi). Color both standalone `<system-reminder>` tags and the text between them, but keep the user panel, stripe, links and text attributes. Text outside the block keeps its Markdown colors. Tags quoted in inline code, a code block or a blockquote are examples, not notifications. Only color complete, nonnested pairs whose delimiters can be matched to Pi's rendered rows; keep native colors when a Markdown transformation leaves the boundaries ambiguous. This changes neither the message text nor selection and copy.
+An AFT notification uses the same `reminder` text color as in a Bash card (`muted` in Follow Pi).
+Color both standalone `<system-reminder>` tags and the text between them, but keep the user panel, stripe, links and text attributes.
+Text outside the block keeps its Markdown colors.
+
+A delimiter occupies its whole source line, with no leading or trailing spaces.
+A notification does not need a blank line or a truncation notice after an output preview.
+A quoted line or fence printed by a command can change the Markdown parse of a preview.
+Use Pi's original HTML blocks to distinguish a literal notification delimiter from Markdown inside the preview.
+An indented or mid-line occurrence is not a delimiter.
+Tags inside Markdown code, quoted lines, raw HTML examples or HTML comments are not delimiters.
+Only color complete, nonnested pairs whose delimiters can be matched uniquely to Pi's rendered rows.
+Keep native colors when wrapping or a Markdown transformation leaves the boundaries ambiguous.
+This changes neither the message text nor selection and copy.
 
 The sole adapter identifies and validates the current user-component contract, without importing private classes. The native component has one public-host `Markdown` child, numeric horizontal padding and one vertical padding row per edge. Ask its original renderer for content width plus twice its native horizontal padding: native Markdown and its registered transformers then receive exactly the frame's content width. Remove only those known geometric padding rows/columns with ANSI-aware column slicing, not whitespace trimming or source re-parsing. Keep full Markdown output, literal escapes, ordered-list numbering, syntax highlighting, links, Unicode and interior empty rows. Do not mutate the component, its children, text, native padding or Markdown options to render a card.
 

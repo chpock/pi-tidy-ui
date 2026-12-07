@@ -220,12 +220,86 @@ test('user reminders change only the foreground, including wrapped tags and mult
   } finally { controller.restore(); }
 });
 
+const completionHead = `${reminderOpen}\n[BACKGROUND BASH COMPLETED]\n- task bash-test (exit 0)`;
+const completionNotice = `${completionHead}\n    OK: lint\n    OK: build-check\n${reminderClose}`;
+const patternHead = `${reminderOpen}\n[BG BASH NOTIFY]\n- task bash-test matching lines:`;
+const patternNotice = `${patternHead}\n > match\n${reminderClose}`;
+const listExample = `- Example:\n  ${reminderOpen}\n  EXAMPLE\n  ${reminderClose}`;
+const literalOutput = `${reminderOpen}\n- Output:\n  ${reminderOpen}\n  EXAMPLE\n  ${reminderClose}\n${reminderClose}`;
+const wrappedLiteral = `${completionHead}\n    output says: ${reminderClose}\n\nFor truncated tasks, use bash_status.\n${reminderClose}`;
+for (const [name, notice, widths = [80, 18], ambiguousWidth] of [
+  ['completion with an indented preview', completionNotice],
+  ['pattern notification', `${patternHead}\n      > match\n${reminderClose}`],
+  ['top-level quote continuation', patternNotice],
+  ['adjacent completion and pattern notifications', `${completionNotice}\n${patternNotice}`],
+  ['literal tags in the same list item as the real closer', literalOutput, [80, 18], 18],
+  ['quoted text in an output preview', `${completionHead}\n    > match\n${reminderClose}`],
+  ['an unclosed Markdown fence in stdout', `${completionHead}\n    \`\`\`text\n    example\n${reminderClose}`],
+  ['a blank stdout line before quoted text', `${completionHead}\n    part one\n    \n    > match\n${reminderClose}`],
+  ['a blank stdout line before an unclosed fence', `${completionHead}\n    part one\n    \n    \`\`\`text\n    example\n${reminderClose}`],
+  ['a wrapped closer printed as output', wrappedLiteral, [80, 35]],
+  ['a wrapped opener printed as output', wrappedLiteral.replace(`output says: ${reminderClose}`, `output says: ${reminderOpen}`), [80, 35], 35],
+  ['a wrapped closer printed in a paragraph', `${reminderOpen}\noutput says: ${reminderClose}\n\nFor truncated tasks, use bash_status.\n${reminderClose}`, [80, 35], 35],
+  ['a wrapped output literal beside a complete preview', `${wrappedLiteral}\n\n${completionNotice}`, [80, 35]],
+  ['CRLF line endings', completionNotice.replace(/\n/gu, '\r\n')],
+  ['duplicate link definitions before a strict pair', `[x]: /a\n\n[x]: /b\n\n${reminderText}`],
+  ['duplicate link definitions before a complete preview', `[x]: /a\n\n[x]: /b\n\n${completionNotice}`],
+  ['an HTML comment ending before the real closer', `${completionHead}\n    <!--\n    comment\n    -->\n${reminderClose}`],
+] as const) {
+  test(`user reminder foreground follows unambiguous boundaries (${name})`, async () => {
+    initTheme('dark', false);
+    const user = new UserMessageComponent(['BEFORE', notice, 'AFTER'].join('\n\n'));
+    const root = new Root(); root.addChild(user);
+    const original = user.render, controller = installTidyUi(root, () => nativeTheme);
+    try {
+      const { fg, fgMode } = (await hostCells([nativeTheme.fg('muted', 'x')]))[0]![0]!;
+      for (const width of widths) {
+        const rows = user.render(width), control = renderUserCard(user, width, 1, nativeTheme, original).rows;
+        const plain = control.map(stripVTControlCharacters), geometry = cardGeometry(width);
+        const first = plain.findIndex(row => row.includes('BEFORE'));
+        const end = plain.findIndex(row => row.includes('AFTER'));
+        assert.ok(first >= 0 && end > first + 1);
+        const cells = await hostCells(rows), native = await hostCells(control);
+        if (width === ambiguousWidth) {
+          // The literal occurrence and the real delimiter can render as identical rows.
+          assert.deepEqual(cells, native, 'an ambiguous projection must keep native foregrounds');
+          continue;
+        }
+        for (let y = 0; y < native.length; y++) for (let x = 0; x < width; x++) {
+          const old = native[y]![x]!;
+          const inside = y > first && y < end && x >= geometry.contentX && x < geometry.contentX + geometry.contentWidth && !!old.text.trim();
+          assert.deepEqual(cells[y]![x], inside ? { ...old, fg, fgMode } : old, `width=${width}, row=${y}, col=${x}`);
+        }
+      }
+    } finally { controller.restore(); }
+  });
+}
+
+const removeReminderCloser = (s: string) => s.replace(/^<\/system-reminder>$/mu, 'REMOVED');
+for (const [name, source, transform] of [
+  ['inside an HTML comment', `${completionHead}\n    output says: ${reminderClose}\n    <!--\n${reminderClose}\n    -->`],
+  ['removed by a Markdown transformer', `${completionHead}\n    output says: ${reminderClose}\n    MORE\n${reminderClose}`, removeReminderCloser],
+  ['removed by a Markdown transformer (tab before printed tag)', `${completionHead}\n    output says:\t${reminderClose}\n    MORE\n${reminderClose}`, removeReminderCloser],
+] as const) {
+  test(`a wrapped output tag cannot replace a closer ${name}`, () => {
+    initTheme('dark', false);
+    const user = new UserMessageComponent(source, undefined, 1, transform ? [transform] : []), root = new Root(); root.addChild(user);
+    const original = user.render, controller = installTidyUi(root, () => nativeTheme);
+    try {
+      for (const width of [80, 30, 31, 32, 33, 34, 35, 36]) {
+        assert.deepEqual(user.render(width), renderUserCard(user, width, 1, nativeTheme, original).rows, `width=${width}`);
+      }
+    } finally { controller.restore(); }
+  });
+}
+
 test('quoted, nested, incomplete and transformer-removed user reminders keep native Markdown', () => {
   initTheme('dark', false);
   const block = [reminderOpen, 'not service text', reminderClose].join('\n');
   const cases: [string, ((text: string) => string)?][] = [
     ['```text\n' + block + '\n```'], ['~~~~\n' + block + '\n~~~~'], [block.split('\n').map(s => '    ' + s).join('\n')],
     ['`' + block + '`'], [block.split('\n').map(s => '> ' + s).join('\n')], ['<pre>\n' + block + '\n</pre>'], ['<!--\n' + block + '\n-->'],
+    [listExample], ['- ```text\n' + completionNotice.replace(/^/gmu, '  ') + '\n  ```'], [`${completionNotice}  `],
     [reminderOpen + '\n' + block + '\n' + reminderClose], [reminderOpen + '\nunfinished'], [block, s => s.replace(reminderClose, 'removed')],
     [block, s => '```\n' + s + '\n```'], [block, s => '<pre>\n' + s + '\n</pre>'], [block, s => '<!--\n' + s + '\n-->'], ['no reminder', () => block],
   ];
@@ -248,6 +322,7 @@ for (const [name, message] of [
   ['an immediately following HTML comment', `${realPair}\n<!--\n${example}\n-->`],
   ['a fenced example', `\`\`\`text\n${example}\n\`\`\`\n\n${realPair}`],
   ['inline raw code', `lead <code>\n${example}\n</code> end\n\n${realPair}`],
+  ['an indented list example', `${listExample}\n\n${realPair}`],
 ] as const) {
   test(`a genuine user reminder alongside ${name} retains its own foreground`, async () => {
     initTheme('dark', false);

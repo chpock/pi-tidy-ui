@@ -9,14 +9,24 @@ import { PiTerminal, plain, until } from '../../fixtures/terminal-harness.mjs';
 import { referenceCell } from '../../fixtures/main-cli-support.mjs';
 
 const open = '<system-reminder>', close = '</system-reminder>';
-const notice = [open, '[BACKGROUND BASH COMPLETED]', '- task bash-52f99df4e0e01d31 (exit 0)',
-  '    Feature stages: types=20.6s, node=126.3s, cli=73.0s', '',
-  'For truncated tasks, use bash_status({ task_id: "..." }) to retrieve full output.', close].join('\n');
-const userText = ['**Before notice**', notice, '`After notice`', '`' + close + '`',
-  '```text\n' + open + '\nQUOTED EXAMPLE\n' + close + '\n```'].join('\n\n');
+const completion = [open, '[BACKGROUND BASH COMPLETED]', '- task bash-52f99df4e0e01d31 (exit 0)',
+  '    OK: lint', '    OK: format-check', '    OK: typecheck', '    OK: test', '    OK: docs-cli-check', '    OK: build-check'];
+const truncationHelp = 'For truncated tasks, use bash_status({ task_id: "..." }) to retrieve full output.';
+const notices = {
+  complete: [...completion, close].join('\n'),
+  'complete-quote': [...completion, '    > match', close].join('\n'),
+  truncated: [...completion, '', truncationHelp, close].join('\n'),
+  'truncated-wrap': [...completion, `    output says: ${close}`, '', truncationHelp, close].join('\n'),
+};
 
-for (const [palette, withBash] of [['pi', true], ['github-dark', true], ['github-dark', false]])
-  test(`saved AFT user reminder uses the Bash foreground only (${palette}, ${withBash ? 'with Bash' : 'without any tool card'})`, async () => {
+for (const [form, palette, withBash] of [
+  ['truncated', 'pi', true], ['truncated', 'github-dark', true], ['truncated', 'github-dark', false],
+  ['complete', 'pi', true], ['complete', 'github-dark', false],
+  ['complete-quote', 'pi', true], ['truncated-wrap', 'pi', true],
+])
+  test(`saved AFT user reminder uses the Bash foreground only (${form}, ${palette}, ${withBash ? 'with Bash' : 'without any tool card'})`, async () => {
+  const userText = ['**Before notice**', notices[form], '`After notice`', '`' + close + '`',
+    '```text\n' + open + '\nQUOTED EXAMPLE\n' + close + '\n```'].join('\n\n');
   mkdirSync(resolve('.test-artifacts'), { recursive: true });
   const work = mkdtempSync(resolve('.test-artifacts/user-reminder-'));
   const manager = SessionManager.create(work, join(work, 'sessions'));
@@ -28,19 +38,22 @@ for (const [palette, withBash] of [['pi', true], ['github-dark', true], ['github
   if (withBash) manager.appendMessage({ role: 'toolResult', toolCallId: 'saved-bash', toolName: 'bash', content: [
     { type: 'text', text: `done\n\n${open}\nBASH REMINDER REFERENCE\n${close}` }], details: { exit_code: 0 }, isError: false, timestamp: Date.now() });
   const session = manager.getSessionFile(), bytes = readFileSync(session);
-  const terminal = new PiTerminal(`user-reminder-${palette}-${withBash}`, { tidyUi: true, session, workspace: work, mode: withBash ? 'fullscreen' : 'regular', dimensions: { columns: 88, rows: 70 },
+  const terminal = new PiTerminal(`user-reminder-${form}-${palette}-${withBash}`, { tidyUi: true, session, workspace: work, mode: withBash ? 'fullscreen' : 'regular', dimensions: { columns: 88, rows: 70 },
     extraEnv: { TIDY_UI_TEST_USER_CARDS: '1' }, tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false,
       ...(palette === 'pi' ? {} : { syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'dark' }) } });
   try {
     await terminal.ready();
     let muted;
-    for (const width of [88, 38]) {
+    for (const width of [88, form === 'truncated-wrap' ? 35 : 38]) {
       await terminal.resize(width, 100);
       const dump = await terminal.capture(`pointer-reminder-${width}`), rows = dump.screen.map(plain);
       muted = await referenceCell(dump.summaryStyles.muted);
-      const first = rows.findIndex(line => line.includes(open)), last = rows.findIndex(line => line.includes(close));
+      const first = rows.findIndex(line => line.includes(open)), after = rows.findIndex(row => row.includes('After notice'));
+      const last = rows.findLastIndex((line, y) => y < after && line.includes(close));
       const ref = rows.findIndex(line => line.includes('BASH REMINDER REFERENCE'));
       assert.ok(first > 0 && last > first, 'the replayed user reminder is on screen');
+      assert.equal(dump.users[0].text, userText);
+      for (const line of completion.slice(3)) assert.ok(rows.slice(first, last).some(row => row.includes(line.trim())), line);
       const expected = await referenceCell(palette === 'pi' ? dump.summaryStyles.muted : foregroundAnsi(parseColor(JSON.parse(readFileSync(
         new URL('../../../src/themes/palettes/github-dark.json', import.meta.url))).roles.reminder.foreground), 'truecolor') + 'x');
       if (withBash) {
@@ -58,7 +71,7 @@ for (const [palette, withBash] of [['pi', true], ['github-dark', true], ['github
           assert.deepEqual([cell.fgMode, cell.fg], [expected.fgMode, expected.fg], `reminder foreground at row ${y}: ${rows[y]}`);
         }
       }
-      const after = rows.findIndex(row => row.includes('After notice')), quoted = rows.findIndex(row => row.includes('QUOTED EXAMPLE'));
+      const quoted = rows.findIndex(row => row.includes('QUOTED EXAMPLE'));
       const code = await referenceCell(dump.summaryStyles.mdCode);
       assert.ok(after > last && quoted > after); assert.equal(dump.cells[after][rows[after].indexOf('After notice')].fg, code.fg);
       const quotedClose = rows.findIndex((row, y) => y > after && y < quoted && row.includes(close));
