@@ -193,7 +193,7 @@ impl Submission {
             phase: Phase::Queued {
                 request: self.request,
                 deadline: self.deadline,
-                funding: Funding::new(self.credit),
+                credit: self.credit,
             },
         }
     }
@@ -214,6 +214,7 @@ impl Envelope {
     }
 }
 
+// Only SOURCE work can make another cumulative reservation after a state transfer.
 struct Funding {
     credit: Credit,
     base: usize,
@@ -236,17 +237,26 @@ impl Funding {
     // Move NET retained growth without reserving twice. Later absolute Work
     // callbacks subtract the allowance already transferred to persistent state.
     fn reconcile(&mut self, retained: usize, idle: &mut Credit) -> Result<(), Fault> {
-        if retained > idle.bytes() {
-            let growth = retained - idle.bytes();
-            self.credit.transfer_to(idle, growth)?;
-            self.transferred = self
-                .transferred
-                .checked_add(growth)
-                .ok_or(Fault::started("state_limit"))?;
-        } else {
-            idle.resize(retained)?;
-        }
+        let growth = reconcile_idle(&mut self.credit, retained, idle)?;
+        self.transferred = self
+            .transferred
+            .checked_add(growth)
+            .ok_or(Fault::started("state_limit"))?;
         Ok(())
+    }
+    fn into_credit(self) -> Credit {
+        self.credit
+    }
+}
+
+fn reconcile_idle(credit: &mut Credit, retained: usize, idle: &mut Credit) -> Result<usize, Fault> {
+    if retained > idle.bytes() {
+        let growth = retained - idle.bytes();
+        credit.transfer_to(idle, growth)?;
+        Ok(growth)
+    } else {
+        idle.resize(retained)?;
+        Ok(0)
     }
 }
 
@@ -258,7 +268,7 @@ enum Phase {
     Queued {
         request: DataRequest,
         deadline: u64,
-        funding: Funding,
+        credit: Credit,
     },
     Running(Active),
 }
@@ -300,21 +310,21 @@ impl Waiting {
 
 struct Finalization {
     envelope: Envelope,
-    funding: Funding,
+    credit: Credit,
     source: Option<SourceJob>,
 }
 impl Finalization {
-    fn source(envelope: Envelope, funding: Funding, job: SourceJob) -> Self {
+    fn source(envelope: Envelope, credit: Credit, job: SourceJob) -> Self {
         Self {
             envelope,
-            funding,
+            credit,
             source: Some(job),
         }
     }
     fn plain(envelope: Envelope, credit: Credit) -> Self {
         Self {
             envelope,
-            funding: Funding::new(credit),
+            credit,
             source: None,
         }
     }
@@ -481,20 +491,16 @@ impl Scheduler {
         let Waiting { envelope, phase } = waiting;
         match phase {
             Phase::Queued {
-                request, funding, ..
+                request, credit, ..
             } => {
                 drop(request);
-                self.finish_failure(
-                    Finalization {
-                        envelope,
-                        funding,
-                        source: None,
-                    },
-                    fault,
-                );
+                self.finish_failure(Finalization::plain(envelope, credit), fault);
             }
             Phase::Running(Active::Source { job, funding }) => {
-                self.finish_failure(Finalization::source(envelope, funding, job), fault);
+                self.finish_failure(
+                    Finalization::source(envelope, funding.into_credit(), job),
+                    fault,
+                );
             }
             Phase::Running(Active::Styles(work)) => {
                 fault.started = true;
@@ -509,14 +515,16 @@ impl Scheduler {
         }
         // Failed preparation may leave funded table capacity after Work disposal.
         // Transfer that retained growth before shrinking to the error envelope.
-        finalization
-            .funding
-            .reconcile(self.service.known_idle_state_bytes(), &mut self.idle)
-            .expect("retained source growth was admitted by the failing job");
+        reconcile_idle(
+            &mut finalization.credit,
+            self.service.known_idle_state_bytes(),
+            &mut self.idle,
+        )
+        .expect("retained source growth was admitted by the failing job");
         deliver_error(
             &self.instance,
             finalization.envelope,
-            finalization.funding.credit,
+            finalization.credit,
             fault,
         );
     }
@@ -585,18 +593,27 @@ impl Scheduler {
         let body = match self.service.step(&mut job, &mut |n| funding.reserve(n)) {
             Ok(body) => body,
             Err(fault) => {
-                self.finish_failure(Finalization::source(envelope, funding, job), fault);
+                self.finish_failure(
+                    Finalization::source(envelope, funding.into_credit(), job),
+                    fault,
+                );
                 return None;
             }
         };
         if let Err(fault) = funding.reconcile(self.service.known_idle_state_bytes(), &mut self.idle)
         {
             drop(body);
-            self.finish_failure(Finalization::source(envelope, funding, job), fault);
+            self.finish_failure(
+                Finalization::source(envelope, funding.into_credit(), job),
+                fault,
+            );
             return None;
         }
         if let Some(body) = body {
-            self.finish_success(Finalization::source(envelope, funding, job), body);
+            self.finish_success(
+                Finalization::source(envelope, funding.into_credit(), job),
+                body,
+            );
             None
         } else {
             Some(Waiting::running(envelope, Active::Source { job, funding }))
@@ -617,16 +634,16 @@ impl Scheduler {
     }
     fn prepare(&mut self, scope: &str, waiting: Waiting) -> Option<(Envelope, Active)> {
         let Waiting { envelope, phase } = waiting;
-        let (request, mut funding) = match phase {
+        let (request, mut credit) = match phase {
             Phase::Running(active) => return Some((envelope, active)),
             Phase::Queued {
-                request, funding, ..
-            } => (request, funding),
+                request, credit, ..
+            } => (request, credit),
         };
-        funding.credit.started();
+        credit.started();
         match request {
-            DataRequest::Source(request) => self.prepare_source(scope, envelope, request, funding),
-            DataRequest::Styles { bytes, .. } => match self.prepare_styles(bytes, funding.credit) {
+            DataRequest::Source(request) => self.prepare_source(scope, envelope, request, credit),
+            DataRequest::Styles { bytes, .. } => match self.prepare_styles(bytes, credit) {
                 Ok(work) => Some((envelope, Active::Styles(work))),
                 Err(failure) => {
                     self.finish_style_error(envelope, failure);
@@ -640,8 +657,9 @@ impl Scheduler {
         scope: &str,
         envelope: Envelope,
         request: SourceRequest,
-        mut funding: Funding,
+        credit: Credit,
     ) -> Option<(Envelope, Active)> {
+        let mut funding = Funding::new(credit);
         let result = self
             .service
             .start(scope, request.operation, &mut |n| funding.reserve(n));
@@ -652,7 +670,10 @@ impl Scheduler {
                 if let Err(fault) =
                     funding.reconcile(self.service.known_idle_state_bytes(), &mut self.idle)
                 {
-                    self.finish_failure(Finalization::source(envelope, funding, job), fault);
+                    self.finish_failure(
+                        Finalization::source(envelope, funding.into_credit(), job),
+                        fault,
+                    );
                     None
                 } else {
                     Some((envelope, Active::Source { job, funding }))
@@ -660,25 +681,11 @@ impl Scheduler {
             }
             Ok(Action::Immediate(body)) => {
                 self.shrink_idle();
-                self.finish_success(
-                    Finalization {
-                        envelope,
-                        funding,
-                        source: None,
-                    },
-                    body,
-                );
+                self.finish_success(Finalization::plain(envelope, funding.into_credit()), body);
                 None
             }
             Err(fault) => {
-                self.finish_failure(
-                    Finalization {
-                        envelope,
-                        funding,
-                        source: None,
-                    },
-                    fault,
-                );
+                self.finish_failure(Finalization::plain(envelope, funding.into_credit()), fault);
                 None
             }
         }
@@ -723,7 +730,7 @@ impl Scheduler {
     ) {
         let encoded = {
             let reply = reply::ok(&finalization.envelope.ticket, &self.instance, body);
-            encoding::encode(&reply, &mut finalization.funding.credit, cap)
+            encoding::encode(&reply, &mut finalization.credit, cap)
         };
         let bytes = match encoded {
             Ok(bytes) => bytes,
@@ -735,7 +742,7 @@ impl Scheduler {
         if let Some(mut job) = finalization.source.take() {
             job.trim_completed();
             let ack_bytes = job.acknowledgement_bytes() + std::mem::size_of::<Unhanded>();
-            let credit = &mut finalization.funding.credit;
+            let credit = &mut finalization.credit;
             // Account the ack vector's gross replacement before allocating it.
             let growth = if self.unhanded.len() == self.unhanded.capacity() {
                 (self.unhanded.len() + 1) * std::mem::size_of::<Unhanded>()
@@ -775,7 +782,7 @@ impl Scheduler {
                 _credit: ack,
             });
         }
-        let mut credit = finalization.funding.credit;
+        let mut credit = finalization.credit;
         credit
             .resize(bytes.capacity())
             .expect("encoded capacity was admitted");
@@ -839,7 +846,7 @@ mod integration_tests {
         let Waiting { envelope, phase } = submission.waiting();
         let Phase::Queued {
             request: DataRequest::Source(request),
-            funding,
+            credit,
             ..
         } = phase
         else {
@@ -855,7 +862,7 @@ mod integration_tests {
             panic!("source")
         };
         probe.service.discard(job);
-        drop((envelope, funding));
+        drop((envelope, credit));
         drop(probe);
         for denied in 0..grants {
             let (mut scheduler, budget) = four_streams();
@@ -865,13 +872,14 @@ mod integration_tests {
             let Waiting { envelope, phase } = submission.waiting();
             let Phase::Queued {
                 request: DataRequest::Source(request),
-                mut funding,
+                mut credit,
                 ..
             } = phase
             else {
                 panic!("source")
             };
-            funding.credit.started();
+            credit.started();
+            let mut funding = Funding::new(credit);
             let mut calls = 0;
             let result = scheduler
                 .service
@@ -882,14 +890,7 @@ mod integration_tests {
                 });
             drop(request.ticket);
             let fault = result.err().expect("reservation denied");
-            scheduler.finish_failure(
-                Finalization {
-                    envelope,
-                    funding,
-                    source: None,
-                },
-                fault,
-            );
+            scheduler.finish_failure(Finalization::plain(envelope, funding.into_credit()), fault);
             assert_eq!(scheduler.leases(), 4);
             assert_eq!(
                 scheduler.idle.bytes(),
@@ -931,15 +932,17 @@ mod integration_tests {
             );
         }
     }
-    #[test]
-    fn reply_limit_discards_actual_ready_source_but_keeps_the_original_slot_until_error_drain() {
-        let budget = Budget::new(1 << 20, 2, 2);
-        let mut scheduler = Scheduler::new("boot".into(), Limits::default(), budget.clone());
-        scheduler.bind("route").unwrap();
-        let bound = scheduler.stats().bytes;
-        let (submission, mut ticket) =
-            Submission::decode("route", open(), 0, &budget, &scheduler.limits, "boot", None)
-                .unwrap();
+    fn ready_open(scheduler: &mut Scheduler) -> (Finalization, crate::source::SourceBody, Ticket) {
+        let (submission, ticket) = Submission::decode(
+            "route",
+            open(),
+            0,
+            &scheduler.budget,
+            &scheduler.limits,
+            "boot",
+            None,
+        )
+        .unwrap();
         let (envelope, active) = scheduler.prepare("route", submission.waiting()).unwrap();
         let Active::Source {
             mut job,
@@ -963,10 +966,23 @@ mod integration_tests {
                 &mut scheduler.idle,
             )
             .unwrap();
+        (
+            Finalization::source(envelope, funding.into_credit(), job),
+            body,
+            ticket,
+        )
+    }
+    #[test]
+    fn reply_limit_discards_actual_ready_source_but_keeps_the_original_slot_until_error_drain() {
+        let budget = Budget::new(1 << 20, 2, 2);
+        let mut scheduler = Scheduler::new("boot".into(), Limits::default(), budget.clone());
+        scheduler.bind("route").unwrap();
+        let bound = scheduler.stats().bytes;
+        let (finalization, body, mut ticket) = ready_open(&mut scheduler);
         assert_eq!(scheduler.leases(), 1);
         // Same bounded writer/failure/cleanup path with a scaled response cap,
         // rather than generating an unrelated64MiB traffic campaign.
-        scheduler.finish_success_bounded(Finalization::source(envelope, funding, job), body, 128);
+        scheduler.finish_success_bounded(finalization, body, 128);
         let reply = ticket.try_take().unwrap().unwrap();
         let value: Value = serde_json::from_slice(reply.bytes()).unwrap();
         assert_eq!(value["v"], 4);
@@ -980,6 +996,90 @@ mod integration_tests {
         assert_eq!(scheduler.stats().jobs, 0);
         assert_eq!(scheduler.stats().bytes, bound);
         scheduler.close("route");
+        assert_eq!(budget.snapshot().bytes, 0);
+    }
+    #[test]
+    fn refused_source_ack_funding_discards_the_new_lease_but_not_its_peer_or_slot() {
+        const POOL_BYTES: usize = 1 << 20;
+        let budget = Budget::new(POOL_BYTES, 2, 1);
+        let mut scheduler = Scheduler::new("boot".into(), Limits::default(), budget.clone());
+        scheduler.bind("route").unwrap();
+        scheduler.bind("peer").unwrap();
+        let mut peer = scheduler.submit("peer", open(), 0).unwrap();
+        scheduler.tick(0);
+        let reply = peer.try_take().unwrap().unwrap();
+        let value: Value = serde_json::from_slice(reply.bytes()).unwrap();
+        let peer_lease = value["body"]["sources"][0]["lease"].as_str().unwrap();
+        reply.flushed();
+        scheduler.tick(0);
+
+        let (finalization, body, mut ticket) = ready_open(&mut scheduler);
+        assert_eq!(scheduler.leases(), 2);
+        assert!(scheduler.unhanded.is_empty());
+        let mut encoded_allowance = 0;
+        drop(
+            reply::ok(&finalization.envelope.ticket, "boot", &body)
+                .encode_bounded(crate::limits::DATA_WIRE_BYTES, |capacity| {
+                    encoded_allowance = encoded_allowance.max(capacity);
+                    true
+                })
+                .unwrap(),
+        );
+        let ack_allowance = finalization
+            .source
+            .as_ref()
+            .unwrap()
+            .acknowledgement_bytes()
+            + 2 * std::mem::size_of::<Unhanded>();
+        // Encoding fits, but keeping the ack and its first vector slot is one byte short.
+        let pressure = budget
+            .reserve(
+                None,
+                POOL_BYTES - scheduler.stats().bytes - encoded_allowance - ack_allowance + 1,
+            )
+            .unwrap();
+        let encoding_peak = scheduler.stats().bytes + encoded_allowance;
+        scheduler.finish_success(finalization, body);
+        drop(pressure);
+
+        let reply = ticket.try_take().unwrap().unwrap();
+        let value: Value = serde_json::from_slice(reply.bytes()).unwrap();
+        assert_eq!(value["error"]["code"], "busy");
+        assert_eq!(value["error"]["execution"], "started");
+        assert!(scheduler.stats().peak_bytes >= encoding_peak);
+        assert!(scheduler.unhanded.is_empty());
+        assert_eq!(scheduler.acks.bytes(), 0);
+        assert_eq!(scheduler.leases(), 1);
+        assert_eq!(
+            scheduler.idle.bytes(),
+            scheduler.service.known_idle_state_bytes()
+        );
+        assert_eq!(scheduler.stats().jobs, 1);
+        assert_eq!(
+            budget.reserve(Some("route"), 0).err(),
+            Some(Fault::not_started("busy"))
+        );
+        reply.flushed();
+        scheduler.tick(0);
+        assert_eq!(scheduler.stats().jobs, 0);
+        assert_eq!(scheduler.stats().bytes, scheduler.idle.bytes());
+
+        let request = json!({"v":4,"op":"stream.append","ticket":"peer","instance":"boot",
+            "admission":"try_now","key":"key","generation":1,"source_version":1,
+            "lease":peer_lease,"base_revision":1,"base_bytes":"fn x(){}\n".len(),
+            "append":"","final":true});
+        let mut peer = scheduler
+            .submit("peer", serde_json::to_vec(&request).unwrap(), 0)
+            .unwrap();
+        scheduler.tick(0);
+        let reply = peer.try_take().unwrap().unwrap();
+        let value: Value = serde_json::from_slice(reply.bytes()).unwrap();
+        assert_eq!(value["body"]["sources"][0]["revision"], 2);
+        reply.flushed();
+        scheduler.tick(0);
+        assert_eq!(scheduler.leases(), 0);
+        scheduler.close("route");
+        scheduler.close("peer");
         assert_eq!(budget.snapshot().bytes, 0);
     }
     #[test]

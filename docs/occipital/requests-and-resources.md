@@ -69,7 +69,11 @@ The queued-job counter is a subset of unsettled jobs. Moving a request into prep
 
 Byte allowance can grow before allocation, shrink after objects are destroyed, or transfer to another owner in the same ledger. A transfer moves already-admitted bytes without first releasing and then reacquiring them. Physical job ownership does not transfer with those bytes.
 
-The scheduler keeps the request's correlation ticket, delivery sender and receipt in a common envelope. Its queued/running phase owns the remaining data: queued input and its credit, running SOURCE work and its funding, or a running `StyleWork` that owns the original credit itself. Consuming a phase returns the credit with its result or failure; there is no temporary empty request/job/credit combination to reconstruct. `Funding` keeps the decoded-input base and the amount transferred to persistent state alongside that same guard.
+The scheduler keeps the request's correlation ticket, delivery sender and receipt in a common envelope.
+A queued request holds its input and original `Credit`.
+When SOURCE preparation starts, `Funding` takes that credit and records the decoded-input base and the amount already transferred to retained state across SOURCE turns.
+STYLE passes the original credit directly to its work instead.
+On success or failure, finalization takes the original credit without the SOURCE accounting history.
 
 ### Moving work into retained state
 
@@ -77,7 +81,11 @@ A growing SOURCE operation can leave an idle parser checkpoint, binding strings 
 
 The scheduler compares the source service’s current persistent ownership with its existing idle-state credit. Net growth is transferred from the job that admitted it. The job records the transfer so subsequent absolute work-reservation callbacks do not charge those bytes a second time.
 
-This reconciliation also runs on failure. A failed preparation can destroy its parser work while leaving reusable vector capacity in a service table. Shrinking the request straight to a small error envelope would leave that surviving capacity unfunded. The scheduler first transfers its admitted persistent growth, then reduces the error delivery.
+This reconciliation also runs on failure.
+On preparation failure, the SOURCE service discards any affected parser work but can leave reusable vector capacity in its tables.
+If failure occurs after a job has passed to the scheduler, the scheduler discards it instead.
+In both cases, the scheduler reconciles the remaining state against the same request credit before reducing it to the error reply's capacity.
+There are no more SOURCE work-reservation callbacks for that request, so this transfer does not need the cumulative history.
 
 “Idle-state credit” does not mean every byte it pays for belongs to an idle parser. Route/binding metadata and slot capacity remain persistent service ownership while a parser state is temporarily moved into a busy job.
 
