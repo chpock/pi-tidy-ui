@@ -118,6 +118,39 @@ impl Job {
             result_bytes: 0,
         })
     }
+    fn charge(
+        &mut self,
+        bytes: usize,
+        reserve: &mut dyn FnMut(usize) -> bool,
+    ) -> Result<(), Fault> {
+        admit(&mut self.required, bytes, reserve)
+    }
+    fn member_grant<'a>(
+        &'a mut self,
+        peak: &'a mut usize,
+        reserve: &'a mut dyn FnMut(usize) -> bool,
+    ) -> impl FnMut(usize) -> bool + 'a {
+        work_grant(&mut self.required, peak, reserve)
+    }
+    fn register(&mut self, member: Pending) {
+        if let Some(wire) = &member.lease {
+            let internal = member
+                .work
+                .as_ref()
+                .and_then(Work::lease)
+                .expect("prepared stream has an engine lease");
+            self.affected.push(Authority {
+                wire: wire.clone(),
+                internal,
+            });
+        }
+        self.pending.push(member);
+    }
+    fn fail(&mut self, mut fault: Fault) -> Fault {
+        fault.started |= self.started();
+        self.failed = true;
+        fault
+    }
     fn advance(
         &mut self,
         engine: &mut Engine,
@@ -246,13 +279,11 @@ fn admit(
     *total = required;
     Ok(())
 }
-// Charge the gross replacement while the prior buffer is still alive. Deliberately
-// retain it in the Job high-water, even after persistent capacity is transferred.
+// Charge the gross replacement while the prior buffer is still alive.
 fn grow<T>(
     values: &mut Vec<T>,
     needed: usize,
-    total: &mut usize,
-    reserve: &mut dyn FnMut(usize) -> bool,
+    charge: impl FnOnce(usize) -> Result<(), Fault>,
 ) -> Result<(), Fault> {
     if needed > values.capacity() {
         let cap = needed
@@ -263,7 +294,7 @@ fn grow<T>(
                     .ok_or(Fault::not_started("data_limit"))?,
             )
             .max(4);
-        admit(total, units::<T>(cap)?, reserve)?;
+        charge(units::<T>(cap)?)?;
         values
             .try_reserve_exact(cap - values.len())
             .map_err(|_| Fault::not_started("data_limit"))?;
@@ -329,7 +360,9 @@ impl Service {
         let mut required = self.known_state_bytes();
         admit(&mut required, scope.len(), reserve)?;
         let needed = self.routes.len() + 1;
-        grow(&mut self.routes, needed, &mut required, reserve)?;
+        grow(&mut self.routes, needed, |bytes| {
+            admit(&mut required, bytes, reserve)
+        })?;
         self.routes.push(Route {
             name: scope.into(),
             incarnation: next,
@@ -449,7 +482,7 @@ impl Service {
             return Ok(Action::Immediate(SourceBody::Closed));
         }
         let mut job = Job::admit(scope, route, &operation, &self.engine, reserve)?;
-        let result = self.prepare(&mut job, operation, reserve);
+        let result = self.prepare(scope, &mut job, operation, reserve);
         if let Err(fault) = result {
             self.discard(job);
             return Err(fault);
@@ -458,6 +491,7 @@ impl Service {
     }
     fn prepare(
         &mut self,
+        scope: &str,
         job: &mut Job,
         operation: SourceOperation,
         reserve: &mut dyn FnMut(usize) -> bool,
@@ -465,7 +499,7 @@ impl Service {
         match operation {
             SourceOperation::Finite { sources, open } => {
                 for source in sources {
-                    self.prepare_member(job, source, open, reserve)?;
+                    self.prepare_member(scope, job, source, open, reserve)?;
                 }
             }
             SourceOperation::Append {
@@ -479,34 +513,26 @@ impl Service {
                 finalize,
             } => {
                 let i = self
-                    .binding(&job.scope, &lease)
+                    .binding(scope, &lease)
                     .ok_or(Fault::not_started("restart_required"))?;
                 let b = &self.bindings[i];
                 if b.key != key || b.generation != generation || source_version < b.source_version {
                     return Err(Fault::not_started("restart_required"));
                 }
                 let internal = b.internal;
-                admit(
-                    &mut job.required,
-                    add(key.capacity(), 2 * lease.capacity())?,
-                    reserve,
-                )?;
+                job.charge(add(key.capacity(), 2 * lease.capacity())?, reserve)?;
                 let mut peak = 0;
                 let work = self.engine.begin_append(
-                    &job.scope,
+                    scope,
                     &lease,
                     internal,
                     base_revision,
                     base_bytes,
                     append,
                     finalize,
-                    &mut work_grant(&mut job.required, &mut peak, reserve),
+                    &mut job.member_grant(&mut peak, reserve),
                 )?;
-                job.affected.push(Authority {
-                    wire: lease.clone(),
-                    internal,
-                });
-                job.pending.push(Pending {
+                job.register(Pending {
                     key,
                     generation,
                     source_version,
@@ -522,6 +548,7 @@ impl Service {
     }
     fn prepare_member(
         &mut self,
+        scope: &str,
         job: &mut Job,
         source: SourceInput,
         open: bool,
@@ -529,35 +556,33 @@ impl Service {
     ) -> Result<(), Fault> {
         // SourceInput keys transfer into Pending/result; reserve their still-live
         // capacity in addition to the already-decoded request.
-        admit(&mut job.required, source.key.capacity(), reserve)?;
+        job.charge(source.key.capacity(), reserve)?;
         let mut peak = 0;
         let (lease, work) = if open {
-            let strings = add(add(job.scope.len(), source.key.len())?, 3 * 64)?;
-            admit(&mut job.required, strings, reserve)?;
+            let strings = add(add(scope.len(), source.key.len())?, 3 * 64)?;
+            job.charge(strings, reserve)?;
             let wire = self.wire_lease()?;
             let work = self.engine.begin_open(
-                &job.scope,
+                scope,
                 &wire,
                 source.text,
                 &source.hint,
-                &mut work_grant(&mut job.required, &mut peak, reserve),
+                &mut job.member_grant(&mut peak, reserve),
             )?;
             let needed = self.bindings.len() + 1;
-            if let Err(fault) = grow(&mut self.bindings, needed, &mut job.required, reserve) {
+            if let Err(fault) = grow(&mut self.bindings, needed, |bytes| {
+                job.charge(bytes, reserve)
+            }) {
                 self.engine.discard(work);
                 return Err(fault);
             }
             let internal = work.lease().expect("open establishes an incarnation");
             self.bindings.push(Binding {
-                scope: job.scope.clone(),
+                scope: scope.into(),
                 wire: wire.clone(),
                 key: source.key.clone(),
                 generation: source.generation,
                 source_version: source.source_version,
-                internal,
-            });
-            job.affected.push(Authority {
-                wire: wire.clone(),
                 internal,
             });
             (Some(wire), work)
@@ -567,11 +592,11 @@ impl Service {
                 self.engine.begin_one_shot(
                     source.text,
                     &source.hint,
-                    &mut work_grant(&mut job.required, &mut peak, reserve),
+                    &mut job.member_grant(&mut peak, reserve),
                 )?,
             )
         };
-        job.pending.push(Pending {
+        job.register(Pending {
             key: source.key,
             generation: source.generation,
             source_version: source.source_version,
@@ -596,13 +621,8 @@ impl Service {
                 started: job.started(),
             });
         }
-        let result = self.step_inner(job, reserve);
-        if let Err(mut fault) = result {
-            fault.started |= job.started();
-            job.failed = true;
-            return Err(fault);
-        }
-        result
+        self.step_inner(job, reserve)
+            .map_err(|fault| job.fail(fault))
     }
     fn step_inner(
         &mut self,

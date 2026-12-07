@@ -333,6 +333,15 @@ fn route_close_rebind_invalidates_old_finite_jobs_and_preserves_new_authority() 
         service.step(&mut not_started, &mut |_| true).err().unwrap(),
         Fault::not_started("scope_gone")
     );
+    assert_eq!(
+        service
+            .step(&mut not_started, &mut |_| panic!(
+                "failed job must not reserve"
+            ))
+            .err()
+            .unwrap(),
+        Fault::not_started("job_complete")
+    );
     let new = open(&mut service, "same", "new\n");
     service.discard(not_started);
     assert_eq!(service.leases(), 1);
@@ -349,6 +358,13 @@ fn route_close_rebind_invalidates_old_finite_jobs_and_preserves_new_authority() 
     assert_eq!(
         service.step(&mut started, &mut |_| true).err().unwrap(),
         Fault::started("scope_gone")
+    );
+    assert_eq!(
+        service
+            .step(&mut started, &mut |_| panic!("failed job must not reserve"))
+            .err()
+            .unwrap(),
+        Fault::started("job_complete")
     );
     service.discard(started);
     closed(&mut service, "r", close(&new));
@@ -638,6 +654,51 @@ fn each_start_reservation_denial_rolls_back_without_parsing_or_retiring_unrelate
     let work = job_start(&mut worker, "r", append(&keep, "x\n", false, 1));
     drive(&mut worker, work, &mut |_| true);
     writeln!(std::io::stdout(),"all{} open start reservation boundaries reject before parsing and clean up; later finite-member preparation denial preserves unrelated lease",grants.len()).unwrap();
+}
+#[test]
+fn denied_append_preparation_preserves_the_acknowledged_stream() {
+    let initial_text = "fn f() {}\n";
+    let appended = "fn g() {}\n";
+    let mut probe = service(Limits::default());
+    let original = open(&mut probe, "k", initial_text);
+    let mut grants = 0;
+    let work = job(
+        &mut probe,
+        "r",
+        append(&original, appended, false, 1),
+        &mut |_| {
+            grants += 1;
+            true
+        },
+    );
+    assert!(grants > 0);
+    probe.discard(work);
+
+    for denied in 0..grants {
+        let mut worker = service(Limits::default());
+        let original = open(&mut worker, "k", initial_text);
+        let retained = worker.known_idle_state_bytes();
+        let request = append(&original, appended, false, 1);
+        let mut calls = 0;
+        let result = worker.start("r", decode(request.clone()), &mut |_| {
+            let allowed = calls != denied;
+            calls += 1;
+            allowed
+        });
+        assert_eq!(result.err(), Some(Fault::not_started("data_limit")));
+        assert_eq!(calls, denied + 1);
+        assert_eq!(worker.leases(), 1);
+        assert_eq!(worker.known_idle_state_bytes(), retained);
+
+        let work = job_start(&mut worker, "r", request);
+        let (result, work) = drive(&mut worker, work, &mut |_| true);
+        let result = &result["sources"][0];
+        assert_eq!(result["lease"], original["lease"]);
+        assert_eq!(result["revision"], 2);
+        assert_source(result, &format!("{initial_text}{appended}"), false);
+        worker.discard(work);
+        assert_eq!(worker.leases(), 0);
+    }
 }
 #[test]
 fn refused_open_after_full_binding_capacity_retains_no_unfunded_persistent_growth() {

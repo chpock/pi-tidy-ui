@@ -29,7 +29,13 @@ Engine slot-capacity growth is a separate private admission operation, entered o
 
 Thus an unknown syntax in a later member is discovered before parsing an earlier member. This is a preparation property, not a guarantee that every possible batch failure is `not_started`: parser errors and output-growth failures can occur after execution begins.
 
-Preparation creates pending work for the batch in input order. `Service::prepare_member` keeps finite/open work creation, binding installation and rollback together; append retains its distinct binding/version checks. `Job` owns the batch cursor, cumulative allowance, ready results and affected external/internal lease pairs. `Service` keeps route identity and performs binding reconciliation, pruning and retirement.
+Preparation creates pending work for the batch in input order.
+`Service` creates parser work, installs new bindings and rolls back failed preparation.
+An append must pass the existing binding and version checks before preparation can proceed.
+`Job` updates its cumulative allowance for the charges requested by `Service` and the parser engine.
+After preparation succeeds, `Job` registers each member together with any affected external/internal lease pair.
+`Job` owns the batch cursor and ready results.
+`Service` owns the route and binding tables and performs binding reconciliation, pruning and retirement.
 
 The service subsequently validates the route and lets `Job::advance` run one current member against the borrowed engine. A finished member supplies its identity and chunk; the service updates or removes its binding before `Job::record` accounts and retains that result. Completed member results remain in the job while the next member runs. Their context-word and decoded-result charges reduce the remaining allowance for later members. No parser state moves across workers, and this division introduces no additional owned buffer or charged field.
 
@@ -166,7 +172,10 @@ Finalization removes its engine slot and service binding.
 
 `stream.close` removes a binding only when the route, lease, key and generation match. A missing or nonmatching binding still receives the closed response without closing somebody else’s continuation. Close is cleanup, not proof that earlier work never executed.
 
-Errors and cancellation use `source/service.rs::discard`, not merely a Rust destructor for the job. The service records affected external/internal lease pairs separately from pending work so it can retire a continuation even after parsing finished and its reply is waiting for delivery. The scheduler’s [delivery ownership](requests-and-resources.md) prevents a later append from overtaking that decision.
+Errors and cancellation use `Service::discard`, not merely a Rust destructor for the job.
+`Job` retains affected external/internal lease pairs separately from pending work.
+`Service::discard` can therefore retire a continuation even after parsing has finished and its reply is waiting for delivery.
+The scheduler’s [delivery ownership](requests-and-resources.md) prevents a later append from overtaking that decision.
 
 Expiry is the earlier of the idle-progress deadline and the absolute age deadline. Source progress can extend the former but never the latter. Busy markers retain expiry too; queueing or executing an append does not suspend the lifetime bound.
 
