@@ -102,6 +102,8 @@ struct Stack {
     header_cap: usize,
 }
 impl Stack {
+    const MAX_DEPTH: usize = 256;
+
     fn new() -> Self {
         Self {
             native: ScopeStack::new(),
@@ -143,6 +145,15 @@ impl Stack {
             header_cap: self.count,
         })
     }
+    fn portable_path<'a>(&self, words: &'a mut [u32; Self::MAX_DEPTH]) -> Result<&'a [u32], Fault> {
+        let words = &mut words[..self.native.len()];
+        for (word, scope) in words.iter_mut().zip(self.native.as_slice()) {
+            *word = ScopeId::from_scope(*scope)
+                .ok_or(Fault::started("vocabulary_mismatch"))?
+                .get();
+        }
+        Ok(words)
+    }
     fn apply(
         &mut self,
         op: &ScopeStackOp,
@@ -155,14 +166,14 @@ impl Stack {
                 if ScopeId::from_scope(*scope).is_none() {
                     return Err(Fault::started("vocabulary_mismatch"));
                 }
-                if self.native.len() == 256 {
+                if self.native.len() == Self::MAX_DEPTH {
                     return Err(Fault::started("scope_limit"));
                 }
                 let needed = self.native.len() + 1;
                 grow(&mut self.native.scopes, needed, b, reserve)?;
             }
             ScopeStackOp::Clear(amount) => {
-                if self.count == 256 {
+                if self.count == Self::MAX_DEPTH {
                     return Err(Fault::started("scope_limit"));
                 }
                 grow(&mut self.cleared, self.count + 1, b, reserve)?;
@@ -188,7 +199,7 @@ impl Stack {
                     return Err(Fault::started("parser_error"));
                 }
                 let needed = self.native.len() + self.cleared[self.count - 1].0;
-                if needed > 256 {
+                if needed > Self::MAX_DEPTH {
                     return Err(Fault::started("scope_limit"));
                 }
                 grow(&mut self.native.scopes, needed, b, reserve)?;
@@ -218,6 +229,10 @@ impl Window {
             + self.runs.capacity() * 8
     }
 }
+struct EncodedSpans {
+    contexts: Vec<Vec<u32>>,
+    runs: Vec<[u32; 2]>,
+}
 struct Emitter {
     window: Window,
     rows: Vec<Vec<u32>>,
@@ -243,6 +258,11 @@ impl Default for Emitter {
     }
 }
 impl Emitter {
+    fn limit_result(&mut self, words: usize, decoded_bytes: usize) {
+        self.max_words = crate::limits::CONTEXT_WORDS - words;
+        self.max_decoded_bytes =
+            crate::limits::DECODED_BYTES - crate::limits::SOURCE_BODY_UNITS - decoded_bytes;
+    }
     fn charge_result(&mut self, words: usize, bytes: usize) -> Result<(), Fault> {
         let words = self
             .words
@@ -381,13 +401,8 @@ impl Emitter {
         if length == 0 {
             return Ok(());
         }
-        let mut words = [0; 256];
-        for (word, scope) in words.iter_mut().zip(stack.native.as_slice()) {
-            *word = ScopeId::from_scope(*scope)
-                .ok_or(Fault::started("vocabulary_mismatch"))?
-                .get();
-        }
-        let id = self.context(&words[..stack.native.len()], b, reserve)?;
+        let mut words = [0; Stack::MAX_DEPTH];
+        let id = self.context(stack.portable_path(&mut words)?, b, reserve)?;
         self.span(length, id, cap, b, reserve)
     }
     fn emit_window(
@@ -407,6 +422,12 @@ impl Emitter {
         }
         b.release(ids.capacity() * 4);
         Ok(())
+    }
+    fn take_result(&mut self) -> EncodedSpans {
+        EncodedSpans {
+            contexts: std::mem::take(&mut self.rows),
+            runs: std::mem::take(&mut self.window.runs),
+        }
     }
     fn into_window(self, b: &mut Budget) -> Window {
         b.release(
@@ -635,6 +656,87 @@ impl Work {
             reserve,
         )
     }
+    fn advance(
+        &mut self,
+        limits: &Limits,
+        syntaxes: &SyntaxSet,
+        reserve: &mut dyn FnMut(usize) -> bool,
+    ) -> Result<bool, Fault> {
+        if self.done {
+            return Ok(true);
+        }
+        if self.input.is_empty() {
+            self.emit_tail(limits, reserve)?;
+            self.started = true;
+            self.done = true;
+            return Ok(true);
+        }
+        let start = std::time::Instant::now();
+        let mut lines = 0;
+        let mut processed = 0;
+        while self.cursor < self.input.len() {
+            let remaining = &self.input[self.cursor..];
+            let length = remaining.find('\n').map_or(remaining.len(), |i| i + 1);
+            let size = self.state.tail.len() + length;
+            if lines > 0
+                && (lines >= 64
+                    || processed + size > 64 << 10
+                    || start.elapsed().as_millis() >= limits.quantum_ms as u128)
+            {
+                return Ok(false);
+            }
+            if remaining[..length].ends_with('\n') {
+                self.commit_line(length, limits, syntaxes, reserve)?;
+            } else {
+                self.update_tail(length, limits, syntaxes, reserve)?;
+            }
+            self.started = true;
+            self.cursor += length;
+            lines += 1;
+            processed += size;
+        }
+        self.done = true;
+        Ok(true)
+    }
+    fn fail(&mut self, mut fault: Fault) -> Fault {
+        self.failed = true;
+        fault.started = self.started;
+        fault
+    }
+    fn seal(&mut self, now_ms: u64) -> SourceChunk {
+        self.state.total += self.input.len() as u32;
+        self.state.revision += 1;
+        if !self.input.is_empty() {
+            self.state.progress_ms = now_ms;
+        }
+        let EncodedSpans { contexts, runs } = self.output.take_result();
+        SourceChunk {
+            revision: self.state.revision,
+            source_bytes: self.state.total,
+            committed_bytes: if self.finalize {
+                self.state.total
+            } else {
+                self.state.committed
+            },
+            replace_from: self.replace_from,
+            contexts,
+            runs,
+            counters: self.counters.clone(),
+        }
+    }
+    fn fund_handoff(
+        &mut self,
+        remaining_state_bytes: Option<usize>,
+        reserve: &mut dyn FnMut(usize) -> bool,
+    ) -> Result<(), Fault> {
+        if remaining_state_bytes.is_none_or(|remaining| self.state.known_bytes() > remaining) {
+            return Err(Fault::started("state_limit"));
+        }
+        // The checkpoint's buffers are already funded by this work.
+        self.budget
+            .add(size_of::<State>(), reserve)
+            .map_err(|_| Fault::started("data_limit"))
+    }
     pub fn started(&self) -> bool {
         self.started
     }
@@ -655,9 +757,7 @@ impl Work {
     }
     /// Earlier batch members retain their result policy charge until settlement.
     pub(crate) fn limit_result(&mut self, words: usize, decoded_bytes: usize) {
-        self.output.max_words = crate::limits::CONTEXT_WORDS - words;
-        self.output.max_decoded_bytes =
-            crate::limits::DECODED_BYTES - crate::limits::SOURCE_BODY_UNITS - decoded_bytes;
+        self.output.limit_result(words, decoded_bytes);
     }
 }
 /// Idle state uses the existing separate state-pool guard. A request reservation
@@ -1018,72 +1118,11 @@ impl Engine {
                 started: work.started,
             });
         }
-        let result = self.step_inner(work, reserve);
-        if let Err(mut fault) = result {
-            self.retire(work);
-            work.failed = true;
-            fault.started = work.started;
-            return Err(fault);
-        }
-        result
-    }
-    fn step_inner(
-        &self,
-        w: &mut Work,
-        reserve: &mut dyn FnMut(usize) -> bool,
-    ) -> Result<bool, Fault> {
-        if w.done {
-            return Ok(true);
-        }
-        if w.input.is_empty() {
-            w.emit_tail(&self.limits, reserve)?;
-            w.started = true;
-            w.done = true;
-            return Ok(true);
-        }
-        let start = std::time::Instant::now();
-        let mut lines = 0;
-        let mut processed = 0;
-        while w.cursor < w.input.len() {
-            let remaining = &w.input[w.cursor..];
-            let length = remaining.find('\n').map_or(remaining.len(), |i| i + 1);
-            let size = w.state.tail.len() + length;
-            if lines > 0
-                && (lines >= 64
-                    || processed + size > 64 << 10
-                    || start.elapsed().as_millis() >= self.limits.quantum_ms as u128)
-            {
-                return Ok(false);
-            }
-            if remaining[..length].ends_with('\n') {
-                w.commit_line(length, &self.limits, self.syntaxes, reserve)?;
-            } else {
-                w.update_tail(length, &self.limits, self.syntaxes, reserve)?;
-            }
-            w.started = true;
-            w.cursor += length;
-            lines += 1;
-            processed += size;
-        }
-        w.done = true;
-        Ok(true)
-    }
-    fn fund_handoff(
-        &self,
-        state: &State,
-        budget: &mut Budget,
-        reserve: &mut dyn FnMut(usize) -> bool,
-    ) -> Result<(), Fault> {
-        if self
-            .retained_state_bytes()
-            .checked_add(state.known_bytes())
-            .is_none_or(|n| n > self.limits.state_pool_bytes)
-        {
-            return Err(Fault::started("state_limit"));
-        }
-        budget
-            .add(size_of::<State>(), reserve)
-            .map_err(|_| Fault::started("data_limit"))
+        work.advance(&self.limits, self.syntaxes, reserve)
+            .map_err(|fault| {
+                self.retire(work);
+                work.fail(fault)
+            })
     }
     pub fn finish(
         &mut self,
@@ -1098,32 +1137,20 @@ impl Engine {
             self.discard(w);
             return Err(fault);
         }
-        w.state.total += w.input.len() as u32;
-        w.state.revision += 1;
-        if !w.input.is_empty() {
-            w.state.progress_ms = self.now_ms;
-        }
-        let chunk = SourceChunk {
-            revision: w.state.revision,
-            source_bytes: w.state.total,
-            committed_bytes: if w.finalize {
-                w.state.total
-            } else {
-                w.state.committed
-            },
-            replace_from: w.replace_from,
-            contexts: std::mem::take(&mut w.output.rows),
-            runs: std::mem::take(&mut w.output.window.runs),
-            counters: w.counters.clone(),
-        };
-        if let Some(continuation) = &w.continuation {
+        let chunk = w.seal(self.now_ms);
+        if w.continuation.is_some() {
             if w.finalize {
                 self.retire(&w);
             } else {
-                if let Err(fault) = self.fund_handoff(&w.state, &mut w.budget, reserve) {
+                let remaining = self
+                    .limits
+                    .state_pool_bytes
+                    .checked_sub(self.retained_state_bytes());
+                if let Err(fault) = w.fund_handoff(remaining, reserve) {
                     self.retire(&w);
                     return Err(fault);
                 }
+                let continuation = w.continuation.as_ref().unwrap();
                 let index = self
                     .position(&continuation.owner, &continuation.key)
                     .unwrap();

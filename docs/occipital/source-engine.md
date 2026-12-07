@@ -92,7 +92,12 @@ Within admitted input, bytes after a classified line prefix retain explicit uncl
 
 A **checkpoint** is the retained parser state and scope stack after completed lines. An ordinary unterminated line is a **provisional tail**: its current bytes are parsed using a clone of that checkpoint, so later appended text can change the interpretation of the whole unfinished line.
 
-`Engine` keeps active-lease checks, clock/slot authority and the cooperative line/byte/time quantum. Private `Work::commit_line` and `Work::update_tail` keep each complete-line or provisional/frozen-tail mutation together with its emissions, parser counters and allocation releases. They receive the already-selected input length and borrow that slice inside `Work`; no source copy, extra owner or persistent field is needed. Shared `Work::emit_tail` emits the retained window and unclassified suffix for both a tail update and empty input, without invoking the parser. `Work` also initializes its own operation fields, while engine admission and final retained-state handoff remain separate.
+`Engine` checks that the operation is still active and supplies the current limits.
+`Work` advances its cursor for one cooperative line/byte/time quantum using those limits.
+`Work::commit_line` and `Work::update_tail` keep each complete-line or provisional/frozen-tail mutation together with its emissions, parser counters and allocation releases.
+They receive the already-selected input length and borrow that slice inside `Work`.
+`Work::emit_tail` emits the retained window and unclassified suffix for both a tail update and empty input, without invoking the parser.
+`Engine` keeps the clock used for stream expiry and source-progress timestamps, and it owns the slot table.
 
 `source/engine.rs::State` therefore keeps distinct values for:
 
@@ -137,7 +142,11 @@ Zero-length spans produce no range, but their operations still run. Multiple ope
 
 The stack wrapper handles push/pop and Syntect clear/restore behavior. Clearing scopes can retain a saved stack for a later restore, so its allocation accounting includes saved stacks and their headers as well as the currently visible stack. Restoring without a corresponding clear is an error. Pushed native scopes must be representable by the trusted vocabulary.
 
-For each positive parsed span, the emitter converts the complete native scope stack into portable vocabulary IDs. It deduplicates equal paths using a hash index with exact path comparison; hash equality alone is not identity. New paths receive reply-local context IDs in discovery order. Their encoded rows reuse the common prefix of the preceding dictionary row, without creating a persistent dictionary shared with the consumer. Private emitter index growth keeps gross replacement funding and rehashing together; context/result limits are checked before that operation, and row/path allocation follows it.
+For each positive parsed span, `Stack` converts its complete native scope stack into portable vocabulary IDs in the emitter's fixed scratch buffer.
+The emitter deduplicates equal paths using a hash index with exact path comparison; hash equality alone is not identity.
+New paths receive reply-local context IDs in discovery order.
+Their encoded rows reuse the common prefix of the preceding dictionary row, without creating a persistent dictionary shared with the consumer.
+Private emitter index growth keeps gross replacement funding and rehashing together; context/result limits are checked before that operation, and row/path allocation follows it.
 
 Adjacent spans with the same context ID merge. Different contexts remain distinct even if a particular theme would assign them equal colors. SOURCE does not resolve colors.
 
@@ -147,7 +156,13 @@ A retained tail window stores complete paths and runs. When reused, it is insert
 
 ## Completion, discard and expiry
 
-Finishing accepted work updates total bytes and revision. Nonempty appended input updates source-progress time; empty input does not. A nonfinal operation returns the parser state to an idle slot. `Engine::fund_handoff` checks the retained-state pool and funds the retained header before that slot assignment. Funding borrows the existing state and budget; `finish` retains ownership of `Work` and the extracted result until assignment or failure, keeping their cleanup in the same finalization scope. Finalization removes its engine slot and service binding.
+When `Work` assembles a result, it updates total bytes and revision.
+Nonempty appended input updates source-progress time; empty input does not.
+For a nonfinal operation, `Engine` supplies the remaining capacity in the retained-state pool.
+`Work` checks that the complete checkpoint fits before charging the request budget for the new checkpoint header.
+`Engine::finish` keeps `Work` and the extracted result alive until slot assignment or failure.
+On success it returns the parser state to an idle slot; on refusal it retires the matching slot.
+Finalization removes its engine slot and service binding.
 
 `stream.close` removes a binding only when the route, lease, key and generation match. A missing or nonmatching binding still receives the closed response without closing somebody else’s continuation. Close is cleanup, not proof that earlier work never executed.
 

@@ -914,6 +914,31 @@ fn elapsed_quantum_yields_only_between_complete_lines() {
 }
 
 #[test]
+fn line_quantum_yields_only_above_sixty_four_lines() {
+    let mut engine = Engine::new(Limits {
+        quantum_ms: u64::MAX,
+        ..Limits::default()
+    });
+    for (lines, completes_in_one_step) in [(64, true), (65, false)] {
+        let text = "x\n".repeat(lines);
+        let mut work = engine
+            .begin_one_shot(text.clone(), &hint("text"), &mut |_| true)
+            .unwrap();
+        assert_eq!(
+            engine.step(&mut work, &mut |_| true).unwrap(),
+            completes_in_one_step
+        );
+        if !completes_in_one_step {
+            assert!(engine.step(&mut work, &mut |_| true).unwrap());
+        }
+        let chunk = engine.finish(work, &mut |_| true).unwrap();
+        assert_eq!(chunk.counters.committed_line_calls, lines as u64);
+        assert_eq!(chunk.counters.committed_line_bytes, text.len() as u64);
+        assert_eq!(spans(&chunk, &text), oracle(&text, "Plain Text", 65536));
+    }
+}
+
+#[test]
 fn busy_expiry_and_partially_advanced_append_cannot_recreate_a_retired_lease() {
     let mut engine = Engine::new(Limits::default());
     let mut busy = engine
