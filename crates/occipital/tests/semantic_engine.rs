@@ -756,6 +756,99 @@ fn completed_stale_work_cannot_finish_or_discard_a_successor_and_age_is_absolute
 }
 
 #[test]
+fn current_unfinished_work_is_retired_without_checkpoint_funding() {
+    for started in [false, true] {
+        let mut engine = Engine::new(Limits {
+            quantum_ms: u64::MAX,
+            ..Limits::default()
+        });
+        let mut incomplete = engine
+            .begin_open(
+                "first",
+                "same",
+                "line\n".repeat(65),
+                &hint("text"),
+                &mut |_| true,
+            )
+            .unwrap();
+        let lease = incomplete.lease().unwrap();
+        let peer = engine
+            .begin_open("peer", "same", "peer\n".into(), &hint("text"), &mut |_| {
+                true
+            })
+            .unwrap();
+        let peer_lease = peer.lease().unwrap();
+        if started {
+            assert!(!engine.step(&mut incomplete, &mut |_| true).unwrap());
+        }
+        assert_eq!(
+            engine
+                .finish(incomplete, &mut |_| panic!(
+                    "unfinished work must not fund a checkpoint"
+                ))
+                .unwrap_err(),
+            Fault {
+                code: "scope_gone",
+                started
+            }
+        );
+        assert!(!engine.contains("first", "same", lease));
+        assert_eq!(engine.leases(), 1);
+        assert_eq!(execute(&mut engine, peer).0.source_bytes, 5);
+        assert!(engine.close("peer", "same", peer_lease));
+        assert_eq!(engine.retained_state_bytes(), 0);
+    }
+}
+
+#[test]
+fn running_source_reacquires_its_slot_after_an_earlier_record_is_removed() {
+    let mut engine = Engine::new(Limits {
+        quantum_ms: u64::MAX,
+        ..Limits::default()
+    });
+    let earlier = engine
+        .begin_open("earlier", "key", "old\n".into(), &hint("text"), &mut |_| {
+            true
+        })
+        .unwrap();
+    let earlier_lease = earlier.lease().unwrap();
+    execute(&mut engine, earlier);
+    let text = "line\n".repeat(65);
+    let mut work = engine
+        .begin_open("current", "key", text.clone(), &hint("text"), &mut |_| true)
+        .unwrap();
+    let lease = work.lease().unwrap();
+    assert!(!engine.step(&mut work, &mut |_| true).unwrap());
+    assert!(engine.close("earlier", "key", earlier_lease));
+    let peer = engine
+        .begin_open("peer", "key", "peer\n".into(), &hint("text"), &mut |_| true)
+        .unwrap();
+    let peer_lease = peer.lease().unwrap();
+    let chunk = execute(&mut engine, work).0;
+    assert_eq!(chunk.source_bytes as usize, text.len());
+    assert_eq!(chunk.counters.committed_line_calls, 65);
+    let finalize = engine
+        .begin_append(
+            "current",
+            "key",
+            lease,
+            chunk.revision,
+            chunk.source_bytes,
+            String::new(),
+            true,
+            &mut |_| true,
+        )
+        .unwrap();
+    let complete = execute(&mut engine, finalize).0;
+    assert_eq!(complete.source_bytes, chunk.source_bytes);
+    assert_eq!(complete.counters.committed_line_calls, 0);
+    assert_eq!(engine.leases(), 1);
+    assert_eq!(execute(&mut engine, peer).0.source_bytes, 5);
+    assert!(engine.close("peer", "key", peer_lease));
+    assert_eq!(engine.retained_state_bytes(), 0);
+}
+
+#[test]
 fn completed_sides_never_share_parser_state() {
     let mut engine = Engine::new(Limits::default());
     for text in ["/* unclosed\n", "const value = 1;\n"] {

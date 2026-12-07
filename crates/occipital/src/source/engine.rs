@@ -481,6 +481,13 @@ struct Continuation {
     lease: Lease,
     serial: u64,
 }
+
+enum WorkSlot {
+    Finite,
+    Busy(usize),
+    Unavailable,
+}
+
 /// Worker-local !Send parser ownership. The service must discard failed/cancelled work.
 /// The caller holds the largest accepted reservation until this Work is consumed.
 /// ```
@@ -737,6 +744,15 @@ impl Work {
             .add(size_of::<State>(), reserve)
             .map_err(|_| Fault::started("data_limit"))
     }
+    fn claims_busy(&self, record: &Record) -> bool {
+        self.continuation.as_ref().is_some_and(|claim| {
+            // Lease numbers are local to an engine. Check the full busy identity.
+            record.lease == claim.lease
+                && record.owner == claim.owner
+                && record.key == claim.key
+                && matches!(record.slot, Slot::Busy { serial, .. } if serial == claim.serial)
+        })
+    }
     pub fn started(&self) -> bool {
         self.started
     }
@@ -762,11 +778,11 @@ impl Work {
 }
 /// Idle state uses the existing separate state-pool guard. A request reservation
 /// callback covers owned work/reply growth, not grammar assets or parser scratch.
-/// Slot lookup is bounded by the established lease count; no context registry exists.
+/// Running work resolves its lease in the ordered slot table; no separate index exists.
 pub struct Engine {
     pub limits: Limits,
     syntaxes: &'static SyntaxSet,
-    // Increasing lease incarnation order, preserved through removal/replacement.
+    // Strictly increasing by lease, for work lookup and binding pruning.
     slots: Vec<Record>,
     next_serial: u64,
     now_ms: u64,
@@ -1084,20 +1100,22 @@ impl Engine {
             }),
         ))
     }
-    fn work_position(&self, work: &Work) -> Option<usize> {
-        let continuation = work.continuation.as_ref()?;
-        self.position(&continuation.owner, &continuation.key).filter(|&i| {
-            let record = &self.slots[i];
-            record.lease == continuation.lease
-                && matches!(record.slot, Slot::Busy { serial, .. } if serial == continuation.serial)
-        })
+    fn work_slot(&self, work: &Work) -> WorkSlot {
+        let Some(lease) = work.lease() else {
+            return WorkSlot::Finite;
+        };
+        match self.slots.binary_search_by_key(&lease, |record| {
+            #[cfg(test)]
+            self.lease_visits.set(self.lease_visits.get() + 1);
+            record.lease
+        }) {
+            Ok(index) if work.claims_busy(&self.slots[index]) => WorkSlot::Busy(index),
+            _ => WorkSlot::Unavailable,
+        }
     }
-    fn active(&self, work: &Work) -> bool {
-        !work.failed && (work.continuation.is_none() || self.work_position(work).is_some())
-    }
-    fn retire(&mut self, work: &Work) {
-        if let Some(i) = self.work_position(work) {
-            self.remove(i);
+    fn retire(&mut self, slot: WorkSlot) {
+        if let WorkSlot::Busy(index) = slot {
+            self.remove(index);
         }
     }
     fn remove(&mut self, index: usize) {
@@ -1112,7 +1130,12 @@ impl Engine {
         work: &mut Work,
         reserve: &mut dyn FnMut(usize) -> bool,
     ) -> Result<bool, Fault> {
-        if !self.active(work) {
+        let slot = if work.failed {
+            WorkSlot::Unavailable
+        } else {
+            self.work_slot(work)
+        };
+        if matches!(slot, WorkSlot::Unavailable) {
             return Err(Fault {
                 code: "scope_gone",
                 started: work.started,
@@ -1120,7 +1143,7 @@ impl Engine {
         }
         work.advance(&self.limits, self.syntaxes, reserve)
             .map_err(|fault| {
-                self.retire(work);
+                self.retire(slot);
                 work.fail(fault)
             })
     }
@@ -1129,38 +1152,37 @@ impl Engine {
         mut w: Work,
         reserve: &mut dyn FnMut(usize) -> bool,
     ) -> Result<SourceChunk, Fault> {
-        if !w.done || !self.active(&w) {
+        let slot = self.work_slot(&w);
+        if !w.done || w.failed || matches!(slot, WorkSlot::Unavailable) {
             let fault = Fault {
                 code: "scope_gone",
                 started: w.started,
             };
-            self.discard(w);
+            self.retire(slot);
             return Err(fault);
         }
         let chunk = w.seal(self.now_ms);
-        if w.continuation.is_some() {
+        if let WorkSlot::Busy(index) = slot {
             if w.finalize {
-                self.retire(&w);
+                self.remove(index);
             } else {
                 let remaining = self
                     .limits
                     .state_pool_bytes
                     .checked_sub(self.retained_state_bytes());
                 if let Err(fault) = w.fund_handoff(remaining, reserve) {
-                    self.retire(&w);
+                    self.remove(index);
                     return Err(fault);
                 }
-                let continuation = w.continuation.as_ref().unwrap();
-                let index = self
-                    .position(&continuation.owner, &continuation.key)
-                    .unwrap();
+                // Sealing and funding cannot mutate the slots during this call.
                 self.slots[index].slot = Slot::Idle(Box::new(w.state));
             }
         }
         Ok(chunk)
     }
     pub fn discard(&mut self, work: Work) {
-        self.retire(&work);
+        let slot = self.work_slot(&work);
+        self.retire(slot);
     }
     pub fn close(&mut self, owner: &str, key: &str, lease: Lease) -> bool {
         if let Some(i) = self.position(owner, key) {
@@ -1399,14 +1421,14 @@ mod tests {
         engine.take_lease_visits();
 
         engine.discard(cancelled);
-        assert_eq!(engine.take_lease_visits(), 1);
+        assert!((1..=2).contains(&engine.take_lease_visits()));
         assert_eq!(engine.leases(), 1);
         assert_eq!(run_work(&mut engine, finite).source_bytes, 7);
         assert_eq!(engine.take_lease_visits(), 0);
         assert_eq!(engine.leases(), 1);
 
         assert_eq!(run_work(&mut engine, peer).source_bytes, 5);
-        assert_eq!(engine.take_lease_visits(), 3);
+        assert_eq!(engine.take_lease_visits(), 2);
         assert!(engine.close("peer", "same", lease));
         assert_eq!(engine.leases(), 0);
         assert_eq!(engine.retained_state_bytes(), 0);

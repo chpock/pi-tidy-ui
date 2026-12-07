@@ -19,7 +19,13 @@ The service uses the external lease string as the engine key. It does not use th
 
 Append first locates the binding within the requesting route. It requires the same caller key/generation and a source version no older than the binding’s current version. The engine then requires the matching internal lease, an idle slot and the exact acknowledged revision and byte count. A matching key alone cannot recover lost parser state.
 
-An idle engine slot owns its checkpoint. Starting an append moves that state into worker-local `Work` and leaves a busy marker containing the operation serial and expiry. Private `Engine::work_position` shares the owner/key, lease and busy-serial match used by active-work checking and retirement. The active check additionally rejects failed work; retirement remains available independently of that flag. One-shot work needs no slot lookup. Completion first validates active work and retains its existing final slot lookup after handoff funding. Old work cannot publish into or remove a newer incarnation merely because a key happens to match.
+An idle engine slot owns its checkpoint.
+Starting an append moves that state into worker-local `Work` and leaves a busy marker containing the operation serial and expiry.
+`Engine` locates the candidate in its lease-ordered table, and `Work` checks the complete busy identity: owner, key, lease and operation serial.
+A resolved position is valid only within the current engine call; another call can remove or shift entries.
+The active check also rejects failed work, while retirement can still remove a matching slot.
+One-shot work needs no slot lookup.
+Old work cannot publish into or remove a newer incarnation merely because a key happens to match.
 
 Engine slot-capacity growth is a separate private admission operation, entered only for a new owner/key position. It checks the retained-state pool and funds gross replacement capacity before allocating the vector; old capacity remains owned during that overlap. Replacing an existing engine slot does not trigger this growth path.
 
@@ -167,7 +173,8 @@ Nonempty appended input updates source-progress time; empty input does not.
 For a nonfinal operation, `Engine` supplies the remaining capacity in the retained-state pool.
 `Work` checks that the complete checkpoint fits before charging the request budget for the new checkpoint header.
 `Engine::finish` keeps `Work` and the extracted result alive until slot assignment or failure.
-On success it returns the parser state to an idle slot; on refusal it retires the matching slot.
+On success it returns the parser state to the validated slot only after handoff funding; on refusal it retires that slot.
+Neither result assembly nor funding can change the slot table, so this does not need a second lookup.
 Finalization removes its engine slot and service binding.
 
 `stream.close` removes a binding only when the route, lease, key and generation match. A missing or nonmatching binding still receives the closed response without closing somebody else’s continuation. Close is cleanup, not proof that earlier work never executed.
