@@ -8,8 +8,9 @@ This chapter follows those transitions. The [protocol reference](protocol.md) ow
 
 Consider a valid `stream.open` on an already-bound route:
 
-1. The transport supplies a complete application body through `runtime::Route::receive`, implemented in `runtime/pool.rs`.
-2. `runtime/ingress.rs` uses the borrowed header probe from `protocol/probe.rs` and selects the DATA lane.
+1. The transport inspects the complete application body with the bounded probe from `protocol/probe.rs`.
+   It passes the original bytes and the routing observation together to `Route`.
+2. `runtime/ingress.rs` uses that observation to select the DATA lane.
 3. `runtime/scheduler.rs` reserves a physical route job and decoding allowance. `runtime/request.rs` and `source/request.rs` validate the complete operation before allocating its owned source payload.
 4. The route submits the owned request to its assigned parser worker. The worker places it in that route’s queue.
 5. When the route receives a turn, the scheduler passes only the validated `SourceOperation` to `source/service.rs`, which prepares a job and creates its continuation binding. Correlation/admission metadata and request credit remain caller responsibilities; parser state remains worker-local.
@@ -22,11 +23,18 @@ A finite `highlight` follows the same request and delivery path without leaving 
 
 ## Routing is not authoritative validation
 
-The routing probe in `protocol/probe.rs` answers a deliberately small question: which operation and correlation ticket does this body appear to contain? It borrows raw JSON values rather than constructing a general JSON tree or materializing source text. It handles valid JSON escapes in field names and tickets.
+The routing probe in `protocol/probe.rs` reads the apparent operation and correlation ticket.
+It borrows raw JSON values rather than constructing a general JSON tree or materializing source text.
+It handles valid JSON escapes in field names and tickets.
+Both carriers pass the result of their first probe with the original frame to runtime ingress, which uses it without repeating the probe.
+The direct `Route::receive` interface also probes once when given raw bytes.
+Stdio still handles transport cancellation before probing.
 
 Before that probe, a quote- and escape-aware scanner bounds nesting. This is separate from typed request validation: the raw/ignored-value JSON scanner has its own nesting storage, so a later typed decoder’s recursion guard is not sufficient protection for the earlier probe.
 
-A recovered ticket permits a correlated refusal; it does not make the request valid. The authoritative decoders subsequently check operation shape, required and forbidden fields, identity, numbers, strings and operation-specific limits. `protocol/wire.rs` supplies the shared primitive checks; common operation names and source-free CONTROL decoding live in `protocol/request.rs`. Numeric checks follow the protocol’s JSON number interpretation rather than assuming that integer-valued inputs must use integer-looking tokens.
+A recovered ticket permits a correlated refusal; it does not make the request valid.
+The DATA decoder still checks its input depth independently.
+The authoritative decoders subsequently check operation shape, required and forbidden fields, identity, numbers, strings and operation-specific limits. `protocol/wire.rs` supplies the shared primitive checks; common operation names and source-free CONTROL decoding live in `protocol/request.rs`. Numeric checks follow the protocol’s JSON number interpretation rather than assuming that integer-valued inputs must use integer-looking tokens.
 
 ### SOURCE allocation
 

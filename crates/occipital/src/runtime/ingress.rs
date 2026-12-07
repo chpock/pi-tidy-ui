@@ -14,6 +14,24 @@ use crate::{
 use serde::Serialize;
 pub(super) const CONTROL_RESERVATION: usize = 64 * 1024;
 
+/// The first routing observation stays paired with the exact bytes it describes.
+pub(crate) struct RoutedFrame {
+    bytes: Vec<u8>,
+    header: Option<(String, Operation)>,
+}
+impl RoutedFrame {
+    pub(crate) fn inspect(bytes: Vec<u8>) -> Self {
+        let header = routing_header(&bytes);
+        Self { bytes, header }
+    }
+    pub(crate) fn ticket(&self) -> Option<&str> {
+        self.header.as_ref().map(|(ticket, _)| ticket.as_str())
+    }
+    pub(super) fn into_ticket(self) -> Option<String> {
+        self.header.map(|(ticket, _)| ticket)
+    }
+}
+
 pub enum Incoming {
     Data(Ticket),
     Control(Box<Control>),
@@ -75,18 +93,16 @@ pub(crate) enum Prepared {
     Data(Submission, Ticket),
     Control(Control),
 }
-pub(crate) fn prepare(
+pub(super) fn prepare(
     (scope, instance): (&str, &str),
-    bytes: Vec<u8>,
+    frame: RoutedFrame,
     now: u64,
     data: &Budget,
     controls: &Budget,
     limits: &Limits,
     wake: Option<Wake>,
-) -> Result<Prepared, Rejection> {
-    // A borrow-only routing probe can recover valid escaped ticket values without
-    // materializing source or arbitrary ignored values on pre-decode refusal.
-    let header = routing_header(&bytes);
+) -> Result<(Prepared, Option<String>), Rejection> {
+    let RoutedFrame { bytes, header } = frame;
     let is_control = header
         .as_ref()
         .is_some_and(|(_, op)| matches!(op, Operation::Describe));
@@ -118,5 +134,8 @@ pub(crate) fn prepare(
             Ok(Prepared::Data(submission, ticket))
         }
     })();
-    result.map_err(|fault| Rejection { ticket, fault })
+    match result {
+        Ok(prepared) => Ok((prepared, ticket)),
+        Err(fault) => Err(Rejection { ticket, fault }),
+    }
 }

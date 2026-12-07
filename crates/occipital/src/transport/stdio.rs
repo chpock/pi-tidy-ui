@@ -5,11 +5,10 @@ use crate::{
     fault::Fault,
     limits::{CONTROL_REQUEST_BYTES, WIRE_BYTES},
     protocol::{
-        probe,
         reply::{self, REPLY_BYTES},
         PROTOCOL_VERSION,
     },
-    runtime::{Authority, ControlDelivery, Delivery, Incoming, Route, Ticket},
+    runtime::{Authority, ControlDelivery, Delivery, Incoming, Route, RoutedFrame, Ticket},
 };
 use serde::Deserialize;
 use std::{
@@ -211,13 +210,15 @@ pub async fn run(authority: Arc<Authority>, route: Route) -> Result<(), Fault> {
                     if let Some(cancel) = registry.lock().expect("pipe registry poisoned").get(&ticket) { cancel.cancel(); }
                     continue;
                 }
-                let Some(correlation) = probe::routing_ticket(&bytes) else { break Err(Fault::not_started("invalid_request")); };
-                if registry.lock().expect("pipe registry poisoned").contains_key(&correlation) {
+                let frame = RoutedFrame::inspect(bytes);
+                let Some(correlation) = frame.ticket() else { break Err(Fault::not_started("invalid_request")); };
+                if registry.lock().expect("pipe registry poisoned").contains_key(correlation) {
                     break Err(Fault::not_started("invalid_request"));
                 }
                 if tasks.len() >= MAX_TASKS { break Err(Fault::not_started("pipe_window")); }
-                match route.receive(bytes) {
-                    Ok(incoming) => {
+                match route.receive_frame(frame) {
+                    Ok((incoming, correlation)) => {
+                        let correlation = correlation.expect("checked pipe ticket");
                         let cancel = CancellationToken::new();
                         registry.lock().expect("pipe registry poisoned").insert(correlation.clone(), cancel.clone());
                         let registry = Arc::clone(&registry);

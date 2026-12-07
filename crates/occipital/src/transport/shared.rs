@@ -1,8 +1,8 @@
 //! Public Subconscious internal-service frontend, no router/bootstrap/private sender.
 use crate::{
     fault::Fault,
-    protocol::{probe, reply, CAPABILITY, SERVICE},
-    runtime::{Authority, Incoming, PoolHandle, Route},
+    protocol::{reply, CAPABILITY, SERVICE},
+    runtime::{Authority, Incoming, PoolHandle, Route, RoutedFrame},
 };
 use std::{
     collections::HashMap,
@@ -86,9 +86,9 @@ impl ModuleHandler for Handler {
         self.close_all();
     }
     async fn handle(&self, ctx: RequestCtx, body: Vec<u8>) -> HandlerOutcome {
-        let correlation = probe::routing_ticket(&body);
+        let frame = RoutedFrame::inspect(body);
         if !self.authority.is_alive() {
-            return self.fault(correlation.as_deref(), Fault::not_started("scope_gone"));
+            return self.fault(frame.ticket(), Fault::not_started("scope_gone"));
         }
         let route = self
             .routes
@@ -97,19 +97,21 @@ impl ModuleHandler for Handler {
             .get(&ctx.route_handle())
             .cloned();
         let Some(route) = route else {
-            return self.fault(correlation.as_deref(), Fault::not_started("scope_gone"));
+            return self.fault(frame.ticket(), Fault::not_started("scope_gone"));
         };
         if ctx.cancellation_token().is_cancelled() {
-            return self.fault(correlation.as_deref(), Fault::not_started("cancelled"));
+            return self.fault(frame.ticket(), Fault::not_started("cancelled"));
         }
-        match route.receive(body) {
-            Ok(Incoming::Control(control)) => match self.authority.control(control).await {
-                // The actual SDK owning enum exists before the native guard drops.
-                // SDK ingress/egress retention is a separate measured transport allowance.
-                Ok(reply) => reply.handoff(HandlerOutcome::Response),
-                Err(fault) => self.fault(correlation.as_deref(), fault),
-            },
-            Ok(Incoming::Data(mut ticket)) => {
+        match route.receive_frame(frame) {
+            Ok((Incoming::Control(control), correlation)) => {
+                match self.authority.control(control).await {
+                    // The actual SDK owning enum exists before the native guard drops.
+                    // SDK ingress/egress retention is a separate measured transport allowance.
+                    Ok(reply) => reply.handoff(HandlerOutcome::Response),
+                    Err(fault) => self.fault(correlation.as_deref(), fault),
+                }
+            }
+            Ok((Incoming::Data(mut ticket), correlation)) => {
                 let mut cancelled = false;
                 let reply = loop {
                     tokio::select! {

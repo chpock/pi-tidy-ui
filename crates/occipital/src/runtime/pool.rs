@@ -1,11 +1,11 @@
 //! Pool startup/join authority, weak route facades and bounded worker dispatch.
 use super::{
     elapsed,
-    ingress::{self, Incoming, Prepared, Rejection, CONTROL_RESERVATION},
+    ingress::{self, Incoming, Prepared, Rejection, RoutedFrame, CONTROL_RESERVATION},
     scheduler::{Submission, Ticket, Wake},
     worker::{run, Message, Worker},
 };
-use crate::{credit::Budget, fault::Fault, limits::Limits, protocol::probe, stats::PoolStats};
+use crate::{credit::Budget, fault::Fault, limits::Limits, stats::PoolStats};
 use std::{
     collections::HashMap,
     sync::{
@@ -80,34 +80,56 @@ impl Route {
         self.0.close();
     }
     pub fn receive(&self, bytes: Vec<u8>) -> Result<Incoming, Rejection> {
-        let hub = self.live().map_err(|fault| Rejection {
-            ticket: probe::routing_ticket(&bytes),
-            fault,
-        })?;
+        self.receive_with(|| RoutedFrame::inspect(bytes))
+            .map(|(incoming, _)| incoming)
+    }
+    pub(crate) fn receive_frame(
+        &self,
+        frame: RoutedFrame,
+    ) -> Result<(Incoming, Option<String>), Rejection> {
+        self.receive_with(|| frame)
+    }
+    fn receive_with(
+        &self,
+        frame: impl FnOnce() -> RoutedFrame,
+    ) -> Result<(Incoming, Option<String>), Rejection> {
+        let hub = match self.live() {
+            Ok(hub) => hub,
+            Err(fault) => {
+                return Err(Rejection {
+                    ticket: frame().into_ticket(),
+                    fault,
+                })
+            }
+        };
         let sender = hub.fronts[self.0.worker].sender.clone();
         let wake: Wake = Arc::new(move || {
             let _ = sender.try_send(Message::Wake);
         });
-        match ingress::prepare(
+        // Direct callers sample queue time before inspecting their raw frame.
+        let now = hub.now();
+        let (prepared, correlation) = ingress::prepare(
             (&self.0.scope, &hub.instance),
-            bytes,
-            hub.now(),
+            frame(),
+            now,
             &hub.budget,
             &hub.controls,
             &hub.limits,
             Some(wake),
-        )? {
-            Prepared::Control(control) => Ok(Incoming::Control(Box::new(control))),
+        )?;
+        let incoming = match prepared {
+            Prepared::Control(control) => Incoming::Control(Box::new(control)),
             Prepared::Data(submission, ticket) => {
-                let correlation = submission.ticket_id().to_owned();
+                let decoded_ticket = submission.ticket_id().to_owned();
                 self.dispatch(&hub, submission, ticket)
                     .map(Incoming::Data)
                     .map_err(|fault| Rejection {
-                        ticket: Some(correlation),
+                        ticket: Some(decoded_ticket),
                         fault,
-                    })
+                    })?
             }
-        }
+        };
+        Ok((incoming, correlation))
     }
     fn live(&self) -> Result<Arc<Hub>, Fault> {
         let hub = self

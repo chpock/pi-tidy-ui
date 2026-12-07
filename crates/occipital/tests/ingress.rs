@@ -96,6 +96,16 @@ async fn closing_a_transport_route_retires_all_facades_not_just_the_last_clone()
         handler_clone.submit(source("late")).err().unwrap().code,
         "scope_gone"
     );
+    let rejected = handler_clone
+        .receive(br#"{"v":4,"op":"describe","ticket":"l\u0061te"}"#.to_vec())
+        .err()
+        .unwrap();
+    assert_eq!(rejected.ticket.as_deref(), Some("late"));
+    assert_eq!(
+        rejected.fault,
+        occipital::fault::Fault::not_started("scope_gone")
+    );
+    assert_eq!(pool.stats().control_credits.peak_jobs, 0);
     drop(route);
     drop(handler_clone);
     drop(ticket);

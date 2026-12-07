@@ -8,6 +8,7 @@ mod scheduler;
 mod worker;
 
 pub use control::Authority;
+pub(crate) use ingress::RoutedFrame;
 pub use ingress::{Control, ControlDelivery, Incoming, Rejection};
 pub use pool::{ActorPool, PoolHandle, Route};
 pub use scheduler::{Delivery, Scheduler, Ticket};
