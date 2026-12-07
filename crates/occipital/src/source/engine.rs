@@ -454,6 +454,12 @@ struct Record {
     lease: Lease,
     slot: Slot,
 }
+struct Continuation {
+    owner: String,
+    key: String,
+    lease: Lease,
+    serial: u64,
+}
 /// Worker-local !Send parser ownership. The service must discard failed/cancelled work.
 /// The caller holds the largest accepted reservation until this Work is consumed.
 /// ```
@@ -471,9 +477,7 @@ pub struct Work {
     replace_from: u32,
     output: Emitter,
     counters: Counters,
-    key: Option<(String, String)>,
-    lease: Option<Lease>,
-    serial: u64,
+    continuation: Option<Continuation>,
     finalize: bool,
     done: bool,
     started: bool,
@@ -482,7 +486,13 @@ pub struct Work {
     parser_scratch_peak: usize,
 }
 impl Work {
-    fn new(state: State, input: String, finalize: bool, budget: Budget) -> Self {
+    fn new(
+        state: State,
+        input: String,
+        finalize: bool,
+        budget: Budget,
+        continuation: Option<Continuation>,
+    ) -> Self {
         let replace_from = state.committed;
         Self {
             state,
@@ -491,9 +501,7 @@ impl Work {
             replace_from,
             output: Emitter::default(),
             counters: Counters::default(),
-            key: None,
-            lease: None,
-            serial: 0,
+            continuation,
             finalize,
             done: false,
             started: false,
@@ -631,7 +639,9 @@ impl Work {
         self.started
     }
     pub fn lease(&self) -> Option<Lease> {
-        self.lease
+        self.continuation
+            .as_ref()
+            .map(|continuation| continuation.lease)
     }
     /// Maximum controlled live allocation policy requested of the caller so far.
     pub fn required_bytes(&self) -> usize {
@@ -818,7 +828,7 @@ impl Engine {
         let state = self.state(hint)?;
         let mut budget = Budget::default();
         budget.add(size_of::<Work>() + source.capacity(), reserve)?;
-        Ok(Work::new(state, source, true, budget))
+        Ok(Work::new(state, source, true, budget, None))
     }
     /// Fund gross new slot capacity while old state credit is still live. The
     /// caller is opening a new slot; keep this allowance through Work settlement
@@ -908,11 +918,18 @@ impl Engine {
             self.slots.remove(i);
         }
         self.slots.push(record);
-        let mut work = Work::new(state, source, false, budget);
-        work.key = Some((owner.to_owned(), key.to_owned()));
-        work.serial = serial;
-        work.lease = Some(lease);
-        Ok(work)
+        Ok(Work::new(
+            state,
+            source,
+            false,
+            budget,
+            Some(Continuation {
+                owner: owner.to_owned(),
+                key: key.to_owned(),
+                lease,
+                serial,
+            }),
+        ))
     }
     #[allow(clippy::too_many_arguments)]
     pub fn begin_append(
@@ -954,21 +971,29 @@ impl Engine {
             unreachable!()
         };
         budget.release(size_of::<State>());
-        let mut work = Work::new(*state, source, finalize, budget);
-        work.key = Some((owner.to_owned(), key.to_owned()));
-        work.lease = Some(lease);
-        work.serial = serial;
-        Ok(work)
+        Ok(Work::new(
+            *state,
+            source,
+            finalize,
+            budget,
+            Some(Continuation {
+                owner: owner.to_owned(),
+                key: key.to_owned(),
+                lease,
+                serial,
+            }),
+        ))
     }
     fn work_position(&self, work: &Work) -> Option<usize> {
-        let (owner, key) = work.key.as_ref()?;
-        self.position(owner, key).filter(|&i| {
-            self.slots[i].lease == work.lease.unwrap()
-                && matches!(self.slots[i].slot,Slot::Busy{serial,..}if serial==work.serial)
+        let continuation = work.continuation.as_ref()?;
+        self.position(&continuation.owner, &continuation.key).filter(|&i| {
+            let record = &self.slots[i];
+            record.lease == continuation.lease
+                && matches!(record.slot, Slot::Busy { serial, .. } if serial == continuation.serial)
         })
     }
     fn active(&self, work: &Work) -> bool {
-        !work.failed && (work.key.is_none() || self.work_position(work).is_some())
+        !work.failed && (work.continuation.is_none() || self.work_position(work).is_some())
     }
     fn retire(&mut self, work: &Work) {
         if let Some(i) = self.work_position(work) {
@@ -1091,7 +1116,7 @@ impl Engine {
             runs: std::mem::take(&mut w.output.window.runs),
             counters: w.counters.clone(),
         };
-        if let Some((owner, key)) = &w.key {
+        if let Some(continuation) = &w.continuation {
             if w.finalize {
                 self.retire(&w);
             } else {
@@ -1099,7 +1124,9 @@ impl Engine {
                     self.retire(&w);
                     return Err(fault);
                 }
-                let index = self.position(owner, key).unwrap();
+                let index = self
+                    .position(&continuation.owner, &continuation.key)
+                    .unwrap();
                 self.slots[index].slot = Slot::Idle(Box::new(w.state));
             }
         }
