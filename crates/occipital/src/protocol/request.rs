@@ -4,6 +4,8 @@ use crate::fault::Fault;
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
+pub(crate) mod data;
+
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
 pub enum Operation {
     #[serde(rename = "describe")]

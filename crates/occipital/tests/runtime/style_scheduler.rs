@@ -45,13 +45,15 @@ fn take(scheduler: &mut Scheduler, ticket: &mut Ticket) -> Delivery {
 fn generic_style_uses_one_data_slot_until_delivery_settlement() {
     let budget = Budget::new(1 << 20, 1, 1);
     let mut scheduler = worker(budget.clone());
-    let mut ticket = scheduler
-        .submit(
-            "a",
-            serde_json::to_vec(&style(json!([]), "empty", json!([]), 0)).unwrap(),
-            0,
-        )
-        .unwrap();
+    let mut frame = Vec::with_capacity(1024);
+    serde_json::to_writer(&mut frame, &style(json!([]), "empty", json!([]), 0)).unwrap();
+    let queued_bytes = scheduler.stats().bytes + 4 * frame.capacity() + 4096;
+    let mut ticket = scheduler.submit("a", frame, 0).unwrap();
+    assert_eq!(
+        scheduler.stats().bytes,
+        queued_bytes,
+        "STYLE keeps the raw frame while queued"
+    );
     assert_eq!(scheduler.stats().jobs, 1);
     assert_eq!(
         scheduler

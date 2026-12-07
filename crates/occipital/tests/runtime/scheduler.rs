@@ -1,5 +1,7 @@
 //! Deterministic owning-worker controls; real transports are a separate gate.
-use occipital::{credit::Budget, limits::Limits, runtime::Scheduler};
+use occipital::{
+    credit::Budget, fault::Fault, limits::Limits, runtime::Scheduler, source::request,
+};
 use serde_json::{json, Value};
 trait InspectDelivery {
     fn json(&self) -> Value;
@@ -23,6 +25,75 @@ fn scheduler() -> Scheduler {
         Budget::new(8 << 20, 10, 2),
     )
 }
+#[test]
+fn data_only_submit_recognizes_the_operation_before_feature_version_checks() {
+    let mut worker = scheduler();
+    worker.bind("a").unwrap();
+    let bound = worker.stats().bytes;
+    for (version, op, expected) in [
+        (3, "describe", "protocol_mismatch"),
+        (3, "unknown", "invalid_request"),
+        (4, "describe", "invalid_request"),
+    ] {
+        let input = json!({"v":version,"op":op,"ticket":"t","instance":"boot"});
+        let bytes = serde_json::to_vec(&input).unwrap();
+        assert_eq!(
+            worker.submit("a", bytes, 0).err(),
+            Some(Fault::not_started(expected)),
+            "{input}"
+        );
+        assert_eq!(worker.stats().bytes, bound);
+        assert_eq!(worker.stats().jobs, 0);
+    }
+}
+
+#[test]
+fn data_source_admission_distinguishes_frame_and_owned_payload_credit() {
+    let cap = 1 << 20;
+    let budget = Budget::new(cap, 10, 2);
+    let limits = Limits::default();
+    let mut worker = Scheduler::new("boot".into(), limits.clone(), budget.clone());
+    worker.bind("a").unwrap();
+    let bound = worker.stats().bytes;
+    let frame = source("t", &"echo x\n".repeat(50), true).into_boxed_slice();
+    let raw: &serde_json::value::RawValue = serde_json::from_slice(&frame).unwrap();
+    let mut grants = Vec::new();
+    request::decode(raw, "boot", limits.source_bytes, &mut |bytes| {
+        grants.push(bytes);
+        true
+    })
+    .unwrap();
+    let [owned] = grants.as_slice() else {
+        panic!("expected one SOURCE allowance")
+    };
+    let base = 4 * frame.len() + 4096;
+    for (headroom, expected) in [(base - 1, "busy"), (base + owned - 1, "data_limit")] {
+        let peer = budget.reserve(None, cap - bound - headroom).unwrap();
+        let bytes = frame.clone().into_vec();
+        assert_eq!(bytes.capacity(), frame.len());
+        assert_eq!(
+            worker.submit("a", bytes, 0).err(),
+            Some(Fault::not_started(expected))
+        );
+        assert_eq!(worker.stats().bytes, cap - headroom);
+        assert_eq!(worker.stats().jobs, 0);
+        drop(peer);
+    }
+    let headroom = base + owned;
+    let peer = budget.reserve(None, cap - bound - headroom).unwrap();
+    let ticket = worker.submit("a", frame.into_vec(), 0).unwrap();
+    assert_eq!(worker.stats().peak_bytes, cap);
+    assert_eq!(worker.stats().bytes, cap - headroom + owned + 4096);
+    assert_eq!(worker.stats().jobs, 1);
+    assert_eq!(worker.stats().queued, 1);
+    drop(ticket);
+    worker.tick(0);
+    assert_eq!(worker.stats().bytes, cap - headroom);
+    assert_eq!(worker.stats().jobs, 0);
+    drop(peer);
+    assert_eq!(worker.stats().bytes, bound);
+}
+
 #[test]
 fn fair_quanta_and_try_now_never_jump_an_admitted_peer() {
     let mut worker = scheduler();

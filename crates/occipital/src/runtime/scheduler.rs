@@ -1,14 +1,17 @@
 //! Fair worker-local quanta shared by source and style work in both transports.
-use super::{encoding, request::DataRequest};
+use super::{encoding, request};
 use crate::{
     credit::{Budget, Credit},
     fault::Fault,
     limits::Limits,
-    protocol::reply,
-    protocol::Admission,
+    protocol::{
+        reply,
+        request::data::{self, DataRequest},
+        Admission,
+    },
     source::{request::SourceRequest, Action, Job as SourceJob, Service},
     stats::Snapshot,
-    style::{request::StyleRequestPlan, StyleFailure, StyleWork},
+    style::{StyleFailure, StyleWork},
 };
 use serde::Serialize;
 use std::{
@@ -148,7 +151,7 @@ impl Submission {
                 .and_then(|n| n.checked_add(4096))
                 .ok_or(Fault::not_started("data_limit"))?,
         )?;
-        let request = DataRequest::decode(bytes, instance, limits.source_bytes, &mut credit)?;
+        let request = request::decode(bytes, instance, limits.source_bytes, &mut credit)?;
         let wait = match request.admission() {
             Some(Admission::BoundedQueue(ms)) => ms,
             _ => 0,
@@ -696,9 +699,7 @@ impl Scheduler {
         mut credit: Credit,
     ) -> Result<StyleWork, StyleFailure> {
         let preparation = (|| {
-            let raw: &serde_json::value::RawValue = serde_json::from_slice(&bytes)
-                .map_err(|_| Fault::not_started("invalid_request"))?;
-            let plan = StyleRequestPlan::inspect(raw, &self.instance, crate::limits::DATA_BYTES)?;
+            let plan = data::inspect_styles(&bytes, &self.instance)?;
             credit.resize(
                 credit
                     .bytes()

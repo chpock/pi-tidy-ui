@@ -31,7 +31,9 @@ Engine slot-capacity growth is a separate private admission operation, entered o
 
 ## Finite batches and preparation
 
-`source/request.rs` validates and measures the complete wire batch before allocating owned source strings. `source/service.rs::Service::start` validates the route and handles immediate close; private `Job::admit` then checks aggregate source cost and resolves every member’s syntax before admitting the batch headers or constructing any parser `Work`.
+The SOURCE wire decoder in `protocol/request/data/source.rs` validates and measures the complete batch before allocating owned source strings.
+`source/service.rs::Service::start` validates the route and handles immediate close.
+Private `Job::admit` then checks aggregate source cost and resolves every member’s syntax before admitting the batch headers or constructing any parser `Work`.
 
 Thus an unknown syntax in a later member is discovered before parsing an earlier member. This is a preparation property, not a guarantee that every possible batch failure is `not_started`: parser errors and output-growth failures can occur after execution begins.
 

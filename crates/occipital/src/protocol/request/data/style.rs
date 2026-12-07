@@ -1,13 +1,13 @@
 //! Borrowed v4 styles.resolve admission; neither source parsing nor transport ownership.
-use super::{
-    contexts::{Bounds, ContextPlan},
-    rules::ClientRulePlan,
-};
 use crate::{
     fault::Fault,
     protocol::{
         wire::{admission, decode, fingerprint, invalid, present, text, unsigned},
         Admission, PROTOCOL_VERSION,
+    },
+    style::{
+        contexts::{Bounds, ContextPlan},
+        rules::ClientRulePlan,
     },
     vocabulary,
 };

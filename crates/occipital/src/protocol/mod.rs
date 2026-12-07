@@ -3,7 +3,7 @@ pub mod description;
 pub mod probe;
 pub mod reply;
 pub mod request;
-pub(crate) mod wire;
+mod wire;
 
 pub const PROTOCOL_VERSION: u32 = 4;
 pub const CAPABILITY: &str = "syntax-highlight/v4";

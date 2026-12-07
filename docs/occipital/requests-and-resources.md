@@ -11,7 +11,8 @@ Consider a valid `stream.open` on an already-bound route:
 1. The transport inspects the complete application body with the bounded probe from `protocol/probe.rs`.
    It passes the original bytes and the routing observation together to `Route`.
 2. `runtime/ingress.rs` uses that observation to select the DATA lane.
-3. `runtime/scheduler.rs` reserves a physical route job and decoding allowance. `runtime/request.rs` and `source/request.rs` validate the complete operation before allocating its owned source payload.
+3. `runtime/scheduler.rs` reserves a physical route job and decoding allowance.
+   `protocol/request/data.rs` selects and validates the operation; `runtime/request.rs` supplies the grant for the owned SOURCE payload.
 4. The route submits the owned request to its assigned parser worker. The worker places it in that route’s queue.
 5. When the route receives a turn, the scheduler passes only the validated `SourceOperation` to `source/service.rs`, which prepares a job and creates its continuation binding. Correlation/admission metadata and request credit remain caller responsibilities; parser state remains worker-local.
 6. `source/engine.rs` advances the job through cooperative parsing turns. Other eligible routes can receive turns between them.
@@ -34,11 +35,16 @@ Before that probe, a quote- and escape-aware scanner bounds nesting. This is sep
 
 A recovered ticket permits a correlated refusal; it does not make the request valid.
 The DATA decoder still checks its input depth independently.
-The authoritative decoders subsequently check operation shape, required and forbidden fields, identity, numbers, strings and operation-specific limits. `protocol/wire.rs` supplies the shared primitive checks; common operation names and source-free CONTROL decoding live in `protocol/request.rs`. Numeric checks follow the protocol’s JSON number interpretation rather than assuming that integer-valued inputs must use integer-looking tokens.
+The authoritative decoders subsequently check operation shape, required and forbidden fields, identity, numbers, strings and operation-specific limits.
+`protocol/wire.rs` supplies the shared primitive checks; common operation names and source-free CONTROL decoding live in `protocol/request.rs`.
+The DATA decoder reads the operation and selects the SOURCE or STYLE validator after runtime reserves the decoding allowance.
+Numeric checks follow the protocol’s JSON number interpretation rather than assuming that integer-valued inputs must use integer-looking tokens.
 
 ### SOURCE allocation
 
-`source/request.rs` checks the common frame, version, instance and correlation envelope through `source::request::decode`, then delegates to private finite/open, append and close decoders. This adapter owns `SourceRequest`: the correlation ticket, common admission metadata and a typed `SourceOperation`. It retains the ticket and passes its storage charge, not the ticket buffer, to the operation decoder. Each operation decoder keeps its forbidden-field checks, admission policy, value validation, additional reservation and owned-operation construction together.
+The SOURCE decoder in `protocol/request/data/source.rs` checks size, version, instance and correlation before applying the finite/open, append or close schema.
+Its public Rust entry point is `source::request::decode`.
+The decoder owns `SourceRequest`: the correlation ticket, common admission metadata and a typed `SourceOperation`. It retains the ticket and passes its storage charge, not the ticket buffer, to the operation decoder. Each operation decoder keeps its forbidden-field checks, admission policy, value validation, additional reservation and owned-operation construction together.
 
 `source/model.rs` owns computation inputs and results, not the request envelope. `source::Service::start` consumes a validated, admitted operation without requiring JSON, a ticket or a queueing policy. The scheduler retains the original decoded header while queued and releases its residual ticket as soon as preparation returns, before state reconciliation or result encoding. The existing request credit continues covering its obligation; releasing metadata does not release the physical job.
 

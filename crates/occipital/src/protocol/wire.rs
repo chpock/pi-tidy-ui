@@ -63,3 +63,38 @@ pub(crate) fn admission(
         _ => Err(invalid()),
     }
 }
+
+/// Bound the growable nesting stack used by serde_json's raw/ignored value scanner
+/// before it reads untrusted input. Its typed recursion guard does not cover this.
+pub(super) fn bounded_depth(frame: &[u8]) -> bool {
+    let (mut depth, mut quoted, mut escaped) = (0u8, false, false);
+    for &byte in frame {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                quoted = false;
+            }
+        } else {
+            match byte {
+                b'"' => quoted = true,
+                b'[' | b'{' => {
+                    depth += 1;
+                    if depth > 64 {
+                        return false;
+                    }
+                }
+                b']' | b'}' => {
+                    if depth == 0 {
+                        return false;
+                    }
+                    depth -= 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    depth == 0 && !quoted
+}

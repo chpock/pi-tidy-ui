@@ -1,5 +1,5 @@
-//! Borrow-only routing and depth probes before authoritative request decoding.
-use super::request::Operation;
+//! Borrow-only routing probe before authoritative request decoding.
+use super::{request::Operation, wire::bounded_depth};
 use crate::limits;
 use serde::{de, Deserialize};
 use serde_json::value::RawValue;
@@ -71,39 +71,4 @@ pub(crate) fn routing_header(frame: &[u8]) -> Option<(String, Operation)> {
     let value: String = serde_json::from_str(raw).ok()?;
     (!value.is_empty() && value.len() <= 64 && !value.chars().any(char::is_control))
         .then_some((value, op))
-}
-
-/// serde_json's ignored/raw value scanner uses a growable nesting stack rather
-/// than its typed recursion guard. Bound that stack before any routing probe.
-pub(crate) fn bounded_depth(frame: &[u8]) -> bool {
-    let (mut depth, mut quoted, mut escaped) = (0u8, false, false);
-    for &byte in frame {
-        if quoted {
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == b'"' {
-                quoted = false;
-            }
-        } else {
-            match byte {
-                b'"' => quoted = true,
-                b'[' | b'{' => {
-                    depth += 1;
-                    if depth > 64 {
-                        return false;
-                    }
-                }
-                b']' | b'}' => {
-                    if depth == 0 {
-                        return false;
-                    }
-                    depth -= 1;
-                }
-                _ => {}
-            }
-        }
-    }
-    depth == 0 && !quoted
 }
