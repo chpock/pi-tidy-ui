@@ -114,4 +114,8 @@ The STYLE interface exposes portable `style::{Ink, Expression, StyleKind, Styles
 
 The [runtime interface](runtime.md#implementation-map) exposes the existing operational types through `runtime` rather than committing consumers to its private file layout. Carrier entry points remain explicit under `transport::{stdio,shared,frame}`; no generic transport interface replaces their different settlement rules. Shared failures, policy, observations, credit and vocabulary stay independent leaves because both computation and orchestration use them.
 
+The integration test directories mirror the five subject areas under `src/`, not individual source files.
+Cargo does not discover individual test files nested in those directories.
+Register each new target in the crate's `Cargo.toml`, which records the paths and the names used by `cargo test -p occipital --test <name>`.
+
 These paths are relative to `crates/occipital/` (`src/` for runtime modules). The crate uses Syntect with Oniguruma and pinned Two-Face grammar assets; dependency and generated-identity details belong to [assets and maintenance](assets.md). Return to the [extension manual](../README.md).

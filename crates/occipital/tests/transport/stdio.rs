@@ -1,4 +1,5 @@
 //! Actual executable, framed pipes and native Syntect state.
+#[path = "../support/mod.rs"]
 mod support;
 
 use occipital::{limits::WIRE_BYTES, protocol::reply::REPLY_BYTES, transport::frame};

@@ -50,7 +50,7 @@ fn rejected(value: &Value, expected: Error) {
 }
 #[test]
 fn shared_rule_vectors_and_independent_canonical_preimages_match() {
-    let bytes = include_bytes!("../../../protocol/syntax-v4/rule-vectors.json");
+    let bytes = include_bytes!("../../../../protocol/syntax-v4/rule-vectors.json");
     assert_eq!(
         format!("{:x}", Sha256::digest(bytes)),
         "4ea9e0413f99ee2692bdd7c444d079f476eaf8f6047892251241ae1c301d00fd"
@@ -534,7 +534,7 @@ fn shared_raw_number_vectors_match_binary64_integer_admission() {
         raw: String,
         valid: bool,
     }
-    let bytes = include_bytes!("../../../protocol/syntax-v4/rule-number-vectors.json");
+    let bytes = include_bytes!("../../../../protocol/syntax-v4/rule-number-vectors.json");
     assert_eq!(
         format!("{:x}", Sha256::digest(bytes)),
         "0bb8c789a2f97fd0ae642351f6f7ed8376e629fc4f0d62e2537c5378957b7802"

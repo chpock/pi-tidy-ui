@@ -9,9 +9,9 @@ fn receipt(label: &str, value: Value) {
     writeln!(std::io::stderr().lock(), "{label}: {value}").unwrap();
 }
 
-#[path = "../vocabulary_build.rs"]
+#[path = "../../vocabulary_build.rs"]
 mod vocabulary_build;
-#[path = "support/vocabulary_e1_oracle.rs"]
+#[path = "../support/vocabulary_e1_oracle.rs"]
 mod vocabulary_e1_oracle;
 
 #[test]

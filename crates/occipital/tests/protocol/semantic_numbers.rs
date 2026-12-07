@@ -17,7 +17,7 @@ struct Case {
 #[test]
 fn raw_context_numbers_have_the_same_binary64_meaning_as_the_client() {
     let vectors: Vectors = serde_json::from_str(include_str!(
-        "../../../protocol/syntax-v3/context-number-vectors.json"
+        "../../../../protocol/syntax-v3/context-number-vectors.json"
     ))
     .unwrap();
     for case in vectors.cases {

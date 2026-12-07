@@ -756,7 +756,7 @@ fn close_during_append_keeps_authority_until_actual_discard() {
 #[test]
 fn malformed_language_hint_values_are_invalid_requests_at_the_native_boundary() {
     let vectors: Value = serde_json::from_str(include_str!(
-        "../../../protocol/syntax-v3/source-hint-vectors.json"
+        "../../../../protocol/syntax-v3/source-hint-vectors.json"
     ))
     .unwrap();
     for value in vectors["invalid_wire_language_values"].as_array().unwrap() {

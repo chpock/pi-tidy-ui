@@ -23,3 +23,102 @@ subc-protocol = "=0.29.4"
 syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "dump-load", "regex-onig"] }
 two-face = { version = "=0.5.2", default-features = false, features = ["syntect-onig"] }
 sha2 = "0.10"
+
+# Register nested integration test files here; Cargo does not discover them.
+# Keep group directories free of main.rs, which Cargo would discover as a group-named target.
+
+[[test]]
+name = "highlighting_limits"
+path = "tests/protocol/highlighting_limits.rs"
+
+[[test]]
+name = "semantic_description"
+path = "tests/protocol/semantic_description.rs"
+
+[[test]]
+name = "semantic_numbers"
+path = "tests/protocol/semantic_numbers.rs"
+
+[[test]]
+name = "semantic_reply"
+path = "tests/protocol/semantic_reply.rs"
+
+[[test]]
+name = "vocabulary"
+path = "tests/protocol/vocabulary.rs"
+
+[[test]]
+name = "actor"
+path = "tests/runtime/actor.rs"
+
+[[test]]
+name = "control"
+path = "tests/runtime/control.rs"
+
+[[test]]
+name = "credited_reply"
+path = "tests/runtime/credited_reply.rs"
+
+[[test]]
+name = "ingress"
+path = "tests/runtime/ingress.rs"
+
+[[test]]
+name = "payload_lifetime"
+path = "tests/runtime/payload_lifetime.rs"
+
+[[test]]
+name = "resource_policy"
+path = "tests/runtime/resource_policy.rs"
+
+[[test]]
+name = "scheduler"
+path = "tests/runtime/scheduler.rs"
+
+[[test]]
+name = "style_scheduler"
+path = "tests/runtime/style_scheduler.rs"
+
+[[test]]
+name = "semantic_engine"
+path = "tests/source/semantic_engine.rs"
+
+[[test]]
+name = "source_request"
+path = "tests/source/source_request.rs"
+
+[[test]]
+name = "source_service"
+path = "tests/source/source_service.rs"
+
+[[test]]
+name = "context_qualification"
+path = "tests/style/context_qualification.rs"
+
+[[test]]
+name = "style_api"
+path = "tests/style/style_api.rs"
+
+[[test]]
+name = "style_request"
+path = "tests/style/style_request.rs"
+
+[[test]]
+name = "style_rules"
+path = "tests/style/style_rules.rs"
+
+[[test]]
+name = "style_rules_no_intern"
+path = "tests/style/style_rules_no_intern.rs"
+
+[[test]]
+name = "style_work"
+path = "tests/style/style_work.rs"
+
+[[test]]
+name = "frame"
+path = "tests/transport/frame.rs"
+
+[[test]]
+name = "stdio"
+path = "tests/transport/stdio.rs"

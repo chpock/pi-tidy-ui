@@ -864,7 +864,7 @@ fn completed_sides_never_share_parser_state() {
 #[test]
 fn shared_shebang_vectors_resolve_as_regular_explicit_language_hints() {
     let vectors: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../protocol/syntax-v3/source-hint-vectors.json"
+        "../../../../protocol/syntax-v3/source-hint-vectors.json"
     ))
     .unwrap();
     assert_eq!(vectors["revision"], 2);

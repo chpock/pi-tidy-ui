@@ -36,7 +36,7 @@ fn hint() -> SyntaxHint {
 #[test]
 fn source_batch_shares_bytes_and_logical_lines_before_owned_payload_admission() {
     let fixture: Value = serde_json::from_str(include_str!(
-        "../../../protocol/syntax-v3/highlighting-limits.json"
+        "../../../../protocol/syntax-v3/highlighting-limits.json"
     ))
     .unwrap();
     let bytes = fixture["sourceBytes"].as_u64().unwrap() as usize;
@@ -198,7 +198,7 @@ fn data_reply_writer_stops_at_policy_cap_while_control_encoding_keeps_emergency_
 #[test]
 fn exported_native_defaults_match_shared_numeric_policy() {
     let expected: Value = serde_json::from_str(include_str!(
-        "../../../protocol/syntax-v3/highlighting-limits.json"
+        "../../../../protocol/syntax-v3/highlighting-limits.json"
     ))
     .unwrap();
     assert_eq!(

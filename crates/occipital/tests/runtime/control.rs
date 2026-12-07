@@ -1,5 +1,6 @@
 //! Source-free CONTROL negotiation remains separate from DATA source and STYLE work.
 #[allow(dead_code)]
+#[path = "../support/mod.rs"]
 mod support;
 
 use occipital::{
