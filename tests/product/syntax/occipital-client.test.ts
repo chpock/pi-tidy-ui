@@ -134,9 +134,9 @@ async function parsedSources(f: ReturnType<typeof fixture>, keys: string[], firs
   }
 }
 
-test('constructor, snapshots, source inspection and menu captures never load, acquire or dispatch', async () => {
-  const f = fixture({ initialTheme: piPreference }); const before = f.c.sourceStatistics.stats(); const capture = f.c.captureMenu();
-  for (let i = 0; i < 20; i++) { f.c.snapshot(); f.c.sourceWork.status('one'); f.c.sourcePump.flush(); assert.equal(capture(), true); }
+test('constructor, snapshots and source inspection never load, acquire or dispatch', async () => {
+  const f = fixture({ initialTheme: piPreference }); const before = f.c.sourceStatistics.stats();
+  for (let i = 0; i < 20; i++) { f.c.snapshot(); f.c.sourceWork.status('one'); f.c.sourcePump.flush(); }
   assert.equal(f.store.loads, 0); assert.equal(f.store.writes.length, 0); assert.equal(f.sharedAttempts(), 0);
   assert.equal(f.acquisitions(), 0); assert.equal(f.peer.calls.length, 0); assert.deepEqual(f.c.sourceStatistics.stats(), before);
   assert.equal(f.c.sourceWork.observe({ key: 'one', version: 1, text: 'x', complete: true }), false);
@@ -207,19 +207,19 @@ test('real store failure keeps prior disk and new active choice; cancellation si
   assert.equal(f.c.snapshot().lastIssue, undefined); assert.equal(f.errors.length, 0);
 });
 
-test('off retires sources and saves synchronously; captures never revive, including initially disabled captures', async () => {
-  const f = fixture(); const initial = f.c.captureMenu(); await f.c.setEnabled(false);
-  assert.equal(initial(), false); const disabled = f.c.captureMenu(); assert.equal(disabled(), true); await f.c.start();
+test('off retires sources synchronously and startup while off does not acquire a provider', async () => {
+  const f = fixture(); await f.c.setEnabled(false);
+  await f.c.start();
   assert.equal(f.sharedAttempts(), 0); assert.equal(f.store.loads, 1); assert.equal(f.c.snapshot().effective?.id, pi.id);
   await f.preferences.confirmTheme(f.themeScope, preference(native.id)); assert.equal(f.sharedAttempts(), 0);
-  await f.c.setEnabled(true); assert.equal(disabled(), false); assert.equal(initial(), false); assert.equal(f.c.snapshot().effective?.id, native.id);
-  const live = f.c.captureMenu(); const source = demand(f.c); f.c.sourceWork.observe(source); f.c.sourcePump.flush();
+  await f.c.setEnabled(true); assert.equal(f.c.snapshot().effective?.id, native.id);
+  const source = demand(f.c); f.c.sourceWork.observe(source); f.c.sourcePump.flush();
   const call = f.peer.calls.at(-1)!; const exit = deferred<void>(); f.peer.exit = exit.promise;
   const stopping = f.c.setEnabled(false); assert.equal(call.options!.signal!.aborted, true); assert.equal(f.c.sourceStatistics.stats().sourceRecords, 1, 'off retains paid primitive execution evidence, not native payload');
-  assert.equal(f.c.sourceStatistics.stats().retention.retainedBytes, 0); assert.equal(live(), false);
+  assert.equal(f.c.sourceStatistics.stats().retention.retainedBytes, 0);
   assert.equal(f.c.snapshot().enabled, false); exit.resolve(); await stopping;
-  await f.c.setEnabled(true); assert.equal(live(), false); assert.equal(f.store.loads, 1); assert.equal(f.store.writes.length, 1);
-  const final = f.c.captureMenu(); await f.c.dispose(); assert.equal(final(), false); assert.equal(f.c.captureMenu()(), false);
+  await f.c.setEnabled(true); assert.equal(f.store.loads, 1); assert.equal(f.store.writes.length, 1);
+  await f.c.dispose();
   const counts = [f.sharedAttempts(), f.store.writes.length, f.notices(), f.errors.length];
   await f.c.start(); await f.c.setEnabled(true); await f.preferences.confirmTheme(f.themeScope, piPreference); await settle();
   assert.deepEqual([f.sharedAttempts(), f.store.writes.length, f.notices(), f.errors.length], counts);
@@ -415,7 +415,7 @@ test('local palette and UI changes neither create recovery demand nor reset serv
   await f.c.start(); assert.equal(peers.length, 1);
   peers[0]!.end('lost'); await settle();
   for (let frame = 0; frame < 3; frame++) {
-    await f.preferences.confirmTheme(f.themeScope, piPreference); f.c.snapshot(); f.c.captureMenu()();
+    await f.preferences.confirmTheme(f.themeScope, piPreference); f.c.snapshot();
     await clock.advance(60000);
     assert.equal(peers.length, 1, 'local presentation and inspection do not create native interest');
   }
@@ -425,7 +425,7 @@ test('local palette and UI changes neither create recovery demand nor reset serv
   const source = peers[1]!.calls.findIndex(call => call.request.op === 'highlight'); assert.ok(source >= 0);
   peers[1]!.fault(source, 'busy', 'not_started'); assert.equal(await f.c.whenSettled(), true);
   for (let frame = 0; frame < 3; frame++) {
-    await f.preferences.confirmTheme(f.themeScope, piPreference); f.c.snapshot(); f.c.captureMenu()();
+    await f.preferences.confirmTheme(f.themeScope, piPreference); f.c.snapshot();
   }
   assert.equal(peers.length, 2); assert.equal(f.c.broker.stats().successfulClassifications, 0);
   await f.c.setEnabled(false); await f.c.setEnabled(true);

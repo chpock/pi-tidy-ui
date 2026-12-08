@@ -14,6 +14,10 @@ Attachment supplies that missing condition. `SyntaxRuntime.attach` stores a weak
 
 `ApplicationPreferences` owns initial settings reads, confirmed intent, watch publication and write/cancellation policy. Application wiring supplies `initialTheme` as a decided choice or the actual already-started choice Promise; neither syntax options, runtime nor client receives the settings store or a save callback. `SyntaxClient.start` joins preparation of that input with broker startup. Native source admission remains disabled while supplied choice data is pending; accepting it does not establish that a compatible provider exists. Cards observe both conditions through cached metadata, without constructing source demands. The ordinary extension factory awaits its single initial read before constructing the native client, so that path supplies a decided value without another I/O gap.
 
+Each weak callback into `SyntaxClient` can access only the operation it needs.
+For provider retirement and confirmed owned-helper exit, the callback first dereferences the client, not the source execution owner.
+Only then does it deliver the event to the existing source execution owner.
+
 The callback path is also separated from the work path. Provider and source notifications reach the runtime through module-scoped weak callbacks. The runtime forwards them only to its current active presentation. Source notifications contain source keys and card-group IDs; they do not carry a captured card or a second copy of its text. The scheduled notification reads current state rather than replaying an old provider snapshot. Explicit Native Off notifies the active presentation after synchronous source retirement, before a subsequent On can hide the withdrawal. This retires card-owned native colors without changing physical request settlement.
 
 ## Observing client completion

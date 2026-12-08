@@ -26,18 +26,22 @@ export interface SyntaxClientOptions {
 
 // Each factory has its own receiver-free lexical scope, even when observers are
 // retained through a still-live broker/controller after the client is collected.
-function brokerDiagnostic(owner: WeakRef<SyntaxClient>, diagnostic?: DiagnosticSink): DiagnosticSink {
+function brokerDiagnostic(owner: WeakRef<{ acceptStartupEvent(event: RuntimeEvent): void }>, diagnostic?: DiagnosticSink): DiagnosticSink {
   if (diagnostic?.runtime) return diagnostic;
   const sink: DiagnosticSink = (level, area, explanation, fields) => diagnose(diagnostic, level, area, explanation, fields);
   sink.runtime = event => owner.deref()?.acceptStartupEvent(event);
   return sink;
 }
-function brokerObserver(owner: WeakRef<SyntaxClient>) { return () => owner.deref()?.acceptBrokerChange(); }
-function ownedStopObserver(owner: WeakRef<SyntaxClient>) { return (generation: number) => owner.deref()?.sourceLifecycle.ownedStopped(generation); }
-function retirementObserver(owner: WeakRef<SyntaxClient>) {
+function brokerObserver(owner: WeakRef<{ acceptBrokerChange(): void }>) { return () => owner.deref()?.acceptBrokerChange(); }
+function ownedStopObserver(
+  owner: WeakRef<{ readonly sourceLifecycle: Pick<SourceLifecyclePort, 'ownedStopped'> }>,
+) { return (generation: number) => owner.deref()?.sourceLifecycle.ownedStopped(generation); }
+function retirementObserver(owner: WeakRef<{ readonly sourceLifecycle: Pick<SourceLifecyclePort, 'retireProvider'> }>) {
   return (generation: number, origin: ProviderRetirementOrigin) => owner.deref()?.sourceLifecycle.retireProvider(generation, origin);
 }
-function sourceObserver(owner: WeakRef<SyntaxClient>) { return (keys: readonly string[], groups?: readonly number[]) => owner.deref()?.acceptSourceChange(keys, groups); }
+function sourceObserver(
+  owner: WeakRef<{ acceptSourceChange(keys: readonly string[], groups?: readonly number[]): void }>,
+) { return (keys: readonly string[], groups?: readonly number[]) => owner.deref()?.acceptSourceChange(keys, groups); }
 type CompletionPart = 'sources' | 'provider' | 'restore' | 'startup';
 type ClientCompletion = { promise: Promise<boolean>; resolve(value: boolean): void };
 type CompletionState = { current?: ClientCompletion;
@@ -48,15 +52,17 @@ function clientCompletion(): ClientCompletion {
   return { promise, resolve };
 }
 const clientCancelled = Promise.resolve(false);
-function completionNotice(owner: WeakRef<SyntaxClient>, state: CompletionState, part: CompletionPart, promise: Promise<unknown>) {
+function completionNotice(
+  owner: WeakRef<{ completionSettled(part: CompletionPart, promise: Promise<unknown>, settled: boolean): void }>,
+  state: CompletionState, part: CompletionPart, promise: Promise<unknown>,
+) {
   return (result: unknown) => {
     const client = owner.deref();
     if (client) client.completionSettled(part, promise, result !== false);
     else { const current = state.current; state.current = undefined; state.parts = {}; current?.resolve(false); }
   };
 }
-function changeNotice(owner: WeakRef<SyntaxClient>) { return () => owner.deref()?.deliverChange(); }
-function menuCapture(owner: WeakRef<SyntaxClient>, epoch: number) { return () => owner.deref()?.menuCurrent(epoch) ?? false; }
+function changeNotice(owner: WeakRef<{ deliverChange(): void }>) { return () => owner.deref()?.deliverChange(); }
 
 /** UI-independent composition only. Sources, transport recovery and disk publication
  * retain their existing owners; preference reconciliation never observes source text. */
@@ -80,7 +86,6 @@ export class SyntaxClient {
   private enabled = true;
   private suspended = false;
   private disposed = false;
-  private menuEpoch = 0;
   private preferenceRevision = 0;
   private preferenceKnown = false;
   private selected: ThemePreference = { kind: 'pi', variant: 'dark' };
@@ -188,7 +193,7 @@ export class SyntaxClient {
   setEnabled(enabled: boolean): Promise<void> {
     if (this.disposed) return this.shutdown ?? Promise.resolve();
     if (this.enabled === enabled) return Promise.resolve();
-    this.cancelCompletion(); this.enabled = enabled; ++this.menuEpoch; this.onActivationChanged?.(enabled);
+    this.cancelCompletion(); this.enabled = enabled; this.onActivationChanged?.(enabled);
     this.log('Native highlighting session activation changed', { enabled });
     this.sourceLifecycle.setEnabled(enabled && this.preferenceKnown);
     const operation = this.broker.setEnabled(enabled);
@@ -198,7 +203,7 @@ export class SyntaxClient {
 
   suspend(): void {
     if (this.disposed || this.suspended) return;
-    this.cancelCompletion(); this.suspended = true; ++this.menuEpoch;
+    this.cancelCompletion(); this.suspended = true;
     this.sourceLifecycle.suspend();
     this.broker.suspend();
     this.acceptBrokerChange();
@@ -213,14 +218,11 @@ export class SyntaxClient {
 
   dispose(): Promise<void> {
     if (this.shutdown) return this.shutdown;
-    this.cancelCompletion(); this.completion.parts = {}; this.disposed = true; ++this.menuEpoch; this.onDisposed?.(); this.sourceLifecycle.dispose();
+    this.cancelCompletion(); this.completion.parts = {}; this.disposed = true; this.onDisposed?.(); this.sourceLifecycle.dispose();
     this.shutdown = this.broker.dispose(); this.provider = this.broker.snapshot(); this.effective = undefined;
     return this.shutdown;
   }
 
-  captureMenu(): () => boolean { return menuCapture(new WeakRef(this), this.menuEpoch); }
-  /** Internal weak callback delivery, not a source/metadata demand. */
-  menuCurrent(epoch: number): boolean { return !this.disposed && epoch === this.menuEpoch; }
   /** Broker-only fallback for embeddings without the runtime-health observer. */
   acceptStartupEvent(event: RuntimeEvent): void {
     if (this.disposed || event.operation !== 'startup') return;
