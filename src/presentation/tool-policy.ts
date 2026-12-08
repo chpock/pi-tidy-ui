@@ -1,6 +1,6 @@
 import type { ToolCallSnapshot, ToolCardKind } from '../tool-adapters/contracts.ts';
 import type { ToolProducerPresenter } from './tool-producers.ts';
-import type { ToolPresentationSessions } from './tool-sessions.ts';
+import type { ToolCallStates } from './tool-call-state.ts';
 import { selectToolPresentationIntent, type ToolPresentationIntent } from './tool-intents.ts';
 
 export interface ToolPresentationFacts<Owner> {
@@ -18,14 +18,14 @@ export interface ToolPresentationOverrides {
 
 export class ToolPresentationPolicy<Owner extends object> {
   private readonly producer: ToolProducerPresenter<Owner>;
-  private readonly sessions: ToolPresentationSessions<Owner>;
+  private readonly fileViews: Pick<ToolCallStates<Owner>, 'mode'>;
   private readonly facts: ToolPresentationFacts<Owner>;
   private readonly overrides: ToolPresentationOverrides;
 
-  constructor(producer: ToolProducerPresenter<Owner>, sessions: ToolPresentationSessions<Owner>,
+  constructor(producer: ToolProducerPresenter<Owner>, fileViews: Pick<ToolCallStates<Owner>, 'mode'>,
     facts: ToolPresentationFacts<Owner>, overrides: ToolPresentationOverrides) {
     this.producer = producer;
-    this.sessions = sessions;
+    this.fileViews = fileViews;
     this.facts = facts;
     this.overrides = overrides;
   }
@@ -96,7 +96,7 @@ export class ToolPresentationPolicy<Owner extends object> {
   private fileModeFrom(owner: Owner, call: ToolCallSnapshot, kind: ToolCardKind | undefined): 'preview' | 'full' | undefined {
     if (!this.fileEligible(owner, call, kind)) return undefined;
     if (kind === 'read') return this.facts.expanded(owner) ? 'full' : undefined;
-    return this.sessions.fileMode(owner, call.id, call.expanded);
+    return this.fileViews.mode(owner, call.id, call.expanded);
   }
 
   eligible(owner: Owner): boolean {

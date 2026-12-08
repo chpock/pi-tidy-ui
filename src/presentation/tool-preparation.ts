@@ -2,6 +2,7 @@ import type { TerminalColorMode } from '@earendil-works/pi-tui';
 import type { FilePreparationFacts } from '../cards/file-model.ts';
 import type { CardPreparationPort } from './card-preparation.ts';
 import type { FileDetailDraft } from './file-details.ts';
+import type { ToolCallStates } from './tool-call-state.ts';
 import type { ToolFieldAccessors, ToolProducerPresenter } from './tool-producers.ts';
 import type { ToolPresentationPolicy } from './tool-policy.ts';
 import type { ToolRoutingPresenter } from './tool-routing-presenter.ts';
@@ -15,6 +16,9 @@ interface PaletteObservation {
 export interface ToolPreparationPorts<Owner extends object, Input extends PaletteObservation> {
   fields: ToolFieldAccessors<Owner>;
   producer: ToolProducerPresenter<Owner>;
+  calls: Pick<ToolCallStates<Owner>, 'finalize' | 'candidates' | 'mode' | 'isCurrentSuccess' | 'finishTurn'> & {
+    observe(owner: Owner, toolCallId: string): void;
+  };
   sessions: ToolPresentationSessions<Owner>;
   policy: ToolPresentationPolicy<Owner>;
   routing: ToolRoutingPresenter<Owner>;
@@ -86,8 +90,8 @@ export interface ToolPreparationPresenter<Owner extends object> {
 export function createToolPreparationPresenter<Owner extends object, Input extends PaletteObservation>(
   ports: ToolPreparationPorts<Owner, Input>,
 ): ToolPreparationPresenter<Owner> {
-  const { fields, producer, sessions, policy, routing, cards, ensureCards, facts, palette } = ports;
-  const fileDetails = sessions.fileDetails, filePreviewState = sessions.calls;
+  const { fields, producer, calls: filePreviewState, sessions, policy, routing, cards, ensureCards, facts, palette } = ports;
+  const fileDetails = sessions.fileDetails;
   const filePresentationTool = (node: Owner) => policy.filePresentationTool(node);
   const fileMode = (node: Owner) => policy.fileMode(node);
   const filePreviewMode = (node: Owner) => policy.filePreviewMode(node);

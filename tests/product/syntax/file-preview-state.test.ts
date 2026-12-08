@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { ToolCallStates } from '../../../src/presentation/tool-call-state.ts';
+import { ToolProducerPresenter } from '../../../src/presentation/tool-producers.ts';
 
 type Owner = { call: number };
 const owner = (call: number): Owner => ({ call });
@@ -159,6 +160,47 @@ test('re-observing an owner removes only its replaced automatic and current reco
   current.completed('edit-current-2'); assert.equal(current.finalize(currentSecond, 'edit-current-2'), true);
   current.observe(currentFirst, 'edit-current-1-replaced');
   assert.deepEqual(current.candidates().map(candidate => candidate.toolCallId), ['edit-current-2']);
+});
+
+test('detached input notices preserve call observations and preview membership without sampling the native owner', () => {
+  const state = new ToolCallStates<Owner>();
+  const retained = owner(1), current = owner(2), unread = owner(3), unmarked = owner(4);
+  let nativeReads = 0;
+  const nativeField = <Value>(value: Value) => () => { nativeReads++; return value; };
+  const producer = new ToolProducerPresenter<Owner>({
+    id: nativeField('replacement'), name: nativeField('write'), args: nativeField({}),
+    result: nativeField(undefined), partial: nativeField(false), expanded: nativeField(false),
+    executionStarted: nativeField(false), argsComplete: nativeField(true),
+  }, state);
+
+  assert.equal(producer.hasUnobservedNativeInputs(unread), false);
+  assert.equal(state.peek(unread), undefined, 'a status read must not observe an unknown owner');
+  producer.noteDetachedUpdate(unmarked);
+  assert.equal(state.peek(unmarked), undefined, 'an update notice must not observe an unknown owner');
+
+  const retainedObservation = state.observe(retained, 'write-retained');
+  state.beginTurn();
+  state.completed('write-retained');
+  assert.equal(state.finalize(retained, 'write-retained'), true);
+  state.finishTurn(state.candidates());
+  const currentObservation = state.observe(current, 'write-current');
+  state.beginTurn();
+  state.completed('write-current');
+  assert.equal(state.finalize(current, 'write-current'), true);
+  const membership = () => state.candidates().map(({ toolCallId, order }) => [toolCallId, order]);
+  const before = membership();
+
+  for (const call of [retained, current]) {
+    assert.equal(producer.hasUnobservedNativeInputs(call), false);
+    producer.noteDetachedUpdate(call);
+    assert.equal(producer.hasUnobservedNativeInputs(call), true);
+  }
+  assert.ok(state.peek(retained) === retainedObservation, 'the previous observation survives an automatic owner update');
+  assert.ok(state.peek(current) === currentObservation, 'the current observation survives a current-turn owner update');
+  assert.deepEqual(membership(), before, 'notices neither replace nor reorder successful owners');
+  assert.equal(state.mode(retained, 'write-retained', false), 'full');
+  assert.equal(state.isCurrentSuccess(current, 'write-current'), true);
+  assert.equal(nativeReads, 0, 'actual owner inputs are only sampled on refresh');
 });
 
 test('turn-end keeps only attached successful owners and ignores later completions', () => {

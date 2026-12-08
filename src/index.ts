@@ -23,6 +23,7 @@ import { diagnose, reportRuntime, type DiagnosticFields, type DiagnosticSink } f
 import type { FilePreviewMode } from './cards/file-preview-mode.ts';
 import { PresentationCacheOwner } from './presentation/cache-owner.ts';
 import { ToolPresentationSessions, type PresentationConstructionObserver } from './presentation/tool-sessions.ts';
+import { ToolCallStates } from './presentation/tool-call-state.ts';
 import { createToolPreparationPresenter } from './presentation/tool-preparation.ts';
 import { createToolViewPresenter } from './presentation/tool-view-presenter.ts';
 import { ToolProducerPresenter } from './presentation/tool-producers.ts';
@@ -169,7 +170,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
         const animation = spinner.snapshot();
         diagnose(options.diagnostic, 'INFO', 'runtime', 'Presentation restoring native ownership; later owners remain untouched',
           { animationWakes: animation.wakes, animationRequests: animation.requests });
-        toolSessions.calls.reset();
+        toolCalls.reset();
       }
       syntax?.dispose(); ownedSources?.dispose(); paletteOwner.dispose(); toolSessions.clearSyntax();
       if (full) { spinner.reset(); clearCache(); }
@@ -207,17 +208,17 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
   const cards = new Set([...DEFAULT_CARDS, ...options.cards ?? []]);
   const overrides = new Set(options.compact ?? []);
   const nativeOverrides = new Set(options.cards ?? []);
+  const toolCalls = new ToolCallStates<object>();
   const toolSessions = new ToolPresentationSessions<object>({
     args: toolFields.args, result: toolFields.result,
     funding: () => cardClient?.cardSource.geometryFunding(),
     failed: (node, error) => diagnose(options.diagnostic, 'ERROR', 'file-detail', 'Expanded file details could not be measured',
       { call: toolFields.id(node), error: error instanceof Error ? error.name : 'UnknownError' }),
   }, options.presentationConstructionObserver);
-  const toolProducer = new ToolProducerPresenter(toolFields, toolSessions.calls);
+  const toolProducer = new ToolProducerPresenter(toolFields, toolCalls);
   const fileDetails = toolSessions.fileDetails;
   const toolSummaryPresenter = new ToolSummaryPresenter(toolProducer, fileDetails, toolSessions, cache);
-  const filePreviewState = toolSessions.calls;
-  const toolPresentationPolicy = new ToolPresentationPolicy(toolProducer, toolSessions, {
+  const toolPresentationPolicy = new ToolPresentationPolicy(toolProducer, toolCalls, {
     active, expanded: toolFields.expanded, hidden: nativeTool.hidden, attached,
   }, { cards, compact: overrides, native: nativeOverrides });
   let syntax: CardSources<object> | undefined;
@@ -312,7 +313,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
   });
   const forget = (node: object, cause?: string, preserveFileDetail?: boolean) => toolView.forget(node, cause, preserveFileDetail);
   const toolPreparation = createToolPreparationPresenter({
-    fields: toolFields, producer: toolProducer, sessions: toolSessions, policy: toolPresentationPolicy, routing: toolRoutingPresenter,
+    fields: toolFields, producer: toolProducer, calls: toolCalls, sessions: toolSessions, policy: toolPresentationPolicy, routing: toolRoutingPresenter,
     cards: () => syntax, ensureCards,
     facts: { active, workActive: () => cardClient?.cardSource.active ?? true, quiescing: () => quiescing, attached, hidden: nativeTool.hidden,
       cwd: nativeTool.cwd,
@@ -341,7 +342,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     unsupported: node => syntax?.filePreparationOutcome(node) === 'unsupported', serviceRows: nativeServiceRows,
   });
   const toolView = createToolViewPresenter({
-    fields: toolFields, producer: toolProducer, sessions: toolSessions, policy: toolPresentationPolicy,
+    fields: toolFields, producer: toolProducer, calls: toolCalls, sessions: toolSessions, policy: toolPresentationPolicy,
     routing: toolRoutingPresenter, preparation: toolPreparation, summary: toolSummaryPresenter,
     detail: fileDetailPresenter, prepared: preparedPresenter,
     cards: () => syntax, funding: () => cardClient?.cardSource.geometryFunding(), theme: getTheme, padding: outputPadding,
@@ -374,8 +375,8 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     renderEditorStatus: (width, info) => native.renderEditorStatus(width, info),
     clearCache,
     syntaxSourceChanged(keys, groups) { if (active() && !quiescing) syntax?.sourceChanged(keys, groups); },
-    beginFileTurn() { if (active() && !quiescing) filePreviewState.beginTurn(); },
-    completeFileCall(toolCallId) { if (active() && !quiescing) filePreviewState.completed(toolCallId); },
+    beginFileTurn() { if (active() && !quiescing) toolCalls.beginTurn(); },
+    completeFileCall(toolCallId) { if (active() && !quiescing) toolCalls.completed(toolCallId); },
     finishFileTurn,
     syntaxMetadataChanged() {
       if (active() && !quiescing) {

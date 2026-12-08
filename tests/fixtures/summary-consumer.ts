@@ -3,6 +3,7 @@ import { RenderCache } from '../../src/render-cache.ts';
 import { toolFields } from '../../src/host/pi/tool-components.ts';
 import { ToolProducerPresenter } from '../../src/presentation/tool-producers.ts';
 import { ToolPresentationSessions } from '../../src/presentation/tool-sessions.ts';
+import { ToolCallStates } from '../../src/presentation/tool-call-state.ts';
 import { ToolPresentationPolicy } from '../../src/presentation/tool-policy.ts';
 import { ToolRoutingPresenter } from '../../src/presentation/tool-routing-presenter.ts';
 import { ToolSummaryPresenter } from '../../src/presentation/tool-summary-presenter.ts';
@@ -21,10 +22,11 @@ export function summaryConsumer(tool: Tool, Summary = ToolSummaryPresenter) {
   const cache = new RenderCache();
   const sessions = new ToolPresentationSessions({ args: toolFields.args, result: toolFields.result,
     funding: () => undefined, failed: unexpected });
-  const producer = new ToolProducerPresenter(toolFields, sessions.calls);
+  const calls = new ToolCallStates<object>();
+  const producer = new ToolProducerPresenter(toolFields, calls);
   const facts = { active: () => active, expanded: toolFields.expanded,
     hidden: () => false, attached: (owner: object) => active && owner === tool };
-  const policy = new ToolPresentationPolicy(producer, sessions, facts, {
+  const policy = new ToolPresentationPolicy(producer, calls, facts, {
     cards: new Set<string>(), compact: new Set<string>(), native: new Set<string>(),
   });
   const routing = new ToolRoutingPresenter(policy, {
@@ -35,7 +37,7 @@ export function summaryConsumer(tool: Tool, Summary = ToolSummaryPresenter) {
   let view: ReturnType<typeof createToolViewPresenter<object, never>>;
   const spinner = new PresentationSpinner({ ...facts, quiescing: () => false,
     executing: (owner: object) => view.executing(owner), requestRender: noop, fields: toolFields });
-  const preparation = createToolPreparationPresenter({ fields: toolFields, producer, sessions, policy, routing,
+  const preparation = createToolPreparationPresenter({ fields: toolFields, producer, calls, sessions, policy, routing,
     cards: () => undefined, ensureCards: unexpected,
     facts: { ...facts, workActive: facts.active, quiescing: () => false, cwd: () => '/project', live: () => false },
     palette: { needsInput: () => false, input: unexpected, mode: () => 'truecolor', generation: unexpected },
@@ -50,7 +52,7 @@ export function summaryConsumer(tool: Tool, Summary = ToolSummaryPresenter) {
   const detail = new FileDetailPresenter({ sessions, cache, producer, details: sessions.fileDetails, summaries: summary,
     theme: () => color, padding: () => 1, mode: owner => policy.fileMode(owner), cwd: () => '/project',
     unsupported: unexpected, serviceRows: unexpected });
-  view = createToolViewPresenter({ fields: toolFields, producer, sessions, policy, routing, preparation, summary, detail, prepared,
+  view = createToolViewPresenter({ fields: toolFields, producer, calls, sessions, policy, routing, preparation, summary, detail, prepared,
     cards: () => undefined, funding: () => undefined, theme: () => color, padding: () => 1, paletteOrigin: () => 'pi',
     decision: noop, invalidated: noop, phase: noop,
     host: { ...facts, workActive: facts.active, quiescing: () => false, cwd: () => '/project',

@@ -50,6 +50,13 @@ export class ToolProducerPresenter<Owner extends object> {
 
   updating(owner: Owner): boolean { return !!this.calls.peek(owner)?.nativeUpdateDepth; }
 
+  hasUnobservedNativeInputs(owner: Owner): boolean { return this.calls.peek(owner)?.nativeInputsDirty === true; }
+
+  noteDetachedUpdate(owner: Owner): void {
+    const retained = this.calls.peek(owner);
+    if (retained) retained.nativeInputsDirty = true;
+  }
+
   nativeUpdate<T>(owner: Owner, inputsMayHaveChanged: boolean, apply: () => T): T {
     const state = this.state(owner);
     if (inputsMayHaveChanged) state.nativeInputsDirty = true;

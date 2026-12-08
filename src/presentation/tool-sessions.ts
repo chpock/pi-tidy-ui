@@ -1,4 +1,3 @@
-import { ToolCallStates } from './tool-call-state.ts';
 import type { FileDiagnosticsObservation } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import { FileDetails } from './file-details.ts';
@@ -98,7 +97,6 @@ export interface ToolDetailPorts<Owner extends object> {
 }
 
 export class ToolPresentationSessions<Owner extends object> {
-  readonly calls = new ToolCallStates<Owner>();
   readonly fileDetails: FileDetails<Owner>;
   private components = new WeakMap<Owner, ToolPresentationSession>();
   private layouts = new WeakMap<Owner, ToolLayoutState>();
@@ -258,9 +256,5 @@ export class ToolPresentationSessions<Owner extends object> {
 
   observeConstruction(kind: PresentationConstructionKind): void {
     this.constructionObserver?.(kind);
-  }
-
-  fileMode(owner: Owner, toolCallId: string, globallyExpanded: boolean): FilePreviewMode {
-    return this.calls.mode(owner, toolCallId, globallyExpanded);
   }
 }

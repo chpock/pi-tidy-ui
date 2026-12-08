@@ -7,7 +7,7 @@ import type { CardSources } from '../../../src/syntax/cards.ts';
 import type { CardPreparationPort } from '../../../src/presentation/card-preparation.ts';
 import { ToolPresentationPolicy } from '../../../src/presentation/tool-policy.ts';
 import { ToolRoutingPresenter } from '../../../src/presentation/tool-routing-presenter.ts';
-import { ToolPresentationSessions } from '../../../src/presentation/tool-sessions.ts';
+import { ToolCallStates } from '../../../src/presentation/tool-call-state.ts';
 import { ToolProducerPresenter } from '../../../src/presentation/tool-producers.ts';
 import { selectToolPresentationIntent } from '../../../src/presentation/tool-intents.ts';
 
@@ -42,12 +42,7 @@ function routingHarness() {
   let argumentReads = 0;
   const compact = new Set<string>();
   const native = new Set<string>();
-  const sessions = new ToolPresentationSessions<Owner>({
-    args: node => node.args,
-    result: node => node.result,
-    funding: () => undefined,
-    failed: () => {},
-  });
+  const calls = new ToolCallStates<Owner>();
   const producer = new ToolProducerPresenter<Owner>({
     name: node => node.name,
     id: node => node.id,
@@ -57,8 +52,8 @@ function routingHarness() {
     expanded: node => node.expanded,
     executionStarted: node => node.executionStarted,
     argsComplete: node => node.argsComplete,
-  }, sessions.calls);
-  const policy = new ToolPresentationPolicy(producer, sessions, {
+  }, calls);
+  const policy = new ToolPresentationPolicy(producer, calls, {
     active: () => active,
     expanded: node => node.expanded,
     hidden: node => node.hidden,
