@@ -1,5 +1,5 @@
-import type { BashService } from '../rendering/card-values.ts';
-import type { FileCardInput, FileChangeClass, FileGeometryFacts, FileLimitNotice, PreparedFileCard } from '../cards/file-model.ts';
+import type { BashDisplayReader, FileDisplayReader } from '../cards/display-input.ts';
+import type { FileDiagnosticsObservation } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 
 export interface SavedToolResult {
@@ -22,12 +22,6 @@ export interface ToolCallSnapshot {
   readonly hasResult: boolean;
 }
 
-export type ToolDiagnosticsIdentity = readonly unknown[] | boolean;
-export interface FileDiagnostic {
-  readonly line?: number;
-  readonly message: string;
-}
-
 export interface FileDetailSource {
   readonly prefix: string;
   readonly text: string;
@@ -40,40 +34,24 @@ export interface PendingFileDetail {
   readonly pending: boolean;
 }
 
-export interface ReaderEstimateContext {
-  readonly mode?: FilePreviewMode;
-  readonly cwd?: string;
-  readonly directory?: string;
-  readonly language?: string;
-}
-
-export interface FileToolReader {
-  readonly kind: FileCardInput['kind'];
+export interface FileToolReader extends FileDisplayReader {
   readonly call: ToolCallSnapshot;
   readonly argsRef: Record<string, unknown>;
   readonly resultRef?: SavedToolResult;
-  readonly failed: boolean;
-  readonly succeeded: boolean;
   readonly diffOmitted?: true;
-  readonly limitation?: FileLimitNotice;
   path(): string | undefined;
   /** Edit/Write identify saved body inputs independently of the selected view. Read can select different inputs. */
   source(mode: FilePreviewMode): readonly unknown[];
-  diagnostics(mode: FilePreviewMode): ToolDiagnosticsIdentity;
-  diagnosticText(): readonly FileDiagnostic[];
+  diagnostics(mode: FilePreviewMode): FileDiagnosticsObservation;
   compactNotice?(): string | undefined;
-  note(view: Pick<PreparedFileCard['view'], 'label' | 'mode'>): string | undefined;
   service(cwd: string | undefined, mode: FilePreviewMode): readonly unknown[];
-  language(): string | undefined;
   summaryArgs(): Record<string, unknown>;
-  estimateBytes(context: ReaderEstimateContext): number;
   changeIdentity?(): readonly unknown[];
-  prepareFile(mode: FilePreviewMode, logicalOnly?: boolean, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts): PreparedFileCard | undefined;
   pendingDetail(mode: FilePreviewMode): PendingFileDetail;
   errorSources(): Iterable<FileDetailSource>;
 }
 
-export interface BashToolReader {
+export interface BashToolReader extends BashDisplayReader {
   readonly kind: 'bash';
   readonly call: ToolCallSnapshot;
   readonly argsRef: Record<string, unknown>;
@@ -84,11 +62,7 @@ export interface BashToolReader {
   source(): readonly unknown[];
   service(directory: string | undefined): readonly unknown[];
   summaryArgs(): Record<string, unknown>;
-  language(): string;
   directory(cwd: string | undefined): string | undefined | null;
-  estimateBytes(context: ReaderEstimateContext): number;
-  command(): string | undefined;
-  prepareService(directory: string | undefined): BashService;
   hasCommand(): boolean;
   isComplete(live: boolean): boolean;
   failurePhase(): 'formation' | 'execution' | undefined;

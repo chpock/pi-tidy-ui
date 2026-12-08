@@ -1,12 +1,13 @@
-import type { FileChangeClass, FileGeometryFacts, FileLimitNotice, PreparedFileCard } from '../../cards/file-model.ts';
+import type { ReaderEstimateContext } from '../../cards/display-input.ts';
+import type { FileChangeClass, FileDiagnostic, FileDiagnosticsObservation, FileGeometryFacts, FileLimitNotice, PreparedFileCard } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
-import type { FileToolReader, PendingFileDetail, ReaderEstimateContext, ToolCallSnapshot, ToolDiagnosticsIdentity, FileDiagnostic, FileDetailSource } from '../contracts.ts';
+import type { FileDetailSource, FileToolReader, PendingFileDetail, ToolCallSnapshot } from '../contracts.ts';
 
 export interface FileReaderBehavior {
   readonly kind: FileToolReader['kind'];
   path(call: ToolCallSnapshot): string | undefined;
   source(call: ToolCallSnapshot, mode: FilePreviewMode, path: string | undefined): readonly unknown[];
-  diagnostics(call: ToolCallSnapshot, mode: FilePreviewMode): ToolDiagnosticsIdentity;
+  diagnostics(call: ToolCallSnapshot, mode: FilePreviewMode): FileDiagnosticsObservation;
   diagnosticText(call: ToolCallSnapshot): readonly FileDiagnostic[];
   note(call: ToolCallSnapshot, view: Pick<PreparedFileCard['view'], 'label' | 'mode'>): string | undefined;
   service(call: ToolCallSnapshot, cwd: string | undefined, mode: FilePreviewMode): readonly unknown[];

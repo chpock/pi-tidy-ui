@@ -9,6 +9,25 @@ export const selectedSyntaxSource = (text: string) => text.startsWith("printf 'S
   || text.includes('#!/usr/bin/env python3') || text.includes('#!/usr/bin/env bash') || text.includes('echo "same"')
     || text.includes('NO_SHEBANG_CONTROL') || text.includes('BASH_NO_SHEBANG_HINT') || text.includes('SHEBANG_FILE_ONLY_MEASURE_7F3A');
 
+export function observedReaderCallId(call: object): string {
+  if (!('id' in call) || typeof call.id !== 'string') throw new Error('expected the original producer call snapshot');
+  return call.id;
+}
+
+function observedReaderPath(reader: object): string | undefined {
+  if (!('path' in reader) || typeof reader.path !== 'function') throw new Error('expected the original file reader');
+  const path: unknown = reader.path();
+  if (path !== undefined && typeof path !== 'string') throw new Error('expected an optional file path');
+  return path;
+}
+
+function watchesBashSource(reader: object, watches: (text: string) => boolean): boolean {
+  if (!('source' in reader) || typeof reader.source !== 'function') throw new Error('expected the original Bash reader');
+  const values: unknown = reader.source();
+  if (!Array.isArray(values)) throw new Error('expected the Bash source identity');
+  return values.some((value: unknown) => typeof value === 'string' && watches(value));
+}
+
 export function observeSyntaxLocalWork(watches: (text: string) => boolean = selectedSyntaxSource) {
   let sourceSegments = 0, sourceSegmentUnits = 0, shebangFileSegments = 0, prefixScalarReads = 0, basisDepth = 0, sourceUpdateDepth = 0;
   const segment = Intl.Segmenter.prototype.segment, scalar = String.prototype.codePointAt, update = CardSources.prototype.updateDisplay;
@@ -34,7 +53,7 @@ export function observeSyntaxLocalWork(watches: (text: string) => boolean = sele
     try { prefix.call(this, state); } finally { basisDepth--; }
   };
   const observedUpdate = function(this: CardSources<object>, ...args: Parameters<typeof update>) {
-    const input = args[1], selected = input.kind === 'bash' && input.reader.source().some(value => typeof value === 'string' && watches(value));
+    const input = args[1], selected = input.kind === 'bash' && watchesBashSource(input.reader, watches);
     // Appended graphemes need not contain the full source marker. Correlate only
     // this synchronous update, without retaining its component or source text.
     if (selected) sourceUpdateDepth++;
@@ -137,7 +156,8 @@ export function observeSyntaxCards(record: (event: SyntaxCardObservation) => voi
   const observedPrepare: typeof prepare = function(this: CardSources<object>, ticket) {
     if (!identities) return prepare.call(this, ticket);
     const state = ticket.state.deref(), input = state?.input;
-    const identity = input && { id: ticket.id, kind: input.reader.kind, path: input.reader.path() };
+    const identity = input && { id: ticket.id, kind: input.kind === 'file' ? input.reader.kind : 'bash',
+      path: input.kind === 'file' ? observedReaderPath(input.reader) : undefined };
     const before = state?.preparedTheme, owner = ticket.owner.deref();
     const association = identity && { ...identity, ticket: new WeakRef(ticket), receipt: owner ? identities.get(owner)?.receipt : undefined };
     const prior = { processed: state?.processed, palette: state?.preparedPalette, publication: state?.paint?.publication };

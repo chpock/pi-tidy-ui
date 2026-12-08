@@ -47,21 +47,21 @@ import { preparedCardReady } from '../../fixtures/performance-readiness.mjs';
 
 type Frame = Record<string, any>;
 type Owner = { input?: CardDisplayInput };
-const fileInput = (call: ToolCallFixture, revision = 1, viewMode?: 'preview' | 'full'): Extract<CardDisplayInput, { kind: 'file' }> => {
+const fileInput = (call: ToolCallFixture, revision = 1, viewMode?: 'preview' | 'full') => {
   const reader = fileToolReaderFixture(call), mode = viewMode ?? 'full';
   return { kind: 'file', reader, diagnostics: reader.diagnostics(mode), ...(viewMode ? { viewMode } : {}), revision, sourceRevision: revision,
-    serviceRevision: revision, palette: 1, mode: 'truecolor' };
+    serviceRevision: revision, palette: 1, mode: 'truecolor' } satisfies Extract<CardDisplayInput, { kind: 'file' }>;
 };
 const withFileCall = (input: Extract<CardDisplayInput, { kind: 'file' }>, call: ToolCallFixture) => {
   const reader = fileToolReaderFixture(call);
   return { ...input, reader, diagnostics: reader.diagnostics(input.viewMode ?? 'full') };
 };
-const withBashCall = (input: Extract<CardDisplayInput, { kind: 'bash' }>, call: ToolCallFixture) => ({ ...input,
+const withBashCall = (input: ReturnType<typeof bash>, call: ToolCallFixture) => ({ ...input,
   reader: bashToolReaderFixture({ ...call, args: { ...input.reader.argsRef, ...call.args } }) });
-const bash = (text: string, complete = false, revision = 1): Extract<CardDisplayInput, { kind: 'bash' }> => ({ kind: 'bash',
+const bash = (text: string, complete = false, revision = 1) => ({ kind: 'bash',
   reader: bashToolReaderFixture({ args: { command: text } }), complete, revision, sourceRevision: revision, serviceRevision: revision,
-  palette: 1, mode: 'truecolor' });
-const written = (text: string, revision = 1, path = 'a.ts'): Extract<CardDisplayInput, { kind: 'file' }> => fileInput({ name: 'write',
+  palette: 1, mode: 'truecolor' } satisfies Extract<CardDisplayInput, { kind: 'bash' }>);
+const written = (text: string, revision = 1, path = 'a.ts') => fileInput({ name: 'write',
   args: { path, content: text }, result: {} }, revision);
 const edited = (diff = '-1 \tx\n+1 \ty\n   ...\n-9 a\n+9 b', revision = 1): Extract<CardDisplayInput, { kind: 'file' }> =>
   fileInput({ name: 'edit', args: { path: 'a.ts' }, result: { details: { diff } } }, revision);
@@ -174,7 +174,7 @@ async function collectFilePayload(reference: WeakRef<object>, description = 'dem
   assert.fail(`${description} was retained while its owner stayed live`);
 }
 type CardStateProbe = { ticket?: { work?: SourceWorkGroup; descriptorCharge?: DataCharge }; display?: PreparedCard;
-  paletteInput?: { isValid: boolean }; paint?: { charge: DataCharge } };
+  input?: CardDisplayInput; paletteInput?: { isValid: boolean }; paint?: { charge: DataCharge } };
 function cardState(cards: CardSources<Owner>, owner: Owner) {
   return (Reflect.get(cards, 'states') as WeakMap<Owner, CardStateProbe>).get(owner);
 }
@@ -318,8 +318,10 @@ test('file preview identity separates bounded excerpts from full saved-file prep
   fullMeasurement = undefined;
   await collectFilePayload(fullPayloads.rows);
   await collectFilePayload(fullPayloads.measurement);
-  assert.equal(modeOwner.input?.kind, 'file');
-  if (modeOwner.input?.kind === 'file') assert.equal(modeOwner.input.reader.argsRef.content, fullSource, 'the original full call data stays with the live owner');
+  const accepted = cardState(f.cards, modeOwner)?.input;
+  assert.equal(accepted?.kind, 'file');
+  assert.equal(accepted?.reader === sameSourceFull.reader, true, 'the accepted preview keeps the original reader');
+  assert.equal(sameSourceFull.reader.argsRef.content, fullSource, 'the original full call data stays with the live reader');
 });
 
 test('a wide mixed preview pairs both sides and uses one overflow hint', async () => {
@@ -1542,8 +1544,7 @@ test('cards prepared Bash service measurements use explicit roles and original o
     { args: { command: 'echo x', description: 'desc\nline' }, expanded: false, isPartial: false,
       result: { isError: true, details: { exit_code: 124 }, content: [
         { type: 'text', text: 'out\n\n[command timed out]\n[exit code: 124]\n\n<system-reminder>\nnote\n</system-reminder>' }] } });
-  input.directory = 'a\tb';
-  f.update(owner, input); inspect(f, owner, d => { if (d.kind !== 'bash') assert.fail('bash');
+  f.update(owner, { ...input, directory: 'a\tb' }); inspect(f, owner, d => { if (d.kind !== 'bash') assert.fail('bash');
     assert.equal(d.regions.description!.text, '# desc line'); assert.equal(d.regions.heading!.text, '# Running in a b');
     assert.equal(d.regions.output[0]!.text, 'out'); assert.equal(d.regions.output[2], undefined); assert.equal(d.regions.output[3], undefined);
     assert.equal(d.regions.output[d.service.reminder]!.text, '<system-reminder>'); assert.ok(d.regions.footer!.text.includes('command timed out'));

@@ -3,7 +3,8 @@ import { FILE_PREVIEW_MAX_ROWS, FILE_PREVIEW_MAX_UNITS, filePreviewText, literal
 import { FILE_CARD_PREVIEW_ROWS } from '../../rendering/file-geometry.ts';
 import type { FileCardInput, FileChangeClass, FileGeometryFacts } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
-import type { FileToolReader, PendingFileDetail, ReaderEstimateContext, ToolCallSnapshot } from '../contracts.ts';
+import type { ReaderEstimateContext } from '../../cards/display-input.ts';
+import type { FileToolReader, PendingFileDetail, ToolCallSnapshot } from '../contracts.ts';
 import { createFileReader, type FileReaderBehavior } from '../shared/file-reader.ts';
 import { weakIdentity } from '../shared/identity.ts';
 import { resultDetails as fileData } from '../shared/result-details.ts';

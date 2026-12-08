@@ -6,7 +6,7 @@ import { CardSources } from '../../src/syntax/cards.ts';
 import { DeferredRenderer } from '../../src/host/pi/lazy-native-renderers.ts';
 import { createSyntaxOptions } from '../../src/application/syntax-options.ts';
 import { ExpectedOwnedUnavailable } from '../../src/occipital/owned-startup.ts';
-import { createWriteCaptureGate, observeSyntaxCards } from './syntax-local-work.ts';
+import { createWriteCaptureGate, observedReaderCallId, observeSyntaxCards } from './syntax-local-work.ts';
 import { createEventRecorder } from './terminal-output.ts';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -47,12 +47,12 @@ function observeFileCallWork(record: (event: unknown) => void): () => void {
     if (input.kind !== 'file' || input.reader.kind !== 'write') return update.call(this, owner, input, reportFacts);
     const reader = input.reader, prepare = reader.prepareFile;
     reader.prepareFile = (mode, logicalOnly, known, geometry) => {
-      record({ type: 'test_file_build', call: reader.call.id, mode, known: known ?? null, geometry: geometry ?? null });
+      record({ type: 'test_file_build', call: observedReaderCallId(reader.call), mode, known: known ?? null, geometry: geometry ?? null });
       return prepare(mode, logicalOnly, known, geometry);
     };
     try { return update.call(this, owner, input, reportFacts && (({ change, geometry }) => {
-      if (change !== undefined) record({ type: 'test_file_class', call: reader.call.id, value: change });
-      if (geometry) record({ type: 'test_file_geometry', call: reader.call.id, ...geometry });
+      if (change !== undefined) record({ type: 'test_file_class', call: observedReaderCallId(reader.call), value: change });
+      if (geometry) record({ type: 'test_file_geometry', call: observedReaderCallId(reader.call), ...geometry });
       reportFacts({ change, geometry });
     })); }
     finally { reader.prepareFile = prepare; }

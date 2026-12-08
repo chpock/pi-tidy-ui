@@ -436,10 +436,8 @@ function assertStorageDependency(edge) {
 
 function assertCardDependency(edge) {
   if (!edge.source.startsWith('src/cards/')) return;
-  const requestReaderTypes = edge.source === 'src/cards/display-input.ts'
-    && edge.target === 'src/tool-adapters/contracts.ts' && edge.kind === 'type-only';
   const allowed = ['src/cards/', 'src/rendering/', 'src/resources/'].some(prefix => edge.target.startsWith(prefix))
-    || edge.target === 'src/highlighting/source-ports.ts' || requestReaderTypes;
+    || edge.target === 'src/highlighting/source-ports.ts';
   if (!allowed) throw new Error(`card preparation imports outside its lower-level capabilities: ${edgeKey(edge)}`);
 }
 
@@ -1621,8 +1619,7 @@ test('card preparation requests have one canonical card-domain model', () => {
     const declarations = declarationExportNames(parseSource(path));
     for (const name of names) assert.equal(declarations.has(name), false, `${path} duplicates the shared ${name} model`);
   }
-  assert.doesNotThrow(() => assertEdgePolicy({ source: 'src/cards/display-input.ts', target: 'src/tool-adapters/contracts.ts', kind: 'type-only' }));
-  for (const kind of ['value', 'mixed']) assert.throws(() => assertEdgePolicy({
+  for (const kind of ['type-only', 'value', 'mixed']) assert.throws(() => assertEdgePolicy({
     source: 'src/cards/display-input.ts', target: 'src/tool-adapters/contracts.ts', kind,
   }), /card preparation imports/);
   assert.throws(() => assertEdgePolicy({ source: 'src/cards/file-preparation.ts',

@@ -1,22 +1,17 @@
 import type { FileRowDescriptor, PreparedCard, PreparedRegion } from '../rendering/card-values.ts';
 import type { DataCharge } from '../resources/data-budget.ts';
-import type { FileLimitNotice, FileLogicalLine, FilePreviewBody, FilePreviewRow, FileSide, FileSyntaxProjection, FileSyntaxRun, FileView, PreparedFileCard } from './file-model.ts';
+import type { FileDiagnosticsObservation, FileLogicalLine, FilePreviewBody, FilePreviewRow, FileServiceMetadata, FileSide, FileSyntaxProjection, FileSyntaxRun, PreparedFileCard } from './file-model.ts';
 import { contextRows, fileDiagnosticText, fileRowNumber } from './file-display.ts';
 import { fileGutter, FILE_CARD_PREVIEW_ROWS, splitFileBody, visitFilePairs } from '../rendering/file-geometry.ts';
 import { visitFileSegments } from './file-sources.ts';
 import { cardSourceKey, type CardMeasurements } from './preparation.ts';
 
 type FileDisplay = Extract<PreparedCard, { kind: 'file' }>;
-interface FileMetadata {
-  readonly limitation?: FileLimitNotice;
-  diagnosticText(): readonly { readonly line?: number; readonly message: string }[];
-  note(view: Pick<FileView, 'label' | 'mode'>): string | undefined;
-}
 
 export function prepareFileServices(input: {
   readonly file?: PreparedFileCard; readonly previous?: FileDisplay;
-  readonly preview: boolean; readonly diagnostics: readonly unknown[] | boolean;
-  readonly sameService: boolean; readonly sharedBody: boolean; readonly previewHasDiagnostics?: boolean; readonly metadata: FileMetadata;
+  readonly preview: boolean; readonly diagnostics: FileDiagnosticsObservation;
+  readonly sameService: boolean; readonly sharedBody: boolean; readonly previewHasDiagnostics?: boolean; readonly metadata: FileServiceMetadata;
 }, measurements: Pick<CardMeasurements, 'region'>) {
   const { file, previous, preview, metadata } = input;
   let sharedView = input.sharedBody;

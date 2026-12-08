@@ -12,6 +12,7 @@ import { CardSources } from '../../../src/syntax/cards.ts';
 import { DataCharge } from '../../../src/resources/data-budget.ts';
 import { toolCards } from '../../../src/tool-adapters/registry.ts';
 import { resolvePublicFileToolDefinition } from '../../fixtures/sdk-contract-support.ts';
+import { observedReaderCallId } from '../../fixtures/syntax-local-work.ts';
 const dist = dirname(fileURLToPath(import.meta.resolve('@earendil-works/pi-coding-agent')));
 const { ToolExecutionComponent } = await import(pathToFileURL(resolve(dist, 'modes/interactive/components/tool-execution.js')).href);
 const themes = await import(pathToFileURL(resolve(dist, 'modes/interactive/theme/theme.js')).href);
@@ -306,7 +307,7 @@ test('replacing a call identity on the same native owner retires the old file fa
   const update = CardSources.prototype.updateDisplay;
   t.mock.method(CardSources.prototype, 'updateDisplay', function(this: CardSources<object>, owner, input, report) {
     return update.call(this, owner, input, report && (value => {
-      heads.push(input.reader.call.id);
+      heads.push(observedReaderCallId(input.reader.call));
       report(value);
     }));
   } as typeof update);

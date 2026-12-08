@@ -280,6 +280,26 @@ function preparationConsumerTypes(source: CardSources<Owner>, value: Owner, inpu
   missingSourceRevision: Omit<Extract<CardDisplayInput, { kind: 'file' }>, 'sourceRevision'>) {
   const port: CardPreparationPort<Owner> = source;
   port.updateDisplay(value, input);
+  const common = { palette: 1, revision: 1, sourceRevision: 1, serviceRevision: 1, mode: 'truecolor' } as const;
+  port.updateDisplay(value, { ...common, kind: 'file', diagnostics: false, reader: {
+    kind: 'read', call: { partial: false }, failed: false, succeeded: true, language: () => undefined, estimateBytes: () => 0,
+    prepareFile: () => undefined, diagnosticText: () => [], note: () => undefined,
+  } });
+  port.updateDisplay(value, { ...common, kind: 'bash', complete: true, reader: {
+    call: { expanded: true }, language: () => 'bash', estimateBytes: () => 0, command: () => undefined,
+    prepareService: () => { throw new Error('compile-time control'); },
+  } });
+  if (input.kind === 'file') {
+    // @ts-expect-error File preparation does not receive the producer's raw arguments.
+    input.reader.call.args;
+    // @ts-expect-error File preparation does not inspect producer source identity.
+    input.reader.source;
+  } else {
+    // @ts-expect-error Bash preparation does not receive the producer's raw arguments.
+    input.reader.call.args;
+    // @ts-expect-error Bash preparation does not inspect producer source identity.
+    input.reader.source;
+  }
   // @ts-expect-error A prepared request must retain its source revision.
   port.updateDisplay(value, missingSourceRevision);
   // @ts-expect-error Presentation has no physical source admission authority.

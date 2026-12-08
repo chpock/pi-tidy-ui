@@ -3,7 +3,8 @@ import { prepareBashService } from '../../bash-card.ts';
 import type { BashReaderBehavior } from '../shared/bash-reader.ts';
 import { createBashReader } from '../shared/bash-reader.ts';
 import { commandFooter } from '../shared/command-footer.ts';
-import type { ReaderEstimateContext, ToolCallSnapshot } from '../contracts.ts';
+import type { ReaderEstimateContext } from '../../cards/display-input.ts';
+import type { ToolCallSnapshot } from '../contracts.ts';
 import { bashOutputFileMessage, separateBashOutputNotice } from './bash-output.ts';
 
 function failurePhase(call: ToolCallSnapshot): 'formation' | 'execution' | undefined {

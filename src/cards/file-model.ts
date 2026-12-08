@@ -7,6 +7,16 @@ export type FileLimitNotice = {
   readonly explanation?: string;
   readonly noBody: boolean;
 };
+export type FileDiagnosticsObservation = readonly unknown[] | boolean;
+export interface FileDiagnostic {
+  readonly line?: number;
+  readonly message: string;
+}
+export interface FileServiceMetadata {
+  readonly limitation?: FileLimitNotice;
+  diagnosticText(): readonly FileDiagnostic[];
+  note(view: Pick<FileView, 'label' | 'mode'>): string | undefined;
+}
 
 export type FileCardInput = {
   readonly kind: 'read' | 'write' | 'edit';

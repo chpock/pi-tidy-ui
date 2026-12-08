@@ -45,9 +45,10 @@ const { SyntaxRuntime } = await import('../../../src/application/syntax-runtime.
 const glyphOracle = JSON.parse(readFileSync(new URL('../../fixtures/card-glyph-oracle.json', import.meta.url), 'utf8')).cases as { revision: number; width: number; outputPad: number; rows: string[] }[];
 loader.deregister();
 function funding(budget = new DataBudget(64_000_000)): CardFunding { return { budget, grant: bytes => budget.reserve(bytes) }; }
-function fileInput(call: ToolCallFixture, revision = 1, sourceRevision = revision, serviceRevision = revision): Extract<CardDisplayInput, { kind: 'file' }> {
+function fileInput(call: ToolCallFixture, revision = 1, sourceRevision = revision, serviceRevision = revision) {
   const reader = fileToolReaderFixture(call);
-  return { kind: 'file', reader, diagnostics: reader.diagnostics('full'), revision, sourceRevision, serviceRevision, palette: 1, mode: 'truecolor' };
+  return { kind: 'file', reader, diagnostics: reader.diagnostics('full'), revision, sourceRevision, serviceRevision, palette: 1,
+    mode: 'truecolor' } satisfies Extract<CardDisplayInput, { kind: 'file' }>;
 }
 function fixture() {
   const f = funding(), regions: PreparedRegion[] = [];
@@ -686,7 +687,7 @@ test('card layout: supplementary legacy-policy oracle retains complete bodies ac
 test('card layout: ordered card demand reuse retires absent FILE keys and preserves exact Pi reads', async () => {
   const f = realCards(), owner = {};
   const diff = (segments: number) => Array.from({ length: segments }, (_, i) => `-${i * 10 + 1} const old${i} = 1;\n+${i * 10 + 1} const next${i} = 2;`).join('\n   ...\n');
-  const input: CardDisplayInput = fileInput({ name: 'edit', args: { path: 'a.ts' }, result: { details: { diff: diff(3) } } });
+  const input = fileInput({ name: 'edit', args: { path: 'a.ts' }, result: { details: { diff: diff(3) } } });
   const settle = async () => { for (let i = 0; i < 8; i++) await turn(); };
   try {
     assert.equal(f.cards.updateDisplay(owner, input), true); f.cards.useful(owner, 1); f.sources.flush(); await settle();

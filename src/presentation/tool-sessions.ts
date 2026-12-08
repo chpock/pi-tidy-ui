@@ -1,9 +1,10 @@
 import { ToolCallStates } from './tool-call-state.ts';
+import type { FileDiagnosticsObservation } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import { FileDetails } from './file-details.ts';
 import type { GeometryFunding } from '../resources/data-budget.ts';
 import type { RenderCache, CacheEntry, LayoutKind } from '../render-cache.ts';
-import type { FileToolReader, ToolDiagnosticsIdentity } from '../tool-adapters/contracts.ts';
+import type { FileToolReader } from '../tool-adapters/contracts.ts';
 import type { TerminalColorMode } from '@earendil-works/pi-tui';
 import type { CardLayout, CardRows } from '../rendering/card-layout.ts';
 
@@ -39,7 +40,7 @@ export type PreparedLayout = {
 };
 
 export type FileSourceSnapshot = { mode: FilePreviewMode; key: readonly unknown[] };
-export type FileInputSnapshot = { reader: FileToolReader; source: FileSourceSnapshot; diagnostics: ToolDiagnosticsIdentity;
+export type FileInputSnapshot = { reader: FileToolReader; source: FileSourceSnapshot; diagnostics: FileDiagnosticsObservation;
   previewHasDiagnostics?: boolean; token: object };
 
 export type ToolSyntaxState = {

@@ -1,7 +1,7 @@
 import { prepareFileCard } from '../../cards/file-input.ts';
-import type { FileCardInput, FileChangeClass, FileGeometryFacts, FileLimitNotice, PreparedFileCard } from '../../cards/file-model.ts';
+import type { FileCardInput, FileChangeClass, FileDiagnostic, FileGeometryFacts, FileLimitNotice, PreparedFileCard } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
-import type { FileDiagnostic, FileToolReader, ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
+import type { FileToolReader, ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
 import { pendingPiFile, piFileReader } from '../pi/file.ts';
 import { resultDetails as fileData } from '../shared/result-details.ts';
 

@@ -88,10 +88,10 @@ it is not a native-schema fixture.
 
 Logical file contracts belong to the import-free card model rather than being forwarded from the
 mixed file-card helper. Cards may import only their own logical modules, `rendering`, numeric
-`resources` and the exact `highlighting/source-ports.ts` capability. The canonical
-preparation-request model in `cards/display-input.ts` alone may additionally import producer
-reader types from `tool-adapters/contracts.ts`; this exception admits neither runtime imports nor
-other card modules.
+`resources` and the exact `highlighting/source-ports.ts` capability.
+The canonical preparation request in `cards/display-input.ts` declares what preparation may read.
+It does not import producer contracts, even for types.
+The adapter contracts implement these reader types and add the saved-call operations for presentation.
 
 Shared request declarations are not duplicated or forwarded by the preparation implementation. The
 remaining allowlist applies equally to type-only, value and mixed imports; all other internal

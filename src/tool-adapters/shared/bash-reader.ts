@@ -1,5 +1,6 @@
+import type { ReaderEstimateContext } from '../../cards/display-input.ts';
 import type { BashService } from '../../rendering/card-values.ts';
-import type { BashToolReader, ReaderEstimateContext, ToolCallSnapshot } from '../contracts.ts';
+import type { BashToolReader, ToolCallSnapshot } from '../contracts.ts';
 
 export interface BashReaderBehavior {
   source(call: ToolCallSnapshot): readonly unknown[];

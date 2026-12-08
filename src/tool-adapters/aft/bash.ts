@@ -1,5 +1,6 @@
 import { isAbsolute, resolve } from 'node:path';
-import type { ReaderEstimateContext, ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
+import type { ReaderEstimateContext } from '../../cards/display-input.ts';
+import type { ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
 import { piBashReader } from '../pi/bash.ts';
 import { bashOutputFileMessage, separateBashOutputNotice } from '../pi/bash-output.ts';
 import { prepareAftBashService } from './service.ts';

@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
-import type { FileDisplayLine } from './file-model.ts';
+import type { FileDiagnostic, FileDisplayLine } from './file-model.ts';
 
 // Display-only maximum on each side of a change; metadata may supply fewer rows.
 const DIFF_CONTEXT_LINES = 3;
@@ -171,7 +171,7 @@ export function* projectContext<T extends ContextRow>(lines: Iterable<T>, retain
 export function contextRows<T extends ContextRow>(lines: Iterable<T>): (T | Gap)[] { return Array.from(projectContext(lines, true)); }
 
 
-export function fileDiagnosticText(input: readonly { readonly line?: number; readonly message: string }[]): string[] {
+export function fileDiagnosticText(input: readonly FileDiagnostic[]): string[] {
   return input.map(diagnostic => {
     const location = Number.isSafeInteger(diagnostic.line) && diagnostic.line! > 0 ? ` [${diagnostic.line}]` : '';
     return `Error${location}: ${cleanFileDisplayText(diagnostic.message).replace(/\s+/gu, ' ')}`;
