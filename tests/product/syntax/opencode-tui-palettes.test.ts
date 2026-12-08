@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { THEME_CATALOGUE, THEME_FAMILIES, themeEntry, themeFamilyId } from '../../../src/themes/catalogue.ts';
-import { SEMANTIC_REGIONS } from '../../../src/syntax/semantic-rules.ts';
+import { SEMANTIC_REGIONS } from '../../../src/appearance/semantic-regions.ts';
 
 type SourceColor = { r: number; g: number; b: number; a: number };
 type AuthoringModule = {

@@ -1,18 +1,5 @@
-import { colorToRgb, foregroundAnsi, indexedColor, rgbColor, type Color, type TerminalColorMode } from '@earendil-works/pi-tui';
-import type { LiteralInk } from '../occipital/style-types.ts';
-import { samplePiPrefix } from './pi-bindings.ts';
-
-export function outputInk(color: Color, mode: TerminalColorMode): LiteralInk {
-  return samplePiPrefix(foregroundAnsi(color, mode)).ink;
-}
-
-/** Indexed output uses Pi's conventional palette model, not a terminal query. */
-export function inkColor(ink: LiteralInk): Color | undefined {
-  if (ink.kind === 'terminal-default') return;
-  const color = ink.kind === 'rgb' ? ink : indexedColor(ink.index);
-  const { r, g, b } = colorToRgb(color);
-  return rgbColor(r, g, b);
-}
+import { colorToRgb, type Color, type TerminalColorMode } from '@earendil-works/pi-tui';
+import { inkColor, outputInk, type samplePiPrefix } from '../appearance/terminal-ink.ts';
 
 /** Public prefixes provide ink/typography; authored kind distinguishes a concrete
  * color quantized for output from a user-authored terminal palette reference. */

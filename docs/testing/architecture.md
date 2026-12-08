@@ -37,7 +37,12 @@ generic style-type leaf, the appearance-owned concrete style converter's type-on
 dependency, native acquisition/protocol ownership, highlighting and application families, resolved
 relative imports, and the prohibition on production imports back into `src/index.ts`.
 
-It deliberately does not apply these layer rules to tests, scripts or fixtures. Import-free leaves
+The palette checks keep owned theme loading independent of syntax policy.
+Shared appearance values and terminal ink conversion cannot import either palette adapter.
+Follow Pi color derivation depends on prepared color values, not on the sampler, input lifetime,
+owned themes or cards.
+
+The import checks do not apply these layer rules to tests, scripts or fixtures. Import-free leaves
 reject computed dynamic `import()` and direct `require()` expressions as well as literal module
 references; the check does not claim to resolve the targets of computed loads. Ordinary text
 containing loader syntax and non-loader member calls remain eligible.

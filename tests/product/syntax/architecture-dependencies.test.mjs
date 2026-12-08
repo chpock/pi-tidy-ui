@@ -82,6 +82,8 @@ const governedModules = new Set([
   ...cardModules,
   ...renderingModules,
   'src/appearance/card-roles.ts',
+  'src/appearance/semantic-regions.ts',
+  'src/appearance/terminal-ink.ts',
   'src/appearance/style-ansi.ts',
   'src/appearance/theme-preference.ts',
   'src/appearance/style-materialization.ts',
@@ -95,6 +97,7 @@ const pureModules = new Set([
   'src/cards/file-model.ts',
   'src/cards/file-preview-mode.ts',
   'src/appearance/card-roles.ts',
+  'src/appearance/semantic-regions.ts',
   'src/appearance/theme-preference.ts',
   'src/occipital/style-types.ts',
 ]);
@@ -115,7 +118,7 @@ const piTuiDisplayBindings = new Set([
 ]);
 const genericStyleTypesPath = 'src/occipital/style-types.ts';
 const presentationAndPayloadFiles = new Set([
-  'src/bash-card.ts', 'src/card-frame.ts', 'src/card-theme.ts', 'src/diff-palette.ts',
+  'src/bash-card.ts', 'src/card-frame.ts', 'src/card-theme.ts',
   'src/display-path.ts', 'src/editor-card.ts', 'src/editor-status.ts', 'src/file-card.ts',
   'src/footer.ts', 'src/index.ts', 'src/notifications.ts',
   'src/plain-text.ts', 'src/queued-card.ts', 'src/render-cache.ts', 'src/summary-args.ts',
@@ -947,8 +950,23 @@ function assertCardLeafDependency(edge) {
     throw new Error(`card leaf imports outside its authority: ${edgeKey(edge)}`);
 }
 
+function assertPaletteDependency(edge) {
+  const { source, target } = edge;
+  if (source.startsWith('src/themes/') && target.startsWith('src/syntax/')) {
+    throw new Error(`owned themes import syntax policy: ${edgeKey(edge)}`);
+  }
+  if (source.startsWith('src/appearance/') && (target.startsWith('src/syntax/') || target.startsWith('src/themes/'))) {
+    throw new Error(`shared appearance imports a palette adapter: ${edgeKey(edge)}`);
+  }
+  if (source.startsWith('src/syntax/pi-derivation/') && (target.startsWith('src/themes/') || target.startsWith('src/cards/')
+    || ['src/syntax/pi-palette.ts', 'src/syntax/pi-input.ts', 'src/syntax/pi-input-owner.ts', 'src/syntax/cards.ts'].includes(target))) {
+    throw new Error(`Follow Pi derivation imports palette or card ownership: ${edgeKey(edge)}`);
+  }
+}
+
 function assertEdgePolicy(edge) {
   assertCardLeafDependency(edge);
+  assertPaletteDependency(edge);
   assertPresentationDependency(edge);
   assertRenderingDependency(edge);
   assertCardDependency(edge);
@@ -1058,6 +1076,13 @@ test('production imports preserve the migrated module boundaries', () => {
   ], 'concrete style materialization depends only on generic type-only wire shapes');
   const syntaxApplicationEdges = edges.filter(edge => edge.source.startsWith('src/syntax/') && edge.target.startsWith('src/application/'));
   assertNoSyntaxApplicationEdges(syntaxApplicationEdges);
+});
+
+test('Follow Pi color derivation cannot import the syntax card owner', () => {
+  for (const kind of ['type-only', 'value', 'mixed']) {
+    assert.throws(() => assertEdgePolicy({ source: 'src/syntax/pi-derivation/diff.ts', target: 'src/syntax/cards.ts', kind }),
+      /Follow Pi derivation imports palette or card ownership/);
+  }
 });
 
 test('extension entry composes presenters without owning latest layouts or constructing their rows', () => {

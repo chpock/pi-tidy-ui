@@ -1,5 +1,6 @@
 import '../../fixtures/test-guard.mjs';
-import { createSemanticRuleDefinition, SEMANTIC_BINDING_SLOTS, SEMANTIC_REGIONS } from '../../../src/syntax/semantic-rules.ts';
+import { SEMANTIC_REGIONS } from '../../../src/appearance/semantic-regions.ts';
+import { createSemanticRuleDefinition, SEMANTIC_BINDING_SLOTS } from '../../../src/syntax/semantic-rules.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ThemeColor } from '@earendil-works/pi-coding-agent';

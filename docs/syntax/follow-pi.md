@@ -9,7 +9,10 @@ The purpose is to expose useful structure already present in the parser's contex
 1. Occipital parses source into **contexts**: complete ordered scope stacks, independent of theme or terminal width.
 2. `createSemanticRuleDefinition` in `src/syntax/semantic-rules.ts` supplies the common 44-region definition. Occipital validates its names against the generated trusted vocabulary and resolves it with the generic Rust resolver. TypeScript never matches scopes during painting. An unknown trusted name rejects the entire definition before selector construction/interning; this STYLE rejection does not itself trigger SOURCE work and does not imply that independent SOURCE work has never run.
 3. The resolver returns expressions referring to generic numbered **binding slots**, not RGB values or daemon-owned Pi color names. A binding is an internal mapping to a public Pi role; it is not a new theme token users must configure.
-4. `samplePiPalette` samples public Pi colors and typography, fixes the card/diff **surfaces** (actual row backgrounds), and then chooses optional structural foregrounds. The result is detached immutable data.
+4. `samplePiPalette` samples public Pi colors and typography.
+   It fixes the card/diff **surfaces** (actual row backgrounds) before deriving optional marker foregrounds.
+   The two calculations live in `src/syntax/pi-derivation/{diff,markers}.ts` and receive already sampled values.
+   The result is detached immutable data.
 5. `materializeStyle` combines expressions, bindings and the caller's neutral style. `compileStyleAnsi` prepares truecolor/256-color output. The existing common flat painter consumes those prepared styles and stored geometry.
 
 This separation makes local Pi palette changes reuse parsed contexts and resolved binding expressions. Changing declarations or slot layout changes the rules fingerprint and can require missing STYLE work; changing only sampled colors does not. No source text, visible-token scan, per-source palette, second parser, terminal-color query or paint-time color calculation is involved.
@@ -18,7 +21,7 @@ This separation makes local Pi palette changes reuse parsed contexts and resolve
 
 The common classifier preserves **44 distinct semantic slots** through resolver output. `pi-adapter.ts` maps those slots onto **24 direct public Pi color roles**: `syntaxComment`, `syntaxKeyword`, `syntaxString`, `syntaxNumber`, `syntaxType`, `syntaxFunction`, `syntaxVariable`, `syntaxOperator`, `syntaxPunctuation`, `mdHeading`, `mdLink`, `mdLinkUrl`, `mdCode`, `mdCodeBlock`, `mdQuote`, `mdListBullet`, `mdHr`, `mdQuoteBorder`, `mdCodeBlockBorder`, `error`, `warning`, `toolDiffAdded`, `toolDiffRemoved`, and `accent`. Semantic slots for heading, inline-code, string and link delimiters remain distinct even when they bind to an existing Pi role; only eligible heading, inline-code and link delimiters derive a local foreground. `stringDelimiter` intentionally uses the exact sampled `syntaxString` ink.
 
-`samplePiPrefix` reads the public `getFgAnsi`/`getBgAnsi` result, preserving literal RGB, authored ANSI indices, terminal-default and font attributes. Empty/reset prefixes preserve their real meaning; unsupported or malformed prefixes fail instead of becoming guessed colors. `theme.colors` is used only to establish public concrete-versus-indexed provenance. It is not authoritative for the apparent color of terminal-default or faint text: Pi may expose a guessed default or an approximation of faint there.
+`samplePiPrefix` in `src/appearance/terminal-ink.ts` reads the public `getFgAnsi`/`getBgAnsi` result, preserving literal RGB, authored ANSI indices, terminal-default and font attributes. Empty/reset prefixes preserve their real meaning; unsupported or malformed prefixes fail instead of becoming guessed colors. `theme.colors` is used only to establish public concrete-versus-indexed provenance. It is not authoritative for the apparent color of terminal-default or faint text: Pi may expose a guessed default or an approximation of faint there.
 
 Numeric color work requires a known concrete authored color, a non-default sampled ink, and no faint attribute. In particular:
 

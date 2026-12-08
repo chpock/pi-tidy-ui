@@ -4,9 +4,19 @@ The Occipital daemon owns one theme-independent SOURCE parser and one generic ST
 
 ## One classifier, local color adapters
 
-`src/syntax/semantic-rules.ts` defines the common 44 semantic regions and generic scope rules. Context-qualified rules use the nearest matching owner/boundary while the same Rust scorer retains absolute stack-depth specificity and full-stack exclusions. An inactive qualified rule contributes no winner. TypeScript object-key qualification belongs to this shared rule contract, not Rust language-specific code.
+`src/appearance/semantic-regions.ts` defines the order of the 44 local binding slots.
+`src/syntax/semantic-rules.ts` uses them in the generic scope rules sent to Occipital.
+Context-qualified rules use the nearest matching owner/boundary while the same Rust scorer retains absolute stack-depth specificity and full-stack exclusions.
+An inactive qualified rule contributes no winner.
+TypeScript object-key qualification belongs to this shared rule contract, not Rust language-specific code.
 
-The region slots stay distinct through classification even where an adapter maps several to the same color. `src/syntax/pi-adapter.ts` maps them to public Pi roles and owns Pi-specific marker selection, typography and derived colors. An owned palette instead supplies all 44 foreground bindings from bundled OpenCode **TUI** inputs, without sampling Pi. Neither adapter changes source identity, parsing or geometry. The [TUI correspondence table](opencode-tui-mapping.md) specifies the owned donors, fonts, alpha backdrops and intentional category collapses; it does not claim identical parsers or capture taxonomies.
+The region slots stay distinct through classification even where an adapter maps several to the same color.
+`src/syntax/pi-adapter.ts` maps them to public Pi roles, including which roles supply marker colors and typography.
+Follow Pi derives diff backgrounds and optional marker foregrounds separately under `src/syntax/pi-derivation/`.
+An owned palette instead supplies all 44 foreground bindings from bundled OpenCode **TUI** inputs, without sampling Pi roles or applying Follow Pi's derivation.
+Both use the terminal ink conversion in `src/appearance/terminal-ink.ts`.
+Neither adapter changes source identity, parsing or geometry.
+The [TUI correspondence table](opencode-tui-mapping.md) specifies the owned donors, fonts, alpha backdrops and intentional category collapses; it does not claim identical parsers or capture taxonomies.
 
 ## Bundled owned palette data
 

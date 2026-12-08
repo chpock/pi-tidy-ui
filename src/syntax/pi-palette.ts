@@ -1,13 +1,14 @@
 import type { Theme, ThemeColor } from '@earendil-works/pi-coding-agent';
 import type { Color, TerminalColorMode } from '@earendil-works/pi-tui';
-import { diffPalette } from '../diff-palette.ts';
 import { CARD_ROLES, type CardRole } from '../appearance/card-roles.ts';
-import type { LiteralInk } from '../occipital/style-types.ts';
-import { samplePiBindings, samplePiPrefix } from './pi-bindings.ts';
-import { effectiveColor, inkColor, outputInk } from './pi-color.ts';
-import { derivePiMarkerVariants, type PiDerivedMarker, type PiMarkerVariantContext } from './pi-variants.ts';
-import { PI_MARKER_BINDINGS, PI_MARKER_REGIONS, PI_RULE_BINDINGS, piBindingInkRole } from './pi-adapter.ts';
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
+import { inkColor, outputInk, samplePiPrefix } from '../appearance/terminal-ink.ts';
+import type { LiteralInk } from '../occipital/style-types.ts';
+import { PI_MARKER_BINDINGS, PI_MARKER_REGIONS, PI_RULE_BINDINGS, piBindingInkRole } from './pi-adapter.ts';
+import { samplePiBindings } from './pi-bindings.ts';
+import { effectiveColor } from './pi-color.ts';
+import { diffPalette } from './pi-derivation/diff.ts';
+import { derivePiMarkerVariants, type PiDerivedMarker, type PiMarkerVariantContext } from './pi-derivation/markers.ts';
 
 const foregrounds = {
   panel: 'toolOutput', plain: 'toolOutput', code: 'toolOutput', output: 'toolOutput',

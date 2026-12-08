@@ -6,7 +6,7 @@ import { colorToRgb, indexedColor, rgbColor, type Color, type TerminalColorMode 
 import { getThemeByName } from '../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
 import { CARD_ROLES } from '../../../src/appearance/card-roles.ts';
 import { samplePiCardPalette, samplePiPalette } from '../../../src/syntax/pi-palette.ts';
-import { samplePiPrefix } from '../../../src/syntax/pi-bindings.ts';
+import { samplePiPrefix } from '../../../src/appearance/terminal-ink.ts';
 import { effectiveColor } from '../../../src/syntax/pi-color.ts';
 import { PI_MARKER_REGIONS, PI_RULE_BINDINGS, piBindingInkRole, type PiMarkerBinding } from '../../../src/syntax/pi-adapter.ts';
 

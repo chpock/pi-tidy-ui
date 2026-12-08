@@ -1,5 +1,5 @@
 import type { ThemeColor } from '@earendil-works/pi-coding-agent';
-import { SEMANTIC_REGIONS, type SemanticRegion } from './semantic-rules.ts';
+import { SEMANTIC_REGIONS, type SemanticRegion } from '../appearance/semantic-regions.ts';
 
 /** Public Pi roles sampled by the final adapter; these are not classifier slots. */
 export const PI_DIRECT_BINDINGS = Object.freeze([

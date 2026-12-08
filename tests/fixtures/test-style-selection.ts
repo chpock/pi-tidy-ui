@@ -1,5 +1,6 @@
 import { CARD_ROLES } from '../../src/appearance/card-roles.ts';
-import { createSemanticRuleDefinition, SEMANTIC_REGIONS } from '../../src/syntax/semantic-rules.ts';
+import { SEMANTIC_REGIONS } from '../../src/appearance/semantic-regions.ts';
+import { createSemanticRuleDefinition } from '../../src/syntax/semantic-rules.ts';
 import type { ConcreteStyle } from '../../src/appearance/style-materialization.ts';
 
 const ink = (red: number) => ({ kind: 'rgb' as const, r: red & 0xff, g: 120, b: 160 });

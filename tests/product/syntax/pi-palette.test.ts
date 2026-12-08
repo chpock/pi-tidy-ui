@@ -6,7 +6,7 @@ import { Theme } from '@earendil-works/pi-coding-agent';
 import { getThemeByName } from '../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
 import { CARD_ROLES } from '../../../src/appearance/card-roles.ts';
 import { samplePiCardPalette } from '../../../src/syntax/pi-palette.ts';
-import { samplePiPrefix } from '../../../src/syntax/pi-bindings.ts';
+import { samplePiPrefix } from '../../../src/appearance/terminal-ink.ts';
 import { PI_DIRECT_BINDINGS } from '../../../src/syntax/pi-adapter.ts';
 import { compileStyleAnsi } from '../../../src/appearance/style-ansi.ts';
 

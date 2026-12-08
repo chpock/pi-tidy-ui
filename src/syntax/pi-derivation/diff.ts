@@ -1,5 +1,6 @@
 import { colorToOklch, colorToRgb, oklchColor, rgbColor, type Color, type TerminalColorMode } from "@earendil-works/pi-tui";
-import { contrast, inkColor, luminance, outputInk } from './syntax/pi-color.ts';
+import { inkColor, outputInk } from '../../appearance/terminal-ink.ts';
+import { contrast, luminance } from '../pi-color.ts';
 
 type Lab = { l: number; a: number; b: number };
 type Ink = { luminance: number; minimum: number };

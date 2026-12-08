@@ -1,10 +1,10 @@
 # Color model and derived surfaces
 
-This is the numerical reference for local Follow Pi derivation and authored TUI palette surfaces. Both use the extension's output color conversion; **only Follow Pi** uses `diffPalette`. Owned themes retain their explicit TUI surfaces without contrast correction. [Follow Pi](syntax/follow-pi.md), [palette ownership](syntax/palettes.md) and [TUI correspondence](syntax/opencode-tui-mapping.md) define their inputs and role mappings.
+This is the numerical reference for local Follow Pi derivation and authored TUI palette surfaces. Both use the output conversion in `src/appearance/terminal-ink.ts`; **only Follow Pi** uses `diffPalette`. Owned themes retain their explicit TUI surfaces without contrast correction. [Follow Pi](syntax/follow-pi.md), [palette ownership](syntax/palettes.md) and [TUI correspondence](syntax/opencode-tui-mapping.md) define their inputs and role mappings.
 
 ## Derived diff backgrounds
 
-Follow Pi prepares four derived added/removed code/gutter backgrounds through `src/diff-palette.ts`, independently of width and visible tokens. Its unchanged diff code/numbers retain their ordinary styles. Owned themes instead prepare explicit context/added/removed code/gutter backgrounds from TUI data. Occipital resolves semantic rules/styles, never palette surfaces. Token backgrounds cannot replace structural rows; signs use their side's gutter, while empty counterparts and alignment blanks remain neutral. Plain source views use ordinary code/number styles, not diff-context roles.
+Follow Pi prepares four derived added/removed code/gutter backgrounds through `src/syntax/pi-derivation/diff.ts`, independently of width and visible tokens. Its unchanged diff code/numbers retain their ordinary styles. Owned themes instead prepare explicit context/added/removed code/gutter backgrounds from TUI data. Occipital resolves semantic rules/styles, never palette surfaces. Token backgrounds cannot replace structural rows; signs use their side's gutter, while empty counterparts and alignment blanks remain neutral. Plain source views use ordinary code/number styles, not diff-context roles.
 
 ### Follow Pi numerical policy
 

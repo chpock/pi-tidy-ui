@@ -25,7 +25,7 @@ import { RequestFailure } from '../../../src/occipital/request-failure.ts';
 import { resolveTheme } from '../../../src/themes/selection.ts';
 import { sampleOwnedPalette } from '../../../src/themes/owned-palette.ts';
 import { samplePiPalette } from '../../../src/syntax/pi-palette.ts';
-import { samplePiPrefix } from '../../../src/syntax/pi-bindings.ts';
+import { samplePiPrefix } from '../../../src/appearance/terminal-ink.ts';
 import { OwnedPaletteDataError } from '../../../src/themes/owned-palette.ts';
 import { THEME_CATALOGUE } from '../../../src/themes/catalogue.ts';
 import { SyntaxRuntime } from '../../../src/application/syntax-runtime.ts';

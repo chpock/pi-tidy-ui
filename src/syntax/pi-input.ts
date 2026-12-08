@@ -5,7 +5,7 @@ import { type DataBudget, type DataCharge, type DataCleanupReceipt, type DataGra
 import { CARD_ROLES, type CardRole } from '../appearance/card-roles.ts';
 import { samplePiPalette } from './pi-palette.ts';
 import { sampleOwnedPalette } from '../themes/owned-palette.ts';
-import { PI_MARKER_VARIANT_SCRATCH_BYTES } from './pi-variants.ts';
+import { PI_MARKER_VARIANT_SCRATCH_BYTES } from './pi-derivation/markers.ts';
 import { PI_DIRECT_BINDINGS, PI_RULE_BINDINGS } from './pi-adapter.ts';
 import { compileStyleAnsi, type AnsiStyle } from '../appearance/style-ansi.ts';
 import type { ConcreteStyle, StyleBinding } from '../appearance/style-materialization.ts';
