@@ -49,9 +49,9 @@ function publish(pool: SemanticRetentionPool, generation: number, vocabulary: st
 
 test('vocabulary epochs: decoded provenance and unbound before-discovery text/bridge survive first native adoption', () => {
   const chunk = source(A); assert.equal(chunk.vocabulary, A);
-  const pool = SemanticRetentionPool.create().pool, generation = pool.admit('source', 1, 'x').generation!;
+  const storage = SemanticRetentionPool.create(), { pool } = storage, generation = pool.admit('source', 1, 'x').generation!;
   assert.equal(pool.status(generation)!.vocabulary, undefined);
-  assert.equal(installProjection(pool, generation, 1, 'x', ['\x1b[31mx']).accepted, true);
+  assert.equal(installProjection(storage, generation, 1, 'x', ['\x1b[31mx']).accepted, true);
   assert.equal(pool.installChunk(generation, source(A, 'source', generation)).accepted, true);
   assert.equal(pool.status(generation)!.vocabulary, A); assert.equal(pool.bridgeVersion(generation), 1);
   assert.deepEqual(projectionRanges(pool, generation), [[0, 1, 0]]);

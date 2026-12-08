@@ -251,10 +251,10 @@ test('ready display: no-op finalization changes parser completion but not histor
 });
 
 test('ready display: independent pending pins outlive entry clear, while display/range/snapshot ownership returns to zero', () => {
-  const { pool, arena } = SemanticRetentionPool.create(), generation = provisional(pool); publish(pool, generation);
+  const storage = SemanticRetentionPool.create(), { pool, arena } = storage, generation = provisional(pool); publish(pool, generation);
   const pin = arena.retain(references(pool, generation), grant)!;
   pool.replaceSnapshot(generation, 2, 'a\nbc'); pool.retainBasis(generation);
-  assert.ok(installProjection(pool, generation, 1, 'a\nb').accepted);
+  assert.ok(installProjection(storage, generation, 1, 'a\nb').accepted);
   const released = pool.clear(); assert.equal(released.length, 1); assert.ok(released[0]!.displayBytes > 0);
   assert.equal(pool.stats().entries, 0); assert.equal(pool.stats().rangeBytes, 0); assert.equal(pool.stats().snapshotBytes, 0); assert.equal(pool.stats().displayBytes, 0);
   assert.equal(pool.stats().retainedBytes, arena.stats().retainedBytes); assert.ok(pool.stats().retainedBytes > 0);
@@ -283,14 +283,14 @@ test('ready display: saved invalidated weak reader and detached containers do no
 
 test('ready display: snapshot/bridge/source growth and retainBasis preserve union charges and complete release receipts', () => {
   // Admit a complete 28-role presentation, but not the old/new adoption peak.
-  const pool = SemanticRetentionPool.create({ maxBytes: 22200 }).pool, generation = provisional(pool); publish(pool, generation);
+  const storage = SemanticRetentionPool.create({ maxBytes: 22200 }), { pool } = storage, generation = provisional(pool); publish(pool, generation);
   const ready = pool.displayStatus(generation)!, expected = displayRows(pool, generation);
   const peer = pool.admit('peer', 1, 'x'.repeat(5000)).generation!; assert.ok(peer);
   const text = 'a\nb' + 'y'.repeat(5000), growth = pool.replaceSnapshot(generation, 2, text);
   assert.equal(growth.accepted, true); assert.deepEqual(growth.released.map(receipt => receipt.key), ['peer']);
   assert.equal(pool.installChunk(generation, chunk('a', generation, text, { source_version: 2, revision: 2, replace_from: 2, contexts: [paths[3]!] })).accepted, true);
   assert.equal(pool.stats().retainedTails, 2); assert.equal(pool.stats().snapshotBytes, (32 + 2 * 3) + (32 + 2 * text.length));
-  assert.equal(installProjection(pool, generation, 2, text).accepted, true);
+  assert.equal(installProjection(storage, generation, 2, text).accepted, true);
   pool.replaceSnapshot(generation, 3, text + 'z'); pool.retainBasis(generation);
   assert.equal(pool.status(generation)!.latestVersion, undefined);
   assert.equal(pool.bridgeVersion(generation), 2); assert.equal(pool.stats().rangeViews, 1);

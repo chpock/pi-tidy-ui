@@ -5,14 +5,14 @@ import type { SemanticRetentionPool } from '../../src/highlighting/storage/seman
 import type { SourceExecution } from '../../src/highlighting/source-execution.ts';
 import type { DataBudget } from '../../src/resources/data-budget.ts';
 export const piNeutral: ConcreteStyle = { foreground: { kind: 'terminal-default' }, background: { kind: 'terminal-default' }, attributes: 0 };
-export function installProjection(pool: SemanticRetentionPool, generation: number, version: number, text: string, rows = text.split('\n')) {
+export function installProjection({ pool, budget }: { pool: SemanticRetentionPool; budget: DataBudget }, generation: number, version: number, text: string, rows = text.split('\n')) {
   const preparation = pool.piPreparation(generation, version, 0), ticket = preparation.ticket;
   const released = [...preparation.released];
   if (!ticket) return { accepted: false, released };
   try {
-    const result = preparePiFlat(text, consume => { rows.forEach((line, index) => consume(index, line)); return true; }, piNeutral, pool.budget, bytes => {
+    const result = preparePiFlat(text, consume => { rows.forEach((line, index) => consume(index, line)); return true; }, piNeutral, budget, bytes => {
       const reservation = pool.reserve(generation, bytes); released.push(...reservation.released);
-      return reservation.accepted ? pool.budget.reserve(bytes) : undefined;
+      return reservation.accepted ? budget.reserve(bytes) : undefined;
     });
     assert.equal(result.outcome, 'ready', 'fixture must be a valid admitted projection');
     if (result.outcome !== 'ready') return { accepted: false, released };

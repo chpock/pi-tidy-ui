@@ -35,10 +35,10 @@ test('default retained policy admits a source just beyond the old snapshot ceili
 });
 
 test('retention: ordinary short-line bridge is admitted by bytes beyond the old row ceiling', () => {
-  const pool = SemanticRetentionPool.create().pool, text = '\n'.repeat(65536), lines = Array<string>(65537).fill('');
+  const storage = SemanticRetentionPool.create(), { pool } = storage, text = '\n'.repeat(65536), lines = Array<string>(65537).fill('');
   const generation = pool.admit('rows', 1, text).generation!;
   try {
-    assert.equal(installProjection(pool, generation, 1, text, lines).accepted, true);
+    assert.equal(installProjection(storage, generation, 1, text, lines).accepted, true);
     let visits = 0; assert.equal(visitProjection(pool, generation, (from, to) => { visits++; assert.equal(from, 0); assert.equal(to, 65536); }), true);
     assert.equal(visits, 1, 'flat adapter coalesces equal newline styles without a row-count limit');
   } finally { pool.dispose(); }
@@ -71,7 +71,7 @@ test('retention I1: stale, wrong, nonprefix and future captures refuse without c
 });
 
 test('retention: maintained byte total stays exact across mutation, replacement and release', () => {
-  const pool = SemanticRetentionPool.create().pool, generations: number[] = [];
+  const storage = SemanticRetentionPool.create(), { pool } = storage, generations: number[] = [];
   const verify = () => {
     let snapshots = 0, ranges = 0, bridges = 0, entries = 0;
     for (const generation of generations) { const status = pool.status(generation); if (status) { snapshots += status.snapshotBytes; ranges += status.rangeBytes; bridges += status.bridgeBytes; entries++; } }
@@ -79,7 +79,7 @@ test('retention: maintained byte total stays exact across mutation, replacement 
   };
   const a = pool.admit('a', 1, 'a\n').generation!; generations.push(a); verify();
   pool.installChunk(a, chunk('a', a, 'a\n')); verify();
-  assert.equal(installProjection(pool, a, 1, 'a\n').accepted, true); verify();
+  assert.equal(installProjection(storage, a, 1, 'a\n').accepted, true); verify();
   pool.replaceSnapshot(a, 2, 'a\nx'); verify();
   const b = pool.admit('b', 1, 'x'.repeat(1000)).generation!; generations.push(b); verify();
   const replaced = pool.admit('b', 2, 'short'); generations.push(replaced.generation!);

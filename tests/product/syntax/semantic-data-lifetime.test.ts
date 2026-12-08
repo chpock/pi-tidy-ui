@@ -59,18 +59,18 @@ test('data budget: consumable peaks and shared charges cannot replenish allowanc
   charge.release(); charge.release(); assert.equal(budget.stats().retainedBytes, 0);
   const held = budget.reserve(50)!.consume(50); budget.close(); assert.equal(budget.reserve(1), undefined);
   held.release(); assert.equal(budget.stats().retainedBytes, 0);
-  const replacement = SemanticRetentionPool.create({ budget: new DataBudget(OCCIPITAL_LIMITS.retainedBytes) }).pool;
+  const { pool: replacement, budget: same } = SemanticRetentionPool.create({ budget: new DataBudget(OCCIPITAL_LIMITS.retainedBytes) });
   assert.equal(replacement.admit('valid', 1, 'x').accepted, true);
-  const same = replacement.budget; replacement.dispose();
+  replacement.dispose();
   assert.equal(SemanticRetentionPool.create({ budget: same }).pool.admit('no-replenishment', 1, 'x').accepted, false);
 });
 
 test('data lifetime: capture metadata is independent of source size; removal receipts never return retained shared payload', () => {
   const rows: { textUnits: number; privateBytes: number; detachedBytes: number; actuallyFreed: number }[] = [];
   for (const text of ['x', 'x'.repeat(1024 * 1024)]) {
-    const root = SemanticRetentionPool.create().pool, g = root.admit('a', 1, text).generation!;
+    const { pool: root, budget } = SemanticRetentionPool.create(), g = root.admit('a', 1, text).generation!;
     root.installChunk(g, { ...chunk('a', g), complete: true, committed_bytes: text.length, source_bytes: text.length, runs: Uint32Array.of(text.length, 1) });
-    const before = root.budget.stats().retainedBytes, capture = root.captureDisplays([g], () => true).group!, added = root.budget.stats().retainedBytes - before;
+    const before = budget.stats().retainedBytes, capture = root.captureDisplays([g], () => true).group!, added = budget.stats().retainedBytes - before;
     assert.equal(added, capture.reservationBytes); const beforeRemoval = root.stats().retainedBytes, receipt = root.remove(g)[0]!;
     const detachedBytes = root.stats().retainedBytes; assert.ok(detachedBytes >= 2 * text.length);
     assert.equal(receipt.retainedBytes, beforeRemoval - detachedBytes); assert.ok(receipt.retainedBytes < beforeRemoval);
@@ -83,10 +83,10 @@ test('data lifetime: capture metadata is independent of source size; removal rec
 });
 
 function disposedWithPin() {
-  const { pool: root, arena } = SemanticRetentionPool.create(), g = root.admit('a', 1, 'x\nx').generation!; root.installChunk(g, chunk('a', g));
+  const { pool: root, arena, budget } = SemanticRetentionPool.create(), g = root.admit('a', 1, 'x\nx').generation!; root.installChunk(g, chunk('a', g));
   const group = root.captureDisplays([g], () => true).group!, refs: { readonly id: number }[] = [];
   group.captures[0]!.visitContexts(ref => refs.push(ref)); const pin = arena.retain(refs, bytes => root.reserve(g, bytes).accepted)!;
-  const budget = root.budget, weak = new WeakRef(root);
+  const weak = new WeakRef(root);
   root.dispose(); assert.ok(budget.stats().retainedBytes > 0); assert.equal(budget.stats().outstandingPeakBytes, 0);
   return { group, pin, budget, weak, arena: new WeakRef(arena) };
 }
@@ -120,19 +120,19 @@ test('data lifetime: failed descriptor/lease allocation and denied peaks restore
 });
 
 test('data lifetime: equal-text source versions retain the existing text holder and cached UTF8, not another source allocation', () => {
-  const root = SemanticRetentionPool.create().pool, text = 'a'.repeat(1024 * 1024), g = root.admit('a', 1, text).generation!, before = root.stats().retainedBytes;
+  const { pool: root, budget } = SemanticRetentionPool.create(), text = 'a'.repeat(1024 * 1024), g = root.admit('a', 1, text).generation!, before = root.stats().retainedBytes;
   const byteLength = Buffer.byteLength; let utf8Calls = 0;
   Buffer.byteLength = ((...args: Parameters<typeof Buffer.byteLength>) => { utf8Calls++; return byteLength(...args); }) as typeof Buffer.byteLength;
   try { assert.equal(root.replaceSnapshot(g, 2, text.slice(0, -1) + 'a').accepted, true); }
   finally { Buffer.byteLength = byteLength; }
   assert.equal(utf8Calls, 0); assert.equal(root.stats().retainedBytes - before, 32, 'new snapshot record only; same owned text');
   assert.equal(root.borrowSnapshot(g)!.version, 2); assert.equal(root.borrowSnapshot(g)!.text, text);
-  root.retainBasis(g); assert.equal(root.stats().retainedBytes, before); root.dispose(); assert.equal(root.budget.stats().retainedBytes, 0);
-  console.log(JSON.stringify({ sharedVersionText: { textUnits: text.length, extraRecordBytes: 32, utf8Calls, finalBytes: root.budget.stats().retainedBytes } }));
+  root.retainBasis(g); assert.equal(root.stats().retainedBytes, before); root.dispose(); assert.equal(budget.stats().retainedBytes, 0);
+  console.log(JSON.stringify({ sharedVersionText: { textUnits: text.length, extraRecordBytes: 32, utf8Calls, finalBytes: budget.stats().retainedBytes } }));
 });
 
 test('data lifetime: snapshot and grouped capture staging exceptions return every consumed charge and unused peak', () => {
-  const root = SemanticRetentionPool.create().pool, g = root.admit('a', 1, 'x\nx').generation!; root.installChunk(g, chunk('a', g));
+  const { pool: root, budget } = SemanticRetentionPool.create(), g = root.admit('a', 1, 'x\nx').generation!; root.installChunk(g, chunk('a', g));
   const before = root.stats(), status = root.status(g), freeze = Object.freeze;
   Object.freeze = new Proxy(freeze, { apply(target, receiver, args) {
     if (args[0] && typeof args[0] === 'object' && 'version' in args[0] && 'text' in args[0]) throw new Error('snapshot allocation failure');
@@ -140,33 +140,33 @@ test('data lifetime: snapshot and grouped capture staging exceptions return ever
   } });
   try { assert.throws(() => root.replaceSnapshot(g, 2, 'x\nxx'), /snapshot allocation failure/); }
   finally { Object.freeze = freeze; }
-  assert.deepEqual(root.stats(), before); assert.deepEqual(root.status(g), status); assert.equal(root.budget.stats().outstandingPeakBytes, 0);
+  assert.deepEqual(root.stats(), before); assert.deepEqual(root.status(g), status); assert.equal(budget.stats().outstandingPeakBytes, 0);
   Object.freeze = new Proxy(freeze, { apply(target, receiver, args) {
     if (args[0] && typeof args[0] === 'object' && 'semanticStamp' in args[0] && 'generation' in args[0]) throw new Error('capture allocation failure');
     return Reflect.apply(target, receiver, args);
   } });
   try { assert.throws(() => root.captureDisplays([g], () => true), /capture allocation failure/); }
   finally { Object.freeze = freeze; }
-  assert.deepEqual(root.stats(), before); assert.deepEqual(root.status(g), status); assert.equal(root.budget.stats().outstandingPeakBytes, 0);
-  root.dispose(); assert.equal(root.budget.stats().retainedBytes, 0);
+  assert.deepEqual(root.stats(), before); assert.deepEqual(root.status(g), status); assert.equal(budget.stats().outstandingPeakBytes, 0);
+  root.dispose(); assert.equal(budget.stats().retainedBytes, 0);
 });
 
 test('data lifetime: current range read invalidates immediately on removal but cannot reuse stack-owned charges until unwind', () => {
-  const root = SemanticRetentionPool.create().pool, g = root.admit('a', 1, 'x\nx').generation!; root.installChunk(g, chunk('a', g)); let calls = 0;
+  const { pool: root, budget } = SemanticRetentionPool.create(), g = root.admit('a', 1, 'x\nx').generation!; root.installChunk(g, chunk('a', g)); let calls = 0;
   assert.equal(root.visitRanges(g, () => {
-    calls++; const before = root.budget.stats().retainedBytes, receipt = root.remove(g)[0]!;
-    assert.ok(root.budget.stats().retainedBytes > 0); assert.equal(receipt.retainedBytes, before - root.budget.stats().retainedBytes);
+    calls++; const before = budget.stats().retainedBytes, receipt = root.remove(g)[0]!;
+    assert.ok(budget.stats().retainedBytes > 0); assert.equal(receipt.retainedBytes, before - budget.stats().retainedBytes);
     assert.equal(root.reserve(undefined, root.stats().maxBytes).accepted, false);
   }), false);
-  assert.equal(calls, 1); assert.equal(root.budget.stats().retainedBytes, 0);
+  assert.equal(calls, 1); assert.equal(budget.stats().retainedBytes, 0);
   assert.equal(root.reserve(undefined, root.stats().maxBytes).accepted, true); root.dispose();
 });
 
 
 test('data lifetime: bridge replacement invalidates the read before it can borrow successor lines', () => {
-  const root = SemanticRetentionPool.create().pool, original = 'old:first\nold:second';
+  const storage = SemanticRetentionPool.create(), { pool: root, budget } = storage, original = 'old:first\nold:second';
   const generation = root.admit('a', 1, original).generation!, seen: number[] = [];
-  assert.equal(installProjection(root, generation, 1, original, ['old:first', '\x1b[31mold:second']).accepted, true);
+  assert.equal(installProjection(storage, generation, 1, original, ['old:first', '\x1b[31mold:second']).accepted, true);
   const replacement = ['new:first', 'successor:' + 'x'.repeat(8192)], text = replacement.join('\n');
   try {
     const valid = visitProjection(root, generation, (start, end) => {
@@ -174,10 +174,10 @@ test('data lifetime: bridge replacement invalidates the read before it can borro
       if (seen.length === 1) {
         assert.equal(end, 'old:first\n'.length);
         assert.equal(root.replaceSnapshot(generation, 2, text).accepted, true);
-        assert.equal(installProjection(root, generation, 2, text, [replacement[0]!, '\x1b[31m' + replacement[1]!]).accepted, true);
+        assert.equal(installProjection(storage, generation, 2, text, [replacement[0]!, '\x1b[31m' + replacement[1]!]).accepted, true);
       } else {
         root.remove(generation);
-        const retained = root.budget.stats().retainedBytes;
+        const retained = budget.stats().retainedBytes;
         console.log(JSON.stringify({ successorBridgeBorrow: { retained } }));
         assert.ok(retained > 0, 'successor range was borrowed without retaining its charge');
         assert.fail('a bridge read followed its replacement');
@@ -188,31 +188,31 @@ test('data lifetime: bridge replacement invalidates the read before it can borro
     assert.equal(root.bridgeVersion(generation), 2);
     assert.deepEqual(projectionRanges(root, generation), [[0, replacement[0]!.length + 1, 0], [replacement[0]!.length + 1, Buffer.byteLength(text), 1]]);
   } finally { root.dispose(); }
-  assert.equal(root.budget.stats().retainedBytes, 0);
+  assert.equal(budget.stats().retainedBytes, 0);
 });
 
 test('data lifetime: bridge removal and throwing consumers retain the borrowed line until unwind', () => {
   for (const throwing of [false, true]) {
-    const root = SemanticRetentionPool.create().pool, text = 'borrowed:' + 'x'.repeat(8192);
+    const storage = SemanticRetentionPool.create(), { pool: root, budget } = storage, text = 'borrowed:' + 'x'.repeat(8192);
     const generation = root.admit('a', 1, text).generation!, stop = new Error('consumer stopped');
-    assert.equal(installProjection(root, generation, 1, text, [text]).accepted, true);
+    assert.equal(installProjection(storage, generation, 1, text, [text]).accepted, true);
     let calls = 0;
     const payloadBytes = root.stats().bridgeBytes; assert.ok(payloadBytes > 0);
     const read = () => visitProjection(root, generation, (start, end) => {
       calls++;
       root.remove(generation);
       assert.equal(start, 0); assert.equal(end, Buffer.byteLength(text));
-      assert.equal(root.budget.stats().retainedBytes, payloadBytes);
-      assert.equal(root.budget.reserve(root.budget.limit), undefined, 'cannot reuse bytes still on the read stack');
+      assert.equal(budget.stats().retainedBytes, payloadBytes);
+      assert.equal(budget.reserve(budget.limit), undefined, 'cannot reuse bytes still on the read stack');
       if (throwing) throw stop;
     });
     try {
       if (throwing) assert.throws(read, error => error === stop);
       else assert.equal(read(), false);
       assert.equal(calls, 1);
-      assert.equal(root.budget.stats().retainedBytes, 0);
-      assert.equal(root.budget.stats().outstandingPeakBytes, 0);
-      const full = root.budget.reserve(root.budget.limit);
+      assert.equal(budget.stats().retainedBytes, 0);
+      assert.equal(budget.stats().outstandingPeakBytes, 0);
+      const full = budget.reserve(budget.limit);
       assert.ok(full, 'all capacity returns after the read unwinds'); full.close();
     } finally { root.dispose(); }
   }

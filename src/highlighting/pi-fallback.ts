@@ -1,7 +1,7 @@
 import type { DiagnosticLevel, DiagnosticSink } from '../diagnostics.ts';
 import { reportRuntime } from '../diagnostics.ts';
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
-import type { DataCharge, DataGrant } from '../resources/data-budget.ts';
+import type { DataBudget, DataCharge, DataGrant } from '../resources/data-budget.ts';
 import { HIGHLIGHT_LIMITS } from './limits.ts';
 import { sourceFits, sourceIdentifier as identifier } from './controller-limits.ts';
 import type { SemanticRelease } from './storage/semantic-retention.ts';
@@ -80,10 +80,11 @@ export class PiFallbackCoordinator implements PiFallbackPort {
   private readonly sources = new Map<string, PiSource>();
   private readonly generations = new Map<number, PiSource>();
   private readonly pool: SemanticRetentionPool;
+  private readonly budget: DataBudget;
   private readonly authority: PiFallbackAuthority;
 
-  constructor(pool: SemanticRetentionPool, authority: PiFallbackAuthority) {
-    this.pool = pool; this.authority = authority;
+  constructor({ pool, budget }: { pool: SemanticRetentionPool; budget: DataBudget }, authority: PiFallbackAuthority) {
+    this.pool = pool; this.budget = budget; this.authority = authority;
   }
 
   get size(): number { return this.sources.size; }
@@ -159,7 +160,7 @@ export class PiFallbackCoordinator implements PiFallbackPort {
       if (this.acceptsPreparation(ticket)) this.recordPiRefusal(this.generations.get(ticket.generation)!, ticket.palette);
       return undefined;
     }
-    const grant = this.pool.budget.reserve(additionalPeak);
+    const grant = this.budget.reserve(additionalPeak);
     if (!grant) this.recordPiRefusal(this.generations.get(ticket.generation)!, ticket.palette);
     return grant;
   }
@@ -279,7 +280,7 @@ export class PiFallbackCoordinator implements PiFallbackPort {
       try { lines = ticket.text!.length ? classify(ticket.text!, { language, path }) : []; }
       catch { return this.authority.isActive() ? failed('threw') : { outcome: 'stale' }; }
       if (!this.authority.isActive()) return { outcome: 'stale' };
-      const budget = this.pool.budget;
+      const budget = this.budget;
       const bytes = ansiBytes(lines, budget.limit);
       if (bytes === undefined) return failed('invalid_rows');
       const grant = reserve(bytes);

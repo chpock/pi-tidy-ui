@@ -295,7 +295,7 @@ test('group presentation: first useful owner and preparation collect with escape
 
 test('display text lifetime: removal, replacement and throw hold actual text until unwind without whole-budget reuse', () => {
   for (const mode of ['remove', 'replace', 'throw']) {
-    const root = SemanticRetentionPool.create().pool, text = 'owned:' + 'x'.repeat(8192), g = root.admit('a', 1, text).generation!, vocabulary = 'a'.repeat(64);
+    const { pool: root, budget } = SemanticRetentionPool.create(), text = 'owned:' + 'x'.repeat(8192), g = root.admit('a', 1, text).generation!, vocabulary = 'a'.repeat(64);
     root.installChunk(g, { key: 'a', generation: g, source_version: 1, revision: 1, source_bytes: text.length, replace_from: 0, committed_bytes: text.length, complete: true,
       vocabulary, contexts: [Uint32Array.of(1)], runs: Uint32Array.of(text.length, 1), counters: { committed_line_calls: 0, committed_line_bytes: 0, tail_calls: 0, tail_bytes: 0 } });
     const contexts: { context: import('../../../src/highlighting/storage/context-arena.ts').ContextRef; style: ConcreteStyle }[] = [];
@@ -306,11 +306,11 @@ test('display text lifetime: removal, replacement and throw hold actual text unt
     const read = () => root.visitDisplayText(g, stamp, source => {
       assert.equal(source.text, text);
       if (mode === 'replace') root.admit('a', 2, 'successor'); else root.remove(g);
-      assert.ok(root.budget.stats().retainedBytes >= 2 * text.length); assert.equal(root.budget.reserve(root.budget.limit), undefined);
+      assert.ok(budget.stats().retainedBytes >= 2 * text.length); assert.equal(budget.reserve(budget.limit), undefined);
       if (mode === 'throw') throw new Error('consumer stopped');
     });
     if (mode === 'throw') assert.throws(read, /consumer stopped/); else assert.equal(read(), false);
-    root.dispose(); assert.equal(root.budget.stats().retainedBytes, 0);
+    root.dispose(); assert.equal(budget.stats().retainedBytes, 0);
   }
 });
 
@@ -808,8 +808,8 @@ for (const mode of ['remove', 'replace', 'off', 'dispose', 'pressure', 'throw'] 
           else if (mode === 'off') owner.setEnabled(false);
           else if (mode === 'replace') { owner.remove('one'); c.start(); }
           else if (mode === 'pressure') {
-            const root = Reflect.get(owner, 'pool') as SemanticRetentionPool;
-            assert.equal(owner.geometryFunding()!.grant(root.budget.limit), undefined, 'real pressure cannot reuse the suspended source and group charges');
+            const funding = owner.geometryFunding()!;
+            assert.equal(funding.grant(funding.budget.limit), undefined, 'real pressure cannot reuse the suspended source and group charges');
             assert.equal(owner.status('one')!.generation, undefined, 'real eviction revoked the source incarnation');
           } else owner.remove('one');
           owner.setStyleSelection(undefined);
@@ -892,7 +892,7 @@ async function abandonedMember(peer: Peer) {
   let read: import('../../../src/highlighting/source-ports.ts').DisplayRangeReader | undefined;
   owner.groupPresentation(c.group)!.visit(member => { read = member('first')!.read; });
   const keepAlive: AbandonedMemberKeepAlive = { owner, preparation: c.preparation };
-  return { owner: new WeakRef(owner), preparation: new WeakRef(c.preparation), read: read!, budget: (Reflect.get(owner, 'pool') as SemanticRetentionPool).budget, keepAlive };
+  return { owner: new WeakRef(owner), preparation: new WeakRef(c.preparation), read: read!, budget: owner.geometryFunding()!.budget, keepAlive };
 }
 test('group presentation: escaped first member reader keeps no owner or preparation alive beside active peer', async () => {
   const peer = new Peer(), gone = await abandonedMember(peer), live = new SourceExecution(peer), c = card(live, []);

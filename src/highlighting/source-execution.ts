@@ -3,7 +3,7 @@ import { WorkRegistry, type SourcePreparation, type SourceWorkGroup, type WorkCo
 import { releaseGroupHold, type GroupHold } from './card-publication.ts';
 import { PiFallbackCoordinator } from './pi-fallback.ts';
 
-import type { DataCharge, DataGrant, GeometryFunding } from '../resources/data-budget.ts';
+import type { DataBudget, DataCharge, DataGrant, GeometryFunding } from '../resources/data-budget.ts';
 import type { ContextRef } from './storage/context-arena.ts';
 import { StylePublication, displayGeneration, type PublicationRead } from './style-publication.ts';
 import type { Close, CloseJob, CloseOperation, Job, PresentationRecord, SourceJob, SourceOperation, SourceSnapshot, SourceState, StyleDispatch, StyleMember, StyleOperation, StyleRequest, WorkEntry, WorkMetadata, WorkNode, StyleOverlapView, StyleReplyView } from './execution-records.ts';
@@ -159,6 +159,7 @@ function normalizeSourceDemand(demand: SourceDemand): NormalizedSourceDemand {
 export class SourceExecution implements WorkContinuation, CardSourcePort, SourceLifecyclePort, SourcePumpPort, SourceStatisticsPort {
   private readonly provider: Provider;
   private readonly pool: SemanticRetentionPool;
+  private readonly budget: DataBudget;
   private readonly publication: StylePublication;
   private readonly options: SourceExecutionOptions;
   private readonly clock: ProviderClock;
@@ -217,10 +218,10 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
     this.provider = provider; this.clock = options.clock ?? DEFAULT_PROVIDER_CLOCK;
     this.options = { deadlineMs, admission: options.admission, queueWaitMs: options.queueWaitMs, onChange: options.onChange, diagnostic: options.diagnostic };
     this.work = new WorkRegistry(this.owner, CONTROLLER_LIMITS.jobs);
-    const { pool, arena } = SemanticRetentionPool.create(options.retention);
-    this.pool = pool;
-    this.publication = new StylePublication(this.owner, pool, arena, this.provider, this.work, this.clock, this.options.diagnostic, this.counters, this.lifetime);
-    this.pi = new PiFallbackCoordinator(this.pool, {
+    const storage = SemanticRetentionPool.create(options.retention);
+    this.pool = storage.pool; this.budget = storage.budget;
+    this.publication = new StylePublication(this.owner, storage, this.provider, this.work, this.clock, this.options.diagnostic, this.counters, this.lifetime);
+    this.pi = new PiFallbackCoordinator(storage, {
       isDisposed: () => this.disposed, isActive: executionActive(this.owner), charge: delta => this.charge(delta), wireKey: () => this.wireKey(),
       receipts: receipts => this.receipts(receipts), changed: key => this.changed(key),
       log: (level, explanation, fields) => this.log(level, explanation, fields), diagnostic: options.diagnostic,
@@ -267,14 +268,14 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
   /** Operation-scoped funding only; not source work, fallback permission or an owner of geometry. */
   geometryFunding(group?: SourceWorkGroup): GeometryFunding | undefined {
     if (!this.geometryCurrent(group, group?.id)) return undefined;
-    return { budget: this.pool.budget, grant: geometryGrant(this.owner, group ? new WeakRef(group) : undefined, group?.id) };
+    return { budget: this.budget, grant: geometryGrant(this.owner, group ? new WeakRef(group) : undefined, group?.id) };
   }
   private geometryCurrent(group?: SourceWorkGroup, id?: number): boolean {
     return this.active && (id === undefined || !!group && group.id === id && this.work.has(group) && !!group.preparation.deref());
   }
   grantGeometry(bytes: number, group?: SourceWorkGroup, id?: number): DataGrant | undefined {
     if (!this.geometryCurrent(group, id)) return undefined;
-    const direct = this.pool.budget.reserve(bytes); if (direct) return direct;
+    const direct = this.budget.reserve(bytes); if (direct) return direct;
     const protect = group ? (generation: number) => {
       for (const key of group.keys) {
         const state = this.states.get(key);
@@ -283,7 +284,7 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
       return false;
     } : undefined;
     const result = this.pool.reserve(protect, bytes); this.receipts(result.released, true);
-    return result.accepted && this.geometryCurrent(group, id) ? this.pool.budget.reserve(bytes) : undefined;
+    return result.accepted && this.geometryCurrent(group, id) ? this.budget.reserve(bytes) : undefined;
   }
   registerPreparation(preparation: SourcePreparation): SourceWorkGroup | undefined {
     if (this.disposed || !this.charge(groupBytes)) return undefined;

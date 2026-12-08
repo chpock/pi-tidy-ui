@@ -25,11 +25,13 @@ export default function pressureDriver(pi: ExtensionAPI) {
     try {
       const current = target, execution = current?.execution.deref(), funding = execution?.geometryFunding();
       if (!current || !execution || !funding || !execution.status(current.key)?.exact) throw Error('No exact native target before pressure');
+      const pool: unknown = Reflect.get(execution, 'pool');
+      if (!(pool instanceof SemanticRetentionPool)) throw Error('No retention pool for the pressure target');
       const releases: Array<{ generation: number; reason: string; retainedBytes: number }> = [];
       const reserve = SemanticRetentionPool.prototype.reserve;
       SemanticRetentionPool.prototype.reserve = function (...args) {
         const result = reserve.apply(this, args);
-        if (this.budget === funding.budget) for (const { generation, reason, retainedBytes } of result.released) releases.push({ generation, reason, retainedBytes });
+        if (this === pool) for (const { generation, reason, retainedBytes } of result.released) releases.push({ generation, reason, retainedBytes });
         return result;
       };
       try {

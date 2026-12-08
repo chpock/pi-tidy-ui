@@ -4,7 +4,8 @@ The client separates logical source ownership from actual storage holders. This 
 
 ## Follow the storage holder, not just the source record
 
-`SemanticRetentionPool` in `src/highlighting/storage/semantic-retention.ts` owns the source-entry index, the context arena and all retained-data pressure decisions. `SourceExecution` owns the pool and exposes operation-scoped `GeometryFunding` through the card-facing capability. That funding capability supplies numeric grants for card construction, palette preparation, paint and measured geometry; it neither authorizes SOURCE work or fallback nor owns retained payloads. The registry and private `StylePublication` use this same pool and budget, without independent capacity or charge ledgers. Publication owns selection/cache/coverage/group charges in the existing cleanup sets; execution alone owns physical job credit and consumes release receipts synchronously. Erased record views add no per-source/job/group allocation. The calculation-only STYLE helper uses scratch funded by its publication caller. Semantic data, Pi projections, measurements and compiled presentation therefore participate in one existing local logical-data authority without making the budget retain UI objects.
+`SemanticRetentionPool` in `src/highlighting/storage/semantic-retention.ts` owns the source-entry index, the context arena and all retained-data pressure decisions. `SourceExecution` owns the pool and exposes operation-scoped `GeometryFunding` through the card-facing capability. That funding capability supplies numeric grants for card construction, palette preparation, paint and measured geometry; it neither authorizes SOURCE work or fallback nor owns retained payloads. Execution passes the shared storage dependencies to `StylePublication` and the Pi fallback coordinator.
+Both use the same data budget as geometry; neither has a separate capacity or charge ledger. Publication owns selection/cache/coverage/group charges in the existing cleanup sets; execution alone owns physical job credit and consumes release receipts synchronously. Erased record views add no per-source/job/group allocation. The calculation-only STYLE helper uses scratch funded by its publication caller. Semantic data, Pi projections, measurements and compiled presentation therefore participate in one existing local logical-data authority without making the budget retain UI objects.
 
 The allocation path is concrete:
 
@@ -50,7 +51,8 @@ Ready publication owns its own snapshot reference. Parser progress can therefore
 
 The same principle applies to Pi fallback.
 `PiFallbackCoordinator` in `src/highlighting/pi-fallback.ts` owns the keyed Pi source records and the funded classification-to-adoption transaction, but uses the root's existing `SemanticRetentionPool`, accounting and generation/notice callbacks.
-The coordinator uses the pool budget both to bound ANSI inspection and to validate conversion funding.
+The coordinator receives the same data budget as the retention pool.
+It uses that budget to bound ANSI inspection and validate conversion grants.
 `PiPreparation` in `src/highlighting/storage/pi-projection.ts` pins the root-branded snapshot and its 128-byte ticket charge without retaining the pool or source owner or giving its holder access to the budget.
 The pool accepts the ticket only for the exact current snapshot, its own root identity and a live ticket charge from its budget.
 
@@ -74,7 +76,7 @@ Disposal invalidates the current range authority immediately. It removes the cur
 
 ## Context descriptors and expressions have different keys
 
-Creating semantic storage returns a retention pool and its one context arena, backed by the same budget.
+Creating semantic storage returns the retention pool, its context arena, and the one data budget that backs both.
 The controller passes the arena directly to `StylePublication` for expression lookup, installation, and invalidation checks.
 The preparation helper estimates how much memory encoding will need without materializing request rows.
 `StylePublication` reserves that memory and encodes the context descriptors for the STYLE request.

@@ -343,9 +343,9 @@ test('Pi readiness and visits bypass accounting/source comparisons and retain re
     assert.equal(hasProjection(source, 'ready', 1, 1), true);
     assert.deepEqual(bridge(source, 'ready', 1, 1), { available: true, ranges: [[0, 1, 0]] });
   } finally { SemanticRetentionPool.prototype.status = status; }
-  const pool = SemanticRetentionPool.create({ maxBytes: 3800 }).pool;
+  const storage = SemanticRetentionPool.create({ maxBytes: 3800 }), { pool } = storage;
   const first = pool.admit('first', 1, 'x').generation!;
-  assert.ok(installProjection(pool, first, 1, 'x').accepted);
+  assert.ok(installProjection(storage, first, 1, 'x').accepted);
   const second = pool.admit('second', 1, 'y').generation!;
   assert.ok(pool.status(first)); assert.ok(pool.status(second), 'both LRU competitors are live before eviction');
   assert.equal(pool.bridgeVersion(first), 1);

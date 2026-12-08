@@ -275,7 +275,7 @@ test('controller styles: abandoned owner releases style captures and data but no
   assert.equal(typeof global.gc, 'function');
   const peer = new Peer(); let owner: SourceExecution | undefined = trackedStyleOwner(peer);
   peer.source(0, 'echo one\n'); await settled(); assert.equal(owner.stats().styleCaptures, 1);
-  const lifetime = abandonedStyleOwner(owner), budget = (owner as unknown as { pool: SemanticRetentionPool }).pool.budget; const witness = new SourceExecution(peer);
+  const lifetime = abandonedStyleOwner(owner), { budget } = owner.geometryFunding()!; const witness = new SourceExecution(peer);
   owner = undefined;
   try {
     // Do not retain the data root itself across the collection experiment.
@@ -296,9 +296,10 @@ test('controller styles: unchanged physical/data limits fund two real captures; 
     assert.equal(held.peakJobs, CONTROLLER_LIMITS.jobs); assert.ok(held.transientBytes <= CONTROLLER_LIMITS.transientBytes);
     assert.ok(held.retention.retainedBytes <= 180000); assert.equal(held.retention.outstandingPeakBytes, 0);
     peer.style(1, 1); peer.style(3, 1); await settled(); assert.deepEqual(color(owner, 'old'), [1]); assert.deepEqual(color(owner, 'new'), [1]);
-    const data = (owner as unknown as { pool: SemanticRetentionPool }).pool;
-    const fill = data.budget.reserve(data.budget.limit - data.budget.stats().retainedBytes - 18000)!;
-    const pressure = fill.consume(data.budget.limit - data.budget.stats().retainedBytes - 18000); fill.close();
+    const { budget } = owner.geometryFunding()!;
+    const bytes = budget.limit - budget.stats().retainedBytes - 18000;
+    const fill = budget.reserve(bytes)!;
+    const pressure = fill.consume(bytes); fill.close();
     try {
       owner.setStyleSelection(compactSelection(2, 'selected', 'new')); await settled();
       const pending = peer.calls.length - 1;
@@ -711,7 +712,7 @@ test('controller styles review R2: semantic advance invalidates old coverage bef
 test('controller styles review R2: completed coverage metadata releases with its collected source owner', async () => {
   const peer = new Peer(); let owner: SourceExecution | undefined = trackedStyleOwner(peer);
   peer.source(0, 'echo one\n'); await settled(); peer.style(1, 11); await settled(); assert.deepEqual(color(owner), [1]);
-  const weak = abandonedStyleOwner(owner), budget = (owner as unknown as { pool: SemanticRetentionPool }).pool.budget;
+  const weak = abandonedStyleOwner(owner), { budget } = owner.geometryFunding()!;
   owner = undefined;
   for (let i = 0; i < 60; i++) { await turn(); global.gc!(); await turn(); }
   assert.equal(weak.owner.deref(), undefined); assert.equal(weak.root.deref(), undefined);
@@ -1076,19 +1077,19 @@ for (const throws of [false, true]) test(`controller styles: ready-table callbac
   const peer = new Peer(), owner = new SourceExecution(peer);
   try {
     owner.setStyleSelection(owned()); owner.observe(demand()); owner.flush(); peer.source(0, 'echo one\n'); await settled(); peer.style(1, 7); await settled();
-    const basis = owner.displayBasis('source')!, root = Reflect.get(owner, 'pool') as SemanticRetentionPool;
+    const basis = owner.displayBasis('source')!, { budget } = owner.geometryFunding()!;
     let callbacks = 0, during = 0;
     const visit = () => basis.visitStyles(style => {
       callbacks++; assert.equal(style, basis.role('code'));
       owner.remove('source'); assert.equal(basis.visitStyles(() => assert.fail('stale nested read')), false);
-      during = root.budget.stats().retainedBytes;
-      assert.equal(root.budget.reserve(root.budget.limit - during + 1), undefined, 'the suspended table cannot be spent again');
+      during = budget.stats().retainedBytes;
+      assert.equal(budget.reserve(budget.limit - during + 1), undefined, 'the suspended table cannot be spent again');
       if (throws) throw new Error('table consumer failed');
     });
     if (throws) assert.throws(visit, /table consumer failed/); else assert.equal(visit(), false);
-    assert.equal(callbacks, 1); assert.ok(during > root.budget.stats().retainedBytes, 'the old table charge releases exactly at unwind');
+    assert.equal(callbacks, 1); assert.ok(during > budget.stats().retainedBytes, 'the old table charge releases exactly at unwind');
     assert.equal(basis.visitStyles(() => assert.fail('removed owner')), false);
-    assert.equal(root.budget.stats().outstandingPeakBytes, 0);
+    assert.equal(budget.stats().outstandingPeakBytes, 0);
   } finally { await cleanup(owner, peer); }
 });
 
@@ -1362,13 +1363,13 @@ test('controller styles: synchronous frame refusal releases capture and physical
 for (const phase of ['expressions', 'cache'] as const) {
   test(`controller styles: real pressure receipt revokes held capture during ${phase} funding without stale publication`, async () => {
     const peer = new Peer(), owner = new SourceExecution(peer);
-    const data = (owner as unknown as { pool: SemanticRetentionPool }).pool;
+    const data = (owner as unknown as { pool: SemanticRetentionPool }).pool, { budget } = owner.geometryFunding()!;
     const arena = styleArena(owner), install = arena.installStyles, reserve = data.reserve, budgetReserve = DataBudget.prototype.reserve;
     let pressure: DataGrant | undefined;
     let armed = false, withdrawals = 0, capturedAtWithdrawal = -1, capturedAfterReceipt = -1;
     const fillAvailable = () => {
-      const stats = data.budget.stats();
-      pressure = data.budget.reserve(stats.limit - stats.retainedBytes - stats.outstandingPeakBytes);
+      const stats = budget.stats();
+      pressure = budget.reserve(stats.limit - stats.retainedBytes - stats.outstandingPeakBytes);
       assert.ok(pressure, 'hold real outstanding credit before the normal allocator chooses its victim');
     };
     try {
@@ -1380,7 +1381,7 @@ for (const phase of ['expressions', 'cache'] as const) {
       assert.equal(owner.stats().styleCaptures, 1);
       assert.equal(data.status(keeper)?.generation, keeper, 'keep the shared context alive and target the older captured entry');
       DataBudget.prototype.reserve = function (bytes) {
-        if (this === data.budget && withdrawals && capturedAfterReceipt === -1) capturedAfterReceipt = owner.stats().styleCaptures;
+        if (this === budget && withdrawals && capturedAfterReceipt === -1) capturedAfterReceipt = owner.stats().styleCaptures;
         return budgetReserve.call(this, bytes);
       };
       data.reserve = function (generation, bytes) {
@@ -1427,6 +1428,22 @@ for (const phase of ['expressions', 'cache'] as const) {
       pressure?.close(); data.reserve = reserve; arena.installStyles = install; DataBudget.prototype.reserve = budgetReserve;
       await cleanup(owner, peer);
     }
-    assert.equal(owner.stats().retention.retainedBytes, 0); assert.equal(data.budget.stats().outstandingPeakBytes, 0);
+    assert.equal(owner.stats().retention.retainedBytes, 0); assert.equal(budget.stats().outstandingPeakBytes, 0);
   });
 }
+
+test('STYLE selection charges and releases the shared controller budget before parser work', async () => {
+  const budget = new DataBudget(240_000), peer = new Peer(), owner = new SourceExecution(peer, { retention: { budget } });
+  try {
+    assert.equal(owner.geometryFunding()!.budget === budget, true);
+    assert.equal(budget.stats().retainedBytes, 0);
+    assert.equal(owner.setStyleSelection(compactSelection()), true);
+    const selected = budget.stats();
+    assert.ok(selected.retainedBytes > 0, 'STYLE selection must charge the controller budget');
+    assert.equal(selected.outstandingPeakBytes, 0);
+    assert.equal(peer.calls.length, 0);
+    owner.setStyleSelection(undefined);
+    assert.equal(budget.stats().retainedBytes, 0);
+  } finally { await cleanup(owner, peer); }
+  assert.equal(budget.stats().closed, true);
+});

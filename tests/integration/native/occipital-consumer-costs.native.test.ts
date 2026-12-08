@@ -365,7 +365,7 @@ test('current consumer phase boundaries: generic v4 rule STYLE request and reply
   const root = await mkdtemp(join(tmpdir(), 'consumer-phase-boundaries-'));
   const pipe = new StdioTransport({ command: binary.path, args: ['--stdio'], cwd: root,
     env: { ...process.env, HOME: root, XDG_CONFIG_HOME: root, XDG_DATA_HOME: root, XDG_CACHE_HOME: root, XDG_RUNTIME_DIR: root }, requestDeadlineMs: 5000, terminateGraceMs: 100 });
-  const pool = SemanticRetentionPool.create().pool, budget = pool.budget;
+  const { pool, budget } = SemanticRetentionPool.create();
   const timed = <T,>(work: () => T) => { const start = performance.now(); const value = work(); return { value, ms: performance.now() - start }; };
   let sequence = 0, sourceRequests = 0, styleRequests = 0;
   const call = async (request: SemanticRequestPayload) => {

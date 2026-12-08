@@ -2,7 +2,7 @@ import { concreteStyle, expectation, prepareSelection, selectionBytes, type Prep
 import type { SourceWorkGroup } from './work-registry.ts';
 import { dropCardPublication, publishGroupReady, visitGroupReady, type GroupMember, type GroupReady, type GroupReadyMember, type GroupSeal } from './card-publication.ts';
 import { collectStyleContexts, estimateStyleRepresentation } from './style-preparation.ts';
-import type { DataCharge, DataGrant } from '../resources/data-budget.ts';
+import type { DataBudget, DataCharge, DataGrant } from '../resources/data-budget.ts';
 import type { ContextArena, ContextRef } from './storage/context-arena.ts';
 import { CARD_ROLES, type CardRole } from '../appearance/card-roles.ts';
 import type { SemanticCaptureGroup, SemanticCaptureGroupView, SemanticCaptureView } from './storage/semantic-capture.ts';
@@ -122,11 +122,13 @@ function equalRoles(a: StyleRoles, b: StyleRoles): boolean {
 }
 
 type StyleContexts = Pick<ContextArena, 'styleInvalidationRevision' | 'style' | 'encode' | 'installStyles'>;
+type StyleStorage = { pool: SemanticRetentionPool; arena: StyleContexts; budget: Pick<DataBudget, 'reserve'> };
 
 export class StylePublication implements PublicationRead {
   private readonly owner: WeakRef<PublicationHost>;
   private readonly pool: SemanticRetentionPool;
   private readonly contexts: StyleContexts;
+  private readonly budget: StyleStorage['budget'];
   private readonly provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>;
   private readonly work: PublicationRegistry;
   private readonly clock: Pick<ProviderClock, 'now'>;
@@ -140,10 +142,10 @@ export class StylePublication implements PublicationRead {
   private readonly styleCache = new Map<string, StyleCache>();
   private displaySequence = 0;
 
-  constructor(owner: WeakRef<PublicationHost>, pool: SemanticRetentionPool, contexts: StyleContexts, provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>,
+  constructor(owner: WeakRef<PublicationHost>, { pool, arena, budget }: StyleStorage, provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>,
     work: PublicationRegistry, clock: Pick<ProviderClock, 'now'>, diagnostic: DiagnosticSink | undefined,
     counters: StyleCounters, cleanup: StyleCleanup) {
-    this.owner = owner; this.pool = pool; this.contexts = contexts; this.provider = provider; this.work = work; this.clock = clock;
+    this.owner = owner; this.pool = pool; this.contexts = arena; this.budget = budget; this.provider = provider; this.work = work; this.clock = clock;
     this.diagnostic = diagnostic; this.counters = counters; this.cleanup = cleanup;
   }
   private execution(): PublicationHost { return this.owner.deref()!; }
@@ -196,7 +198,7 @@ export class StylePublication implements PublicationRead {
     }
     const bytes = selectionBytes(input), reserved = this.pool.reserve(undefined, bytes); this.execution().receipts(reserved.released);
     if (!reserved.accepted) return false;
-    const grant = this.pool.budget.reserve(bytes); if (!grant) return false;
+    const grant = this.budget.reserve(bytes); if (!grant) return false;
     try {
       const next = prepareSelection(input), charge = grant.consume(bytes), previous = this.selection;
       const rulesChanged = !previous || previous.rules !== next.rules;
@@ -238,7 +240,7 @@ export class StylePublication implements PublicationRead {
       if (this.execution().source(key)?.group !== group || !identifier(key)) return false;
       bytes += 256 + 2 * key.length;
     }
-    const grant = this.pool.budget.reserve(bytes); if (!grant) return false;
+    const grant = this.budget.reserve(bytes); if (!grant) return false;
     try {
       const members: GroupMember[] = [];
       for (const key of group.keys) members.push({ key, id: this.execution().source(key)!.id });
@@ -506,7 +508,7 @@ export class StylePublication implements PublicationRead {
     if (old) { this.cleanup.charges.delete(old.charge); old.charge.release(); state.coverage!.delete(rules); }
     // Optional evidence never evicts source data just to accelerate a later probe.
     // Each map association, immutable namespace/rule key and scalar identity is paid.
-    const bytes = 512 + 2 * (vocabulary.length + rules.length), grant = this.pool.budget.reserve(bytes);
+    const bytes = 512 + 2 * (vocabulary.length + rules.length), grant = this.budget.reserve(bytes);
     if (!grant) return;
     try {
       const charge = grant.consume(bytes); this.cleanup.charges.add(charge);
@@ -712,7 +714,7 @@ export class StylePublication implements PublicationRead {
     const historical = members.reduce((n, member) => n + (this.execution().source(member.key)?.frozen ? this.pool.status(member.generation)?.displayBytes ?? 0 : 0), 0);
     const scratch = 2048 + members.length * 1024 + count * 1024 + historical * 4;
     if (!this.styleReserve(members[0]?.generation, scratch)) { refuse(); return; }
-    const grant = this.pool.budget.reserve(scratch); if (!grant) { refuse(); return; }
+    const grant = this.budget.reserve(scratch); if (!grant) { refuse(); return; }
     let pendingCapture: SemanticCaptureGroup | undefined;
     try {
       const captureSelections: CaptureSelection[] = [];
@@ -764,7 +766,7 @@ export class StylePublication implements PublicationRead {
     if (grouped && !this.matchingGroupSubject(grouped, members)) return false;
     if (!this.execution().active || this.selection !== selection) return false;
     const readyBytes = 1024 + members.reduce((bytes, member) => bytes + 512 + 2 * member.key.length, 0);
-    const groupGrant = grouped ? this.pool.budget.reserve(readyBytes) : undefined;
+    const groupGrant = grouped ? this.budget.reserve(readyBytes) : undefined;
     if (grouped && !groupGrant) return false;
     try {
       const invalidation = this.contexts.styleInvalidationRevision;
@@ -941,7 +943,7 @@ export class StylePublication implements PublicationRead {
     if (!this.styleCache.has(key)) {
       const bytes = 512;
       if (!reserve(bytes)) { this.refuseStyleOwner(style); return false; }
-      const grant = this.pool.budget.reserve(bytes); if (!grant) { this.refuseStyleOwner(style); return false; }
+      const grant = this.budget.reserve(bytes); if (!grant) { this.refuseStyleOwner(style); return false; }
       try {
         const cache: StyleCache = { revision: 0, charge: grant.consume(bytes) };
         this.styleCache.set(key, cache); this.cleanup.charges.add(cache.charge);

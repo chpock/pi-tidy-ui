@@ -154,15 +154,15 @@ test('semantic retention: an impossible reservation or stale suffix cannot destr
 });
 
 test('semantic retention: finite Pi bridge is exact-text data and is not current-parser evidence', () => {
-  const pool = data(), generation = pool.admit('a', 1, 'abc').generation!, rows = ['\x1b[31mabc\x1b[39m'];
-  assert.equal(installProjection(pool, generation, 1, 'abc', rows).accepted, true);
+  const storage = SemanticRetentionPool.create(), { pool } = storage, generation = pool.admit('a', 1, 'abc').generation!, rows = ['\x1b[31mabc\x1b[39m'];
+  assert.equal(installProjection(storage, generation, 1, 'abc', rows).accepted, true);
   rows[0] = 'changed';
   assert.deepEqual(projectionRanges(pool, generation), [[0, 3, 0]]);
   const styles: unknown[] = []; pool.visitPiStyles(generation, pool.piProjectionStatus(generation)!.revision, (_index, style) => styles.push(style.foreground));
   assert.deepEqual(styles, [{ kind: 'indexed', index: 1 }]);
   assert.equal(pool.status(generation)!.revision, 0);
   assert.equal(pool.bridgeVersion(generation), 1);
-  assert.equal(installProjection(pool, generation, 1, 'different', ['different']).accepted, false);
+  assert.equal(installProjection(storage, generation, 1, 'different', ['different']).accepted, false);
   pool.clear();
   assert.equal(pool.stats().retainedBytes, 0);
 });
@@ -224,7 +224,7 @@ test('semantic retention: live data does not retain decoded replies; disposed po
 });
 
 test('semantic retention: callbacks cannot keep visiting removed source data or alias a later incarnation', () => {
-  const pool = data(), generation = pool.admit('a', 1, 'a\nb').generation!;
+  const storage = SemanticRetentionPool.create(), { pool } = storage, generation = pool.admit('a', 1, 'a\nb').generation!;
   pool.installChunk(generation, chunk('a', generation, 'a\nb'));
   let calls = 0;
   pool.visitRanges(generation, () => { calls++; pool.remove(generation); });
@@ -233,7 +233,7 @@ test('semantic retention: callbacks cannot keep visiting removed source data or 
   const next = pool.admit('a', 1, 'new').generation!;
   assert.notEqual(next, generation);
   assert.equal(pool.visitRanges(generation, () => assert.fail('removed source revived')), false);
-  installProjection(pool, next, 1, 'new', ['n\x1b[31me\x1b[32mw']);
+  installProjection(storage, next, 1, 'new', ['n\x1b[31me\x1b[32mw']);
   visitProjection(pool, next, () => pool.remove(next));
   assert.equal(pool.stats().retainedBytes, 0);
 });

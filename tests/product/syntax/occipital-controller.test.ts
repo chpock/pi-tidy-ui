@@ -22,7 +22,7 @@ import { RenderCache } from '../../../src/render-cache.ts';
 import { RuntimeHealth } from '../../../src/runtime-health.ts';
 import { measure, reflow, type MeasuredRowLayout } from '../../../src/rendering/measured-rows.ts';
 import { paintFlat, type FlatPaintRows } from '../../../src/rendering/flat-paint.ts';
-import type { DataCleanupReceipt } from '../../../src/resources/data-budget.ts';
+import { DataBudget, type DataCleanupReceipt } from '../../../src/resources/data-budget.ts';
 
 function frameCleanup(layout: DataCleanupReceipt, paint: DataCleanupReceipt): DataCleanupReceipt {
   return { release() { layout.release(); paint.release(); } };
@@ -1733,7 +1733,8 @@ test('generic STYLE refusal does not invent source retry or provider recovery', 
 });
 
 test('geometry funding: useful group generations survive pressure; admission is not source authority', async () => {
-  const { host, controller: c } = fixture({ retention: { maxBytes: 65536 } });
+  const budget = new DataBudget(65536);
+  const { host, controller: c } = fixture({ retention: { budget } });
   const preparation = { keys: new Set(['source']), prepare() { c.observe(demand('echo useful', 1, true)); } };
   const group = c.registerPreparation(preparation)!;
   c.queuePreparation(group, true); c.flush(); host.answer(0); await settle();
@@ -1741,13 +1742,13 @@ test('geometry funding: useful group generations survive pressure; admission is 
   assert.equal(pool.status(own)!.sourceVersion, 1);
   const neighbor = pool.admit('pressure-victim', 1, 'n'.repeat(4000)); assert.equal(neighbor.accepted, true);
   const funding = c.geometryFunding(group)!;
-  assert.equal(funding.budget, pool.budget);
+  assert.equal(funding.budget, budget);
   const counts = c.stats(), calls = host.calls.length;
-  const remaining = pool.budget.limit - pool.budget.stats().retainedBytes;
+  const remaining = budget.limit - budget.stats().retainedBytes;
   const grant = funding.grant(remaining + 1); assert.ok(grant, 'evictable neighbor must fund the operation');
-  assert.equal(grant.budget, pool.budget); assert.equal(pool.status(neighbor.generation!), undefined);
+  assert.equal(grant.budget, budget); assert.equal(pool.status(neighbor.generation!), undefined);
   assert.equal(pool.status(own)!.sourceVersion, 1, 'useful source remains resident without copying a protected-generation list');
-  grant.close(); assert.equal(pool.budget.stats().outstandingPeakBytes, 0);
+  grant.close(); assert.equal(budget.stats().outstandingPeakBytes, 0);
   await settle(); assert.equal(host.calls.length, calls); assert.equal(c.stats().preparedBytes, counts.preparedBytes);
   assert.equal(c.stats().piSourceRecords, counts.piSourceRecords); assert.equal(c.workStatus('source').fallbackEligible, false);
   c.unregisterPreparation(group); assert.equal(funding.grant(0), undefined, 'released group cannot mint new grants');
@@ -1887,13 +1888,14 @@ test('geometry funding: explicit unregister remains immediate for a retired owne
 });
 
 test('geometry funding: actual kernel, protected source and cache cleanup share one ledger through resize, pressure and native Off', async () => {
-  const { host, controller: c } = fixture({ retention: { maxBytes: 65536 } });
+  const budget = new DataBudget(65536);
+  const { host, controller: c } = fixture({ retention: { budget } });
   const text = 'echo 界\nnext', preparation = { keys: new Set(['source']), prepare() { c.observe(demand(text, 1, true)); } };
   const group = c.registerPreparation(preparation)!;
   c.queuePreparation(group, true); c.flush(); host.answer(0); await settle();
   const pool = semanticPool(c), generation = c.status('source')!.generation!, funding = c.geometryFunding(group)!;
   const cache = new RenderCache(), neutral = { open: '', close: '' };
-  assert.equal(funding.budget, pool.budget);
+  assert.equal(funding.budget, budget);
   let grants = 0, peak = 0, segments = 0;
   const grant = (bytes: number) => {
     grants++; const result = funding.grant(bytes), stats = funding.budget.stats();
@@ -2977,7 +2979,8 @@ test('observation-triggered Bash restart refusal records its evaluating route wi
 
 test('storage refusal preserves useful admission after a legitimate provider opportunity and actual budget release', async t => {
   const { host, controller: c } = fixture({ retention: { maxBytes: 8192 } }), pool = semanticPool(c);
-  const input = demand('funded after release', 1, true), grant = pool.budget.reserve(pool.budget.limit);
+  const { budget } = c.geometryFunding()!;
+  const input = demand('funded after release', 1, true), grant = budget.reserve(budget.limit);
   assert.equal(grant !== undefined, true);
   let admissions = 0; const admit = pool.admit;
   t.mock.method(pool, 'admit', function(this: SemanticRetentionPool, ...args: Parameters<SemanticRetentionPool['admit']>) {
@@ -3045,7 +3048,8 @@ test('returning to retained text after refused growth restores its proved conten
   const { host, controller: c } = fixture({ retention: { maxBytes: 8192 } }), pool = semanticPool(c), initial = demand('a\n');
   assert.equal(c.observe(initial), true); c.flush(); host.answer(0); await settle();
   assert.equal(c.status(initial.key)!.exact, true); assert.equal(c.status(initial.key)!.classificationVersion, 1);
-  const budget = pool.budget.stats(), grant = pool.budget.reserve(budget.limit - budget.retainedBytes - budget.outstandingPeakBytes);
+  const { budget } = c.geometryFunding()!, stats = budget.stats();
+  const grant = budget.reserve(stats.limit - stats.retainedBytes - stats.outstandingPeakBytes);
   assert.equal(grant !== undefined, true);
   try {
     assert.equal(c.observe(demand(initial.text + 'b'.repeat(8192), 2)), false); assert.equal(c.status(initial.key)!.exact, false);

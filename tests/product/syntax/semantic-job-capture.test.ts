@@ -150,7 +150,7 @@ test('job capture: denied acquisition, duplicate/uninitialized members and reent
 });
 
 function heldRoot() {
-  const { pool, arena } = SemanticRetentionPool.create({ maxBytes: 100000 }), generation = add(pool), initial = acquire(pool, [generation]);
+  const { pool, arena, budget } = SemanticRetentionPool.create({ maxBytes: 100000 }), generation = add(pool), initial = acquire(pool, [generation]);
   for (let i = 2; i <= 30; i++) advance(pool, generation, i, 3);
   const later = acquire(pool, [generation]);
   pool.replaceSnapshot(generation, 31, 'x\n'.repeat(31) + 'x');
@@ -164,7 +164,7 @@ function heldRoot() {
   assert.equal(arena.installStyles(vocabulary, rules, peerRefs, decoded.styles, Uint32Array.of(1), bytes => pool.reserve(peer, bytes).accepted), true);
   const arenaAfterGrowth = arena.stats().retainedBytes; assert.ok(arenaAfterGrowth > arenaBeforeGrowth);
   const retained = pool.stats().retainedBytes; assert.ok(retained <= pool.stats().maxBytes);
-  const budget = pool.budget; pool.dispose();
+  pool.dispose();
   assert.ok(budget.stats().retainedBytes > 0, 'disposed root cannot return live capture charges');
   return { initial, later, root: new WeakRef(pool), arena: new WeakRef(arena), retained, arenaBeforeGrowth, arenaAfterGrowth, budget };
 }
@@ -242,10 +242,10 @@ test('job capture: finite group charges only its own new metadata, not existing 
 });
 
 test('job capture: external grant cannot replace retained root funding; protected metadata denial has no hold/stamp change', () => {
-  const pool = SemanticRetentionPool.create({ maxBytes: 8000 }).pool, generation = add(pool);
-  assert.equal(installProjection(pool, generation, 1, 'x\nx', ['\x1b[31mx\x1b[32m', '\x1b[33mx']).accepted, true);
+  const storage = SemanticRetentionPool.create({ maxBytes: 8000 }), { pool, budget } = storage, generation = add(pool);
+  assert.equal(installProjection(storage, generation, 1, 'x\nx', ['\x1b[31mx\x1b[32m', '\x1b[33mx']).accepted, true);
   const needed = pool.captureDisplays([generation], () => false).reservationBytes;
-  assert.ok(pool.status(generation)); assert.ok(pool.stats().retainedBytes + needed > pool.budget.limit, 'live protected data denies the new capture metadata peak');
+  assert.ok(pool.status(generation)); assert.ok(pool.stats().retainedBytes + needed > budget.limit, 'live protected data denies the new capture metadata peak');
   const before = pool.stats(), status = pool.status(generation); let externalHeld = 0, calls = 0;
   const result = pool.captureDisplays([generation], needed => { externalHeld += needed; calls++; return true; });
   assert.equal(result.accepted, false); assert.equal(calls, 1); assert.equal(result.group, undefined); assert.equal(pool.stats().rangeViews, 0);

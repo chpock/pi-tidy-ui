@@ -48,7 +48,7 @@ const rangeOwnership = (entry: Entry) => SemanticRanges.ownershipStats(entry.ran
  * Styles and parser execution are independent: this pool grants no work authority. */
 export class SemanticRetentionPool {
   readonly #arena: ContextArena;
-  readonly budget: DataBudget;
+  readonly #budget: DataBudget;
   #entries = new Map<number, Entry>();
   #keys = new Map<string, number>();
   #total = zeroAccount();
@@ -62,15 +62,15 @@ export class SemanticRetentionPool {
 
   static create(limits?: SemanticRetentionLimits) {
     const pool = new SemanticRetentionPool(limits);
-    return { pool, arena: pool.#arena };
+    return { pool, arena: pool.#arena, budget: pool.#budget };
   }
 
   private constructor(limits: SemanticRetentionLimits = {}) {
     this.#maxBytes = bounded(limits.maxBytes ?? limits.budget?.limit ?? OCCIPITAL_LIMITS.retainedBytes, OCCIPITAL_LIMITS.retainedBytes);
     this.#maxGeneration = bounded(limits.maxGeneration ?? uint32, uint32);
-    this.budget = limits.budget ?? new DataBudget(this.#maxBytes);
-    if (this.budget.limit !== this.#maxBytes) throw new Error('inconsistent data limit');
-    this.#arena = new ContextArena(this.budget);
+    this.#budget = limits.budget ?? new DataBudget(this.#maxBytes);
+    if (this.#budget.limit !== this.#maxBytes) throw new Error('inconsistent data limit');
+    this.#arena = new ContextArena(this.#budget);
   }
 
   admit(key: string, version: number, text: string): SemanticAdmission {
@@ -80,7 +80,7 @@ export class SemanticRetentionPool {
     const shared = prior && sharedText(prior, text), prepared = snapshot(version, text, shared);
     const peak = metadataBytes(key) + (shared ? 32 : stringBytes(text));
     if (prepared.utf8Bytes > OCCIPITAL_LIMITS.sourceBytes || !this.#fund(previous, peak, released)) return { accepted: false, released };
-    const grant = this.budget.reserve(peak)!;
+    const grant = this.#budget.reserve(peak)!;
     try {
       const basis = new AccountedSnapshot(version, text, prepared.utf8Bytes, grant, shared), charge = grant.consume(metadataBytes(key));
       if (previous !== undefined) released.push(this.#release(this.#entries.get(previous)!, 'replaced'));
@@ -99,7 +99,7 @@ export class SemanticRetentionPool {
     if (version === current.version) { this.#touch(entry); return accepted(); }
     const shared = sharedText(entry, text), prepared = snapshot(version, text, shared ?? current), released: SemanticRelease[] = [], peak = shared ? 32 : stringBytes(text);
     if (prepared.utf8Bytes > OCCIPITAL_LIMITS.sourceBytes || !this.#fund(generation, peak, released)) return { accepted: false, released };
-    const grant = this.budget.reserve(peak)!;
+    const grant = this.#budget.reserve(peak)!;
     try {
       const latest = new AccountedSnapshot(version, text, prepared.utf8Bytes, grant, shared);
       entry.latest?.release(); entry.latest = latest;
@@ -127,7 +127,7 @@ export class SemanticRetentionPool {
     const shared = source instanceof AccountedSnapshot ? source : sharedText(entry, source.text);
     if (!(source instanceof AccountedSnapshot)) peak += shared ? 32 : stringBytes(source.text);
     if (!this.#fund(generation, peak, released)) return { accepted: false, released };
-    const grant = this.budget.reserve(peak)!;
+    const grant = this.#budget.reserve(peak)!;
     let pending: Snapshot | undefined;
     try {
       pending = source instanceof AccountedSnapshot ? source.retain() : new AccountedSnapshot(source.version, source.text, source.utf8Bytes, grant, shared);
@@ -156,7 +156,7 @@ export class SemanticRetentionPool {
     if (checked === undefined || checked > needed) return { ...refused(), reservationBytes: needed };
     const released: SemanticRelease[] = [];
     if (!this.#fund(generations, needed, released)) return { accepted: false, released, reservationBytes: needed };
-    const grant = this.budget.reserve(needed)!, captures: SemanticCapture[] = [], groupCharge = grant.consume(512);
+    const grant = this.#budget.reserve(needed)!, captures: SemanticCapture[] = [], groupCharge = grant.consume(512);
     const members = Object.freeze(generations.map(selection => typeof selection === 'number' ? selection : selection.generation)), group = {}, weak = new WeakRef(this);
     try {
       for (const selection of generations) {
@@ -252,7 +252,7 @@ export class SemanticRetentionPool {
     // Protect the entire input set while funding scratch plans, all captures and
     // all old/new palettes together. No owned table/plan/hold before this grant.
     if (!this.#fund(updates, peak, released)) return { accepted: false, released };
-    const grant = this.budget.reserve(peak)!;
+    const grant = this.#budget.reserve(peak)!;
     try {
       const publication = ReadyDisplayPublication.stage(updates, grant, {
         entry: generation => this.#entries.get(generation),
@@ -460,7 +460,7 @@ export class SemanticRetentionPool {
   piPreparation(generation: number, version: number, palette: number, released: SemanticRelease[] = []): SemanticAdmission & { ticket?: PiPreparation } {
     if (!this.#piSource(generation, version) || !Number.isSafeInteger(palette) || palette < 0) return refused();
     if (!this.#fund(generation, 128, released)) return { accepted: false, released };
-    const grant = this.budget.reserve(128);
+    const grant = this.#budget.reserve(128);
     if (!grant) return { accepted: false, released };
     let charge: DataCharge | undefined, source: Snapshot | undefined;
     try {
@@ -476,7 +476,7 @@ export class SemanticRetentionPool {
     return source?.version === version ? source : undefined;
   }
   acceptsPiPreparation(ticket: PiPreparation): boolean {
-    const source = PiPreparation.read(ticket, this.#piOwner, this.budget);
+    const source = PiPreparation.read(ticket, this.#piOwner, this.#budget);
     return !!source && source === this.#piSource(ticket.generation, ticket.version);
   }
   /** Consumes on every outcome; old and candidate payloads remain funded until commit. */
@@ -484,10 +484,10 @@ export class SemanticRetentionPool {
     let payload: PiProjectionPayload | undefined;
     try {
       payload = staged.consume();
-      if (!payload || !this.acceptsPiPreparation(ticket) || payload.budget !== this.budget || !payload.isValid
+      if (!payload || !this.acceptsPiPreparation(ticket) || payload.budget !== this.#budget || !payload.isValid
         || ticket.text !== exactText || payload.sourceBytes !== ticket.sourceBytes) return refused();
       if (!this.#fund(ticket.generation, bridgeHeader + 128, released)) return { accepted: false, released, refused: true };
-      const grant = this.budget.reserve(bridgeHeader + 128);
+      const grant = this.#budget.reserve(bridgeHeader + 128);
       if (!grant) return { accepted: false, released, refused: true };
       let charge: DataCharge | undefined;
       try {
@@ -602,7 +602,7 @@ export class SemanticRetentionPool {
 
   stats() {
     const arena = this.#arena.stats();
-    return { entries: this.#entries.size, ...this.#total, retainedBytes: this.budget.stats().retainedBytes, outstandingPeakBytes: this.budget.stats().outstandingPeakBytes,
+    return { entries: this.#entries.size, ...this.#total, retainedBytes: this.#budget.stats().retainedBytes, outstandingPeakBytes: this.#budget.stats().outstandingPeakBytes,
       contexts: arena.contexts, contextBytes: arena.retainedBytes - arena.styleBytes, styles: arena.styles, styleBytes: arena.styleBytes,
       allocatedWordBytes: arena.allocatedWordBytes, prefixCopiedBytes: 0, lastGeneration: this.#generation, maxBytes: this.#maxBytes };
   }
@@ -617,13 +617,13 @@ export class SemanticRetentionPool {
     return released;
   }
   dispose(): void {
-    this.#closed = true; this.budget.close(); this.clear(); this.#arena.dispose();
+    this.#closed = true; this.#budget.close(); this.clear(); this.#arena.dispose();
   }
 
   #touch(entry: Entry): void { this.#entries.delete(entry.generation); this.#entries.set(entry.generation, entry); }
   #fund(protectedGeneration: number | readonly (number | { readonly generation: number })[] | ((generation: number) => boolean) | undefined, extra: number, released: SemanticRelease[]): boolean {
-    if (this.budget.stats().closed || !Number.isSafeInteger(extra) || extra < 0 || extra > this.#maxBytes) return false;
-    const fits = () => this.budget.stats().retainedBytes + this.budget.stats().outstandingPeakBytes + extra <= this.#maxBytes;
+    if (this.#budget.stats().closed || !Number.isSafeInteger(extra) || extra < 0 || extra > this.#maxBytes) return false;
+    const fits = () => this.#budget.stats().retainedBytes + this.#budget.stats().outstandingPeakBytes + extra <= this.#maxBytes;
     if (fits()) return true;
     const members = typeof protectedGeneration === 'object' ? protectedGeneration : undefined;
     // Pins live in funded entry metadata, not an extra pressure-time membership set.
@@ -658,11 +658,11 @@ export class SemanticRetentionPool {
     entry.charged = charged;
   }
   #release(entry: Entry, reason: SemanticRelease['reason']): SemanticRelease {
-    const before = this.budget.stats().retainedBytes, charged = entry.charged;
+    const before = this.#budget.stats().retainedBytes, charged = entry.charged;
     if (entry.display) { entry.display.view.release(); entry.display.snapshot.release(); entry.display.colors.charge.release(); entry.display.charge.release(); entry.display = undefined; }
     entry.ranges?.dispose(); entry.basis!.release(); entry.latest?.release(); entry.bridge?.dispose(); entry.charge.release();
     const receipt = { key: entry.key, generation: entry.generation, reason, ...charged, attributedBytes: charged.retainedBytes,
-      retainedBytes: before - this.budget.stats().retainedBytes };
+      retainedBytes: before - this.#budget.stats().retainedBytes };
     this.#entries.delete(entry.generation); this.#keys.delete(entry.key);
     for (const field of accountFields) this.#total[field] -= charged[field];
     entry.ranges = undefined; entry.bridge = undefined; entry.latest = undefined;
