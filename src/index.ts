@@ -1,6 +1,7 @@
 import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { backgroundAnsi, type TerminalColorMode } from "@earendil-works/pi-tui";
 import { NativeSession } from './host/pi/native-session.ts';
+import { nativeTool, toolFields } from './host/pi/tool-components.ts';
 import { classifyNativeCode, nativeServiceRows, observeFooterSlot } from './host/pi/native-bindings.ts';
 import type { UserRows } from './host/pi/user-components.ts';
 import { PresentationSpinner } from './presentation/spinner.ts';
@@ -178,7 +179,6 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     rerouteEditorStatus: options.rerouteEditorStatus, editorStatusRestored: options.editorStatusRestored, warn: options.warn,
   });
   const active = () => native.active, attached = (node: object) => native.attached(node);
-  const toolFields = native.fields;
   const spinner: PresentationSpinner<object> = new PresentationSpinner<object>({ active, quiescing: () => quiescing,
     executing: node => toolView.executing(node), attached, requestRender: () => tui.requestRender(), fields: toolFields, diagnostic: options.diagnostic });
   let lifecycleCallbacks = 0, lifecyclePhaseChanges = 0;
@@ -195,7 +195,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
   }
   function toolDecision(node: object, choice: string, width: number, rows: number): void {
     if (options.diagnostic) decision(node, 'tool', choice, width, rows, { call: toolFields.id(node), tool: toolFields.name(node),
-      expanded: toolFields.expanded(node), hidden: native.tool.hidden(node), partial: toolFields.partial(node), complete: toolFields.argsComplete(node) });
+      expanded: toolFields.expanded(node), hidden: nativeTool.hidden(node), partial: toolFields.partial(node), complete: toolFields.argsComplete(node) });
   }
   const userPresenter = new UserPresenter<object, UserRows>(cache, options.diagnostic, options.presentationConstructionObserver, userReminderForeground);
   const queuedPresenter = new QueuedPresenter<object>(cache, options.diagnostic, options.presentationConstructionObserver);
@@ -218,7 +218,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
   const toolSummaryPresenter = new ToolSummaryPresenter(toolProducer, fileDetails, toolSessions, cache);
   const filePreviewState = toolSessions.calls;
   const toolPresentationPolicy = new ToolPresentationPolicy(toolProducer, toolSessions, {
-    active, expanded: toolFields.expanded, hidden: node => native.tool.hidden(node), attached,
+    active, expanded: toolFields.expanded, hidden: nativeTool.hidden, attached,
   }, { cards, compact: overrides, native: nativeOverrides });
   let syntax: CardSources<object> | undefined;
   let cardClient = options.syntax?.client;
@@ -304,18 +304,18 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     });
     return syntax;
   }
-  const nativeRows = (node: object, width: number) => native.tool.nativeRows(node, width);
+  const nativeRows = (node: object, width: number) => native.nativeRows(node, width);
   const toolRoutingPresenter = new ToolRoutingPresenter(toolPresentationPolicy, {
-    fileRenderer: node => native.tool.fileRenderer(node), readRenderer: node => native.tool.readRenderer(node),
-    selfShell: node => native.tool.selfShell(node), deferredFilePair: node => native.tool.deferredFilePair(node),
-    stockEditShell: node => native.tool.stockEditShell(node), visible: (node, width) => nativeRows(node, width).length > 0,
+    fileRenderer: nativeTool.fileRenderer, readRenderer: nativeTool.readRenderer,
+    selfShell: nativeTool.selfShell, deferredFilePair: nativeTool.deferredFilePair,
+    stockEditShell: nativeTool.stockEditShell, visible: (node, width) => nativeRows(node, width).length > 0,
   });
   const forget = (node: object, cause?: string, preserveFileDetail?: boolean) => toolView.forget(node, cause, preserveFileDetail);
   const toolPreparation = createToolPreparationPresenter({
     fields: toolFields, producer: toolProducer, sessions: toolSessions, policy: toolPresentationPolicy, routing: toolRoutingPresenter,
     cards: () => syntax, ensureCards,
-    facts: { active, workActive: () => cardClient?.cardSource.active ?? true, quiescing: () => quiescing, attached, hidden: node => native.tool.hidden(node),
-      cwd: node => { const cwd = (native.tool.context(node) as { cwd?: unknown } | null | undefined)?.cwd; return typeof cwd === 'string' ? cwd : undefined; },
+    facts: { active, workActive: () => cardClient?.cardSource.active ?? true, quiescing: () => quiescing, attached, hidden: nativeTool.hidden,
+      cwd: nativeTool.cwd,
       live: call => options.syntax?.isLiveCall?.(call) ?? true },
     palette: { needsInput: () => needsPiTheme(selectedPalette), input: publicInput, mode: terminalMode,
       generation: input => externalPaletteOwner ? options.syntax!.palette() : paletteOwner.palette(input?.theme, selectedPalette) },
@@ -337,7 +337,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
   const fileDetailPresenter = new FileDetailPresenter<object>({
     sessions: toolSessions, cache, producer: toolProducer, details: fileDetails, summaries: toolSummaryPresenter,
     theme: getTheme, padding: outputPadding, mode: fileMode,
-    cwd: node => (native.tool.context(node) as { cwd?: string } | undefined)?.cwd,
+    cwd: nativeTool.cwd,
     unsupported: node => syntax?.filePreparationOutcome(node) === 'unsupported', serviceRows: nativeServiceRows,
   });
   const toolView = createToolViewPresenter({
@@ -349,13 +349,13 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     invalidated: (node, cause) => diagnose(options.diagnostic, 'DEBUG', 'cache', 'Tool layout invalidated',
       { call: toolFields.id(node), tool: toolFields.name(node), cause }),
     host: {
-      active, quiescing: () => quiescing, workActive: () => cardClient?.cardSource.active ?? true, attached, hidden: node => native.tool.hidden(node),
-      cwd: node => (native.tool.context(node) as { cwd?: string } | undefined)?.cwd,
-      isTool: (node): node is object => native.tool.isTool(node), siblings: node => native.siblings(node),
+      active, quiescing: () => quiescing, workActive: () => cardClient?.cardSource.active ?? true, attached, hidden: nativeTool.hidden,
+      cwd: nativeTool.cwd,
+      isTool: (node): node is object => nativeTool.isTool(node), siblings: node => native.siblings(node),
       index: (node, siblings) => native.index(node, siblings), otherRows: (node, width) => native.otherRows(node, width),
-      nativeRows, imageRows: (node, width) => native.tool.imageRows(node, width),
-      releaseFileRenderer: node => native.tool.releaseFileRenderer(node), syncRendererArgs: node => native.tool.syncRendererArgs(node),
-      selection: () => native.selection(), setExpanded: (node, expanded) => native.tool.setExpanded(node, expanded),
+      nativeRows, imageRows: nativeTool.imageRows,
+      releaseFileRenderer: nativeTool.releaseFileRenderer, syncRendererArgs: nativeTool.syncRendererArgs,
+      selection: () => native.selection(), setExpanded: nativeTool.setExpanded,
       requestRender: () => tui.requestRender(),
     },
     animation: { animate: node => spinner.animate(node), remove: node => spinner.remove(node), time: () => spinner.time(), epoch: () => spinner.epoch() },

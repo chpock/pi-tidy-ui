@@ -61,11 +61,6 @@ export class ToolComponents {
 
   get patched(): boolean { return this.patches.size > 0; }
 
-  isTool(owner: object): boolean {
-    const node = owner as Partial<ToolNode>;
-    return typeof node.toolCallId === 'string' && typeof node.toolName === 'string';
-  }
-
   private compatible(node: ToolNode, revisiting: boolean): boolean {
     return node instanceof Container && typeof node.expanded === 'boolean' &&
       typeof node.hideComponent === 'boolean' && typeof node.isPartial === 'boolean' &&
@@ -142,10 +137,28 @@ export class ToolComponents {
   }
 
   nativeRows(owner: object, width: number): ToolRows {
-    const render = this.isTool(owner) ? this.patches.get(Object.getPrototypeOf(owner))?.render.value as ToolRender | undefined : undefined;
+    const render = nativeTool.isTool(owner) ? this.patches.get(Object.getPrototypeOf(owner))?.render.value as ToolRender | undefined : undefined;
     return render ? render.call(owner, width) : (owner as Component).render(width);
   }
+}
 
+function readRenderer(owner: object): boolean {
+  const node = owner as ToolNode;
+  return isDeferredStockReadPair(node.getCallRenderer?.(), node.getResultRenderer?.());
+}
+
+function deferredFilePair(owner: object): boolean {
+  const node = owner as ToolNode;
+  return isDeferredStockFilePair(node.getCallRenderer?.(), node.getResultRenderer?.());
+}
+
+function context(owner: object): unknown { return (owner as ToolNode).getRenderContext(); }
+
+export const nativeTool = {
+  isTool(owner: object): boolean {
+    const node = owner as Partial<ToolNode>;
+    return typeof node.toolCallId === 'string' && typeof node.toolName === 'string';
+  },
   imageRows(owner: object, width: number): string[] {
     const rendered: string[] = [], children = (owner as Container).children;
     for (let index = 0; index < children.length; index++) {
@@ -156,24 +169,20 @@ export class ToolComponents {
       rendered.push(...child.render(width));
     }
     return rendered;
-  }
-
-  hidden(owner: object): boolean { return (owner as ToolNode).hideComponent; }
-  context(owner: object): unknown { return (owner as ToolNode).getRenderContext(); }
-  setExpanded(owner: object, expanded: boolean): void { (owner as ToolNode).setExpanded(expanded); }
-  selfShell(owner: object): boolean { return (owner as ToolNode).getRenderShell() === 'self'; }
+  },
+  hidden(owner: object): boolean { return (owner as ToolNode).hideComponent; },
+  cwd(owner: object): string | undefined {
+    const cwd = (context(owner) as { cwd?: unknown } | null | undefined)?.cwd;
+    return typeof cwd === 'string' ? cwd : undefined;
+  },
+  setExpanded(owner: object, expanded: boolean): void { (owner as ToolNode).setExpanded(expanded); },
+  selfShell(owner: object): boolean { return (owner as ToolNode).getRenderShell() === 'self'; },
   fileRenderer(owner: object): boolean {
     const node = owner as ToolNode, call = node.getCallRenderer?.(), result = node.getResultRenderer?.();
     return isDeferredStockFileCall(call) && (result === undefined || isDeferredStockFilePair(call, result));
-  }
-  readRenderer(owner: object): boolean {
-    const node = owner as ToolNode;
-    return isDeferredStockReadPair(node.getCallRenderer?.(), node.getResultRenderer?.());
-  }
-  deferredFilePair(owner: object): boolean {
-    const node = owner as ToolNode;
-    return isDeferredStockFilePair(node.getCallRenderer?.(), node.getResultRenderer?.());
-  }
+  },
+  readRenderer,
+  deferredFilePair,
   stockEditShell(owner: object): boolean {
     const node = owner as ToolNode, callRenderer = node.getCallRenderer?.(), resultRenderer = node.getResultRenderer?.();
     // A stock factory may reuse a previous custom Box; both identities and the current leaf must qualify.
@@ -184,17 +193,17 @@ export class ToolComponents {
     const deferredEdit = isDeferredStockEditPair(callRenderer, resultRenderer) && isDeferredStockEditComponent(node.callRendererComponent);
     return node.constructor.name === 'ToolExecutionComponent' && node.toolName === 'edit' && typeof node.getCallRenderer === 'function' &&
       typeof node.getResultRenderer === 'function' && (stockEdit || deferredEdit);
-  }
+  },
   releaseFileRenderer(owner: object): void {
-    const context = this.context(owner) as { state?: unknown } | null | undefined;
-    releaseNativeRendererCache(context?.state);
-  }
+    const state = (context(owner) as { state?: unknown } | null | undefined)?.state;
+    releaseNativeRendererCache(state);
+  },
   syncRendererArgs(owner: object): void {
     const node = owner as ToolNode;
-    const pair = node.toolName === 'read' ? this.readRenderer(owner)
-      : (node.toolName === 'write' || node.toolName === 'edit') && this.deferredFilePair(owner);
+    const pair = node.toolName === 'read' ? readRenderer(owner)
+      : (node.toolName === 'write' || node.toolName === 'edit') && deferredFilePair(owner);
     if (!pair) return;
-    const context = this.context(owner) as { state?: unknown } | null | undefined;
-    updateNativeRendererArgs(context?.state, node.toolName, node.toolCallId, node.args);
-  }
-}
+    const state = (context(owner) as { state?: unknown } | null | undefined)?.state;
+    updateNativeRendererArgs(state, node.toolName, node.toolCallId, node.args);
+  },
+};

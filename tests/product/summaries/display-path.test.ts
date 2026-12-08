@@ -73,6 +73,36 @@ test('compact summaries: a changed render cwd invalidates the displayed path, wa
   } finally { controller.restore(); }
 });
 
+for (const name of ['grep', 'write']) test(`tool paths: a foreign non-string directory is absent for ${name}`, () => {
+  const path = '../../repo', absolute = JSON.stringify('C:\\repo');
+  const foreignTool = (id: string, directory: unknown) => {
+    const tool = new Tool(name, name === 'grep' ? { pattern: 'needle', path } : { path });
+    Object.assign(tool, { toolCallId: id, getRenderContext: () => ({ cwd: directory }) });
+    if (name === 'write') {
+      tool.updateResult(undefined, true);
+      tool.setExpanded(true);
+    }
+    return tool;
+  };
+  const missing = foreignTool('missing', undefined);
+  const malformed = foreignTool('malformed', 42);
+  const valid = foreignTool('valid', 'C:/work/project');
+  const { controller } = setup([missing, malformed, valid]);
+  const body = (tool: Tool) => tool.render(120).map(plain).filter(Boolean).join('\n');
+  try {
+    assert.equal(controller.active, true);
+    const absent = body(missing), actual = body(malformed);
+    assert.equal(controller.active, true, 'an unusable path base must not disable presentation');
+    assert.ok(absent.includes(path));
+    if (name === 'write') assert.match(absent, /Waiting for file content\./u);
+    assert.equal(actual, absent);
+    const neighbor = body(valid);
+    assert.ok(neighbor.includes(absolute) && !neighbor.includes(path), neighbor);
+    assert.equal(malformed.args.path, path);
+    assert.equal(valid.args.path, path);
+  } finally { controller.restore(); }
+});
+
 test('display paths: normalize root-reaching walks but preserve nearby and unknown locations', () => {
   for (const path of ['../../../tmp/a.ts', '../../../../tmp/a.ts', './../../../tmp/a.ts', 'child/../../../../tmp/a.ts', '..//..//..//tmp/a.ts'])
     assert.equal(displayPath(path, cwd), '/tmp/a.ts');

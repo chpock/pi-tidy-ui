@@ -1,6 +1,6 @@
 import { Container, TruncatedText, type Component } from '@earendil-works/pi-tui';
 import { stripVTControlCharacters } from 'node:util';
-import { ToolComponents, toolFields, type ToolComponentPorts } from './tool-components.ts';
+import { ToolComponents, nativeTool, type ToolComponentPorts } from './tool-components.ts';
 import { UserComponents, type UserComponentPorts } from './user-components.ts';
 import { NativeEditor, type NativeEditorOptions, type NativeTui } from './native-editor.ts';
 import type { QueuedMessage, QueuedProjection } from '../../presentation/queued-presenter.ts';
@@ -35,9 +35,6 @@ interface SessionOptions extends NativeEditorOptions {
 type ContainerRows = ReturnType<Container['render']>;
 type QueuedRows = { node: Component; rows: ReturnType<Component['render']> };
 
-type ToolFacts = Pick<ToolComponents, 'isTool' | 'nativeRows' | 'imageRows' | 'hidden' | 'context' | 'setExpanded'
-  | 'selfShell' | 'fileRenderer' | 'readRenderer' | 'deferredFilePair' | 'stockEditShell' | 'releaseFileRenderer' | 'syncRendererArgs'>;
-
 function rendererRetirement(owner: WeakRef<NativeSession>) {
   return () => owner.deref()?.retireRendererClears();
 }
@@ -53,8 +50,6 @@ export class NativeSession {
   private readonly tools: ToolComponents;
   private readonly users: UserComponents;
   private readonly editor: NativeEditor;
-  readonly fields = toolFields;
-  readonly tool: ToolFacts;
   private readonly originalAdd = Container.prototype.addChild;
   private readonly originalRender = Object.getOwnPropertyDescriptor(Container.prototype, 'render')! as Omit<PropertyDescriptor, 'value'> & { value: Container['render'] };
   private readonly originalClear = Container.prototype.clear;
@@ -73,7 +68,6 @@ export class NativeSession {
     this.ports = ports; this.options = options;
     this.tui = root as NativeTui;
     this.tools = new ToolComponents({ ...ports.tool, fail: message => this.fail(message) });
-    this.tool = this.tools;
     this.users = new UserComponents({ ...ports.user, theme: ports.theme, active: () => this.live, fail: message => this.fail(message),
       decision: (owner, width, rows) => ports.decision(owner, 'user', 'Native Markdown rows projected by user-card policy; inner fallback cause is unknown', width, rows) });
     const owner = this;
@@ -125,8 +119,9 @@ export class NativeSession {
     if (siblings[current] !== owner) { current = siblings.indexOf(owner); if (position) position.index = current; }
     return current;
   }
+  nativeRows(owner: object, width: number) { return this.tools.nativeRows(owner, width); }
   otherRows(owner: object, width: number): readonly string[] {
-    return this.users.borrowedRows(owner, width) ?? this.tools.nativeRows(owner, width);
+    return this.users.borrowedRows(owner, width) ?? this.nativeRows(owner, width);
   }
 
   private fail(message: string): void {
@@ -177,7 +172,7 @@ export class NativeSession {
 
   private visit(node: Component, parent?: Container, index = -1): void {
     if (!this.live) return;
-    const tool = this.tools.isTool(node);
+    const tool = nativeTool.isTool(node);
     // Renderer transfers keep the parent entry; ordinary removal deletes it.
     const revisitingTool = tool && this.parents.has(node);
     if (parent) this.parents.set(node, { parent, index });
@@ -190,13 +185,13 @@ export class NativeSession {
   }
   private releaseTree(node: Component): void {
     this.ports.queued.forget(node);
-    if (this.tools.isTool(node)) this.ports.tool.remove(node);
+    if (nativeTool.isTool(node)) this.ports.tool.remove(node);
     else if (this.users.isUser(node)) this.ports.user.forget(node);
     this.parents.delete(node);
     if (node instanceof Container) for (const child of node.children) if (!this.attached(child)) this.releaseTree(child);
   }
   private pauseRendererTree(node: Component): void {
-    if (this.tools.isTool(node)) this.ports.tool.pause(node);
+    if (nativeTool.isTool(node)) this.ports.tool.pause(node);
     if (node instanceof Container) for (const child of node.children) this.pauseRendererTree(child);
   }
   private clearContainer(group: Container): void {
