@@ -21,7 +21,7 @@ export function collectStyleContexts<Member extends { generation: number }, Ref 
   return { missing: [...unique].filter(ref => !hasStyle(ref)) };
 }
 
-export function estimateStyleRepresentation(arena: ContextArena, pool: SemanticRetentionPool, vocabulary: string,
+export function estimateStyleRepresentation(arena: Pick<ContextArena, 'encode'>, pool: SemanticRetentionPool, vocabulary: string,
   missing: readonly ContextRef[], captures: readonly CaptureSelection[], maxWords: number): StyleRepresentationEstimate {
   let encodedPeak = 0, capturePeak = 0, fits = false;
   arena.encode(vocabulary, missing, bytes => { fits = true; encodedPeak = bytes; return false; }, maxWords);

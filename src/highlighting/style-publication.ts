@@ -3,7 +3,7 @@ import type { SourceWorkGroup } from './work-registry.ts';
 import { dropCardPublication, publishGroupReady, visitGroupReady, type GroupMember, type GroupReady, type GroupReadyMember, type GroupSeal } from './card-publication.ts';
 import { collectStyleContexts, estimateStyleRepresentation } from './style-preparation.ts';
 import type { DataCharge, DataGrant } from '../resources/data-budget.ts';
-import type { ContextRef } from './storage/context-arena.ts';
+import type { ContextArena, ContextRef } from './storage/context-arena.ts';
 import { CARD_ROLES, type CardRole } from '../appearance/card-roles.ts';
 import type { SemanticCaptureGroup, SemanticCaptureGroupView, SemanticCaptureView } from './storage/semantic-capture.ts';
 import { decodeSemanticStyleReply, type SemanticDescription as Description } from '../occipital/semantic-protocol.ts';
@@ -121,9 +121,12 @@ function equalRoles(a: StyleRoles, b: StyleRoles): boolean {
     && equalInk(a[role].background, b[role].background));
 }
 
+type StyleContexts = Pick<ContextArena, 'styleInvalidationRevision' | 'style' | 'encode' | 'installStyles'>;
+
 export class StylePublication implements PublicationRead {
   private readonly owner: WeakRef<PublicationHost>;
   private readonly pool: SemanticRetentionPool;
+  private readonly contexts: StyleContexts;
   private readonly provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>;
   private readonly work: PublicationRegistry;
   private readonly clock: Pick<ProviderClock, 'now'>;
@@ -137,10 +140,10 @@ export class StylePublication implements PublicationRead {
   private readonly styleCache = new Map<string, StyleCache>();
   private displaySequence = 0;
 
-  constructor(owner: WeakRef<PublicationHost>, pool: SemanticRetentionPool, provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>,
+  constructor(owner: WeakRef<PublicationHost>, pool: SemanticRetentionPool, contexts: StyleContexts, provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>,
     work: PublicationRegistry, clock: Pick<ProviderClock, 'now'>, diagnostic: DiagnosticSink | undefined,
     counters: StyleCounters, cleanup: StyleCleanup) {
-    this.owner = owner; this.pool = pool; this.provider = provider; this.work = work; this.clock = clock;
+    this.owner = owner; this.pool = pool; this.contexts = contexts; this.provider = provider; this.work = work; this.clock = clock;
     this.diagnostic = diagnostic; this.counters = counters; this.cleanup = cleanup;
   }
   private execution(): PublicationHost { return this.owner.deref()!; }
@@ -485,7 +488,7 @@ export class StylePublication implements PublicationRead {
     if (!state || state.id !== member.id) return false;
     const proof = state.coverage?.get(rules);
     if (!proof) return false;
-    if (proof.invalidation !== this.pool.arena.styleInvalidationRevision) { this.clearCoverage(state); return false; }
+    if (proof.invalidation !== this.contexts.styleInvalidationRevision) { this.clearCoverage(state); return false; }
     const data = state.frozen ? this.pool.displayStatus(member.generation) : this.pool.status(member.generation);
     return proof.generation === member.generation && data?.vocabulary === vocabulary && proof.vocabulary === vocabulary
       && proof.semanticStamp === data.semanticStamp && (proof.sourceVersion === data.sourceVersion
@@ -493,7 +496,7 @@ export class StylePublication implements PublicationRead {
   }
 
   private rememberCoverage(member: StyleMember, vocabulary: string, rules: string, invalidation: number): void {
-    if (this.pool.arena.styleInvalidationRevision !== invalidation) return;
+    if (this.contexts.styleInvalidationRevision !== invalidation) return;
     const state = this.execution().source(member.key), display = this.pool.displayStatus(member.generation);
     if (!state || state.id !== member.id || !display || this.hasCoverage(member, vocabulary, rules)) return;
     const data = state.frozen ? display : this.pool.status(member.generation);
@@ -714,7 +717,7 @@ export class StylePublication implements PublicationRead {
     try {
       const captureSelections: CaptureSelection[] = [];
       const plan = collectStyleContexts(members, (member, add) => this.collectStyleMember(member, captureSelections, add),
-        ref => !!this.pool.arena.style(vocabulary, ref, selection.rules), () => { this.counters.styleContextVisits++; });
+        ref => !!this.contexts.style(vocabulary, ref, selection.rules), () => { this.counters.styleContextVisits++; });
       if (!plan) return;
       const { missing } = plan;
       if (!missing.length) {
@@ -723,7 +726,7 @@ export class StylePublication implements PublicationRead {
         return;
       }
       if (this.deferStyleRequest(node, subject, full, missing, description) || !this.canDispatchStyles(description, vocabulary)) return;
-      const estimate = estimateStyleRepresentation(this.pool.arena, this.pool, vocabulary, missing, captureSelections, HIGHLIGHT_LIMITS.contextWords);
+      const estimate = estimateStyleRepresentation(this.contexts, this.pool, vocabulary, missing, captureSelections, HIGHLIGHT_LIMITS.contextWords);
       const { encodedPeak, capturePeak } = estimate;
       if (!estimate.fits) { refuse(); this.counters.styleRejections++; return; }
       if (members.length && !capturePeak) { refuse(); return; }
@@ -736,7 +739,7 @@ export class StylePublication implements PublicationRead {
       if (captured) this.execution().receipts(captured.released);
       if (captured && (!captured.accepted || !captured.group)) { refuse(); return; }
       const captures = captured?.group; pendingCapture = captures;
-      const contexts = this.pool.arena.encode(vocabulary, missing, peak => this.styleReserve(members[0]?.generation, peak), HIGHLIGHT_LIMITS.contextWords);
+      const contexts = this.contexts.encode(vocabulary, missing, peak => this.styleReserve(members[0]?.generation, peak), HIGHLIGHT_LIMITS.contextWords);
       if (!contexts) { captures?.release(); refuse(); return; }
       this.counters.styleEncodes++;
       if (!this.currentStyleVisit(node, subject) || !members.every(member => this.currentStyleMember(member))) return;
@@ -764,7 +767,7 @@ export class StylePublication implements PublicationRead {
     const groupGrant = grouped ? this.pool.budget.reserve(readyBytes) : undefined;
     if (grouped && !groupGrant) return false;
     try {
-      const invalidation = this.pool.arena.styleInvalidationRevision;
+      const invalidation = this.contexts.styleInvalidationRevision;
       const updates = this.materializeDisplays(members, selection, vocabulary, captures); if (!updates) return false;
       const result = updates.length ? this.pool.publishDisplays(updates) : { accepted: true, released: [] }; this.execution().receipts(result.released);
       if (!result.accepted) return false;
@@ -813,7 +816,7 @@ export class StylePublication implements PublicationRead {
     const contexts: { context: ContextRef; style: ConcreteStyle }[] = [];
     let complete = true;
     const add = (context: ContextRef) => {
-      const expression = this.pool.arena.style(vocabulary, context, selection.rules);
+      const expression = this.contexts.style(vocabulary, context, selection.rules);
       if (!expression) complete = false;
       else contexts.push({ context, style: concreteStyle(expression, selection, selection.input.roles, state.neutral) });
     };
@@ -897,7 +900,7 @@ export class StylePublication implements PublicationRead {
       }
       failureCause = 'local';
       const reserve = (bytes: number) => this.styleReserve(undefined, bytes);
-      if (!this.pool.arena.installStyles(style.expected.vocabulary, style.expected.rules, style.refs, decoded.styles, decoded.indices, reserve)) {
+      if (!this.contexts.installStyles(style.expected.vocabulary, style.expected.rules, style.refs, decoded.styles, decoded.indices, reserve)) {
         this.refuseStyleJob(job, 'local'); return;
       }
       expressionsInstalled = true; job.outcome.cause = 'installed'; job.outcome.retryAt = undefined;

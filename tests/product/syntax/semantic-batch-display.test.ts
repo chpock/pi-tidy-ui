@@ -57,7 +57,7 @@ function painted(pool: SemanticRetentionPool, generation: number) {
     service: pool.displayRole(generation, status.effectStamp, 'output'), rows };
 }
 function pair(maxBytes?: number) {
-  const pool = new SemanticRetentionPool(maxBytes ? { maxBytes } : {});
+  const pool = SemanticRetentionPool.create(maxBytes ? { maxBytes } : {}).pool;
   return { pool, panes: [pane(pool, 'old'), pane(pool, 'next')] };
 }
 
@@ -87,7 +87,7 @@ test('batch display: mixed historical/current panes switch all service roles and
 });
 
 test('batch display: stale, duplicate, incomplete, foreign and incoherent later slots never publish earlier slots', () => {
-  const { pool, panes } = pair(), foreign = new SemanticRetentionPool(), other = pane(foreign, 'foreign');
+  const { pool, panes } = pair(), foreign = SemanticRetentionPool.create().pool, other = pane(foreign, 'foreign');
   const good = panes.map(p => ({ generation: p.generation, candidate: candidate(pool, p.generation) }));
   const a = good[0]!, b = good[1]!, before = panes.map(p => painted(pool, p.generation));
   const badRoles = { ...b.candidate.presentation.roles }; delete (badRoles as Partial<typeof badRoles>).frame;
@@ -140,7 +140,7 @@ test('batch display: successful aggregate funding returns unrelated evictions wi
 });
 
 test('batch display: theme groups read no committed prefix and equal metadata invalidates tokens without paint/geometry changes', () => {
-  const pool = new SemanticRetentionPool(), Original = globalThis.Uint32Array;
+  const pool = SemanticRetentionPool.create().pool, Original = globalThis.Uint32Array;
   let prefixReads = 0;
   globalThis.Uint32Array = new Proxy(Original, { construct(target, args) {
     const array = Reflect.construct(target, args);
@@ -172,14 +172,14 @@ test('batch display: theme groups read no committed prefix and equal metadata in
 });
 
 test('batch display: a card may exceed the native RPC eight-source cap and owns no persistent group registry', () => {
-  const pool = new SemanticRetentionPool(), panes = Array.from({ length: 12 }, (_, index) => pane(pool, `segment${index}`));
+  const pool = SemanticRetentionPool.create().pool, panes = Array.from({ length: 12 }, (_, index) => pane(pool, `segment${index}`));
   assert.equal(pool.publishDisplays(panes.map(p => ({ generation: p.generation, candidate: candidate(pool, p.generation) }))).accepted, true);
   assert.equal(pool.stats().rangeViews, 12); for (const p of panes) assert.deepEqual(painted(pool, p.generation).service, nextStyle);
   assert.equal(pool.publishDisplays([]).accepted, true); pool.clear(); assert.equal(pool.stats().retainedBytes, 0);
 });
 
 test('batch display: suspended group visit does not retain retired owned lookups or snapshots after budget reuse', async () => {
-  const pool = new SemanticRetentionPool(), set = Map.prototype.set, maps: WeakRef<object>[] = [], snapshots: WeakRef<object>[] = [];
+  const pool = SemanticRetentionPool.create().pool, set = Map.prototype.set, maps: WeakRef<object>[] = [], snapshots: WeakRef<object>[] = [];
   Map.prototype.set = function<K, V>(key: K, value: V): Map<K, V> {
     if (typeof key === 'number' && value && typeof value === 'object' && 'basis' in value) snapshots.push(new WeakRef((value as { basis: object }).basis));
     if (key && typeof key === 'object' && 'id' in key && value && typeof value === 'object' && 'foreground' in value) maps.push(new WeakRef(this));

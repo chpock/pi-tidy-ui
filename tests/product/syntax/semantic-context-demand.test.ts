@@ -37,7 +37,10 @@ function publish(pool: SemanticRetentionPool, revision = 1) {
   const status = pool.status(1)!;
   return pool.publishDisplay(1, { semanticStamp: status.semanticStamp, sourceVersion: status.sourceVersion!, presentation: presentation(current(pool), revision) });
 }
-function root() { const pool = new SemanticRetentionPool(); pool.admit('a', 1, 'x\nx'); pool.installChunk(1, patch(1)); return pool; }
+function root() {
+  const storage = SemanticRetentionPool.create();
+  storage.pool.admit('a', 1, 'x\nx'); storage.pool.installChunk(1, patch(1)); return storage;
+}
 
 test('context demand: duplicate prefix usage enumerates once; historical tail and independent pin are not current demand', () => {
   const arena = new ContextArena(), ranges = new SemanticRanges(arena);
@@ -81,7 +84,7 @@ test('context demand: denied new index peak precedes allocation and leaves curre
 });
 
 test('context demand: long-prefix append and current/historical theme enumeration never read old runs or dictionaries', () => {
-  const pool = new SemanticRetentionPool(); pool.admit('a', 1, 'x\nx');
+  const pool = SemanticRetentionPool.create().pool; pool.admit('a', 1, 'x\nx');
   const Original = globalThis.Uint32Array, adopt = ContextArena.prototype.adopt;
   let runReads = 0, dictionaryReads = 0, watch = true, firstRun = false, firstDictionary = false;
   globalThis.Uint32Array = new Proxy(Original, { construct(target, args) {
@@ -120,7 +123,7 @@ test('context demand: long-prefix append and current/historical theme enumeratio
 });
 
 test('context demand: current and historical provisional visits stop on revision, retirement or token replacement', () => {
-  const pool = root(); assert.equal(pool.visitContexts(999, () => assert.fail('missing')), false);
+  const { pool } = root(); assert.equal(pool.visitContexts(999, () => assert.fail('missing')), false);
   let calls = 0;
   assert.equal(pool.visitContexts(1, () => { calls++; pool.replaceSnapshot(1, 2, 'x\nx\nx'); pool.installChunk(1, patch(2, 3)); }), false);
   assert.equal(calls, 1); assert.equal(publish(pool).accepted, true);
@@ -167,10 +170,10 @@ function observe(build: () => void) {
   return { refs, words, dictionaries, keyLists, maps, indexMaps, indexKeys, snapshots };
 }
 for (const historical of [false, true]) test(`context demand: ${historical ? 'historical nested replacement' : 'current retirement'} frees actual unvisited keys/dictionaries during suspended callback with arena/peer alive`, async () => {
-  const pool = new SemanticRetentionPool(), seen = observe(() => { pool.admit('a', 1, 'x\nx'); pool.installChunk(1, patch(1)); if (historical) assert.equal(publish(pool).accepted, true); });
+  const { pool, arena } = SemanticRetentionPool.create(), seen = observe(() => { pool.admit('a', 1, 'x\nx'); pool.installChunk(1, patch(1)); if (historical) assert.equal(publish(pool).accepted, true); });
   const peer = pool.admit('peer', 1, 'x').generation!;
   pool.installChunk(peer, { ...patch(1), key: 'peer', generation: peer, source_bytes: 1, committed_bytes: 0, contexts: [Uint32Array.of(8)], runs: Uint32Array.of(1, 1) });
-  const peerBytes = pool.status(peer)!.retainedBytes, peerArenaBytes = pool.arena.stats().retainedBytes;
+  const peerBytes = pool.status(peer)!.retainedBytes, peerArenaBytes = arena.stats().retainedBytes;
   const status = historical ? pool.displayStatus(1)! : undefined;
   let alternate = historical ? presentation(current(pool), 2) : undefined;
   await turn(); // No deref before synchronous callback GC: WeakRef construction job is over.
@@ -188,7 +191,7 @@ for (const historical of [false, true]) test(`context demand: ${historical ? 'hi
     if (historical) { assert.ok(seen.maps.length); assert.ok(seen.keyLists.length); }
     assert.equal(unvisitedRefCollected, true, 'neither suspended visitor nor retired backing storage may retain an unvisited key');
     assert.equal(wordsCollected, true); assert.equal(dictionariesCollected, true); assert.equal(mapsCollected, true); assert.equal(keyListsCollected, true);
-    assert.ok(pool.status(peer)!.retainedBytes >= peerBytes); assert.ok(pool.arena.stats().retainedBytes < peerArenaBytes);
+    assert.ok(pool.status(peer)!.retainedBytes >= peerBytes); assert.ok(arena.stats().retainedBytes < peerArenaBytes);
     console.log(JSON.stringify({ demandGC: { historical, unvisitedRefCollected, wordsCollected, dictionariesCollected, mapsCollected, keyListsCollected, indexMapsCollected, indexKeysCollected, snapshotsCollected, peerEntries: pool.stats().entries, livePeerIndexBytes: pool.stats().contextIndexBytes } }));
   }
   const ok = historical ? pool.visitDisplayContexts(1, status!.effectStamp, () => {
@@ -200,7 +203,7 @@ for (const historical of [false, true]) test(`context demand: ${historical ? 'hi
 });
 
 test('context demand: historical ready keys survive tail change and namespace restart without joining current demand', () => {
-  const pool = root(); publish(pool); const display = pool.displayStatus(1)!;
+  const { pool, arena } = root(); publish(pool); const display = pool.displayStatus(1)!;
   const old: ContextRef[] = []; assert.equal(pool.visitDisplayContexts(1, display.effectStamp, ref => old.push(ref)), true);
   pool.replaceSnapshot(1, 2, 'x\nx\nx'); pool.installChunk(1, patch(2, 3));
   const next = current(pool); assert.equal(next.length, 2); assert.ok(!next.includes(old[1]!));
@@ -209,7 +212,7 @@ test('context demand: historical ready keys survive tail change and namespace re
   const restart = { ...patch(1, 6, otherVocabulary), source_version: 3, source_bytes: 7, committed_bytes: 6,
     contexts: [Uint32Array.of(5), Uint32Array.of(6)], runs: Uint32Array.of(6, 1, 7, 2) };
   assert.equal(pool.installChunk(1, restart, undefined, true).accepted, true);
-  assert.equal(pool.stats().rangeStores, 2); assert.equal(pool.stats().currentContexts, 2); assert.equal(pool.arena.stats().contexts, 4);
+  assert.equal(pool.stats().rangeStores, 2); assert.equal(pool.stats().currentContexts, 2); assert.equal(arena.stats().contexts, 4);
   assert.equal(pool.displayStatus(1)!.vocabulary, vocabulary); assert.equal(pool.status(1)!.vocabulary, otherVocabulary);
   const b = current(pool); assert.ok(b.every(ref => !old.includes(ref)));
   const after: ContextRef[] = []; assert.equal(pool.visitDisplayContexts(1, display.effectStamp, ref => after.push(ref)), true); assert.deepEqual(after, old);
@@ -224,7 +227,7 @@ test('context demand: historical ready keys survive tail change and namespace re
 test('context demand: measured funded source cost distinguishes the old20KB fixture from eight-source precondition', () => {
   const observations = [];
   for (const maxBytes of [20000, 26000]) {
-    const pool = new SemanticRetentionPool({ maxBytes }), generations: number[] = [];
+    const pool = SemanticRetentionPool.create({ maxBytes }).pool, generations: number[] = [];
     for (let i = 0; i < 8; i++) {
       const key = `s${i}`, admitted = pool.admit(key, 1, 'abc'); assert.equal(admitted.accepted, true);
       const generation = admitted.generation!; generations.push(generation);

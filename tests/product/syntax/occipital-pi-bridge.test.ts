@@ -343,7 +343,7 @@ test('Pi readiness and visits bypass accounting/source comparisons and retain re
     assert.equal(hasProjection(source, 'ready', 1, 1), true);
     assert.deepEqual(bridge(source, 'ready', 1, 1), { available: true, ranges: [[0, 1, 0]] });
   } finally { SemanticRetentionPool.prototype.status = status; }
-  const pool = new SemanticRetentionPool({ maxBytes: 3800 });
+  const pool = SemanticRetentionPool.create({ maxBytes: 3800 }).pool;
   const first = pool.admit('first', 1, 'x').generation!;
   assert.ok(installProjection(pool, first, 1, 'x').accepted);
   const second = pool.admit('second', 1, 'y').generation!;

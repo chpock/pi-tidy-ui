@@ -15,17 +15,17 @@ function chunk(key: string, generation: number, text: string, options: Partial<S
     runs: bytes > from ? Uint32Array.of(bytes, 1) : new Uint32Array(),
     counters: { committed_line_calls: 0, committed_line_bytes: 0, tail_calls: 0, tail_bytes: 0 }, ...options };
 }
-const data = () => new SemanticRetentionPool();
+const data = () => SemanticRetentionPool.create().pool;
 
 test('semantic retention: source strings, semantic ranges and shared styles use one root byte account', () => {
-  const pool = data(), first = pool.admit('a', 1, 'abc').generation!, second = pool.admit('b', 1, 'abc').generation!;
+  const { pool, arena } = SemanticRetentionPool.create(), first = pool.admit('a', 1, 'abc').generation!, second = pool.admit('b', 1, 'abc').generation!;
   assert.equal(pool.installChunk(first, chunk('a', first, 'abc')).accepted, true);
   assert.equal(pool.installChunk(second, chunk('b', second, 'abc')).accepted, true);
-  const refs: Parameters<typeof pool.arena.retain>[0][number][] = [];
+  const refs: Parameters<typeof arena.retain>[0][number][] = [];
   pool.visitRanges(first, (_from, _to, ref) => { if (ref) refs.push(ref); });
   const before = pool.stats();
   assert.equal(before.contexts, 1);
-  assert.equal(pool.arena.installStyles(vocabulary, rules, refs, [{ foreground: { kind: 'rgb', r: 1, g: 2, b: 3 },
+  assert.equal(arena.installStyles(vocabulary, rules, refs, [{ foreground: { kind: 'rgb', r: 1, g: 2, b: 3 },
     background: { kind: 'terminal-default' }, attributes: 0, attribute_mask: 31 }], Uint32Array.of(1), bytes => pool.reserve(first, bytes).accepted), true);
   assert.equal(pool.stats().retainedBytes - before.retainedBytes, pool.stats().styleBytes);
   pool.remove(first);
@@ -65,21 +65,21 @@ test('semantic retention: append installs only a replacement suffix and finaliza
 });
 
 test('semantic retention: explicit parser restart replaces coverage atomically without changing source incarnation', () => {
-  const pool = data(), generation = pool.admit('a', 1, 'abc').generation!;
+  const { pool, arena } = SemanticRetentionPool.create(), generation = pool.admit('a', 1, 'abc').generation!;
   pool.installChunk(generation, chunk('a', generation, 'abc', { complete: true }));
   const replacement = chunk('a', generation, 'abc', { lease: 'new-lease', contexts: [Uint32Array.of(2)] });
   assert.equal(pool.installChunk(generation, replacement).accepted, false);
   assert.equal(pool.installChunk(generation, replacement, undefined, true).accepted, true);
   assert.equal(pool.status(generation)!.generation, generation);
   const encoded: number[][][] = [];
-  pool.visitRanges(generation, (_start, _end, ref) => { if (ref) encoded.push(pool.arena.encode(vocabulary, [ref], grant)!); });
+  pool.visitRanges(generation, (_start, _end, ref) => { if (ref) encoded.push(arena.encode(vocabulary, [ref], grant)!); });
   assert.deepEqual(encoded, [[[0, 2]]]);
   pool.clear();
 });
 
 test('semantic retention: root pressure evicts actual oldest records and includes pending-job descriptors', () => {
   // Eight fully retained sources must fit before this test can exercise read-touch LRU.
-  const pool = new SemanticRetentionPool({ maxBytes: 26000 }), generations: number[] = [];
+  const { pool, arena } = SemanticRetentionPool.create({ maxBytes: 26000 }), generations: number[] = [];
   for (let i = 0; i < 8; i++) {
     const key = `s${i}`, admitted = pool.admit(key, 1, 'abc');
     assert.equal(admitted.accepted, true);
@@ -95,10 +95,10 @@ test('semantic retention: root pressure evicts actual oldest records and include
   assert.ok(admission.released.length > 0, 'the larger fixture still requires actual pressure');
   assert.equal(admission.released[0]!.key, 's1', 'reading s0 made it useful, without changing source identity');
   assert.ok(pool.stats().retainedBytes <= pool.stats().maxBytes);
-  const refs: Parameters<typeof pool.arena.retain>[0][number][] = [];
+  const refs: Parameters<typeof arena.retain>[0][number][] = [];
   pool.visitRanges(generations[0]!, (_from, _to, ref) => { if (ref) refs.push(ref); });
   assert.ok(refs.length > 0, 'the pending job pins actual descriptors');
-  const pin = pool.arena.retain(refs, bytes => pool.reserve(generations[0]!, bytes).accepted)!;
+  const pin = arena.retain(refs, bytes => pool.reserve(generations[0]!, bytes).accepted)!;
   pool.clear();
   assert.ok(pool.stats().retainedBytes > 0, 'an unresolved style job still owns descriptors');
   assert.equal(pool.stats().entries, 0);
@@ -109,7 +109,7 @@ test('semantic retention: root pressure evicts actual oldest records and include
 });
 
 test('semantic retention: observing the text version protects an unparsed entry; inspecting SOURCE work does not', () => {
-  const pool = new SemanticRetentionPool({ maxBytes: 8192 });
+  const pool = SemanticRetentionPool.create({ maxBytes: 8192 }).pool;
   try {
     const first = pool.admit('first', 1, 'abc').generation!;
     const second = pool.admit('second', 2, 'xyz').generation!;
@@ -124,7 +124,7 @@ test('semantic retention: observing the text version protects an unparsed entry;
 });
 
 test('semantic retention: STYLE reads protect unparsed entries and distinguish installed empty ranges from no ranges', () => {
-  const pool = new SemanticRetentionPool({ maxBytes: 8192 });
+  const pool = SemanticRetentionPool.create({ maxBytes: 8192 }).pool;
   try {
     const first = pool.admit('empty', 1, '').generation!, second = pool.admit('other', 1, 'xyz').generation!;
     const unparsed = pool.styleSourceFacts(first)!;
@@ -141,7 +141,7 @@ test('semantic retention: STYLE reads protect unparsed entries and distinguish i
 });
 
 test('semantic retention: an impossible reservation or stale suffix cannot destroy the protected basis', () => {
-  const pool = new SemanticRetentionPool({ maxBytes: 4000 }), generation = pool.admit('a', 1, 'abc').generation!;
+  const pool = SemanticRetentionPool.create({ maxBytes: 4000 }).pool, generation = pool.admit('a', 1, 'abc').generation!;
   pool.installChunk(generation, chunk('a', generation, 'abc'));
   const before = pool.stats();
   assert.equal(pool.reserve(generation, 4001).accepted, false);
@@ -168,7 +168,7 @@ test('semantic retention: finite Pi bridge is exact-text data and is not current
 });
 
 test('semantic retention: clear never rewinds generations and disposal cannot revive old data', () => {
-  const pool = new SemanticRetentionPool({ maxGeneration: 2 });
+  const pool = SemanticRetentionPool.create({ maxGeneration: 2 }).pool;
   const first = pool.admit('a', 1, 'abc').generation!;
   pool.clear();
   const second = pool.admit('a', 1, 'abc').generation!;

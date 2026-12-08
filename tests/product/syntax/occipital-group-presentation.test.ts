@@ -295,7 +295,7 @@ test('group presentation: first useful owner and preparation collect with escape
 
 test('display text lifetime: removal, replacement and throw hold actual text until unwind without whole-budget reuse', () => {
   for (const mode of ['remove', 'replace', 'throw']) {
-    const root = new SemanticRetentionPool(), text = 'owned:' + 'x'.repeat(8192), g = root.admit('a', 1, text).generation!, vocabulary = 'a'.repeat(64);
+    const root = SemanticRetentionPool.create().pool, text = 'owned:' + 'x'.repeat(8192), g = root.admit('a', 1, text).generation!, vocabulary = 'a'.repeat(64);
     root.installChunk(g, { key: 'a', generation: g, source_version: 1, revision: 1, source_bytes: text.length, replace_from: 0, committed_bytes: text.length, complete: true,
       vocabulary, contexts: [Uint32Array.of(1)], runs: Uint32Array.of(text.length, 1), counters: { committed_line_calls: 0, committed_line_bytes: 0, tail_calls: 0, tail_bytes: 0 } });
     const contexts: { context: import('../../../src/highlighting/storage/context-arena.ts').ContextRef; style: ConcreteStyle }[] = [];

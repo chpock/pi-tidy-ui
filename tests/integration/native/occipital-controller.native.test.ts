@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import type { SourceDemand } from '../../../src/highlighting/source-ports.ts';
 import { decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as VERSION } from '../../../src/occipital/semantic-protocol.ts';
+import { ContextArena } from '../../../src/highlighting/storage/context-arena.ts';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
 import { DEFAULT_PROVIDER_CLOCK, PROVIDER_LIMITS, ProviderBroker } from '../../../src/occipital/provider.ts';
@@ -21,6 +22,7 @@ function demand(text: string, version = 1, complete = false, key = 'source'): So
 }
 function semanticRows(controller: SourceExecution, key = 'source') {
   const pool = Reflect.get(controller, 'pool'); assert.ok(pool instanceof SemanticRetentionPool);
+  const arena: unknown = Reflect.get(controller.displayReader, 'contexts'); assert.ok(arena instanceof ContextArena);
   const status = controller.status(key)!;
   const states = Reflect.get(controller, 'states'); assert.ok(states instanceof Map);
   const current = status.generation === undefined ? undefined : pool.status(status.generation);
@@ -29,7 +31,7 @@ function semanticRows(controller: SourceExecution, key = 'source') {
   const rows: { from: number; to: number; context: number[] | null }[] = [];
   const vocabulary = pool.status(generation)!.vocabulary!;
   assert.equal(pool.visitRanges(generation, (from, to, context) => {
-    const encoded = context ? pool.arena.encode(vocabulary, [context], () => true) : undefined;
+    const encoded = context ? arena.encode(vocabulary, [context], () => true) : undefined;
     rows.push({ from, to, context: encoded ? encoded[0]!.slice(1) : null });
   }), true);
   return rows;

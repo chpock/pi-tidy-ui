@@ -74,6 +74,13 @@ Disposal invalidates the current range authority immediately. It removes the cur
 
 ## Context descriptors and expressions have different keys
 
+Creating semantic storage returns a retention pool and its one context arena, backed by the same budget.
+The controller passes the arena directly to `StylePublication` for expression lookup, installation, and invalidation checks.
+The preparation helper estimates how much memory encoding will need without materializing request rows.
+`StylePublication` reserves that memory and encodes the context descriptors for the STYLE request.
+The retention pool keeps the arena for SOURCE ranges and display validation and remains responsible for shutdown.
+It closes the budget and releases its entries before closing the arena; detached lease charges still follow their actual holders.
+
 `ContextArena` in `src/highlighting/storage/context-arena.ts` interns validated ordered scope sequences under an explicit vocabulary fingerprint. A reply-local dictionary index is first translated into an arena handle. The handle is an opaque incarnation with its own lifetime; it is not a scope ID that another provider may interpret.
 
 A **descriptor lease** owns references to those handles. Range blocks, captured views and explicit pins keep descriptor storage alive through such ownership. Cold request encoding verifies every handle against the job’s vocabulary before generating front-coded rows. Drawing and reflow do not read scope words.

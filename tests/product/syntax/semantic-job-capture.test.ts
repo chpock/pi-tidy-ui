@@ -6,6 +6,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { setImmediate as turn } from 'node:timers/promises';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
+import type { ContextRef } from '../../../src/highlighting/storage/context-arena.ts';
 import type { ReadyPresentation } from '../../../src/highlighting/storage/ready-presentation.ts';
 import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
 import { CARD_ROLES, type CardRole } from '../../../src/appearance/card-roles.ts';
@@ -30,7 +31,7 @@ function advance(pool: SemanticRetentionPool, generation: number, revision: numb
   const key = pool.status(generation)!.key; pool.replaceSnapshot(generation, revision, 'x\n'.repeat(revision) + 'x');
   assert.equal(pool.installChunk(generation, source(key, generation, revision, false, tail)).accepted, true);
 }
-function presentation(refs: Parameters<SemanticRetentionPool['arena']['retain']>[0], bindingRevision = 1): ReadyPresentation {
+function presentation(refs: readonly ContextRef[], bindingRevision = 1): ReadyPresentation {
   return { vocabulary, rules, palette: 'palette:test', bindingRevision,
     roles: Object.fromEntries(CARD_ROLES.map(role => [role, structuredClone(literal)])) as Record<CardRole, ConcreteStyle>,
     contexts: refs.map(context => ({ context, style: structuredClone(literal) })) };
@@ -50,7 +51,7 @@ function acquire(pool: SemanticRetentionPool, generations: readonly number[]) {
 }
 
 test('job capture: first V1 colors publish after repeated V2/V3 parsing without rewinding authority; transfer releases exactly once', () => {
-  const pool = new SemanticRetentionPool(), generation = add(pool), before = pool.stats(), group = acquire(pool, [generation]);
+  const pool = SemanticRetentionPool.create().pool, generation = add(pool), before = pool.stats(), group = acquire(pool, [generation]);
   const captured = updates(group); advance(pool, generation, 2); advance(pool, generation, 3, 4); const progress = pool.status(generation)!;
   assert.equal(pool.publishDisplays(captured).accepted, true);
   assert.equal(pool.displayStatus(generation)!.sourceVersion, 1); assert.equal(pool.borrowDisplay(generation, pool.displayStatus(generation)!.effectStamp)!.text, 'x\nx');
@@ -65,7 +66,7 @@ test('job capture: first V1 colors publish after repeated V2/V3 parsing without 
 });
 
 test('job capture: newer ready refuses old capture and retired parser does not erase eligible first historical colors', () => {
-  const pool = new SemanticRetentionPool(), generation = add(pool), old = acquire(pool, [generation]), oldUpdates = updates(old);
+  const pool = SemanticRetentionPool.create().pool, generation = add(pool), old = acquire(pool, [generation]), oldUpdates = updates(old);
   advance(pool, generation, 2); const next = acquire(pool, [generation]); assert.equal(pool.publishDisplays(updates(next)).accepted, true);
   const display = pool.displayStatus(generation); assert.equal(pool.publishDisplays(oldUpdates).accepted, false); assert.deepEqual(pool.displayStatus(generation), display);
   old.release(); next.release(); pool.clear();
@@ -80,7 +81,7 @@ test('job capture: newer ready refuses old capture and retired parser does not e
 });
 
 test('job capture: complete finite group publishes union atomically; later stale/foreign/coverage/selection errors publish nothing', () => {
-  const pool = new SemanticRetentionPool(), a = add(pool, 'a', true), b = add(pool, 'b', true), group = acquire(pool, [a, b]);
+  const pool = SemanticRetentionPool.create().pool, a = add(pool, 'a', true), b = add(pool, 'b', true), group = acquire(pool, [a, b]);
   const ready = updates(group); assert.equal(pool.publishDisplays(ready).accepted, true);
   const before = [pool.displayStatus(a), pool.displayStatus(b)];
   const stale = updates(group, 2); stale[1]!.candidate.sourceVersion++; assert.equal(pool.publishDisplays(stale).accepted, false);
@@ -90,14 +91,14 @@ test('job capture: complete finite group publishes union atomically; later stale
   const missingRole = updates(group, 2); missingRole[1]!.candidate.presentation = { ...missingRole[1]!.candidate.presentation, roles: { ...missingRole[1]!.candidate.presentation.roles, code: undefined! } }; assert.equal(pool.publishDisplays(missingRole).accepted, false);
   assert.equal(pool.publishDisplays(ready.slice(0, 1)).accepted, false, 'a group cannot publish a subset');
   assert.deepEqual([pool.displayStatus(a), pool.displayStatus(b)], before);
-  const foreign = new SemanticRetentionPool(), fa = add(foreign, 'a', true), fb = add(foreign, 'b', true); assert.equal(foreign.publishDisplays(ready).accepted, false);
+  const foreign = SemanticRetentionPool.create().pool, fa = add(foreign, 'a', true), fb = add(foreign, 'b', true); assert.equal(foreign.publishDisplays(ready).accepted, false);
   assert.equal(foreign.displayStatus(fa), undefined); assert.equal(foreign.displayStatus(fb), undefined);
   const forged = updates(group); forged[1]!.candidate.capture = Object.create(Object.getPrototypeOf(group.captures[1]!)); assert.equal(pool.publishDisplays(forged).accepted, false);
   group.release(); foreign.dispose(); pool.dispose(); assert.equal(pool.stats().retainedBytes, 0);
 });
 
 for (const complete of [true, false]) test(`job capture: clipped file group publishes all members atomically (other side complete=${complete})`, () => {
-  const pool = new SemanticRetentionPool(), a = add(pool, 'a'), b = add(pool, 'b', complete);
+  const pool = SemanticRetentionPool.create().pool, a = add(pool, 'a'), b = add(pool, 'b', complete);
   try {
     const group = acquire(pool, [a, b]);
     try {
@@ -125,7 +126,7 @@ for (const complete of [true, false]) test(`job capture: clipped file group publ
 });
 
 test('job capture: aggregate retained publication peak denial returns all unrelated receipts and preserves both panes', () => {
-  const pool = new SemanticRetentionPool({ maxBytes: 45000 }), a = add(pool, 'a', true), b = add(pool, 'b', true), group = acquire(pool, [a, b]);
+  const pool = SemanticRetentionPool.create({ maxBytes: 45000 }).pool, a = add(pool, 'a', true), b = add(pool, 'b', true), group = acquire(pool, [a, b]);
   const old = updates(group); assert.equal(pool.publishDisplays(old).accepted, true);
   pool.admit('peer1', 1, 'x'); pool.admit('peer2', 1, 'x');
   const pending = updates(group, 2), before = [pool.displayStatus(a), pool.displayStatus(b)];
@@ -140,7 +141,7 @@ test('job capture: aggregate retained publication peak denial returns all unrela
 });
 
 test('job capture: denied acquisition, duplicate/uninitialized members and reentrant removal do not leave holds', () => {
-  const pool = new SemanticRetentionPool(), a = add(pool), b = add(pool, 'b', true), empty = pool.admit('empty', 1, '').generation!, before = pool.stats(); let grants = 0;
+  const pool = SemanticRetentionPool.create().pool, a = add(pool), b = add(pool, 'b', true), empty = pool.admit('empty', 1, '').generation!, before = pool.stats(); let grants = 0;
   for (const generations of [[b, b], [a, empty], [empty], [999]]) assert.equal(pool.captureDisplays(generations, () => { grants++; return true; }).accepted, false);
   assert.equal(grants, 0);
   const denied = pool.captureDisplays([a], () => { grants++; return false; }); assert.equal(denied.accepted, false); assert.equal(grants, 1); assert.deepEqual(pool.stats(), before);
@@ -149,23 +150,23 @@ test('job capture: denied acquisition, duplicate/uninitialized members and reent
 });
 
 function heldRoot() {
-  const pool = new SemanticRetentionPool({ maxBytes: 100000 }), generation = add(pool), initial = acquire(pool, [generation]);
+  const { pool, arena } = SemanticRetentionPool.create({ maxBytes: 100000 }), generation = add(pool), initial = acquire(pool, [generation]);
   for (let i = 2; i <= 30; i++) advance(pool, generation, i, 3);
   const later = acquire(pool, [generation]);
   pool.replaceSnapshot(generation, 31, 'x\n'.repeat(31) + 'x');
   pool.installChunk(generation, { ...source('a', generation), source_version: 31, source_bytes: 63, committed_bytes: 62, contexts: [Uint32Array.of(6), Uint32Array.of(7)], runs: Uint32Array.of(62, 1, 63, 2) }, undefined, true);
   pool.remove(generation); // External views remain; root now counts only their arena liability.
   const peer = pool.admit('peer', 1, 'z'.repeat(30000)).generation!; assert.ok(peer);
-  const arenaBeforeGrowth = pool.arena.stats().retainedBytes;
+  const arenaBeforeGrowth = arena.stats().retainedBytes;
   assert.equal(pool.installChunk(peer, { ...source('peer', peer, 1, true), source_bytes: 30000, committed_bytes: 30000,
     contexts: [Uint32Array.from({ length: 256 }, () => 8)], runs: Uint32Array.of(30000, 1) }).accepted, true);
   const peerRefs: Parameters<typeof presentation>[0][number][] = []; pool.visitContexts(peer, ref => peerRefs.push(ref));
-  assert.equal(pool.arena.installStyles(vocabulary, rules, peerRefs, decoded.styles, Uint32Array.of(1), bytes => pool.reserve(peer, bytes).accepted), true);
-  const arenaAfterGrowth = pool.arena.stats().retainedBytes; assert.ok(arenaAfterGrowth > arenaBeforeGrowth);
+  assert.equal(arena.installStyles(vocabulary, rules, peerRefs, decoded.styles, Uint32Array.of(1), bytes => pool.reserve(peer, bytes).accepted), true);
+  const arenaAfterGrowth = arena.stats().retainedBytes; assert.ok(arenaAfterGrowth > arenaBeforeGrowth);
   const retained = pool.stats().retainedBytes; assert.ok(retained <= pool.stats().maxBytes);
   const budget = pool.budget; pool.dispose();
   assert.ok(budget.stats().retainedBytes > 0, 'disposed root cannot return live capture charges');
-  return { initial, later, root: new WeakRef(pool), arena: new WeakRef(pool.arena), retained, arenaBeforeGrowth, arenaAfterGrowth, budget };
+  return { initial, later, root: new WeakRef(pool), arena: new WeakRef(arena), retained, arenaBeforeGrowth, arenaAfterGrowth, budget };
 }
 test('job capture: adversarial future capture/restart/removal/peer growth and root GC stay funded until final holders', async () => {
   const held = heldRoot(); await turn();
@@ -183,7 +184,7 @@ test('job capture: adversarial future capture/restart/removal/peer growth and ro
 
 test('job capture: removal/off/pressure/disposal forbids late publication and final release is idempotent', () => {
   for (const mode of ['remove', 'pressure', 'dispose']) {
-    const pool = new SemanticRetentionPool({ maxBytes: 30000 }), generation = add(pool), group = acquire(pool, [generation]), pending = updates(group);
+    const pool = SemanticRetentionPool.create({ maxBytes: 30000 }).pool, generation = add(pool), group = acquire(pool, [generation]), pending = updates(group);
     if (mode === 'remove') pool.remove(generation);
     if (mode === 'pressure') assert.equal(pool.admit('large', 1, 'x'.repeat(12500)).accepted, true);
     if (mode === 'dispose') pool.dispose();
@@ -194,7 +195,7 @@ test('job capture: removal/off/pressure/disposal forbids late publication and fi
 });
 
 test('job capture: acquisition and theme publication read zero accumulated run endpoints', () => {
-  const pool = new SemanticRetentionPool(), generation = pool.admit('a', 1, 'x\nx').generation!, Original = globalThis.Uint32Array;
+  const pool = SemanticRetentionPool.create().pool, generation = pool.admit('a', 1, 'x\nx').generation!, Original = globalThis.Uint32Array;
   let reads = 0, first = false;
   globalThis.Uint32Array = new Proxy(Original, { construct(target, args) {
     const value = Reflect.construct(target, args); if (!first) return value; first = false;
@@ -219,7 +220,7 @@ test('job capture: acquisition and theme publication read zero accumulated run e
 });
 
 test('job capture: palette adoption exception releases temporary retained views, not the held job capture', () => {
-  const pool = new SemanticRetentionPool(), generation = add(pool), group = acquire(pool, [generation]), ready = updates(group), freeze = Object.freeze;
+  const pool = SemanticRetentionPool.create().pool, generation = add(pool), group = acquire(pool, [generation]), ready = updates(group), freeze = Object.freeze;
   const before = pool.status(generation);
   Object.freeze = new Proxy(freeze, { apply(target, receiver, args) {
     if (args[0] && typeof args[0] === 'object' && 'kind' in args[0]) throw new Error('controlled palette adoption exception');
@@ -233,7 +234,7 @@ test('job capture: palette adoption exception releases temporary retained views,
 });
 
 test('job capture: finite group charges only its own new metadata, not existing storage or an RPC-eight cap', () => {
-  const pool = new SemanticRetentionPool({ maxBytes: 100000 }), generations = Array.from({ length: 12 }, (_v, i) => add(pool, `slot${i}`, true));
+  const pool = SemanticRetentionPool.create({ maxBytes: 100000 }).pool, generations = Array.from({ length: 12 }, (_v, i) => add(pool, `slot${i}`, true));
   const before = pool.stats().retainedBytes, group = acquire(pool, generations); assert.equal(group.captures.length, 12);
   assert.equal(pool.stats().retainedBytes - before, group.reservationBytes, 'only newly allocated metadata is charged; old storage is shared');
   assert.equal(pool.stats().rangeViews, 12); group.release(); assert.equal(pool.stats().retainedBytes, before); assert.equal(pool.stats().rangeViews, 0); pool.dispose();
@@ -241,7 +242,7 @@ test('job capture: finite group charges only its own new metadata, not existing 
 });
 
 test('job capture: external grant cannot replace retained root funding; protected metadata denial has no hold/stamp change', () => {
-  const pool = new SemanticRetentionPool({ maxBytes: 8000 }), generation = add(pool);
+  const pool = SemanticRetentionPool.create({ maxBytes: 8000 }).pool, generation = add(pool);
   assert.equal(installProjection(pool, generation, 1, 'x\nx', ['\x1b[31mx\x1b[32m', '\x1b[33mx']).accepted, true);
   const needed = pool.captureDisplays([generation], () => false).reservationBytes;
   assert.ok(pool.status(generation)); assert.ok(pool.stats().retainedBytes + needed > pool.budget.limit, 'live protected data denies the new capture metadata peak');
@@ -253,14 +254,14 @@ test('job capture: external grant cannot replace retained root funding; protecte
 });
 
 test('job capture: stale later logical slot prevents even first native publication and cannot revive its successor', () => {
-  const pool = new SemanticRetentionPool(), a = add(pool, 'a', true), b = add(pool, 'b', true), group = acquire(pool, [a, b]), pending = updates(group);
+  const pool = SemanticRetentionPool.create().pool, a = add(pool, 'a', true), b = add(pool, 'b', true), group = acquire(pool, [a, b]), pending = updates(group);
   pool.remove(b); const successor = add(pool, 'b', true);
   assert.equal(pool.publishDisplays(pending).accepted, false); assert.equal(pool.displayStatus(a), undefined); assert.equal(pool.displayStatus(successor), undefined);
   group.release(); pool.dispose(); assert.equal(pool.stats().retainedBytes, 0);
 });
 
 function releasedDuringVisit() {
-  const pool = new SemanticRetentionPool({ maxBytes: 10000 }), set = Map.prototype.set;
+  const { pool, arena } = SemanticRetentionPool.create({ maxBytes: 10000 }), set = Map.prototype.set;
   const snapshots: WeakRef<object>[] = [], words: WeakRef<object>[] = [], refs: WeakRef<object>[] = [];
   Map.prototype.set = function<K, V>(key: K, value: V): Map<K, V> {
     if (key === 1 && value && typeof value === 'object' && 'basis' in value) snapshots.push(new WeakRef(value.basis as object));
@@ -273,10 +274,10 @@ function releasedDuringVisit() {
   try { const generation = add(pool); group = acquire(pool, [generation]); pool.remove(generation); }
   finally { Map.prototype.set = set; }
   assert.ok(snapshots.length); assert.equal(words.length, 2); assert.equal(refs.length, 2);
-  return { pool, group: group!, snapshots, words, refs };
+  return { pool, arena, group: group!, snapshots, words, refs };
 }
 test('job capture: releasing during context callback drops snapshot/owned descriptors and unvisited key before budget reuse', async () => {
-  const held = releasedDuringVisit(); assert.equal(held.pool.arena.stats().contexts, 2); await turn();
+  const held = releasedDuringVisit(); assert.equal(held.arena.stats().contexts, 2); await turn();
   let calls = 0;
   assert.equal(held.group.captures[0]!.visitContexts(() => {
     calls++; held.group.release(); assert.equal(held.pool.stats().retainedBytes, 0);
@@ -289,7 +290,7 @@ test('job capture: releasing during context callback drops snapshot/owned descri
 });
 
 test('job capture: fragmented group membership validation scans linearly, not once per member', () => {
-  const pool = new SemanticRetentionPool(), members = 2048;
+  const pool = SemanticRetentionPool.create().pool, members = 2048;
   const generations = Array.from({ length: members }, (_, i) => add(pool, `slot${i}`, true));
   const indexOf = Array.prototype.indexOf, includes = Array.prototype.includes;
   let scanned = 0;
@@ -306,7 +307,7 @@ test('job capture: fragmented group membership validation scans linearly, not on
 
 
 test('job capture: selected frozen display retains V1 contexts and geometry after parser V2', () => {
-  const pool = new SemanticRetentionPool(), generation = add(pool), first = acquire(pool, [generation]);
+  const pool = SemanticRetentionPool.create().pool, generation = add(pool), first = acquire(pool, [generation]);
   assert.equal(pool.publishDisplays(updates(first)).accepted, true); first.release();
   const display = pool.displayStatus(generation)!;
   advance(pool, generation, 2, 3);
@@ -330,7 +331,7 @@ test('job capture: selected frozen display retains V1 contexts and geometry afte
 
 test('job capture: membership work grows linearly across capture and reordered publication', () => {
   for (const members of [128, 256]) {
-    const pool = new SemanticRetentionPool(), values = Array.from({ length: members }, (_, i) => add(pool, `linear${i}`, true));
+    const pool = SemanticRetentionPool.create().pool, values = Array.from({ length: members }, (_, i) => add(pool, `linear${i}`, true));
     let reads = 0, lookups = 0;
     const generations = new Proxy(values, { get(target, key, receiver) {
       if (typeof key === 'string' && /^\d+$/.test(key)) reads++;
@@ -352,7 +353,7 @@ test('job capture: membership work grows linearly across capture and reordered p
 
 test('job capture: exact display selectors fail closed after reservation changes and survive nested capture', () => {
   for (const change of ['recolor', 'remove', 'replace', 'nested', 'duplicate'] as const) {
-    const pool = new SemanticRetentionPool(), a = add(pool, 'a', true), b = add(pool, 'b', true), first = acquire(pool, [a, b]);
+    const pool = SemanticRetentionPool.create().pool, a = add(pool, 'a', true), b = add(pool, 'b', true), first = acquire(pool, [a, b]);
     assert.equal(pool.publishDisplays(updates(first)).accepted, true);
     const selectors = [a, b].map(generation => ({ generation, effectStamp: pool.displayStatus(generation)!.effectStamp }));
     const before = pool.stats().retainedBytes;
@@ -380,7 +381,7 @@ test('job capture: exact display selectors fail closed after reservation changes
 });
 
 test('job capture: branded group rejects substituted and duplicate members atomically but accepts reordering', () => {
-  const pool = new SemanticRetentionPool(), a = add(pool, 'a', true), b = add(pool, 'b', true), c = add(pool, 'c', true);
+  const pool = SemanticRetentionPool.create().pool, a = add(pool, 'a', true), b = add(pool, 'b', true), c = add(pool, 'c', true);
   const first = acquire(pool, [a, b]), other = acquire(pool, [a, c]);
   const substituted = [updates(first)[0]!, updates(other)[1]!];
   assert.equal(pool.publishDisplays(substituted).accepted, false);
@@ -395,10 +396,10 @@ test('job capture: branded group rejects substituted and duplicate members atomi
 });
 
 for (const members of [16, 64, 256]) test(`job capture: pressure funding protects ${members} members in linear membership work`, () => {
-  const probe = new SemanticRetentionPool();
+  const probe = SemanticRetentionPool.create().pool;
   for (let i = 0; i < members; i++) add(probe, `slot${i}`, true);
   const retained = probe.stats().retainedBytes; probe.dispose();
-  const pool = new SemanticRetentionPool({ maxBytes: retained + 8192 });
+  const pool = SemanticRetentionPool.create({ maxBytes: retained + 8192 }).pool;
   const generations = Array.from({ length: members }, (_, i) => add(pool, `slot${i}`, true));
   assert.equal(pool.stats().entries, members, 'all protected members must be resident before pressure');
   let reads = 0;

@@ -49,7 +49,7 @@ function publish(pool: SemanticRetentionPool, generation: number, vocabulary: st
 
 test('vocabulary epochs: decoded provenance and unbound before-discovery text/bridge survive first native adoption', () => {
   const chunk = source(A); assert.equal(chunk.vocabulary, A);
-  const pool = new SemanticRetentionPool(), generation = pool.admit('source', 1, 'x').generation!;
+  const pool = SemanticRetentionPool.create().pool, generation = pool.admit('source', 1, 'x').generation!;
   assert.equal(pool.status(generation)!.vocabulary, undefined);
   assert.equal(installProjection(pool, generation, 1, 'x', ['\x1b[31mx']).accepted, true);
   assert.equal(pool.installChunk(generation, source(A, 'source', generation)).accepted, true);
@@ -115,10 +115,10 @@ test('vocabulary epochs: neutral, positive-empty and zero-context captured views
 });
 
 test('vocabulary epochs: restart to B preserves concrete A plus actual A job pin; only A may recolor retained A', () => {
-  const pool = new SemanticRetentionPool(), generation = pool.admit('source', 1, 'x').generation!;
+  const { pool, arena } = SemanticRetentionPool.create(), generation = pool.admit('source', 1, 'x').generation!;
   pool.installChunk(generation, source(A, 'source', generation)); publish(pool, generation, A);
-  const a = pool.displayStatus(generation)!, aRefs = refs(pool, generation), job = pool.arena.retain(aRefs, grant)!;
-  pool.arena.installStyles(A, rules, aRefs, decoded.styles, Uint32Array.of(1), grant);
+  const a = pool.displayStatus(generation)!, aRefs = refs(pool, generation), job = arena.retain(aRefs, grant)!;
+  arena.installStyles(A, rules, aRefs, decoded.styles, Uint32Array.of(1), grant);
   pool.replaceSnapshot(generation, 2, 'xy');
   const append = source(B, 'source', generation, { revision: 2, source_version: 2, source_bytes: 2, replacementText: 'xy' });
   assert.equal(pool.installChunk(generation, append).accepted, false);
@@ -131,18 +131,18 @@ test('vocabulary epochs: restart to B preserves concrete A plus actual A job pin
   assert.equal(pool.publishDisplay(generation, { ...wrong, presentation: { ...ready(A, aRefs, recolored), rules: 'e'.repeat(64), palette: 'f'.repeat(64) } }).accepted, true);
   assert.equal(pool.displayStatus(generation)!.geometryStamp, a.geometryStamp);
   assert.notEqual(pool.displayStatus(generation)!.effectStamp, a.effectStamp);
-  pool.arena.clearStyles(); assert.deepEqual(pool.displayRole(generation, pool.displayStatus(generation)!.effectStamp, 'code'), recolored);
-  pool.arena.installStyles(A, rules, job.batches[0]!, decoded.styles, Uint32Array.of(1), grant);
+  arena.clearStyles(); assert.deepEqual(pool.displayRole(generation, pool.displayStatus(generation)!.effectStamp, 'code'), recolored);
+  arena.installStyles(A, rules, job.batches[0]!, decoded.styles, Uint32Array.of(1), grant);
   assert.equal(publish(pool, generation, B).accepted, true);
-  pool.remove(generation); assert.ok(pool.stats().retainedBytes > 0); assert.equal(pool.arena.stats().contexts, 1);
-  assert.deepEqual(pool.arena.encode(A, job.batches[0]!, grant), [[0, 2]]);
-  assert.throws(() => pool.arena.encode(B, job.batches[0]!, () => assert.fail('old pin cannot be sent to B')));
+  pool.remove(generation); assert.ok(pool.stats().retainedBytes > 0); assert.equal(arena.stats().contexts, 1);
+  assert.deepEqual(arena.encode(A, job.batches[0]!, grant), [[0, 2]]);
+  assert.throws(() => arena.encode(B, job.batches[0]!, () => assert.fail('old pin cannot be sent to B')));
   const pinned = pool.stats().retainedBytes; job.release(); assert.equal(pool.stats().retainedBytes, 0);
   console.log(JSON.stringify({ namespaceHandoff: { current: B, retained: A, pinnedAfterSourceRemoval: pinned, finalBytes: pool.stats().retainedBytes } }));
 });
 
 test('vocabulary epochs: atomic group refuses mixed namespaces even without positive contexts', () => {
-  const pool = new SemanticRetentionPool(), generations = [pool.admit('a', 1, 'x').generation!, pool.admit('b', 1, 'x').generation!];
+  const { pool, arena } = SemanticRetentionPool.create(), generations = [pool.admit('a', 1, 'x').generation!, pool.admit('b', 1, 'x').generation!];
   const updates = generations.map((generation, index) => {
     const vocabulary = index ? B : A; pool.installChunk(generation, source(vocabulary, index ? 'b' : 'a', generation, { neutral: true }));
     publish(pool, generation, vocabulary); const status = pool.status(generation)!;
@@ -150,7 +150,7 @@ test('vocabulary epochs: atomic group refuses mixed namespaces even without posi
   });
   const before = generations.map(generation => pool.displayStatus(generation));
   assert.equal(pool.publishDisplays(updates).accepted, false); assert.deepEqual(generations.map(generation => pool.displayStatus(generation)), before);
-  assert.equal(pool.arena.stats().contexts, 0); assert.equal(pool.stats().rangeStores, 2);
+  assert.equal(arena.stats().contexts, 0); assert.equal(pool.stats().rangeStores, 2);
   pool.clear(); assert.equal(pool.stats().retainedBytes, 0);
 });
 

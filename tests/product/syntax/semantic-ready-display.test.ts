@@ -61,13 +61,13 @@ function provisional(pool: SemanticRetentionPool, key = 'a') {
 }
 
 test('ready display: V1 exact text and literal palette survive V2 parser progress, then atomic V2 publication frees V1 tail/text', () => {
-  const pool = new SemanticRetentionPool(), generation = provisional(pool);
+  const { pool, arena } = SemanticRetentionPool.create(), generation = provisional(pool);
   assert.equal(pool.displayStatus(generation), undefined);
   const data = presentation(references(pool, generation));
   assert.equal(publish(pool, generation, data).accepted, true);
   const old = pool.displayStatus(generation)!, oldRows = displayRows(pool, generation), oldSnapshot = pool.borrowDisplay(generation, old.effectStamp)!;
   const oldTail = references(pool, generation)[1]!;
-  pool.arena.installStyles(vocabulary, rules, [oldTail], decoded.styles, Uint32Array.of(1), grant);
+  arena.installStyles(vocabulary, rules, [oldTail], decoded.styles, Uint32Array.of(1), grant);
   pool.replaceSnapshot(generation, 2, 'a\nbc');
   pool.installChunk(generation, chunk('a', generation, 'a\nbc', { revision: 2, source_version: 2, replace_from: 2, contexts: [paths[3]!] }));
   assert.equal(pool.borrowSnapshot(generation, 'basis')!.text, 'a\nbc');
@@ -75,22 +75,22 @@ test('ready display: V1 exact text and literal palette survive V2 parser progres
   assert.deepEqual(pool.borrowDisplay(generation, old.effectStamp), oldSnapshot);
   assert.deepEqual(displayRows(pool, generation), oldRows);
   assert.equal(pool.stats().retainedTails, 2); assert.equal(pool.stats().displayOnlyRangeBytes, 8);
-  pool.arena.clearStyles(); assert.deepEqual(displayRows(pool, generation), oldRows);
-  assert.equal(pool.arena.style(vocabulary, references(pool, generation)[1]!, rules), undefined);
+  arena.clearStyles(); assert.deepEqual(displayRows(pool, generation), oldRows);
+  assert.equal(arena.style(vocabulary, references(pool, generation)[1]!, rules), undefined);
   assert.equal(publish(pool, generation, presentation(references(pool, generation), indexedStyle)).accepted, true);
   const next = pool.displayStatus(generation)!;
   assert.notEqual(next.effectStamp, old.effectStamp); assert.notEqual(next.geometryStamp, old.geometryStamp);
   assert.equal(pool.borrowDisplay(generation, next.effectStamp)!.text, 'a\nbc');
   assert.equal(pool.borrowDisplay(generation, old.effectStamp), undefined);
   assert.equal(pool.stats().retainedTails, 1); assert.equal(pool.stats().displayOnlyRangeBytes, 0);
-  assert.throws(() => pool.arena.style(vocabulary, oldTail, rules));
+  assert.throws(() => arena.style(vocabulary, oldTail, rules));
   assert.equal(pool.stats().snapshotBytes, 32 + 2 * 'a\nbc'.length);
   assert.deepEqual(displayRows(pool, generation)[1]!.style, indexedStyle);
   pool.clear(); assert.equal(pool.stats().retainedBytes, 0);
 });
 
 test('ready display: unready appends and parser restart retain only captured prefix/tail and exact ready snapshot', () => {
-  const pool = new SemanticRetentionPool(), generation = provisional(pool);
+  const { pool, arena } = SemanticRetentionPool.create(), generation = provisional(pool);
   publish(pool, generation);
   const old = pool.displayStatus(generation)!, expected = displayRows(pool, generation);
   pool.replaceSnapshot(generation, 2, 'a\nb\nc');
@@ -101,7 +101,7 @@ test('ready display: unready appends and parser restart retain only captured pre
   assert.equal(pool.status(generation)!.sourceVersion, 3);
   assert.equal(pool.stats().rangeStores, 2); assert.equal(pool.stats().rangeViews, 1);
   assert.equal(pool.stats().rangeBlocks, 2, 'one captured prefix block and one restarted current block; unseen V2 block is gone');
-  assert.equal(pool.arena.stats().contexts, 3, 'only captured prefix/tail plus restarted parsed-empty');
+  assert.equal(arena.stats().contexts, 3, 'only captured prefix/tail plus restarted parsed-empty');
   assert.deepEqual(displayRows(pool, generation), expected);
   assert.equal(pool.borrowDisplay(generation, old.effectStamp)!.text, 'a\nb');
   assert.equal(pool.stats().snapshotBytes, (32 + 2 * 3) + (32 + 2 * 6), 'unreachable intermediate text is not retained');
@@ -109,7 +109,7 @@ test('ready display: unready appends and parser restart retain only captured pre
 });
 
 test('ready display: theme-only publication reads no prefix, keeps geometry, and equal literals ignore rule metadata for effect', () => {
-  const pool = new SemanticRetentionPool(), original = globalThis.Uint32Array;
+  const pool = SemanticRetentionPool.create().pool, original = globalThis.Uint32Array;
   const generation = pool.admit('a', 1, 'a\nb').generation!;
   const source = chunk('a', generation, 'a\nb', { contexts: [paths[1]!, paths[2]!], runs: Uint32Array.of(2, 1, 3, 2) });
   let constructs = 0, prefixReads = 0;
@@ -149,7 +149,7 @@ test('ready display: theme-only publication reads no prefix, keeps geometry, and
 });
 
 test('ready display: old display may recolor while current parser advances, but V1 cannot replace a published V2', () => {
-  const pool = new SemanticRetentionPool(), generation = provisional(pool), oldData = presentation(references(pool, generation));
+  const pool = SemanticRetentionPool.create().pool, generation = provisional(pool), oldData = presentation(references(pool, generation));
   publish(pool, generation, oldData); const old = pool.displayStatus(generation)!;
   pool.replaceSnapshot(generation, 2, 'a\nbc');
   pool.installChunk(generation, chunk('a', generation, 'a\nbc', { revision: 2, source_version: 2, replace_from: 2, contexts: [paths[3]!] }));
@@ -171,7 +171,7 @@ test('ready display: old display may recolor while current parser advances, but 
 
 test('ready display: denied old/new peak protects old display and returns every pressure eviction receipt', () => {
   // Admit a complete 28-role presentation, but not the old/new adoption peak.
-  const pool = new SemanticRetentionPool({ maxBytes: 22200 }), generation = provisional(pool);
+  const pool = SemanticRetentionPool.create({ maxBytes: 22200 }).pool, generation = provisional(pool);
   assert.equal(publish(pool, generation).accepted, true);
   pool.admit('peer1', 1, 'peer'); pool.admit('peer2', 1, 'peer');
   const old = pool.displayStatus(generation)!, before = displayRows(pool, generation), snapshot = pool.borrowDisplay(generation, old.effectStamp);
@@ -193,7 +193,7 @@ test('ready display: denied old/new peak protects old display and returns every 
 });
 
 test('ready display: native ready data are detached immutable literals; complete neutral and parsed-empty stay exact', () => {
-  const pool = new SemanticRetentionPool(), generation = pool.admit('a', 1, 'a雪é').generation!;
+  const pool = SemanticRetentionPool.create().pool, generation = pool.admit('a', 1, 'a雪é').generation!;
   pool.installChunk(generation, chunk('a', generation, 'a雪é', { complete: true, contexts: [paths[0]!, paths[1]!], runs: Uint32Array.of(1, 0, 4, 1, 6, 2) }));
   const data = presentation(references(pool, generation)); publish(pool, generation, data);
   const status = pool.displayStatus(generation)!, expected = displayRows(pool, generation), code = pool.displayRole(generation, status.effectStamp, 'code')!;
@@ -208,7 +208,7 @@ test('ready display: native ready data are detached immutable literals; complete
 });
 
 test('ready display: missing roles, forged handles and duplicates are refused; incomplete internal context coverage throws a whole-visit invariant', () => {
-  const pool = new SemanticRetentionPool(), generation = provisional(pool), data = presentation(references(pool, generation));
+  const pool = SemanticRetentionPool.create().pool, generation = provisional(pool), data = presentation(references(pool, generation));
   publish(pool, generation, data); const old = pool.displayStatus(generation)!;
   const missing = { ...data, roles: { ...data.roles } }; delete (missing.roles as Partial<typeof missing.roles>).frame;
   assert.equal(publish(pool, generation, missing).accepted, false);
@@ -226,7 +226,7 @@ test('ready display: missing roles, forged handles and duplicates are refused; i
 });
 
 test('ready display: removal during visit stops callbacks and stale read identity cannot alias a successor', () => {
-  const pool = new SemanticRetentionPool(), generation = provisional(pool); publish(pool, generation);
+  const pool = SemanticRetentionPool.create().pool, generation = provisional(pool); publish(pool, generation);
   const status = pool.displayStatus(generation)!; let calls = 0;
   assert.equal(pool.visitDisplay(generation, status.effectStamp, () => { calls++; pool.remove(generation); }), false);
   assert.equal(calls, 1); assert.equal(pool.stats().retainedBytes, 0);
@@ -238,7 +238,7 @@ test('ready display: removal during visit stops callbacks and stale read identit
 });
 
 test('ready display: no-op finalization changes parser completion but not historical geometry/effect or finite authority', () => {
-  const pool = new SemanticRetentionPool(), generation = pool.admit('a', 1, 'abc').generation!;
+  const pool = SemanticRetentionPool.create().pool, generation = pool.admit('a', 1, 'abc').generation!;
   pool.installChunk(generation, chunk('a', generation, 'abc')); publish(pool, generation);
   const old = pool.displayStatus(generation)!, before = pool.status(generation)!;
   pool.installChunk(generation, chunk('a', generation, 'abc', { revision: 2, complete: true, lease: 'lease' }));
@@ -251,13 +251,13 @@ test('ready display: no-op finalization changes parser completion but not histor
 });
 
 test('ready display: independent pending pins outlive entry clear, while display/range/snapshot ownership returns to zero', () => {
-  const pool = new SemanticRetentionPool(), generation = provisional(pool); publish(pool, generation);
-  const pin = pool.arena.retain(references(pool, generation), grant)!;
+  const { pool, arena } = SemanticRetentionPool.create(), generation = provisional(pool); publish(pool, generation);
+  const pin = arena.retain(references(pool, generation), grant)!;
   pool.replaceSnapshot(generation, 2, 'a\nbc'); pool.retainBasis(generation);
   assert.ok(installProjection(pool, generation, 1, 'a\nb').accepted);
   const released = pool.clear(); assert.equal(released.length, 1); assert.ok(released[0]!.displayBytes > 0);
   assert.equal(pool.stats().entries, 0); assert.equal(pool.stats().rangeBytes, 0); assert.equal(pool.stats().snapshotBytes, 0); assert.equal(pool.stats().displayBytes, 0);
-  assert.equal(pool.stats().retainedBytes, pool.arena.stats().retainedBytes); assert.ok(pool.stats().retainedBytes > 0);
+  assert.equal(pool.stats().retainedBytes, arena.stats().retainedBytes); assert.ok(pool.stats().retainedBytes > 0);
   pin.release(); assert.equal(pool.stats().retainedBytes, 0); pool.dispose();
 });
 
@@ -265,13 +265,13 @@ function weakReader(owner: WeakRef<SemanticRetentionPool>, generation: number, e
   return { read: () => owner.deref()?.borrowDisplay(generation, effect), visit: () => owner.deref()?.visitDisplay(generation, effect, () => {}) ?? false };
 }
 function disposedFirst() {
-  const pool = new SemanticRetentionPool(), generation = provisional(pool); publish(pool, generation);
+  const { pool, arena } = SemanticRetentionPool.create(), generation = provisional(pool); publish(pool, generation);
   const status = pool.displayStatus(generation)!, saved = pool.borrowDisplay(generation, status.effectStamp), role = pool.displayRole(generation, status.effectStamp, 'code');
-  const owner = new WeakRef(pool), arena = new WeakRef(pool.arena), reader = weakReader(owner, generation, status.effectStamp);
-  pool.dispose(); return { owner, arena, reader, saved, role };
+  const owner = new WeakRef(pool), reader = weakReader(owner, generation, status.effectStamp);
+  pool.dispose(); return { owner, arena: new WeakRef(arena), reader, saved, role };
 }
 test('ready display: saved invalidated weak reader and detached containers do not pin first root/arena while peer is active', async () => {
-  assert.equal(typeof global.gc, 'function'); const first = disposedFirst(), peer = new SemanticRetentionPool();
+  assert.equal(typeof global.gc, 'function'); const first = disposedFirst(), peer = SemanticRetentionPool.create().pool;
   const generation = provisional(peer); publish(peer, generation);
   for (let i = 0; i < 40; i++) { await turn(); global.gc!(); await turn(); if (!first.owner.deref() && !first.arena.deref()) break; }
   assert.equal(first.owner.deref(), undefined); assert.equal(first.arena.deref(), undefined);
@@ -283,7 +283,7 @@ test('ready display: saved invalidated weak reader and detached containers do no
 
 test('ready display: snapshot/bridge/source growth and retainBasis preserve union charges and complete release receipts', () => {
   // Admit a complete 28-role presentation, but not the old/new adoption peak.
-  const pool = new SemanticRetentionPool({ maxBytes: 22200 }), generation = provisional(pool); publish(pool, generation);
+  const pool = SemanticRetentionPool.create({ maxBytes: 22200 }).pool, generation = provisional(pool); publish(pool, generation);
   const ready = pool.displayStatus(generation)!, expected = displayRows(pool, generation);
   const peer = pool.admit('peer', 1, 'x'.repeat(5000)).generation!; assert.ok(peer);
   const text = 'a\nb' + 'y'.repeat(5000), growth = pool.replaceSnapshot(generation, 2, text);
@@ -309,7 +309,7 @@ test('ready display: snapshot/bridge/source growth and retainBasis preserve unio
 });
 
 test('ready display: replacing colors during a provisional visit invalidates its remaining callbacks without releasing shared geometry', () => {
-  const pool = new SemanticRetentionPool(), generation = provisional(pool); publish(pool, generation);
+  const pool = SemanticRetentionPool.create().pool, generation = provisional(pool); publish(pool, generation);
   const before = pool.displayStatus(generation)!, replacement = presentation(references(pool, generation), indexedStyle); let calls = 0;
   assert.equal(pool.visitDisplay(generation, before.effectStamp, () => { calls++; publish(pool, generation, replacement); }), false);
   assert.equal(calls, 1); assert.equal(pool.displayStatus(generation)!.geometryStamp, before.geometryStamp);
@@ -340,7 +340,7 @@ function instrumentReadyOwnership(pool: SemanticRetentionPool) {
 
 for (const nested of [false, true]) test(`ready display P1: ${nested ? 'replacement and nested visit' : 'removal'} relinquishes owned map/snapshot while stack-held ranges remain funded`, async () => {
   assert.equal(typeof global.gc, 'function');
-  const pool = new SemanticRetentionPool(), observed = instrumentReadyOwnership(pool);
+  const pool = SemanticRetentionPool.create().pool, observed = instrumentReadyOwnership(pool);
   const generation = observed.generation, old = pool.displayStatus(generation)!;
   if (nested) {
     pool.replaceSnapshot(generation, 2, 'a\nbc');
@@ -378,7 +378,7 @@ for (const nested of [false, true]) test(`ready display P1: ${nested ? 'replacem
 });
 
 test('ready display P1: nested palette-only replacement frees retired lookup while its shared live view remains charged', async () => {
-  const pool = new SemanticRetentionPool(), observed = instrumentReadyOwnership(pool), generation = observed.generation;
+  const pool = SemanticRetentionPool.create().pool, observed = instrumentReadyOwnership(pool), generation = observed.generation;
   const old = pool.displayStatus(generation)!, refs = references(pool, generation);
   const metadata = { ...presentation(refs), rules: 'd'.repeat(64), bindingRevision: 2 };
   const replacement = { ...presentation(refs, indexedStyle),

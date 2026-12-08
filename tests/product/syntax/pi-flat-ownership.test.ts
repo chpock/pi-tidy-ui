@@ -158,7 +158,7 @@ test('Pi ownership: held detached ticket, weak reader, emptied stage and invalid
 
 
 test('Pi ownership: root identity is stronger than shared budget and retired roots revoke still-pinned tickets', () => {
-  const budget = new DataBudget(100_000), first = new SemanticRetentionPool({ budget }), second = new SemanticRetentionPool({ budget });
+  const budget = new DataBudget(100_000), first = SemanticRetentionPool.create({ budget }).pool, second = SemanticRetentionPool.create({ budget }).pool;
   const a = first.admit('a', 1, 'ab').generation!, b = second.admit('a', 1, 'ab').generation!;
   assert.equal(a, b); const ticket = first.piPreparation(a, 1, 1).ticket!;
   const stage = prepared(budget).stage()!;

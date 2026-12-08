@@ -27,6 +27,7 @@ type Entry = ReadyDisplayEntry & { key: string; generation: number; charge: Data
   bridge?: PiProjectionHolder; capturePosition?: number; fundingPins?: number; charged: Account };
 export type SemanticRelease = Account & { attributedBytes: number; key: string; generation: number; reason: 'pressure' | 'replaced' | 'removed' | 'clear' };
 export type SemanticAdmission = { accepted: boolean; generation?: number; released: SemanticRelease[] };
+export type SemanticRetentionLimits = { maxBytes?: number; maxGeneration?: number; budget?: DataBudget };
 const uint32 = 0xffffffff, entryBytes = 1024, stringHeader = 32, bridgeHeader = 128, displayPlanBytes = 512;
 const refused = (): SemanticAdmission => ({ accepted: false, released: [] });
 const accepted = (): SemanticAdmission => ({ accepted: true, released: [] });
@@ -46,7 +47,7 @@ const rangeOwnership = (entry: Entry) => SemanticRanges.ownershipStats(entry.ran
  * Unbound construction permits offline text/bridge retention before discovery.
  * Styles and parser execution are independent: this pool grants no work authority. */
 export class SemanticRetentionPool {
-  readonly arena: ContextArena;
+  readonly #arena: ContextArena;
   readonly budget: DataBudget;
   #entries = new Map<number, Entry>();
   #keys = new Map<string, number>();
@@ -59,12 +60,17 @@ export class SemanticRetentionPool {
   readonly #maxBytes: number;
   readonly #maxGeneration: number;
 
-  constructor(limits: { maxBytes?: number; maxGeneration?: number; budget?: DataBudget } = {}) {
+  static create(limits?: SemanticRetentionLimits) {
+    const pool = new SemanticRetentionPool(limits);
+    return { pool, arena: pool.#arena };
+  }
+
+  private constructor(limits: SemanticRetentionLimits = {}) {
     this.#maxBytes = bounded(limits.maxBytes ?? limits.budget?.limit ?? OCCIPITAL_LIMITS.retainedBytes, OCCIPITAL_LIMITS.retainedBytes);
     this.#maxGeneration = bounded(limits.maxGeneration ?? uint32, uint32);
     this.budget = limits.budget ?? new DataBudget(this.#maxBytes);
     if (this.budget.limit !== this.#maxBytes) throw new Error('inconsistent data limit');
-    this.arena = new ContextArena(this.budget);
+    this.#arena = new ContextArena(this.budget);
   }
 
   admit(key: string, version: number, text: string): SemanticAdmission {
@@ -114,7 +120,7 @@ export class SemanticRetentionPool {
       source ??= snapshot(capture.version, capture.text, entry.basis!);
     }
     if (!source || source.utf8Bytes !== chunk.source_bytes) return refused();
-    const ranges = !restart && entry.ranges ? entry.ranges : new SemanticRanges(this.arena), before = ranges.stats(), released: SemanticRelease[] = [];
+    const ranges = !restart && entry.ranges ? entry.ranges : new SemanticRanges(this.#arena), before = ranges.stats(), released: SemanticRelease[] = [];
     let peak = 0;
     try { ranges.apply(chunk, bytes => { peak = bytes; return false; }); }
     catch (error) { if (ranges !== entry.ranges) ranges.dispose(); if (error instanceof SemanticError && error.code === 'invalid_source') return refused(); throw error; }
@@ -275,7 +281,7 @@ export class SemanticRetentionPool {
     if (input.vocabulary !== vocabulary) return undefined;
     try {
       // Brand handles only; the mutable arena style result is never borrowed.
-      for (const pair of input.contexts) this.arena.style(input.vocabulary, pair.context, input.rules);
+      for (const pair of input.contexts) this.#arena.style(input.vocabulary, pair.context, input.rules);
     } catch (error) {
       if (error instanceof SemanticError && (error.code === 'invalid_context' || error.code === 'identity_mismatch')) return undefined;
       throw error;
@@ -347,7 +353,7 @@ export class SemanticRetentionPool {
     try {
       cursor.view.visit((from, to, context) => {
         if (!alive() || !complete) return;
-        const expression = context && this.arena.style(cursor.view.vocabulary, context, cursor.rules);
+        const expression = context && this.#arena.style(cursor.view.vocabulary, context, cursor.rules);
         if (context && !expression) { complete = false; return; }
         consume(from, to, context?.id ?? 0, expression);
       });
@@ -595,7 +601,7 @@ export class SemanticRetentionPool {
   }
 
   stats() {
-    const arena = this.arena.stats();
+    const arena = this.#arena.stats();
     return { entries: this.#entries.size, ...this.#total, retainedBytes: this.budget.stats().retainedBytes, outstandingPeakBytes: this.budget.stats().outstandingPeakBytes,
       contexts: arena.contexts, contextBytes: arena.retainedBytes - arena.styleBytes, styles: arena.styles, styleBytes: arena.styleBytes,
       allocatedWordBytes: arena.allocatedWordBytes, prefixCopiedBytes: 0, lastGeneration: this.#generation, maxBytes: this.#maxBytes };
@@ -611,7 +617,7 @@ export class SemanticRetentionPool {
     return released;
   }
   dispose(): void {
-    this.#closed = true; this.budget.close(); this.clear(); this.arena.dispose();
+    this.#closed = true; this.budget.close(); this.clear(); this.#arena.dispose();
   }
 
   #touch(entry: Entry): void { this.#entries.delete(entry.generation); this.#entries.set(entry.generation, entry); }

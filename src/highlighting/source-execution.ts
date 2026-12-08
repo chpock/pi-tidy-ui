@@ -18,7 +18,7 @@ import type { SemanticExpectation as ExpectedSource, SemanticChunk } from '../oc
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
 import type { BorrowedSource, CardSourcePort, GroupDisplayBasis, SourceDemand, SourceDisplayBasis, SourceExecutionStats, SourceLifecyclePort, SourcePumpPort, SourceRecordStatus, SourceStatisticsPort, SourceWorkStatus } from './source-ports.ts';
 export type { BorrowedPiSource, BorrowedSource, DisplayRangeReader, GroupDisplayBasis, PiFailure, PiProjectionReader, SourceDemand, SourceDisplayBasis, SourceExecutionState, SourceRecordStatus, SourceWorkStatus } from './source-ports.ts';
-import { SemanticRetentionPool, type SemanticRelease as ReleaseReceipt } from './storage/semantic-retention.ts';
+import { SemanticRetentionPool, type SemanticRetentionLimits, type SemanticRelease as ReleaseReceipt } from './storage/semantic-retention.ts';
 import { OCCIPITAL_LIMITS } from '../occipital/limits.ts';
 import { HIGHLIGHT_LIMITS } from './limits.ts';
 import { dataJsonBytes } from '../occipital/data-json.ts';
@@ -40,7 +40,7 @@ export interface SourceExecutionOptions {
   clock?: ProviderClock;
   deadlineMs?: number; admission?: 'try_now' | 'bounded_queue'; queueWaitMs?: number;
   maxTransientBytes?: number; maxBookkeepingBytes?: number;
-  retention?: ConstructorParameters<typeof SemanticRetentionPool>[0];
+  retention?: SemanticRetentionLimits | undefined;
   /** Coalesced asynchronous notice after accepted colors or terminal source state changes.
     * Keys and primitive group IDs target their still-owned presentation records. */
   onChange?: (keys: readonly string[], changedGroups?: readonly number[]) => void;
@@ -217,8 +217,9 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
     this.provider = provider; this.clock = options.clock ?? DEFAULT_PROVIDER_CLOCK;
     this.options = { deadlineMs, admission: options.admission, queueWaitMs: options.queueWaitMs, onChange: options.onChange, diagnostic: options.diagnostic };
     this.work = new WorkRegistry(this.owner, CONTROLLER_LIMITS.jobs);
-    this.pool = new SemanticRetentionPool(options.retention);
-    this.publication = new StylePublication(this.owner, this.pool, this.provider, this.work, this.clock, this.options.diagnostic, this.counters, this.lifetime);
+    const { pool, arena } = SemanticRetentionPool.create(options.retention);
+    this.pool = pool;
+    this.publication = new StylePublication(this.owner, pool, arena, this.provider, this.work, this.clock, this.options.diagnostic, this.counters, this.lifetime);
     this.pi = new PiFallbackCoordinator(this.pool, {
       isDisposed: () => this.disposed, isActive: executionActive(this.owner), charge: delta => this.charge(delta), wireKey: () => this.wireKey(),
       receipts: receipts => this.receipts(receipts), changed: key => this.changed(key),

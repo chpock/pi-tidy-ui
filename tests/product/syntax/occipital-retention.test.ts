@@ -13,7 +13,7 @@ function chunk(key: string, generation: number, text: string, version = 1, revis
 }
 
 test('retention: ordinary small sources remain retained beyond the old 256-entry ceiling', () => {
-  const pool = new SemanticRetentionPool(), generations: number[] = [];
+  const pool = SemanticRetentionPool.create().pool, generations: number[] = [];
   try {
     for (let i = 0; i < 257; i++) {
       const admitted = pool.admit(`s${i}`, 1, 'x'); assert.equal(admitted.accepted, true); assert.deepEqual(admitted.released, []); generations.push(admitted.generation!);
@@ -25,7 +25,7 @@ test('retention: ordinary small sources remain retained beyond the old 256-entry
 });
 
 test('default retained policy admits a source just beyond the old snapshot ceiling', () => {
-  const pool = new SemanticRetentionPool(), text = 'a'.repeat((1 << 20) + 1);
+  const pool = SemanticRetentionPool.create().pool, text = 'a'.repeat((1 << 20) + 1);
   try {
     const admitted = pool.admit('ordinary', 1, text); assert.equal(admitted.accepted, true); assert.deepEqual(admitted.released, []);
     for (let i = 0; i < 3; i++) assert.equal(pool.borrowSnapshot(admitted.generation!)!.text, text);
@@ -35,7 +35,7 @@ test('default retained policy admits a source just beyond the old snapshot ceili
 });
 
 test('retention: ordinary short-line bridge is admitted by bytes beyond the old row ceiling', () => {
-  const pool = new SemanticRetentionPool(), text = '\n'.repeat(65536), lines = Array<string>(65537).fill('');
+  const pool = SemanticRetentionPool.create().pool, text = '\n'.repeat(65536), lines = Array<string>(65537).fill('');
   const generation = pool.admit('rows', 1, text).generation!;
   try {
     assert.equal(installProjection(pool, generation, 1, text, lines).accepted, true);
@@ -46,7 +46,7 @@ test('retention: ordinary short-line bridge is admitted by bytes beyond the old 
 });
 
 test('retention I2: append UTF8 measurements count only suffixes and unchanged text does no repeat work', () => {
-  const pool = new SemanticRetentionPool(), original = Buffer.byteLength, texts: string[] = [];
+  const pool = SemanticRetentionPool.create().pool, original = Buffer.byteLength, texts: string[] = [];
   Buffer.byteLength = new Proxy(original, { apply(target, receiver, args) { if (typeof args[0] === 'string') texts.push(args[0]); return Reflect.apply(target, receiver, args); } });
   try {
     const generation = pool.admit('a', 0, 'a').generation!;
@@ -59,7 +59,7 @@ test('retention I2: append UTF8 measurements count only suffixes and unchanged t
 });
 
 test('retention I1: stale, wrong, nonprefix and future captures refuse without changes', () => {
-  const pool = new SemanticRetentionPool(), generation = pool.admit('a', 1, 'a').generation!;
+  const pool = SemanticRetentionPool.create().pool, generation = pool.admit('a', 1, 'a').generation!;
   pool.replaceSnapshot(generation, 3, 'abc'); const reply = chunk('a', generation, 'ab', 2), before = pool.stats();
   try {
     for (const capture of [{ version: 0, text: 'ab' }, { version: 3, text: 'ab' }, { version: 2, text: 'az' }, { version: 2, text: 'z' }, { version: 2, text: 'abcd' }, { version: -1, text: 'ab' }, { version: 1.5, text: 'ab' }]) {
@@ -71,7 +71,7 @@ test('retention I1: stale, wrong, nonprefix and future captures refuse without c
 });
 
 test('retention: maintained byte total stays exact across mutation, replacement and release', () => {
-  const pool = new SemanticRetentionPool(), generations: number[] = [];
+  const pool = SemanticRetentionPool.create().pool, generations: number[] = [];
   const verify = () => {
     let snapshots = 0, ranges = 0, bridges = 0, entries = 0;
     for (const generation of generations) { const status = pool.status(generation); if (status) { snapshots += status.snapshotBytes; ranges += status.rangeBytes; bridges += status.bridgeBytes; entries++; } }
@@ -88,8 +88,8 @@ test('retention: maintained byte total stays exact across mutation, replacement 
 });
 
 test('retention: lower-only byte limits, bounded keys and UTF16 snapshot costs remain explicit', () => {
-  for (const maxBytes of [0, 1.5, (1 << 30) + 1]) assert.throws(() => new SemanticRetentionPool({ maxBytes }));
-  const pool = new SemanticRetentionPool();
+  for (const maxBytes of [0, 1.5, (1 << 30) + 1]) assert.throws(() => SemanticRetentionPool.create({ maxBytes }).pool);
+  const pool = SemanticRetentionPool.create().pool;
   try {
     assert.throws(() => pool.admit('x'.repeat(65), 1, ''));
     const generation = pool.admit('a', 1, '').generation!, empty = pool.status(generation)!.snapshotBytes;
@@ -111,7 +111,7 @@ test('retention I2: UTF8 split surrogate join, multibyte suffix, isolated surrog
   ];
   const original = Buffer.byteLength;
   for (const [caseIndex, { texts, measured }] of cases.entries()) for (let last = 0; last < texts.length; last++) {
-    const pool = new SemanticRetentionPool(), observed: string[] = [], accepted: boolean[] = [];
+    const pool = SemanticRetentionPool.create().pool, observed: string[] = [], accepted: boolean[] = [];
     // Full-prefix oracle and all assertions stay outside measurement interception.
     const expectedBytes = original(texts[last]!), expectedMeasures = measured.slice(0, last + 1).filter(text => text !== undefined);
     let generation: number, snapshot: ReturnType<SemanticRetentionPool['borrowSnapshot']>;
@@ -137,7 +137,7 @@ test('retention I2: UTF8 split surrogate join, multibyte suffix, isolated surrog
 });
 
 test('retention: unrelated admission does not rescan all existing range accounts', () => {
-  const pool = new SemanticRetentionPool();
+  const pool = SemanticRetentionPool.create().pool;
   for (let i = 0; i < 6; i++) {
     const key = `r${i}`, generation = pool.admit(key, 1, 'x').generation!;
     assert.equal(pool.installChunk(generation, chunk(key, generation, 'x')).accepted, true);

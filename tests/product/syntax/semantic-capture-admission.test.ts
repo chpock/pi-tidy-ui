@@ -8,7 +8,7 @@ import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
 const vocabulary = 'a'.repeat(64);
 
 test('style capture admission: two tiny owners fit the unchanged two-job byte authority', () => {
-  const root = new SemanticRetentionPool();
+  const root = SemanticRetentionPool.create().pool;
   const captures: NonNullable<ReturnType<SemanticRetentionPool['captureDisplays']>['group']>[] = [];
   try {
     for (const key of ['a', 'b']) {

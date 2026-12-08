@@ -324,7 +324,7 @@ test('first discarded controller collects while externally held request and seco
 
 
 test('borrowed snapshot accessor reuses cached byte length and cannot mutate pool records', () => {
-  const pool = new SemanticRetentionPool(); const generation = pool.admit('snapshot', 1, '😀').generation!;
+  const pool = SemanticRetentionPool.create().pool; const generation = pool.admit('snapshot', 1, '😀').generation!;
   const first = pool.borrowSnapshot(generation)!; assert.deepEqual(first, { version: 1, text: '😀', utf8Bytes: 4 });
   (first as { text: string }).text = 'changed'; assert.equal(pool.borrowSnapshot(generation)!.text, '😀');
   pool.replaceSnapshot(generation, 2, '😀é'); assert.equal(pool.borrowSnapshot(generation)!.utf8Bytes, 6);

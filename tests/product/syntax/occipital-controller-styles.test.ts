@@ -16,6 +16,7 @@ import type { ConcreteStyle } from '../../../src/appearance/style-materializatio
 import type { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import { semanticDescriptor } from '../../fixtures/semantic-provider.ts';
 import type { DiagnosticSink } from '../../../src/diagnostics.ts';
+import { ContextArena } from '../../../src/highlighting/storage/context-arena.ts';
 import { SemanticRanges } from '../../../src/highlighting/storage/semantic-ranges.ts';
 import { awaitFixture } from '../../fixtures/await-fixture.ts';
 
@@ -84,6 +85,11 @@ async function cleanup(owner: SourceExecution, peer: Peer) {
   await settled();
   assert.equal(owner.stats().globalUnsettledJobs, 0);
 }
+function styleArena(owner: SourceExecution): ContextArena {
+  const arena: unknown = Reflect.get(owner.displayReader, 'contexts');
+  assert.ok(arena instanceof ContextArena);
+  return arena;
+}
 function color(owner: SourceExecution, key = 'source') {
   const result: number[] = [];
   owner.displayBasis(key)?.visit((_text, ranges) => ranges((_from, _to, style) => {
@@ -122,6 +128,9 @@ test('controller styles: palette A B A and local Pi rebinding reuse one palette-
   const peer = new Peer(), owner = new SourceExecution(peer);
   try {
     owner.setStyleSelection(owned()); owner.observe(demand()); owner.flush(); peer.source(0, 'echo one\n'); await settled();
+    assert.equal(owner.status('source')?.acknowledgedVersion, 1);
+    assert.equal(peer.calls[1]?.op, 'styles.resolve', 'STYLE receives a context from the acknowledged SOURCE result');
+    assert.deepEqual(peer.calls[1]?.contexts, [[0, 1]]);
     peer.styleBinding(1); await settled(); assert.deepEqual(color(owner), [1]);
     owner.setStyleSelection(owned(2, 1)); await settled(); assert.deepEqual(color(owner), [2]);
     owner.setStyleSelection(owned()); await settled(); assert.deepEqual(color(owner), [1]);
@@ -664,15 +673,15 @@ test('controller styles review R1: failed old V1 cannot poison a newer V2 style 
 });
 
 test('controller styles review R2: actual expression loss invalidates positive readiness even with palettes retained', async () => {
-  const peer = new Peer(), owner = new SourceExecution(peer), data = (owner as unknown as { pool: SemanticRetentionPool }).pool;
+  const peer = new Peer(), owner = new SourceExecution(peer), arena = styleArena(owner);
   try {
     owner.setStyleSelection(owned()); owner.observe(demand()); owner.flush(); peer.source(0, 'echo one\n'); await settled(); peer.style(1, 11); await settled();
     owner.setStyleSelection(owned(2)); await settled(); peer.style(2, 22); await settled();
-    const beforeRevision = data.arena.styleInvalidationRevision;
-    data.arena.clearStyles('f'.repeat(64)); assert.equal(data.arena.styleInvalidationRevision, beforeRevision, 'empty cleanup does not invalidate evidence');
+    const beforeRevision = arena.styleInvalidationRevision;
+    arena.clearStyles('f'.repeat(64)); assert.equal(arena.styleInvalidationRevision, beforeRevision, 'empty cleanup does not invalidate evidence');
     owner.observe(demand('held-a')); owner.observe(demand('held-b')); owner.flush();
-    data.arena.clearStyles(fingerprintRules(owned().definition));
-    assert.equal(data.arena.styleInvalidationRevision, beforeRevision + 1);
+    arena.clearStyles(fingerprintRules(owned().definition));
+    assert.equal(arena.styleInvalidationRevision, beforeRevision + 1);
     const before = owner.stats(); owner.setStyleSelection(owned()); await settled();
     assert.equal(owner.stats().styleContextVisits, before.styleContextVisits); assert.equal(owner.stats().stylePreparations, before.stylePreparations);
     assert.deepEqual(color(owner), [2], 'retained ready expressions keep the selected local binding after reusable copies are lost');
@@ -1354,7 +1363,7 @@ for (const phase of ['expressions', 'cache'] as const) {
   test(`controller styles: real pressure receipt revokes held capture during ${phase} funding without stale publication`, async () => {
     const peer = new Peer(), owner = new SourceExecution(peer);
     const data = (owner as unknown as { pool: SemanticRetentionPool }).pool;
-    const install = data.arena.installStyles, reserve = data.reserve, budgetReserve = DataBudget.prototype.reserve;
+    const arena = styleArena(owner), install = arena.installStyles, reserve = data.reserve, budgetReserve = DataBudget.prototype.reserve;
     let pressure: DataGrant | undefined;
     let armed = false, withdrawals = 0, capturedAtWithdrawal = -1, capturedAfterReceipt = -1;
     const fillAvailable = () => {
@@ -1385,7 +1394,7 @@ for (const phase of ['expressions', 'cache'] as const) {
         }
         return result;
       };
-      data.arena.installStyles = function (vocabulary, rules, refs, expressions, indices, funding) {
+      arena.installStyles = function (vocabulary, rules, refs, expressions, indices, funding) {
         const funded = (bytes: number) => {
           if (phase === 'expressions') { fillAvailable(); armed = true; }
           const accepted = funding(bytes);
@@ -1415,7 +1424,7 @@ for (const phase of ['expressions', 'cache'] as const) {
       assert.equal(peer.calls.length, 3); assert.equal(owner.displayBasis('target'), undefined);
       assert.equal(owner.stats().stylePreparations, complete.stylePreparations);
     } finally {
-      pressure?.close(); data.reserve = reserve; data.arena.installStyles = install; DataBudget.prototype.reserve = budgetReserve;
+      pressure?.close(); data.reserve = reserve; arena.installStyles = install; DataBudget.prototype.reserve = budgetReserve;
       await cleanup(owner, peer);
     }
     assert.equal(owner.stats().retention.retainedBytes, 0); assert.equal(data.budget.stats().outstandingPeakBytes, 0);
