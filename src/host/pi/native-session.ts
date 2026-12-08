@@ -14,7 +14,7 @@ interface SessionPorts {
     remove(owner: object): void;
     pause(owner: object): void;
   };
-  user: Omit<UserComponentPorts, 'active' | 'fail' | 'decision'>;
+  user: Omit<UserComponentPorts, 'active' | 'fail' | 'decision' | 'theme'>;
   queued: {
     forget(owner: object): void;
     project(messages: readonly QueuedMessage<object>[], width: number, height: number,
@@ -55,7 +55,6 @@ export class NativeSession {
   private readonly editor: NativeEditor;
   readonly fields = toolFields;
   readonly tool: ToolFacts;
-  readonly user: Pick<UserComponents, 'text' | 'padding' | 'markdown' | 'markdownTheme' | 'transformers'>;
   private readonly originalAdd = Container.prototype.addChild;
   private readonly originalRender = Object.getOwnPropertyDescriptor(Container.prototype, 'render')! as Omit<PropertyDescriptor, 'value'> & { value: Container['render'] };
   private readonly originalClear = Container.prototype.clear;
@@ -75,9 +74,8 @@ export class NativeSession {
     this.tui = root as NativeTui;
     this.tools = new ToolComponents({ ...ports.tool, fail: message => this.fail(message) });
     this.tool = this.tools;
-    this.users = new UserComponents({ ...ports.user, active: () => this.live, fail: message => this.fail(message),
+    this.users = new UserComponents({ ...ports.user, theme: ports.theme, active: () => this.live, fail: message => this.fail(message),
       decision: (owner, width, rows) => ports.decision(owner, 'user', 'Native Markdown rows projected by user-card policy; inner fallback cause is unknown', width, rows) });
-    this.user = this.users;
     const owner = this;
     this.add = function (this: Container, child: Component) {
       owner.originalAdd.call(this, child);

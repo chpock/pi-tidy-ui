@@ -144,11 +144,9 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     },
     user: {
       forget: node => userPresenter.forget(node),
-      layout: (node, width, render) => {
-        const theme = getTheme(), padding = options.outputPad ? outputPadding() : native.user.padding(node);
-        return userPresenter.layout(node, width, theme, padding, native.user.text(node), native.user.padding(node),
-          native.user.markdown(node), native.user.markdownTheme(node), native.user.transformers(node), render);
-      },
+      outputPaddingOverride: () => options.outputPad ? outputPadding() : undefined,
+      layout: (node, width, theme, padding, text, nativePadding, markdown, markdownTheme, transformers, render) =>
+        userPresenter.layout(node, width, theme, padding, text, nativePadding, markdown, markdownTheme, transformers, render),
       present: (node, width, rows) => toolView.presentUser(node, width, rows),
     },
     queued: {

@@ -1,6 +1,7 @@
 import { Container, Markdown } from '@earendil-works/pi-tui';
 import type { UserMessageComponent } from '@earendil-works/pi-coding-agent';
 import type { NativeUserRender, UserPresentationLayout } from '../../presentation/user-presenter.ts';
+import type { CardTheme } from '../../card-theme.ts';
 
 export type UserRows = ReturnType<UserMessageComponent['render']>;
 type UserRender = NativeUserRender<object, UserRows>;
@@ -18,7 +19,10 @@ export interface UserComponentPorts {
   active(): boolean;
   fail(message: string): void;
   forget(owner: object): void;
-  layout(owner: object, width: number, native: UserRender): UserPresentationLayout<UserRows>;
+  theme(): CardTheme;
+  outputPaddingOverride(): number | undefined;
+  layout(owner: object, width: number, theme: CardTheme, padding: number, text: string, nativePadding: number,
+    markdown: object | undefined, markdownTheme: object, transformers: unknown[], native: UserRender): UserPresentationLayout<UserRows>;
   present(owner: object, width: number, rows: UserRows): UserRows;
   decision(owner: object, width: number, rows: number): void;
 }
@@ -52,15 +56,16 @@ export class UserComponents {
     this.patchPrototype(Object.getPrototypeOf(owner) as object);
   }
 
-  text(owner: object): string { return (owner as UserNode).text; }
-  padding(owner: object): number { return (owner as UserNode).outputPad; }
-  markdown(owner: object): object | undefined { return (owner as UserNode).children[0]; }
-  markdownTheme(owner: object): object { return (owner as UserNode).markdownTheme; }
-  transformers(owner: object): unknown[] { return (owner as UserNode).markdownTransformers; }
+  private layout(node: UserNode, width: number, render: UserRender): UserPresentationLayout<UserRows> {
+    const { theme } = this.ports;
+    const currentTheme = theme(), padding = this.ports.outputPaddingOverride() ?? node.outputPad;
+    return this.ports.layout(node, width, currentTheme, padding, node.text, node.outputPad,
+      node.children[0], node.markdownTheme, node.markdownTransformers, render);
+  }
 
   borrowedRows(owner: object, width: number): UserRows | undefined {
     const render = this.isUser(owner) ? this.patches.get(Object.getPrototypeOf(owner))?.render.value as UserRender | undefined : undefined;
-    return render ? this.ports.layout(owner, width, render).rows : undefined;
+    return render ? this.layout(owner as UserNode, width, render).rows : undefined;
   }
 
   // No installer instance is in the lexical scope retained by these wrappers.
@@ -77,7 +82,7 @@ export class UserComponents {
       if (width < 1) return [];
       try {
         if (!owner.compatible(this as UserNode)) throw new Error('User-message component contract changed');
-        const rows = ports.layout(this, width, originalRender).rows;
+        const rows = owner.layout(this as UserNode, width, originalRender).rows;
         ports.decision(this, width, rows.length);
         return ports.present(this, width, rows);
       } catch {
