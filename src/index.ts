@@ -481,7 +481,7 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
       syntax = new SyntaxRuntime({ ...(options.syntax ? options.syntax(ctx) : createSyntaxOptions(ctx, undefined, diagnostics.sink)),
         initialTheme: preferences.themeInput(), onActivationChanged: theme.onActivationChanged, onDisposed: theme.onDisposed,
         diagnostic: diagnostics.sink, enabled: preferences.nativeHighlightingEnabled,
-        enabledChanged: value => preferences.acceptNativePreference(value), notify: syntaxNotice(new WeakRef(syntaxContext)) });
+        notify: syntaxNotice(new WeakRef(syntaxContext)) });
       theme.bind(syntax); syntaxTheme = theme;
     }
     return syntax;

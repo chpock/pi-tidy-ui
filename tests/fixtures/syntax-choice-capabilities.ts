@@ -7,4 +7,6 @@ export function syntaxChoiceCapabilities(client: SyntaxClientOptions, runtime: S
   void client.settings;
   // @ts-expect-error Runtime syntax options must not expose the persistence capability either.
   void runtime.settings;
+  // @ts-expect-error Requested enablement flows from preferences to the runtime, not back.
+  void runtime.enabledChanged;
 }

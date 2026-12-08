@@ -69,7 +69,6 @@ export class ApplicationPreferences {
   get terminalColorsEnabled(): boolean { return this.colors; }
   get nativeHighlightingEnabled(): boolean { return this.native; }
   get selectedTheme(): ThemePreference { return copyThemePreference(this.selected); }
-  acceptNativePreference(value: boolean): void { this.native = value; }
 
   ready(): Promise<void> { return this.readyPromise ??= this.load(); }
   /** Application wiring starts the read; data clients only receive its decided value or producer. */

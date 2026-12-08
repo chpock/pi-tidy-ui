@@ -12,7 +12,12 @@ The client's `cardSource`, `sourceWork`, `sourceLifecycle`, `sourcePump` and `so
 
 Attachment supplies that missing condition. `SyntaxRuntime.attach` stores a weak reference to the presentation and schedules a microtask. The microtask checks the live presentation again before enabling the client and starting it. If the presentation disappeared or became inactive between attachment and delivery, startup does not proceed. Application preference readiness precedes menu actions. The runtime's `prepareThemes` can await already-supplied choice data, but cannot read settings or bypass this attachment check.
 
-`ApplicationPreferences` owns initial settings reads, confirmed intent, watch publication and write/cancellation policy. Application wiring supplies `initialTheme` as a decided choice or the actual already-started choice Promise; neither syntax options, runtime nor client receives the settings store or a save callback. `SyntaxClient.start` joins preparation of that input with broker startup. Native source admission remains disabled while supplied choice data is pending; accepting it does not establish that a compatible provider exists. Cards observe both conditions through cached metadata, without constructing source demands. The ordinary extension factory awaits its single initial read before constructing the native client, so that path supplies a decided value without another I/O gap.
+`ApplicationPreferences` owns initial settings reads, confirmed intent, watch publication and write/cancellation policy.
+It records requested native highlighting before applying it to the current runtime.
+The runtime does not write that request back.
+The client still reports changes to its own enablement and reports disposal so the preference owner can cancel pending theme saves.
+Application wiring supplies `initialTheme` as a decided choice or the actual already-started choice Promise; neither syntax options, runtime nor client receives the settings store or a save callback.
+`SyntaxClient.start` joins preparation of that input with broker startup. Native source admission remains disabled while supplied choice data is pending; accepting it does not establish that a compatible provider exists. Cards observe both conditions through cached metadata, without constructing source demands. The ordinary extension factory awaits its single initial read before constructing the native client, so that path supplies a decided value without another I/O gap.
 
 Each weak callback into `SyntaxClient` can access only the operation it needs.
 For provider retirement and confirmed owned-helper exit, the callback first dereferences the client, not the source execution owner.

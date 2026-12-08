@@ -7,6 +7,12 @@ been reconstructed.
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Remove the `enabledChanged` option from `SyntaxRuntimeOptions`.
+  Omit it from custom SDK options; the extension entry already ignored caller-supplied callbacks.
+  Pi's settings and highlighting behavior are unchanged.
+
 ### Fixed
 
 - Do not show an extra blank row after the final newline in expanded Read

@@ -17,7 +17,6 @@ interface Presentation {
 }
 export interface SyntaxRuntimeOptions extends Omit<SyntaxClientOptions, 'onChange' | 'onSourceChange'> {
   enabled?: boolean;
-  enabledChanged?: (enabled: boolean) => void;
 }
 // Retained client callbacks cannot keep their presentation/runtime installer alive.
 function metadataNotice(owner: WeakRef<SyntaxRuntime>) { return () => owner.deref()?.metadataChanged(); }
@@ -92,7 +91,7 @@ export class SyntaxRuntime {
     if (this.disposed) return Promise.resolve();
     const withdraw = this.enabled && !enabled;
     if (this.enabled !== enabled) {
-      this.enabled = enabled; ++this.epoch; this.options.enabledChanged?.(enabled);
+      this.enabled = enabled; ++this.epoch;
     }
     const operation = this.client.setEnabled(enabled && this.presentation?.deref()?.active === true);
     // Deliver explicit withdrawal after source retirement, before a following On can hide it.

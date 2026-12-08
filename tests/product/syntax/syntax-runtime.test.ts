@@ -74,7 +74,7 @@ function assertSourceOwner(runtime: SyntaxRuntime, owner: SourceExecution) {
   }
 }
 function fixture(enabled = true, inputStore?: Store) {
-  const store = inputStore ?? new Store(), peers: Peer[] = [], errors: string[] = [], changes: boolean[] = [];
+  const store = inputStore ?? new Store(), peers: Peer[] = [], errors: string[] = [];
   const preferences = new ApplicationPreferences(store, { appearanceEnabled: true, loggingEnabled: true });
   const themeScope = preferences.openThemeScope();
   let shared = 0, owned = 0;
@@ -83,9 +83,9 @@ function fixture(enabled = true, inputStore?: Store) {
     onActivationChanged: themeScope.onActivationChanged, onDisposed: themeScope.onDisposed,
     provider: { tryShared: async () => { shared++; const peer = new Peer(); peers.push(peer); return peer; },
       acquireOwned: async () => { owned++; throw Error('unexpected owned startup'); } },
-    notify: message => errors.push(message), enabled, enabledChanged: value => changes.push(value) });
+    notify: message => errors.push(message), enabled });
   themeScope.bind(runtime);
-  const f = { runtime, preferences, themeScope, sources: runtime.sourceWork as SourceExecution, store, peers, errors, changes, shared: () => shared, owned: () => owned };
+  const f = { runtime, preferences, themeScope, sources: runtime.sourceWork as SourceExecution, store, peers, errors, shared: () => shared, owned: () => owned };
   runtimes.add(runtime);
   assert.equal(f.sources instanceof SourceExecution, true, 'consumer views expose the actual execution owner');
   assertSourceOwner(runtime, f.sources); return f;
@@ -122,7 +122,7 @@ test('runtime construction and warm metadata/palette inspection do not restore s
   for (let i = 0; i < 20; i++) { f.runtime.snapshot(); assert.equal(f.runtime.palette(theme), stamp); }
   await settled();
   assert.equal(f.store.loads, 0); assert.equal(f.shared(), 0); assert.equal(f.owned(), 0);
-  assert.deepEqual(f.changes, []); assert.equal(f.runtime.snapshot().enabled, true);
+  assert.equal(f.runtime.snapshot().enabled, true);
   assert.notEqual(f.runtime.palette({ colors: {} }), stamp); assert.equal(f.store.writes.length, 0);
 });
 
@@ -161,10 +161,10 @@ test('native off/on preserves the client lifetime but a retained old source veto
   await f.runtime.setEnabled(false); await settled();
   assertSourceOwner(f.runtime, sources); assert.equal(f.runtime.snapshot().enabled, false);
   assert.equal(f.sources.workStatus('one').fallbackEligible, false);
-  assert.deepEqual(f.changes, [false]); assert.equal(f.store.writes.length, 0);
+  assert.equal(f.store.writes.length, 0);
   await f.runtime.setEnabled(true); await settled();
   assertSourceOwner(f.runtime, sources); assert.equal(f.runtime.snapshot().provider.initialShared, initial);
-  assert.equal(f.shared(), 2); assert.deepEqual(f.changes, [false, true]);
+  assert.equal(f.shared(), 2); assert.equal(f.runtime.snapshot().enabled, true);
   f.peers[0]!.answer(1); await settled();
 });
 
@@ -173,7 +173,7 @@ test('master-off menu status and native enable never start a provider without an
   await f.preferences.ready(); await f.runtime.prepareThemes(); await f.runtime.setEnabled(true); await settled();
   assert.equal(f.runtime.snapshot().enabled, true); assert.equal(f.runtime.snapshot().provider.availability, 'disabled');
   assert.equal(f.store.loads, 1); assert.equal(f.shared(), 0); assert.equal(f.owned(), 0);
-  assert.deepEqual(f.changes, [true]); assert.equal(f.store.writes.length, 0);
+  assert.equal(f.store.writes.length, 0);
   f.runtime.attach(presentation()); await settled(); assert.equal(f.shared(), 1);
 });
 
@@ -439,5 +439,5 @@ test('runtime intentional suspend recovers outstanding source without destroying
   assert.equal(f.peers[1]!.calls.length, before);
   assert.deepEqual(f.peers[2]!.calls.map(c => c.request.op), ['describe'], 'idle return reconnects without reparsing complete source');
   assertSourceOwner(f.runtime, sources); assert.equal(sources.status(initial.key)?.exact, true);
-  assert.deepEqual(f.changes, []); assert.equal(f.store.writes.length, 0);
+  assert.equal(f.runtime.snapshot().enabled, true); assert.equal(f.store.writes.length, 0);
 });
