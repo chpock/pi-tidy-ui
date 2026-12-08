@@ -279,13 +279,14 @@ export class PiFallbackCoordinator implements PiFallbackPort {
       try { lines = ticket.text!.length ? classify(ticket.text!, { language, path }) : []; }
       catch { return this.authority.isActive() ? failed('threw') : { outcome: 'stale' }; }
       if (!this.authority.isActive()) return { outcome: 'stale' };
-      const bytes = ansiBytes(lines, ticket.budget.limit);
+      const budget = this.pool.budget;
+      const bytes = ansiBytes(lines, budget.limit);
       if (bytes === undefined) return failed('invalid_rows');
       const grant = reserve(bytes);
       if (!grant) return denied();
       try { ansi = grant.consume(bytes); } finally { grant.close(); }
       const styled = { value: false };
-      const prepared = preparePiFlat(ticket.text!, classificationRows(lines, styled), neutral, ticket.budget, reserve);
+      const prepared = preparePiFlat(ticket.text!, classificationRows(lines, styled), neutral, budget, reserve);
       if (prepared.outcome !== 'ready') return prepared.outcome === 'invalid' ? failed('invalid_rows') : denied();
       candidate = prepared.projection;
       staged = candidate.stage(reserve);

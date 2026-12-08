@@ -470,8 +470,8 @@ export class SemanticRetentionPool {
     return source?.version === version ? source : undefined;
   }
   acceptsPiPreparation(ticket: PiPreparation): boolean {
-    const source = PiPreparation.read(ticket, this.#piOwner);
-    return !!source && ticket.budget === this.budget && source === this.#piSource(ticket.generation, ticket.version);
+    const source = PiPreparation.read(ticket, this.#piOwner, this.budget);
+    return !!source && source === this.#piSource(ticket.generation, ticket.version);
   }
   /** Consumes on every outcome; old and candidate payloads remain funded until commit. */
   adoptPiFlat(ticket: PiPreparation, exactText: string, staged: StagedPiProjection, released: SemanticRelease[] = []): SemanticAdmission & { refused?: true } {

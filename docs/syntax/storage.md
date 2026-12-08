@@ -48,7 +48,17 @@ Three checks in STYLE preparation use a narrow read: choosing the vocabulary for
 
 Ready publication owns its own snapshot reference. Parser progress can therefore replace the basis without silently changing the text against which existing paint was prepared. Keeping that display is not a claim that current demand has been parsed.
 
-The same principle applies to Pi fallback. `PiFallbackCoordinator` in `src/highlighting/pi-fallback.ts` owns the keyed Pi source records and the funded classification-to-adoption transaction, but uses the root's existing `SemanticRetentionPool`, accounting and generation/notice callbacks. Its flat payload belongs to a source snapshot and projection revision. `PiPreparation` in `src/highlighting/storage/pi-projection.ts` pins the root-branded snapshot and its existing 128-byte ticket charge without retaining the pool or source owner. The per-entry `PiProjectionHolder` in the retention pool owns the adopted flat payload and funded bridge-header charge; its synchronous visits retain that charge through callback unwind even if removal or replacement disposes the entry. At snapshot transitions the root supplies the surviving basis/latest versions; the holder releases a projection only when its version matches neither. There is no second pool, budget, source owner or classifier-ANSI cache.
+The same principle applies to Pi fallback.
+`PiFallbackCoordinator` in `src/highlighting/pi-fallback.ts` owns the keyed Pi source records and the funded classification-to-adoption transaction, but uses the root's existing `SemanticRetentionPool`, accounting and generation/notice callbacks.
+The coordinator uses the pool budget both to bound ANSI inspection and to validate conversion funding.
+`PiPreparation` in `src/highlighting/storage/pi-projection.ts` pins the root-branded snapshot and its 128-byte ticket charge without retaining the pool or source owner or giving its holder access to the budget.
+The pool accepts the ticket only for the exact current snapshot, its own root identity and a live ticket charge from its budget.
+
+The flat payload belongs to a source snapshot and projection revision.
+The per-entry `PiProjectionHolder` in the retention pool owns the adopted flat payload and funded bridge-header charge.
+Its synchronous visits retain that charge through callback unwind even if removal or replacement disposes the entry.
+At snapshot transitions the root supplies the surviving basis/latest versions; the holder releases a projection only when its version matches neither.
+There is no second pool, budget, source owner or classifier-ANSI cache.
 
 ## Committed blocks and the provisional tail
 

@@ -4,6 +4,7 @@ import { afterEach, test } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import type { ProviderSnapshot } from '../../../src/occipital/provider.ts';
+import { OCCIPITAL_LIMITS } from '../../../src/occipital/limits.ts';
 import { RequestFailure } from '../../../src/occipital/request-failure.ts';
 import { DataBudget } from '../../../src/resources/data-budget.ts';
 import { preparePiFlat } from '../../../src/highlighting/pi-flat.ts';
@@ -704,7 +705,8 @@ test('syntax work Pi neutral preserves real default/index/RGB fonts, resets and 
 });
 
 test('syntax work preparation pins exact text through classifier removal and releases on unwind', () => {
-  const { client, sources } = fixture(), d = demand('old');
+  const budget = new DataBudget(OCCIPITAL_LIMITS.retainedBytes);
+  const { client, sources } = fixture(false, { retention: { budget } }), d = demand('old');
   assert.equal(sources.observe(d), true);
   const emptyBytes = sources.stats().retention.retainedBytes; let pinnedBytes = 0, pinnedText: string | undefined;
   const prepare = sources.pi.piPreparation.bind(sources.pi);
@@ -713,13 +715,13 @@ test('syntax work preparation pins exact text through classifier removal and rel
   assert.equal(requestSyntax(client, d, text => {
     assert.equal(held?.text, text); assert.ok(held);
     sources.pi.remove(d.key);
-    pinnedText = held.text; pinnedBytes = held.budget.stats().retainedBytes;
-    assert.equal(held.budget.reserve(held.budget.limit), undefined);
+    pinnedText = held.text; pinnedBytes = budget.stats().retainedBytes;
+    assert.equal(budget.reserve(budget.limit), undefined);
     return ['old'];
   }).outcome, 'stale');
   assert.equal(pinnedText, 'old'); assert.equal(pinnedBytes - emptyBytes, 166);
-  assert.equal(held?.text, undefined); assert.equal(held?.budget.stats().retainedBytes, emptyBytes);
-  assert.equal(held?.budget.stats().outstandingPeakBytes, 0);
+  assert.equal(held?.text, undefined); assert.equal(sources.stats().retention.retainedBytes, emptyBytes);
+  assert.equal(sources.stats().retention.outstandingPeakBytes, 0);
 });
 
 test('syntax work palette reentrancy cannot publish old converted data or mark a replacement failure', () => {
@@ -739,11 +741,11 @@ test('syntax work inspected ANSI is funded throughout conversion and staging rec
   const prepare = sources.pi.piPreparation.bind(sources.pi), reserve = sources.pi.reservePiData.bind(sources.pi);
   let held: ReturnType<typeof sources.pi.piPreparation>, baseline = 0, fundedReads = 0, stages = 0;
   const line = '\x1b[31mx', ansiBytes = 64 + 40 + line.length * 2;
-  sources.pi.piPreparation = (...args) => { held = prepare(...args); baseline = held!.budget.stats().retainedBytes; return held; };
+  sources.pi.piPreparation = (...args) => { held = prepare(...args); baseline = sources.stats().retention.retainedBytes; return held; };
   const peaks: number[] = [];
   sources.pi.reservePiData = (ticket, bytes) => {
     assert.equal(ticket, held); peaks.push(bytes);
-    if (peaks.length > 1) assert.ok(ticket.budget.stats().retainedBytes >= baseline + ansiBytes);
+    if (peaks.length > 1) assert.ok(sources.stats().retention.retainedBytes >= baseline + ansiBytes);
     return reserve(ticket, bytes);
   };
   const budget = new DataBudget(10000), probe = preparePiFlat('', () => true, neutral, budget);
@@ -752,7 +754,7 @@ test('syntax work inspected ANSI is funded throughout conversion and staging rec
   prototype.stage = function(hook: unknown) { stages++; assert.equal(typeof hook, 'function'); return stage.call(this, hook); };
   try {
     const rows = new Proxy([line], { get(target, property, receiver) {
-      if (property === '0' && peaks.length) { fundedReads++; assert.ok(held!.budget.stats().retainedBytes >= baseline + ansiBytes); }
+      if (property === '0' && peaks.length) { fundedReads++; assert.ok(sources.stats().retention.retainedBytes >= baseline + ansiBytes); }
       return Reflect.get(target, property, receiver);
     } });
     assert.equal(requestSyntax(client, d, () => rows).outcome, 'pi');
@@ -770,7 +772,7 @@ for (const point of ['conversion', 'staging', 'adoption'] as const) {
     const emptyBytes = sources.stats().retention.retainedBytes;
     const prepare = sources.pi.piPreparation.bind(sources.pi), reserve = sources.pi.reservePiData.bind(sources.pi);
     let held: ReturnType<typeof sources.pi.piPreparation>, baseline = 0, reservations = 0;
-    sources.pi.piPreparation = (...args) => { held = prepare(...args); baseline = held!.budget.stats().retainedBytes; return held; };
+    sources.pi.piPreparation = (...args) => { held = prepare(...args); baseline = sources.stats().retention.retainedBytes; return held; };
     sources.pi.reservePiData = (ticket, bytes) => {
       if (point === 'conversion' && ++reservations === 2) throw new Error('conversion');
       return reserve(ticket, bytes);
@@ -785,10 +787,44 @@ for (const point of ['conversion', 'staging', 'adoption'] as const) {
     finally { prototype.stage = stage; probe.projection.dispose(); }
     assert.equal(abandoned?.isValid, point === 'staging' ? false : undefined);
     assert.equal(held?.text, undefined);
-    assert.equal(held?.budget.stats().outstandingPeakBytes, 0);
-    assert.equal(held?.budget.stats().retainedBytes, baseline - 128);
+    assert.equal(sources.stats().retention.outstandingPeakBytes, 0);
+    assert.equal(sources.stats().retention.retainedBytes, baseline - 128);
     sources.pi.remove(d.key);
-    assert.equal(held?.budget.stats().retainedBytes, emptyBytes);
+    assert.equal(sources.stats().retention.retainedBytes, emptyBytes);
+  });
+}
+
+
+for (const point of ['conversion', 'staging'] as const) {
+  test(`syntax work returns a foreign ${point} grant and preserves the published Pi fallback`, () => {
+    const budget = new DataBudget(OCCIPITAL_LIMITS.retainedBytes), foreign = new DataBudget(budget.limit);
+    const { client, sources } = fixture(false, { retention: { budget } }), d = demand();
+    assert.equal(requestSyntax(client, d, highlight).outcome, 'pi');
+    const old = resolveSyntax(sources, sources.pi, d).pi; assert.ok(old);
+    const oldSpans = piSpans(old); assert.ok(oldSpans?.length);
+    const probe = preparePiFlat('', () => true, neutral, budget); assert.ok(probe.outcome === 'ready');
+    const prototype: Pick<typeof probe.projection, 'stage'> = Object.getPrototypeOf(probe.projection), stage = prototype.stage;
+    probe.projection.dispose();
+    const reserve = sources.pi.reservePiData, before = budget.stats(), beforeForeign = foreign.stats();
+    let calls = 0, foreignGrants = 0, staging = false;
+    if (point === 'staging') prototype.stage = function (...args) {
+      staging = true;
+      try { return stage.apply(this, args); } finally { staging = false; }
+    };
+    sources.pi.reservePiData = (ticket, bytes) => {
+      if (point === 'conversion' ? ++calls === 2 : staging) {
+        const grant = foreign.reserve(bytes); assert.ok(grant); foreignGrants++; return grant;
+      }
+      return reserve.call(sources.pi, ticket, bytes);
+    };
+    try { assert.throws(() => requestSyntax(client, { ...d, palette: 2 }, highlight), /foreign Pi data grant/); }
+    finally { prototype.stage = stage; sources.pi.reservePiData = reserve; }
+    assert.equal(foreignGrants, 1);
+    assert.deepEqual(budget.stats(), before); assert.deepEqual(foreign.stats(), beforeForeign);
+    const retained = resolveSyntax(sources, sources.pi, d).pi;
+    assert.equal(retained?.revision, old.revision);
+    assert.deepEqual(piSpans(retained), oldSpans);
+    assert.equal(resolveSyntax(sources, sources.pi, { ...d, palette: 2 }).pi, undefined);
   });
 }
 
@@ -799,10 +835,10 @@ test('syntax work inspected ANSI refusal preserves an older ready palette withou
   const old = resolveSyntax(sources, sources.pi, d).pi; assert.ok(old);
   const reserve = sources.pi.reservePiData.bind(sources.pi); const peaks: number[] = []; let calls = 0;
   sources.pi.reservePiData = (ticket, bytes) => { peaks.push(bytes); return reserve(ticket, bytes); };
-  const next = { ...d, palette: 2 };
-  const oversized = () => { calls++; return ['\x1b[31m'.repeat(800) + 'x']; };
+  const next = { ...d, palette: 2 }, first = '\x1b[31m'.repeat(800) + 'x';
+  const oversized = () => { calls++; return [first, 'another row']; };
   assert.equal(requestSyntax(client, next, oversized).outcome, 'refused');
-  assert.equal(peaks.length, 1); assert.ok(peaks[0]! > 5000);
+  assert.deepEqual(peaks, [64 + 2 * 40 + first.length * 2], 'stop accounting for ANSI rows once the actual pool limit is exceeded');
   const before = sources.stats();
   for (let i = 0; i < 30; i++) assert.equal(requestSyntax(client, next, oversized).outcome, 'refused');
   assert.deepEqual(sources.stats(), before); assert.equal(calls, 1); assert.equal(peaks.length, 1);
@@ -818,13 +854,13 @@ test('syntax work source retirement during a conversion reservation abandons all
   let held: ReturnType<typeof sources.pi.piPreparation>, calls = 0, pinnedBytes = 0;
   sources.pi.piPreparation = (...args) => held = prepare(...args);
   sources.pi.reservePiData = (ticket, bytes) => {
-    if (++calls === 2) { sources.pi.remove(d.key); pinnedBytes = ticket.budget.stats().retainedBytes; }
+    if (++calls === 2) { sources.pi.remove(d.key); pinnedBytes = sources.stats().retention.retainedBytes; }
     return reserve(ticket, bytes);
   };
   assert.equal(requestSyntax(client, d, highlight).outcome, 'stale');
   assert.equal(calls, 2); assert.ok(pinnedBytes > emptyBytes + 164, 'source ticket and inspected ANSI coexist during callback');
-  assert.equal(held?.text, undefined); assert.equal(held?.budget.stats().retainedBytes, emptyBytes);
-  assert.equal(held?.budget.stats().outstandingPeakBytes, 0); assert.equal(resolveSyntax(sources, sources.pi, d).pi, undefined);
+  assert.equal(held?.text, undefined); assert.equal(sources.stats().retention.retainedBytes, emptyBytes);
+  assert.equal(sources.stats().retention.outstandingPeakBytes, 0); assert.equal(resolveSyntax(sources, sources.pi, d).pi, undefined);
 });
 
 

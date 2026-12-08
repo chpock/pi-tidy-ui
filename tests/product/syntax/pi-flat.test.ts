@@ -122,6 +122,24 @@ test('Pi flat: every denied allocation leaves old state intact and invalidated b
   console.log(JSON.stringify({ piFlatDenials: calls }));
 });
 
+test('Pi flat: foreign conversion and staging grants are returned without changing retained data', async () => {
+  const { preparePiFlat } = await adapter();
+  const budget = new DataBudget(100_000), foreign = new DataBudget(budget.limit);
+  const old = preparePiFlat('ab', rows(['a\x1b[31mb']), neutral, budget);
+  assert.equal(old.outcome, 'ready'); if (old.outcome !== 'ready') return;
+  const expected = ranges(old.projection), before = budget.stats(), beforeForeign = foreign.stats();
+  const reserveForeign = (bytes: number) => foreign.reserve(bytes);
+  try {
+    assert.throws(() => preparePiFlat('x', () => assert.fail('foreign funding cannot visit rows'), neutral, budget, reserveForeign), /foreign Pi data grant/);
+    assert.deepEqual(foreign.stats(), beforeForeign);
+    assert.throws(() => old.projection.stage(reserveForeign), /foreign Pi data grant/);
+    assert.deepEqual(foreign.stats(), beforeForeign);
+    assert.deepEqual(budget.stats(), before);
+    assert.deepEqual(ranges(old.projection), expected);
+  } finally { old.projection.dispose(); }
+  assert.equal(budget.stats().retainedBytes, 0);
+});
+
 test('Pi flat: actual public highlight output feeds the common painter across widths without ANSI or glyph replay', async () => {
   const { preparePiFlat } = await adapter(), budget = new DataBudget(1_000_000);
   initTheme('system', false);

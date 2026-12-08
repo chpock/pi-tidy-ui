@@ -29,20 +29,20 @@ export class PiPreparation {
   readonly generation: number;
   readonly version: number;
   readonly palette: number;
-  readonly budget: DataBudget;
   readonly #owner: object;
   #snapshot?: AccountedSnapshot;
   #charge?: DataCharge;
 
   constructor(owner: object, generation: number, palette: number, source: AccountedSnapshot, charge: DataCharge) {
     this.#owner = owner; this.generation = generation; this.version = source.version; this.palette = palette;
-    this.budget = charge.budget; this.#snapshot = source; this.#charge = charge; Object.freeze(this);
+    this.#snapshot = source; this.#charge = charge; Object.freeze(this);
   }
   get text(): string | undefined { return this.#snapshot?.text; }
   get sourceBytes(): number | undefined { return this.#snapshot?.utf8Bytes; }
   release(): void { this.#snapshot?.release(); this.#snapshot = undefined; this.#charge?.release(); this.#charge = undefined; }
-  static read(value: PiPreparation, owner: object): AccountedSnapshot | undefined {
-    return value instanceof PiPreparation && #owner in value && value.#owner === owner ? value.#snapshot : undefined;
+  static read(value: PiPreparation, owner: object, budget: DataBudget): AccountedSnapshot | undefined {
+    return value instanceof PiPreparation && #owner in value && value.#owner === owner && value.#charge?.budget === budget
+      ? value.#snapshot : undefined;
   }
 }
 

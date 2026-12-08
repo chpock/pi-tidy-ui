@@ -5,6 +5,8 @@ import { afterEach, test } from 'node:test';
 import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import type { ProviderSnapshot } from '../../../src/occipital/provider.ts';
+import { OCCIPITAL_LIMITS } from '../../../src/occipital/limits.ts';
+import { DataBudget } from '../../../src/resources/data-budget.ts';
 
 class Unavailable {
   calls = 0;
@@ -18,8 +20,10 @@ class Unavailable {
 }
 const owners = new Set<SourceExecution>();
 function fixture(options: ConstructorParameters<typeof SourceExecution>[1] = {}) {
-  const host = new Unavailable(), source = new SourceExecution(host, options); owners.add(source);
-  return { host, source };
+  const host = new Unavailable();
+  const budget = options.retention?.budget ?? new DataBudget(options.retention?.maxBytes ?? OCCIPITAL_LIMITS.retainedBytes);
+  const source = new SourceExecution(host, { ...options, retention: { ...options.retention, budget } }); owners.add(source);
+  return { host, source, budget };
 }
 function bridge(source: SourceExecution, key: string, version: number, palette: number) {
   const ranges: number[][] = [], projection = source.pi.piProjection(key, version, palette);
@@ -27,9 +31,9 @@ function bridge(source: SourceExecution, key: string, version: number, palette: 
   return { available, ranges };
 }
 function hasProjection(source: SourceExecution, key: string, version: number, palette: number) { return source.pi.piProjection(key, version, palette) !== undefined; }
-function store(source: SourceExecution, key: string, palette: number, lines: readonly string[]) {
+function store(source: SourceExecution, budget: DataBudget, key: string, palette: number, lines: readonly string[]) {
   const capture = source.pi.borrowPiSource(key)!;
-  return installControllerProjection(source, key, capture.generation, capture.version, capture.text, palette, lines);
+  return installControllerProjection(source, budget, key, capture.generation, capture.version, capture.text, palette, lines);
 }
 afterEach(() => {
   for (const source of owners) {
@@ -42,13 +46,13 @@ afterEach(() => {
 });
 
 test('Pi bridge captures and exact rows work with native classification disabled, without RPC', () => {
-  const { host, source } = fixture(); source.setEnabled(false);
+  const { host, source, budget } = fixture(); source.setEnabled(false);
   const text = '\tconst x = 1;\n';
   assert.equal(source.pi.capturePiSource('card', 1, text, 'typescript'), true);
   const capture = source.pi.borrowPiSource('card')!;
   assert.equal(capture.text, text); assert.equal(capture.utf8Bytes, Buffer.byteLength(text));
   assert.equal(capture.language, 'typescript'); assert.equal(capture.version, 1);
-  assert.equal(store(source, 'card', 7, ['\t\x1b[31mconst\x1b[39m x = 1;', '']), true);
+  assert.equal(store(source, budget, 'card', 7, ['\t\x1b[31mconst\x1b[39m x = 1;', '']), true);
   assert.deepEqual(bridge(source, 'card', 1, 7), { available: true, ranges: [[0, 1, 0], [1, 6, 1], [6, text.length, 0]] });
   assert.equal(source.status('card'), undefined);
   source.flush(); assert.equal(host.calls, 0); assert.equal(source.stats().preparedBytes, 0);
@@ -96,8 +100,8 @@ for (const [label, value] of [
 }
 
 test('warm Pi source and bridge visits use cached UTF8 and copy no rows', () => {
-  const { source } = fixture(); const text = 'é😀\n';
-  source.pi.capturePiSource('warm', 1, text, 'javascript'); store(source, 'warm', 2, [text.slice(0, -1), '']);
+  const { source, budget } = fixture(); const text = 'é😀\n';
+  source.pi.capturePiSource('warm', 1, text, 'javascript'); store(source, budget, 'warm', 2, [text.slice(0, -1), '']);
   const before = source.stats(), byteLength = Buffer.byteLength; let measured = 0;
   Buffer.byteLength = function(value: Parameters<typeof byteLength>[0], encoding?: Parameters<typeof byteLength>[1]) {
     if (value === text) measured++;
@@ -114,9 +118,9 @@ test('warm Pi source and bridge visits use cached UTF8 and copy no rows', () => 
 });
 
 test('Pi snapshots and native snapshots share the same byte pool and removal owner', () => {
-  const { host, source } = fixture({ retention: { maxBytes: 8192 } });
+  const { host, source, budget } = fixture({ retention: { maxBytes: 8192 } });
   const text = 'let x;';
-  source.pi.capturePiSource('same', 1, text, 'typescript'); store(source, 'same', 1, [text]);
+  source.pi.capturePiSource('same', 1, text, 'typescript'); store(source, budget, 'same', 1, [text]);
   source.observe({ key: 'same', version: 1, text, path: 'a.ts', language: 'typescript', complete: true });
   const held = source.stats();
   assert.equal(held.retention.entries, 2); assert.equal(held.sourceRecords, 1); assert.equal(held.piSourceRecords, 1);
@@ -127,31 +131,31 @@ test('Pi snapshots and native snapshots share the same byte pool and removal own
 });
 
 test('language, palette and incarnation authority reject stale Pi results', () => {
-  const { source } = fixture(); const text = 'x';
+  const { source, budget } = fixture(); const text = 'x';
   source.pi.capturePiSource('identity', 1, text, 'javascript'); const first = source.pi.borrowPiSource('identity')!;
-  store(source, 'identity', 1, ['\x1b[31mx\x1b[39m']);
+  store(source, budget, 'identity', 1, ['\x1b[31mx\x1b[39m']);
   assert.equal(bridge(source, 'identity', 1, 2).available, false);
-  store(source, 'identity', 2, ['\x1b[32mx\x1b[39m']);
+  store(source, budget, 'identity', 2, ['\x1b[32mx\x1b[39m']);
   assert.equal(bridge(source, 'identity', 1, 1).available, false);
   const current = bridge(source, 'identity', 1, 2);
-  assert.equal(installControllerProjection(source, 'identity', first.generation, first.version, first.text, 1, ['wrong']), false);
+  assert.equal(installControllerProjection(source, budget, 'identity', first.generation, first.version, first.text, 1, ['wrong']), false);
   assert.deepEqual(bridge(source, 'identity', 1, 2), current);
   source.pi.capturePiSource('identity', 1, text, 'bash');
   assert.notEqual(source.pi.borrowPiSource('identity')!.generation, first.generation);
-  assert.equal(installControllerProjection(source, 'identity', first.generation, first.version, first.text, 2, ['wrong']), false);
+  assert.equal(installControllerProjection(source, budget, 'identity', first.generation, first.version, first.text, 2, ['wrong']), false);
   assert.equal(bridge(source, 'identity', 1, 2).available, false);
   source.remove('identity'); source.pi.capturePiSource('identity', 1, text, 'bash');
-  assert.equal(installControllerProjection(source, 'identity', first.generation, first.version, first.text, 2, ['wrong']), false);
+  assert.equal(installControllerProjection(source, budget, 'identity', first.generation, first.version, first.text, 2, ['wrong']), false);
 });
 
 test('changed text retires colors; equal text aliases later source versions without recoloring', () => {
-  const { source } = fixture();
-  source.pi.capturePiSource('changing', 1, 'old', 'bash'); store(source, 'changing', 3, ['old']);
+  const { source, budget } = fixture();
+  source.pi.capturePiSource('changing', 1, 'old', 'bash'); store(source, budget, 'changing', 3, ['old']);
   const old = source.pi.borrowPiSource('changing')!;
   source.pi.capturePiSource('changing', 2, 'new', 'bash');
   assert.equal(bridge(source, 'changing', 2, 3).available, false);
-  assert.equal(installControllerProjection(source, 'changing', old.generation, 1, old.text, 3, ['old']), false);
-  store(source, 'changing', 3, ['new']); const heldBytes = source.stats().retention.bridgeBytes;
+  assert.equal(installControllerProjection(source, budget, 'changing', old.generation, 1, old.text, 3, ['old']), false);
+  store(source, budget, 'changing', 3, ['new']); const heldBytes = source.stats().retention.bridgeBytes;
   const install = SemanticRetentionPool.prototype.adoptPiFlat; let replacements = 0;
   SemanticRetentionPool.prototype.adoptPiFlat = function(...args) { replacements++; return install.apply(this, args); };
   try { source.pi.capturePiSource('changing', 3, 'new', 'bash'); } finally { SemanticRetentionPool.prototype.adoptPiFlat = install; }
@@ -162,8 +166,8 @@ test('changed text retires colors; equal text aliases later source versions with
 });
 
 test('ordinary byte pressure releases Pi rows and does not retry an unchanged capture', () => {
-  const { source } = fixture({ retention: { maxBytes: 8192 } });
-  source.pi.capturePiSource('pressure', 1, 'x'.repeat(100), 'bash'); assert.ok(store(source, 'pressure', 1, ['x'.repeat(100)]));
+  const { source, budget } = fixture({ retention: { maxBytes: 8192 } });
+  source.pi.capturePiSource('pressure', 1, 'x'.repeat(100), 'bash'); assert.ok(store(source, budget, 'pressure', 1, ['x'.repeat(100)]));
   assert.ok(source.pi.borrowPiSource('pressure')); assert.ok(source.pi.piProjection('pressure', 1, 1));
   source.observe({ key: 'large', version: 1, text: 'y'.repeat(3500), language: 'text', complete: true });
   assert.equal(source.pi.borrowPiSource('pressure'), undefined);
@@ -176,8 +180,8 @@ test('ordinary byte pressure releases Pi rows and does not retry an unchanged ca
 });
 
 test('bridge-only lifetime closes while native work is disabled; disposal forbids resurrection', () => {
-  const { source } = fixture(); source.setEnabled(false);
-  source.pi.capturePiSource('disabled', 1, 'x'); store(source, 'disabled', 0, ['x']);
+  const { source, budget } = fixture(); source.setEnabled(false);
+  source.pi.capturePiSource('disabled', 1, 'x'); store(source, budget, 'disabled', 0, ['x']);
   source.setEnabled(false); assert.equal(bridge(source, 'disabled', 1, 0).available, true);
   source.dispose(); assert.equal(source.stats().piSourceRecords, 0); assert.equal(source.stats().retention.entries, 0);
   assert.equal(source.pi.capturePiSource('disabled', 1, 'x'), false); assert.equal(source.pi.borrowPiSource('disabled'), undefined);
@@ -185,38 +189,39 @@ test('bridge-only lifetime closes while native work is disabled; disposal forbid
 });
 
 test('reentrant removal stops a Pi row visit and rejects its provisional result', () => {
-  const { source } = fixture(); source.pi.capturePiSource('remove', 1, 'x\ny'); store(source, 'remove', 1, ['x', '\x1b[31my']);
+  const { source, budget } = fixture(); source.pi.capturePiSource('remove', 1, 'x\ny'); store(source, budget, 'remove', 1, ['x', '\x1b[31my']);
   const seen: number[] = [];
   const available = source.pi.piProjection('remove', 1, 1)!.visitRanges((start) => { seen.push(start); source.remove('remove'); });
   assert.equal(available, false); assert.deepEqual(seen, [0]); assert.equal(source.stats().retention.entries, 0);
 });
 
 test('a rejected replacement drops the prior Pi allocation instead of leaving unowned rows', () => {
-  const { source } = fixture({ retention: { maxBytes: 8192 } });
+  const { source, budget } = fixture({ retention: { maxBytes: 8192 } });
   source.pi.capturePiSource('replacement', 1, 'old');
   const old = source.pi.borrowPiSource('replacement')!;
-  installControllerProjection(source, 'replacement', old.generation, 1, old.text, 1, ['old']);
+  installControllerProjection(source, budget, 'replacement', old.generation, 1, old.text, 1, ['old']);
   assert.equal(source.pi.capturePiSource('replacement', 2, 'y'.repeat(4000)), false);
   assert.equal(source.stats().retention.entries, 0);
   assert.equal(source.stats().retention.retainedBytes, 0);
   assert.equal(source.pi.borrowPiSource('replacement'), undefined);
-  assert.equal(installControllerProjection(source, 'replacement', old.generation, 1, old.text, 1, ['old']), false);
+  assert.equal(installControllerProjection(source, budget, 'replacement', old.generation, 1, old.text, 1, ['old']), false);
   source.remove('replacement');
   assert.equal(source.stats().bookkeepingBytes, 128);
   source.dispose();
 });
 
 function capturedPiOwner() {
-  const source = new SourceExecution(new Unavailable());
+  const budget = new DataBudget(OCCIPITAL_LIMITS.retainedBytes);
+  const source = new SourceExecution(new Unavailable(), { retention: { budget } });
   source.pi.capturePiSource('first', 1, 'first\n', 'bash');
-  store(source, 'first', 1, ['first', '']);
+  store(source, budget, 'first', 1, ['first', '']);
   return { weak: new WeakRef(source), capture: source.pi.borrowPiSource('first')! };
 }
 
 test('first Pi owner collects with a borrowed primitive capture and a second live owner', async () => {
   assert.equal(typeof global.gc, 'function');
-  const { source } = fixture();
-  source.pi.capturePiSource('second', 1, 'second', 'bash'); store(source, 'second', 1, ['second']);
+  const { source, budget } = fixture();
+  source.pi.capturePiSource('second', 1, 'second', 'bash'); store(source, budget, 'second', 1, ['second']);
   const { weak, capture } = capturedPiOwner();
   let collected = false;
   for (let attempt = 0; attempt < 60; attempt++) {
@@ -231,14 +236,14 @@ test('first Pi owner collects with a borrowed primitive capture and a second liv
 });
 
 test('bookkeeping refusal of a changed source revokes the old Pi capture before returning false', () => {
-  const { source } = fixture({ maxBookkeepingBytes: 1280 });
+  const { source, budget } = fixture({ maxBookkeepingBytes: 1280 });
   assert.equal(source.pi.capturePiSource('card', 1, 'old'), true);
   const old = source.pi.borrowPiSource('card')!;
-  assert.equal(store(source, 'card', 1, ['old']), true);
+  assert.equal(store(source, budget, 'card', 1, ['old']), true);
   assert.equal(source.pi.capturePiSource('card', 2, 'new', 'x'.repeat(128)), false);
   assert.equal(source.pi.borrowPiSource('card'), undefined);
   assert.equal(bridge(source, 'card', 1, 1).available, false);
-  assert.equal(installControllerProjection(source, 'card', old.generation, old.version, old.text, 1, ['old']), false);
+  assert.equal(installControllerProjection(source, budget, 'card', old.generation, old.version, old.text, 1, ['old']), false);
   assert.equal(source.stats().retention.entries, 0);
   const held = source.stats();
   for (let attempt = 0; attempt < 20; attempt++) assert.equal(source.pi.capturePiSource('card', 2, 'new', 'x'.repeat(128)), false);
@@ -274,12 +279,12 @@ test('native projection borrows its current logical snapshot without a second so
 });
 
 test('Pi bridge readiness is a constant primitive query with version/palette and alias authority', () => {
-  const { source } = fixture();
+  const { source, budget } = fixture();
   assert.equal(hasProjection(source, 'a', 1, 1), false);
   assert.ok(source.pi.capturePiSource('a', 1, 'one'));
   const capture = source.pi.borrowPiSource('a')!;
   assert.equal(hasProjection(source, 'a', 1, 1), false);
-  assert.ok(installControllerProjection(source, 'a', capture.generation, 1, capture.text, 1, ['one']));
+  assert.ok(installControllerProjection(source, budget, 'a', capture.generation, 1, capture.text, 1, ['one']));
   const before = source.stats(), piProjection = source.pi.piProjection.bind(source.pi);
   source.pi.piProjection = (...args) => {
     const reader = piProjection(...args);
@@ -331,7 +336,7 @@ test('canonical Pi classifier failure is exact, aliases equal text, and differs 
 });
 
 test('Pi readiness and visits bypass accounting/source comparisons and retain real LRU behavior', () => {
-  const { source } = fixture(); source.pi.capturePiSource('ready', 1, 'x'); store(source, 'ready', 1, ['x']);
+  const { source, budget } = fixture(); source.pi.capturePiSource('ready', 1, 'x'); store(source, budget, 'ready', 1, ['x']);
   const status = SemanticRetentionPool.prototype.status;
   SemanticRetentionPool.prototype.status = () => { throw Error('accounting path invoked'); };
   try {
@@ -350,11 +355,11 @@ test('Pi readiness and visits bypass accounting/source comparisons and retain re
 
 
 test('reentrant Pi outcomes cannot replace an already-current failure or valid same-palette bridge', () => {
-  const { source } = fixture(); source.pi.capturePiSource('reentrant', 1, 'x', 'bash');
+  const { source, budget } = fixture(); source.pi.capturePiSource('reentrant', 1, 'x', 'bash');
   const capture = source.pi.borrowPiSource('reentrant')!;
   assert.equal(source.pi.recordPiFailure('reentrant', capture.generation, 1, 1, 'invalid_rows'), true);
-  assert.equal(installControllerProjection(source, 'reentrant', capture.generation, 1, 'x', 1, ['x']), false);
-  assert.equal(installControllerProjection(source, 'reentrant', capture.generation, 1, 'x', 2, ['x']), true);
+  assert.equal(installControllerProjection(source, budget, 'reentrant', capture.generation, 1, 'x', 1, ['x']), false);
+  assert.equal(installControllerProjection(source, budget, 'reentrant', capture.generation, 1, 'x', 2, ['x']), true);
   assert.equal(source.pi.recordPiFailure('reentrant', capture.generation, 1, 2, 'threw'), false);
   assert.equal(hasProjection(source, 'reentrant', 1, 2), true);
   assert.equal(source.pi.recordPiFailure('reentrant', capture.generation, 1, 1, 'threw'), false);
