@@ -14,6 +14,7 @@ import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil
 import { stripVTControlCharacters } from "node:util";
 import { menuPage, setAppearance } from "../../helpers/menu-driver.ts";
 import type { JournalOptions } from "../../../src/debug-log.ts";
+import { FooterSession } from "../../../src/application/footer-session.ts";
 import { Container, CustomEditor, Text, editorSetup, fixtureSettings, fixtureSyntaxOptions, plain, tidyUi, type ExtensionAPI, type ExtensionContext } from "../../fixtures/sdk-contract-support.ts";
 
 test("editor directory abbreviates the native home only at a path boundary before fitting", () => {
@@ -832,6 +833,36 @@ test("footer editor loss preserves later foreign footer and overridden stock edi
     assert.equal(f.footer.children[0], f.native, "method ownership guard and footer share eligibility");
     await f.control("on"); assert.equal(f.footer.children[0], f.native);
   } finally { Reflect.deleteProperty(f.editor, "render"); f.close(); }
+});
+
+test('footer startup skips a foreign factory and keeps the previous slot when there is no new observation', async () => {
+  let observations = 0, ownerChecks = 0, installations = 0, editorEligible = false;
+  let slot: { current(): boolean } | undefined = { current() { ownerChecks++; return true; } };
+  const live = { mode: 'tui', ui: { setFooter() { installations++; } } } as unknown as ExtensionContext;
+  const root = {};
+  const binding = new FooterSession({ context: () => live, editorEligible: () => editorEligible,
+    appearanceEnabled: () => true, journalSink: () => undefined, autoCompaction: () => true,
+    observeSlot(tui) { assert.equal(tui === root, true); observations++; return slot; } });
+  const stock = { getEditorComponent: () => undefined };
+  const foreign = { getEditorComponent: () => () => { throw Error('Unexpected editor construction'); } };
+
+  binding.observeStartup(root, stock);
+  assert.equal(observations, 1);
+  slot = { current() { throw Error('Foreign startup replaced the saved slot'); } };
+  binding.observeStartup(root, foreign);
+  assert.equal(observations, 1);
+  slot = undefined;
+  binding.observeStartup(root, stock);
+  assert.equal(observations, 2);
+
+  binding.finishStart();
+  await Promise.resolve();
+  assert.equal(ownerChecks, 0); assert.equal(installations, 0);
+  editorEligible = true;
+  binding.finishStart();
+  assert.equal(installations, 0, 'installation waits for the measurement pass to finish');
+  await Promise.resolve();
+  assert.equal(ownerChecks, 1); assert.equal(installations, 1);
 });
 
 test("footer deferred startup handles native reload box without stealing a later footer", async () => {

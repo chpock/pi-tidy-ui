@@ -4,7 +4,7 @@ import { TerminalColorSession } from '../../src/application/terminal-color-sessi
 
 // Compiled but never invoked: application facts do not grant other owners' authority.
 export function consumePresentationBindings(context: () => ExtensionContext | undefined) {
-  const footerFacts = { context, editorEligible: () => false, appearanceEnabled: () => true,
+  const footerFacts = { context, editorEligible: () => false, observeSlot: () => undefined, appearanceEnabled: () => true,
     journalSink: () => undefined, autoCompaction: () => true };
   const colorFacts = { context, appearanceEnabled: () => true, terminalColorsEnabled: () => false,
     diagnosticSink: () => undefined, journalSink: () => undefined, themeSetting: () => undefined,

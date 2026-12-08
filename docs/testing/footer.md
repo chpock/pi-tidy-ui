@@ -40,6 +40,8 @@ before source cleanup settles.
 
 These controls exercise the actual extension factory and public SDK footer/editor methods; they do
 not inspect or flush an implementation-private queue.
+A separate footer-binding test counts startup slot observations through the supplied observer.
+A foreign editor factory must skip observation, and a skipped or unsuccessful observation must leave the previous successful candidate available for deferred installation.
 
 Reinstallation controls distinguish the factory-lived saved-name cache from each public footer's
 semantic snapshot: off/on without metadata preserves the name lookup but performs exactly one new

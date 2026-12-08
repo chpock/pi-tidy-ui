@@ -6,6 +6,7 @@ import type { NativeFooterSlot } from '../host/pi/native-bindings.ts';
 interface FooterFacts {
   context(): ExtensionContext | undefined;
   editorEligible(): boolean;
+  observeSlot(tui: object): NativeFooterSlot | undefined;
   appearanceEnabled(): boolean;
   journalSink(): DiagnosticSink | undefined;
   autoCompaction(): boolean;
@@ -30,7 +31,11 @@ export class FooterSession {
     this.resetName();
     if (this.owned) this.render?.deref()?.requestRender();
   }
-  defer(slot: NativeFooterSlot): void { this.pending = slot; }
+  observeStartup(tui: object, ui: Pick<ExtensionContext['ui'], 'getEditorComponent'>): void {
+    if (ui.getEditorComponent() !== undefined) return;
+    const slot = this.facts.observeSlot(tui);
+    if (slot) this.pending = slot;
+  }
   cancelDeferred(): void { this.pending = undefined; }
   clearLayouts(): number { return this.owned?.clear() ?? 0; }
   retainedMemory() { return this.owned?.retainedMemory(); }

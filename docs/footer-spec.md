@@ -22,7 +22,13 @@ The footer is neither the input metadata widget nor the native activity containe
 
 ## Accounting and composition pipeline
 
-`FooterSession` in `src/application/footer-session.ts` owns public slot eligibility/reclaim, deferred-start coalescing, name invalidation and semantic generation. Composition in `src/index.ts` supplies narrow current context/editor/preference/journal/settings readers and explicit lifecycle calls, not a retained controller or settings owner; `src/footer.ts` calculates and formats supplied data. `src/host/pi/native-bindings.ts` supplies only the weak current-slot/owner observation used by delayed startup, not footer contents or semantic policy. There are two separate retained products:
+`FooterSession` in `src/application/footer-session.ts` owns startup observation, public slot eligibility and reclaim, deferred-start coalescing, name invalidation and semantic generation.
+Composition in `src/index.ts` supplies current facts, an observation function and explicit lifecycle calls, not a retained controller or settings owner.
+During the capture-widget callback, `FooterSession` checks the startup UI's public editor factory before invoking the supplied observer.
+Only a successful observation replaces the saved candidate.
+The observer in `src/host/pi/native-bindings.ts` supplies a weak slot and owner check, not footer contents or eligibility policy.
+`src/footer.ts` calculates and formats supplied data.
+There are two separate retained products:
 
 - A **semantic snapshot** contains numeric totals, context data, the last ten primary cache reports and resolved title strings. Session/model/leaf and semantic-event identities determine when supplied records must be read again.
 - A **layout** contains the latest terminal rows for width, theme, snapshot and producer statuses. Width, status or color changes can replace these rows without reacquiring history or recomputing context.

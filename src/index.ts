@@ -502,7 +502,7 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
   let directorySource: GitBranchSource | undefined;
   const footer = new FooterSession({
     context: () => liveContext, appearanceEnabled: () => preferences.appearanceEnabled,
-    editorEligible: () => controller?.editorActive ?? false, journalSink: () => diagnostics.journalSink,
+    editorEligible: () => controller?.editorActive ?? false, observeSlot: observeFooterSlot, journalSink: () => diagnostics.journalSink,
     autoCompaction: () => pi.getSettings().compaction?.enabled ?? true,
   });
   const statusWidget = "pi-tidy-ui-editor-status";
@@ -523,8 +523,7 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
     // A public widget factory exposes the actual live tree, including bundled CLI classes.
     // Remove the empty widget immediately: it is not part of our layout.
     ctx.ui.setWidget("pi-tidy-ui-capture", (tui) => {
-      const slot = ctx.ui.getEditorComponent() === undefined ? observeFooterSlot(tui) : undefined;
-      if (slot) footer.defer(slot);
+      footer.observeStartup(tui, ctx.ui);
       const sourceRuntime = ensureSyntax(ctx);
       if (controller) reportRuntime(diagnostics.sink, { kind: 'released', scope: controller, operation: '*' });
       let installed: TidyUiController | undefined;
