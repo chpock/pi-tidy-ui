@@ -8,66 +8,107 @@ import { CARD_ROLES, type CardRole } from '../appearance/card-roles.ts';
 import type { SemanticCaptureGroup, SemanticCaptureGroupView, SemanticCaptureView } from './storage/semantic-capture.ts';
 import { decodeSemanticStyleReply, type SemanticDescription as Description } from '../occipital/semantic-protocol.ts';
 import type { CaptureSelection, ReadyDisplayUpdate } from './storage/ready-display-publication.ts';
-import { diagnosticError, reportRuntime, unexpectedDiagnostic, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnosticError, reportRuntime, unexpectedDiagnostic, type DiagnosticFields, type DiagnosticLevel, type DiagnosticSink } from '../diagnostics.ts';
 import { RemoteFault } from '../occipital/protocol.ts';
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
 import type { DisplayExpressionReader, DisplayRangeReader, GroupDisplayBasis, GroupDisplayMember, SourceDisplayBasis } from './source-ports.ts';
-import type { SemanticRetentionPool } from './storage/semantic-retention.ts';
+import type { SemanticRelease, SemanticRetentionPool } from './storage/semantic-retention.ts';
 import { OCCIPITAL_LIMITS } from '../occipital/limits.ts';
 import { HIGHLIGHT_LIMITS } from './limits.ts';
 import { sourceIdentifier as identifier } from './controller-limits.ts';
 import type { ProviderBroker, ProviderClock } from '../occipital/provider.ts';
 import { matchingSourceVersion } from './source-state.ts';
 import { nextStyle, styleFaultCause, type StyleAttempt, type StyleCause } from './style-state.ts';
-import type { SourceExecution } from './source-execution.ts';
-import type { PresentationRecord, PublicationNode, PublicationRegistry, StyleCache, StyleCleanup, StyleCounters, StyleJobView, StyleMember, StyleReplyView, StyleSubject } from './execution-records.ts';
+import type { PresentationRecord, PublicationNode, PublicationRegistry, StyleCache, StyleCleanup, StyleCounters, StyleDispatch, StyleJobView, StyleMember, StyleOverlapView, StyleReplyView, StyleSubject } from './execution-records.ts';
+
+export interface PublicationRead {
+  readonly readDisplayRole: (key: string, id: number, generation: number, version: number, stamp: number, role: CardRole) => ConcreteStyle | undefined;
+  readonly visitDisplayBasis: (key: string, id: number, generation: number, version: number, stamp: number, consume: Parameters<SourceDisplayBasis['visit']>[0]) => boolean;
+  readonly visitDisplayRanges: (key: string, id: number, generation: number, version: number, stamp: number, consume: Parameters<DisplayRangeReader>[0]) => boolean;
+  readonly visitDisplayStyles: (key: string, id: number, generation: number, version: number, stamp: number, consume: Parameters<SourceDisplayBasis['visitStyles']>[0]) => boolean;
+  readonly visitExpressionBasis: (key: string, id: number, generation: number, version: number, stamp: number, consume: Parameters<SourceDisplayBasis['visitExpressions']>[0]) => boolean;
+  readonly visitExpressionRanges: (key: string, id: number, generation: number, version: number, stamp: number, consume: Parameters<DisplayExpressionReader>[0]) => boolean;
+  readonly readGroupRole: (node: WeakRef<PublicationNode>, stamp: number, role: CardRole) => ConcreteStyle | undefined;
+  readonly visitGroupStyles: (node: WeakRef<PublicationNode>, stamp: number, consume: Parameters<GroupDisplayBasis['visitStyles']>[0]) => boolean;
+  readonly visitGroup: (node: WeakRef<PublicationNode>, stamp: number, consume: Parameters<GroupDisplayBasis['visit']>[0]) => boolean;
+  readonly readGroupMember: (node: WeakRef<PublicationNode>, stamp: number, key: string) => GroupDisplayMember | undefined;
+  readonly visitGroupRanges: (node: WeakRef<PublicationNode>, stamp: number, key: string, consume: Parameters<DisplayRangeReader>[0]) => boolean;
+}
+
+interface PublicationHost {
+  readonly displayReader: PublicationRead;
+  readonly active: boolean;
+  readonly publicationEnabled: boolean;
+  readonly publicationDisposed: boolean;
+  readonly publicationPreparing: SourceWorkGroup | undefined;
+  readonly publicationWorkProvider: number;
+  readonly publicationMaxTransientBytes: number;
+  readonly publicationMaxDecodedBytes: number;
+  source(key: string): PresentationRecord | undefined;
+  sources(): Iterable<PresentationRecord>;
+  receipts(receipts: readonly SemanticRelease[]): void;
+  releaseSupersededBasis(member: StyleMember): void;
+  styleOverlap(vocabulary: string, rules: string, refs: readonly ContextRef[]): StyleOverlapView | undefined;
+  capacity(bytes: number): boolean;
+  waitForCredit(): void;
+  submitStyle(dispatch: StyleDispatch, attached: (outcome: StyleAttempt) => void): void;
+  finishStyleReply(job: StyleReplyView, workerUnavailable: boolean): void;
+  reconcileCreditInterest(): void;
+  noteWake(at: number): void;
+  requestProviderOpportunity(): void;
+  changed(key: string): void;
+  changedGroup(id: number): void;
+  log(level: DiagnosticLevel, explanation: string, fields?: DiagnosticFields): void;
+}
 
 export function displayGeneration(state: Pick<PresentationRecord, 'generation' | 'previous'>, pool: Pick<SemanticRetentionPool, 'displayStatus'>): number | undefined {
   return state.generation !== undefined && pool.displayStatus(state.generation) !== undefined ? state.generation : state.previous;
 }
 
-export function displayVisit(owner: WeakRef<PublicationExecution>, key: string, id: number, generation: number, version: number, stamp: number) {
-  return (consume: (text: string, read: DisplayRangeReader) => void) => owner.deref()?.visitDisplayBasis(key, id, generation, version, stamp, consume) ?? false;
+// Escaped readers dereference the root, keeping it alive for the synchronous read
+// without retaining either the root or its publication between calls.
+function displayVisit(owner: WeakRef<PublicationHost>, key: string, id: number, generation: number, version: number, stamp: number): SourceDisplayBasis['visit'] {
+  return consume => owner.deref()?.displayReader.visitDisplayBasis(key, id, generation, version, stamp, consume) ?? false;
 }
 
-export function displayRanges(owner: WeakRef<PublicationExecution>, key: string, id: number, generation: number, version: number, stamp: number): DisplayRangeReader {
-  return consume => owner.deref()?.visitDisplayRanges(key, id, generation, version, stamp, consume) ?? false;
+function displayRanges(owner: WeakRef<PublicationHost>, key: string, id: number, generation: number, version: number, stamp: number): DisplayRangeReader {
+  return consume => owner.deref()?.displayReader.visitDisplayRanges(key, id, generation, version, stamp, consume) ?? false;
 }
 
-function expressionVisit(owner: WeakRef<PublicationExecution>, key: string, id: number, generation: number, version: number, stamp: number): SourceDisplayBasis['visitExpressions'] {
-  return consume => owner.deref()?.visitExpressionBasis(key, id, generation, version, stamp, consume) ?? false;
+function expressionVisit(owner: WeakRef<PublicationHost>, key: string, id: number, generation: number, version: number, stamp: number): SourceDisplayBasis['visitExpressions'] {
+  return consume => owner.deref()?.displayReader.visitExpressionBasis(key, id, generation, version, stamp, consume) ?? false;
 }
 
-function expressionRanges(owner: WeakRef<PublicationExecution>, key: string, id: number, generation: number, version: number, stamp: number): DisplayExpressionReader {
-  return consume => owner.deref()?.visitExpressionRanges(key, id, generation, version, stamp, consume) ?? false;
+function expressionRanges(owner: WeakRef<PublicationHost>, key: string, id: number, generation: number, version: number, stamp: number): DisplayExpressionReader {
+  return consume => owner.deref()?.displayReader.visitExpressionRanges(key, id, generation, version, stamp, consume) ?? false;
 }
 
-export function displayRole(owner: WeakRef<PublicationExecution>, key: string, id: number, generation: number, version: number, stamp: number) {
-  return (role: CardRole) => owner.deref()?.readDisplayRole(key, id, generation, version, stamp, role);
+function displayRole(owner: WeakRef<PublicationHost>, key: string, id: number, generation: number, version: number, stamp: number): SourceDisplayBasis['role'] {
+  return role => owner.deref()?.displayReader.readDisplayRole(key, id, generation, version, stamp, role);
 }
 
-export function displayStyles(owner: WeakRef<PublicationExecution>, key: string, id: number, generation: number, version: number, stamp: number) {
-  return (consume: (style: ConcreteStyle) => void) => owner.deref()?.visitDisplayStyles(key, id, generation, version, stamp, consume) ?? false;
+function displayStyles(owner: WeakRef<PublicationHost>, key: string, id: number, generation: number, version: number, stamp: number): SourceDisplayBasis['visitStyles'] {
+  return consume => owner.deref()?.displayReader.visitDisplayStyles(key, id, generation, version, stamp, consume) ?? false;
 }
 
-export function groupStyles(owner: WeakRef<PublicationExecution>, node: WeakRef<PublicationNode>, stamp: number) {
-  return (consume: (style: ConcreteStyle) => void) => owner.deref()?.visitGroupStyles(node, stamp, consume) ?? false;
+function groupStyles(owner: WeakRef<PublicationHost>, node: WeakRef<PublicationNode>, stamp: number): GroupDisplayBasis['visitStyles'] {
+  return consume => owner.deref()?.displayReader.visitGroupStyles(node, stamp, consume) ?? false;
 }
 
-export function groupRole(owner: WeakRef<PublicationExecution>, node: WeakRef<PublicationNode>, stamp: number) {
-  return (role: CardRole) => owner.deref()?.readGroupRole(node, stamp, role);
+function groupRole(owner: WeakRef<PublicationHost>, node: WeakRef<PublicationNode>, stamp: number): GroupDisplayBasis['role'] {
+  return role => owner.deref()?.displayReader.readGroupRole(node, stamp, role);
 }
 
-export function groupVisit(owner: WeakRef<PublicationExecution>, node: WeakRef<PublicationNode>, stamp: number) {
-  return (consume: (member: (key: string) => GroupDisplayMember | undefined) => void) => owner.deref()?.visitGroup(node, stamp, consume) ?? false;
+function groupVisit(owner: WeakRef<PublicationHost>, node: WeakRef<PublicationNode>, stamp: number): GroupDisplayBasis['visit'] {
+  return consume => owner.deref()?.displayReader.visitGroup(node, stamp, consume) ?? false;
 }
 
-export function groupMember(owner: WeakRef<PublicationExecution>, node: WeakRef<PublicationNode>, stamp: number) {
-  return (key: string) => owner.deref()?.readGroupMember(node, stamp, key);
+function groupMember(owner: WeakRef<PublicationHost>, node: WeakRef<PublicationNode>, stamp: number) {
+  return (key: string) => owner.deref()?.displayReader.readGroupMember(node, stamp, key);
 }
 
-export function groupRanges(owner: WeakRef<PublicationExecution>, node: WeakRef<PublicationNode>, stamp: number, key: string): DisplayRangeReader {
-  return consume => owner.deref()?.visitGroupRanges(node, stamp, key, consume) ?? false;
+function groupRanges(owner: WeakRef<PublicationHost>, node: WeakRef<PublicationNode>, stamp: number, key: string): DisplayRangeReader {
+  return consume => owner.deref()?.displayReader.visitGroupRanges(node, stamp, key, consume) ?? false;
 }
 
 function equalInk(a: ConcreteStyle['foreground'], b: ConcreteStyle['foreground']): boolean {
@@ -80,8 +121,8 @@ function equalRoles(a: StyleRoles, b: StyleRoles): boolean {
     && equalInk(a[role].background, b[role].background));
 }
 
-export class StylePublication {
-  private readonly owner: WeakRef<PublicationExecution>;
+export class StylePublication implements PublicationRead {
+  private readonly owner: WeakRef<PublicationHost>;
   private readonly pool: SemanticRetentionPool;
   private readonly provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>;
   private readonly work: PublicationRegistry;
@@ -96,13 +137,13 @@ export class StylePublication {
   private readonly styleCache = new Map<string, StyleCache>();
   private displaySequence = 0;
 
-  constructor(owner: WeakRef<PublicationExecution>, pool: SemanticRetentionPool, provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>,
+  constructor(owner: WeakRef<PublicationHost>, pool: SemanticRetentionPool, provider: Pick<ProviderBroker, 'snapshot' | 'isReady'>,
     work: PublicationRegistry, clock: Pick<ProviderClock, 'now'>, diagnostic: DiagnosticSink | undefined,
     counters: StyleCounters, cleanup: StyleCleanup) {
     this.owner = owner; this.pool = pool; this.provider = provider; this.work = work; this.clock = clock;
     this.diagnostic = diagnostic; this.counters = counters; this.cleanup = cleanup;
   }
-  private execution(): PublicationExecution { return this.owner.deref()!; }
+  private execution(): PublicationHost { return this.owner.deref()!; }
   get selectionPresent(): boolean { return !!this.selection; }
 
   sourceUnavailable(state: PresentationRecord): void { state.styleDirty = false; }
@@ -921,12 +962,3 @@ export class StylePublication {
     }
   }
 }
-
-// This type-only view is the exact synchronous capability retained through the root WeakRef.
-type PublicationExecution = Pick<SourceExecution,
-  'active' | 'publicationEnabled' | 'publicationDisposed' | 'publicationPreparing' | 'publicationWorkProvider'
-  | 'publicationMaxTransientBytes' | 'publicationMaxDecodedBytes' | 'source' | 'sources' | 'receipts'
-  | 'releaseSupersededBasis' | 'styleOverlap' | 'capacity' | 'waitForCredit' | 'submitStyle' | 'finishStyleReply'
-  | 'reconcileCreditInterest' | 'noteWake' | 'requestProviderOpportunity' | 'changed' | 'changedGroup' | 'log'
-  | 'visitExpressionBasis' | 'visitExpressionRanges' | 'readGroupRole' | 'visitGroupStyles' | 'visitGroup' | 'readGroupMember' | 'visitGroupRanges'
-  | 'readDisplayRole' | 'visitDisplayBasis' | 'visitDisplayStyles' | 'visitDisplayRanges'>;

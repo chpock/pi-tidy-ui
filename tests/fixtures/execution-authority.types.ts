@@ -1,3 +1,4 @@
+import type { SourceExecution } from '../../src/highlighting/source-execution.ts';
 import type { StylePublication } from '../../src/highlighting/style-publication.ts';
 import type {
   PresentationRecord, PublicationNode, PublicationRegistry, StyleOverlapView, StyleReplyView,
@@ -63,6 +64,27 @@ export function publicationHasNoExecutionAuthority(source: PresentationRecord, n
   host.physicalSettled(reply);
   // @ts-expect-error Activity is observed, not changed by publication.
   host.active = true;
+}
+
+export function publicationReaderCannotChangeWork(host: PublicationHost, execution: SourceExecution): void {
+  const read = host.displayReader;
+  read.visitDisplayRanges('key', 1, 1, 1, 1, () => {});
+  // @ts-expect-error Escaped readers cannot replace the root's read capability.
+  host.displayReader = read;
+  // @ts-expect-error The read capability cannot replace an existing visitor.
+  read.visitDisplayRanges = () => false;
+  // @ts-expect-error The read capability cannot replace the desired STYLE selection.
+  read.setStyleSelection;
+  // @ts-expect-error The read capability cannot prepare or schedule STYLE work.
+  read.prepare;
+  // @ts-expect-error The read capability cannot settle a physical job.
+  read.settle;
+
+  execution.displayReader.visitDisplayRanges('key', 1, 1, 1, 1, () => {});
+  // @ts-expect-error The concrete getter must not expose a writable visitor.
+  execution.displayReader.visitDisplayRanges = () => false;
+  // @ts-expect-error The concrete getter must not expose selection changes.
+  execution.displayReader.setStyleSelection;
 }
 
 export function publicationBorrowsAttachedStyle(style: NonNullable<StyleReplyView['style']>): void {

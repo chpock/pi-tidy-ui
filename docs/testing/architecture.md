@@ -52,18 +52,18 @@ synthetic literal, type-only, export, dynamic, direct require and computed-load 
 ordinary pure function is the positive contrast. Separate type/value/mixed edge controls keep
 those decision models out of the mechanical chronological registry.
 
-The STYLE/publication boundary additionally admits only execution's private collaborator, forbids
-runtime reverse/physical-owner dependencies and keeps both publication and execution-record types
-out of registry/storage ownership. Erased-record controls reject runtime initialization and
-value-bearing declarations; whole-declaration type imports/exports are distinguished from
-element-level type modifiers, which can preserve an executable empty import under native
-stripping.
+Only execution may import its private STYLE publication module.
+Publication cannot import execution back, including through a type, or import physical-owner implementations.
+Registry and storage cannot import publication or execution records.
+Erased-record controls reject runtime initialization and value-bearing declarations.
+For other allowed type dependencies, whole-declaration type imports and exports erase completely; element-level type modifiers can preserve an executable empty import under native stripping.
 
 The strict compiler's uninvoked `tests/fixtures/execution-authority.types.ts` consumer permits
 display/STYLE outcome mutations while rejecting SOURCE, registry-turn, cancellation,
 physical-credit and coalesced-peer mutation authority. It also accepts context traversal through a
 borrowed capture and rejects releasing a group/member, detaching the payload or mutating its
 negotiated limit, size receipt or recorded generation.
+The root's display-reader interface permits reading colors but not replacing the interface, changing the style selection, preparing work or settling a job.
 
 This is an ordinary typed-access check, not a runtime check or a ban on explicit casts. These
 static controls complement real inline-settlement, pressure, group-publication and GC checks; they

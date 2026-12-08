@@ -5,9 +5,8 @@ import { PiFallbackCoordinator } from './pi-fallback.ts';
 
 import type { DataCharge, DataGrant, GeometryFunding } from '../resources/data-budget.ts';
 import type { ContextRef } from './storage/context-arena.ts';
-import { StylePublication, displayGeneration } from './style-publication.ts';
-import type { Close, CloseJob, CloseOperation, Job, PresentationRecord, PublicationNode, SourceJob, SourceOperation, SourceSnapshot, SourceState, StyleDispatch, StyleMember, StyleOperation, StyleRequest, WorkEntry, WorkMetadata, WorkNode, StyleOverlapView, StyleReplyView } from './execution-records.ts';
-import { type CardRole } from '../appearance/card-roles.ts';
+import { StylePublication, displayGeneration, type PublicationRead } from './style-publication.ts';
+import type { Close, CloseJob, CloseOperation, Job, PresentationRecord, SourceJob, SourceOperation, SourceSnapshot, SourceState, StyleDispatch, StyleMember, StyleOperation, StyleRequest, WorkEntry, WorkMetadata, WorkNode, StyleOverlapView, StyleReplyView } from './execution-records.ts';
 
 
 
@@ -17,7 +16,7 @@ import { RemoteFault } from '../occipital/protocol.ts';
 import { decodeSemanticClosed as decodeClosed, decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION, type SemanticDescription as Description, type SemanticDataRequest } from '../occipital/semantic-protocol.ts';
 import type { SemanticExpectation as ExpectedSource, SemanticChunk } from '../occipital/semantic-source.ts';
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
-import type { BorrowedSource, CardSourcePort, DisplayRangeReader, GroupDisplayBasis, GroupDisplayMember, SourceDemand, SourceDisplayBasis, SourceExecutionStats, SourceLifecyclePort, SourcePumpPort, SourceRecordStatus, SourceStatisticsPort, SourceWorkStatus } from './source-ports.ts';
+import type { BorrowedSource, CardSourcePort, GroupDisplayBasis, SourceDemand, SourceDisplayBasis, SourceExecutionStats, SourceLifecyclePort, SourcePumpPort, SourceRecordStatus, SourceStatisticsPort, SourceWorkStatus } from './source-ports.ts';
 export type { BorrowedPiSource, BorrowedSource, DisplayRangeReader, GroupDisplayBasis, PiFailure, PiProjectionReader, SourceDemand, SourceDisplayBasis, SourceExecutionState, SourceRecordStatus, SourceWorkStatus } from './source-ports.ts';
 import { SemanticRetentionPool, type SemanticRelease as ReleaseReceipt } from './storage/semantic-retention.ts';
 import { OCCIPITAL_LIMITS } from '../occipital/limits.ts';
@@ -148,8 +147,8 @@ function normalizeSourceDemand(demand: SourceDemand): NormalizedSourceDemand {
  * two charged captures. Tombstones contain primitives and suppress pressure
  * carousels; off keeps physical-work evidence, removal/disposal drops it.
  * Primitive record credit is bounded separately by the same generous retained-family allowance, not a count cap.
- * Public coordination methods support the private StylePublication's narrowed
- * type-only view of this root; they are not another card-facing API. Cards use
+ * Internal coordination methods satisfy the private StylePublication's host
+ * contract; they are not another card-facing API. Cards use
  * the capabilities in source-ports.ts, retaining this same execution identity. */
 export class SourceExecution implements WorkContinuation, CardSourcePort, SourceLifecyclePort, SourcePumpPort, SourceStatisticsPort {
   private readonly provider: Provider;
@@ -231,6 +230,7 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
   get publicationWorkProvider(): number { return this.workProvider; }
   get publicationMaxTransientBytes(): number { return this.maxTransientBytes; }
   get publicationMaxDecodedBytes(): number { return this.maxDecodedBytes; }
+  get displayReader(): PublicationRead { return this.publication; }
 
   source(key: string): PresentationRecord | undefined { return this.states.get(key); }
   sources(): IterableIterator<PresentationRecord> { return this.states.values(); }
@@ -287,11 +287,6 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
    * Call explicitly after membership edits outside prepare(); registration alone is not useful demand. */
   updatePreparation(group: SourceWorkGroup): boolean { return this.publication.updatePreparation(group); }
   groupPresentation(group: SourceWorkGroup): GroupDisplayBasis | undefined { return this.publication.groupPresentation(group); }
-  readGroupRole(weak: WeakRef<PublicationNode>, stamp: number, role: CardRole): ConcreteStyle | undefined { return this.publication.readGroupRole(weak, stamp, role); }
-  visitGroupStyles(weak: WeakRef<PublicationNode>, stamp: number, consume: (style: ConcreteStyle) => void): boolean { return this.publication.visitGroupStyles(weak, stamp, consume); }
-  visitGroup(weak: WeakRef<PublicationNode>, stamp: number, consume: (member: (key: string) => GroupDisplayMember | undefined) => void): boolean { return this.publication.visitGroup(weak, stamp, consume); }
-  readGroupMember(weak: WeakRef<PublicationNode>, stamp: number, key: string): GroupDisplayMember | undefined { return this.publication.readGroupMember(weak, stamp, key); }
-  visitGroupRanges(weak: WeakRef<PublicationNode>, stamp: number, key: string, consume: (start: number, end: number, style: ConcreteStyle) => void): boolean { return this.publication.visitGroupRanges(weak, stamp, key, consume); }
   queuePreparation(group: SourceWorkGroup, local = false): void { if (!this.disposed) this.work.queue(group, local); }
   pausePreparation(group: SourceWorkGroup): void {
     if (!this.work.pause(group)) return;
@@ -480,13 +475,6 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
   /** Historical display reads are not current-source proof. Persistent views keep only weak ownership and primitives. */
   displayBasis(key: string): SourceDisplayBasis | undefined { return this.publication.displayBasis(key); }
   displayStamp(key: string, palette?: string, rules?: string, language?: string): number { return this.publication.displayStamp(key, palette, rules, language); }
-  readDisplayRole(key: string, id: number, generation: number, version: number, stamp: number, role: CardRole): ConcreteStyle | undefined { return this.publication.readDisplayRole(key, id, generation, version, stamp, role); }
-  /** Internal weak-view delivery; source text never escapes as a stored field. */
-  visitDisplayBasis(key: string, id: number, generation: number, version: number, stamp: number, consume: (text: string, read: DisplayRangeReader) => void): boolean { return this.publication.visitDisplayBasis(key, id, generation, version, stamp, consume); }
-  visitExpressionBasis(...args: Parameters<StylePublication['visitExpressionBasis']>): boolean { return this.publication.visitExpressionBasis(...args); }
-  visitExpressionRanges(...args: Parameters<StylePublication['visitExpressionRanges']>): boolean { return this.publication.visitExpressionRanges(...args); }
-  visitDisplayStyles(key: string, id: number, generation: number, version: number, stamp: number, consume: (style: ConcreteStyle) => void): boolean { return this.publication.visitDisplayStyles(key, id, generation, version, stamp, consume); }
-  visitDisplayRanges(key: string, id: number, generation: number, version: number, stamp: number, consume: (start: number, end: number, style: ConcreteStyle) => void): boolean { return this.publication.visitDisplayRanges(key, id, generation, version, stamp, consume); }
 
 
   suspend(): void { if (!this.disposed) { this.suspended = true; this.cancelWake(); this.completeWork(true); } }

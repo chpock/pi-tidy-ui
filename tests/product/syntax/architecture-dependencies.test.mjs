@@ -16,7 +16,7 @@ const executionPath = 'src/highlighting/source-execution.ts';
 const publicationPath = 'src/highlighting/style-publication.ts';
 const executionRecordsPath = 'src/highlighting/execution-records.ts';
 const publicationTypeDependencies = new Set([
-  executionPath, executionRecordsPath, 'src/highlighting/work-registry.ts', 'src/resources/data-budget.ts',
+  executionRecordsPath, 'src/highlighting/work-registry.ts', 'src/resources/data-budget.ts',
   'src/highlighting/storage/context-arena.ts', 'src/highlighting/storage/semantic-capture.ts',
   'src/highlighting/storage/ready-display-publication.ts', 'src/highlighting/storage/semantic-retention.ts',
   'src/highlighting/source-ports.ts', 'src/appearance/style-materialization.ts', 'src/occipital/provider.ts',
@@ -2130,15 +2130,14 @@ test('chronological registry cannot depend on SOURCE or STYLE decision models', 
 });
 
 
-test('STYLE publication is private to execution while its reverse dependency is type-only', () => {
+test('STYLE publication is private to execution and cannot import it back', () => {
   const execution = 'src/highlighting/source-execution.ts', publication = 'src/highlighting/style-publication.ts';
   for (const kind of ['type-only', 'value', 'mixed']) {
     assert.doesNotThrow(() => assertEdgePolicy({ source: execution, target: publication, kind }));
     assert.throws(() => assertEdgePolicy({ source: 'src/highlighting/pi-fallback.ts', target: publication, kind }), /private style publication/);
-  }
-  assert.doesNotThrow(() => assertEdgePolicy({ source: publication, target: execution, kind: 'type-only' }));
-  for (const kind of ['value', 'mixed']) {
     assert.throws(() => assertEdgePolicy({ source: publication, target: execution, kind }), /style publication imports/);
+  }
+  for (const kind of ['value', 'mixed']) {
     for (const target of ['src/occipital/provider.ts', 'src/highlighting/work-registry.ts']) {
       assert.throws(() => assertEdgePolicy({ source: publication, target, kind }), /style publication imports/);
     }
@@ -2170,31 +2169,37 @@ test('flat execution records cannot become a runtime or external source capabili
 
 test('publication type dependencies require complete erasure across aliases and reexports', () => {
   const path = 'src/highlighting/style-publication.ts';
-  const erased = [
+  for (const text of [
+    "import type { SourceWorkGroup as Group } from './work-registry.ts';",
+    "export type { SourceWorkGroup } from './work-registry.js';",
+    "type Group = import('./work-registry.ts').SourceWorkGroup;",
+  ]) assert.doesNotThrow(() => assertPublicationModule(path, parseSource(path, text)));
+  for (const text of [
+    "import { WorkRegistry as Registry } from './work-registry.ts';",
+    "import { type SourceWorkGroup } from './work-registry.ts';",
+    "import { type SourceWorkGroup, WorkRegistry } from './work-registry.ts';",
+    "export { type SourceWorkGroup } from './work-registry.ts';",
+    "export * from './work-registry.ts';",
+    "import './work-registry.ts';",
+  ]) assert.throws(() => assertPublicationModule(path, parseSource(path, text)), /whole-declaration erasure/);
+});
+
+test('publication cannot regain the execution dependency through another import syntax', () => {
+  const path = 'src/highlighting/style-publication.ts';
+  for (const text of [
     "import type { SourceExecution as Execution } from './source-execution.ts';",
     "export type { SourceExecution } from './source-execution.js';",
     "type Execution = import('./source-execution.ts').SourceExecution;",
-    "import type { SourceWorkGroup } from './work-registry.ts';",
-  ];
-  for (const text of erased) assert.doesNotThrow(() => assertPublicationModule(path, parseSource(path, text)));
-  for (const text of [
-    "import { SourceExecution as Execution } from './source-execution.ts';",
     "import { type SourceExecution } from './source-execution.ts';",
-    "import { type SourceExecution, SourceExecution as Execution } from './source-execution.ts';",
-    "export { type SourceExecution } from './source-execution.ts';",
-    "export * from './source-execution.ts';",
-    "import './source-execution.ts';",
-  ]) {
-    assert.throws(() => assertPublicationModule(path, parseSource(path, text)), /whole-declaration erasure/);
-  }
-  for (const text of [
     "import('./source-execution.ts');",
     "const execution = require('./source-execution.ts');",
     "import Execution = require('./source-execution.ts');",
   ]) {
-    const references = moduleReferences(parseSource(path, text));
-    assert.equal(references.length, 1);
-    assert.throws(() => assertEdgePolicy({ source: path, target: 'src/highlighting/source-execution.ts', kind: references[0].kind }), /style publication imports/);
+    const [reference, extra] = moduleReferences(parseSource(path, text));
+    assert.ok(reference && !extra, text);
+    const target = resolveRelativeImport(path, reference.specifier);
+    assert.equal(target, executionPath, text);
+    assert.throws(() => assertEdgePolicy({ source: path, target, kind: reference.kind }), /style publication imports/, text);
   }
 });
 
