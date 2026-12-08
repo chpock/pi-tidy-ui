@@ -92,7 +92,7 @@ try {
     const { SyntaxClient } = await load('application/syntax-client.ts');
     const { SEMANTIC_REGIONS } = await load('appearance/semantic-regions.ts');
     const { createSemanticRuleDefinition } = await load('syntax/semantic-rules.ts');
-    const { fingerprintRules } = await load('occipital/style-rules.ts');
+    const { fingerprintRules } = await load('occipital/wire/style-rules.ts');
     const { sampleOwnedPalette } = await load('themes/owned-palette.ts');
     assert.deepEqual((await load('occipital/release.ts')).NATIVE_RELEASE, NATIVE_RELEASE);
     for (const phase of ['cold', 'warm']) {

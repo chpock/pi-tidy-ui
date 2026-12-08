@@ -1,7 +1,7 @@
 import { readableDiagnosticText as safe } from '../debug-log.ts';
 import { displayPath } from '../display-path.ts';
 import type { ThemePreference, ThemeVariant } from '../appearance/theme-preference.ts';
-import { SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION } from '../occipital/semantic-protocol.ts';
+import { SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION } from '../occipital/wire/semantic-protocol.ts';
 import { THEME_FAMILIES, themeFamilyEntry } from '../themes/catalogue.ts';
 import { resolveTheme } from '../themes/selection.ts';
 import type { TidyMenuAction, TidyMenuSnapshot, TidyMenuPage, TidyMenuRow, TidyMenuIntent, TidyMenuCommandIntent } from './menu-contract.ts';

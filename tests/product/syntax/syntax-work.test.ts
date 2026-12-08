@@ -9,12 +9,12 @@ import { RequestFailure } from '../../../src/occipital/request-failure.ts';
 import { DataBudget } from '../../../src/resources/data-budget.ts';
 import { preparePiFlat } from '../../../src/highlighting/pi-flat.ts';
 import type { ConcreteStyle } from '../../../src/appearance/style-materialization.ts';
-import { decodeSemanticDescription } from '../../../src/occipital/semantic-protocol.ts';
+import { decodeSemanticDescription } from '../../../src/occipital/wire/semantic-protocol.ts';
 import { semanticDescriptor } from '../../fixtures/semantic-provider.ts';
-import { fingerprintRules } from '../../../src/occipital/style-rules.ts';
+import { fingerprintRules } from '../../../src/occipital/wire/style-rules.ts';
 import { syntheticSelection } from '../../fixtures/test-style-selection.ts';
 import type { ThemeDescription } from '../../../src/themes/selection.ts';
-import type { RuleDefinition } from '../../../src/occipital/style-rules.ts';
+import type { RuleDefinition } from '../../../src/occipital/wire/style-rules.ts';
 import { neutral, fileRows, bashRows, piSpans } from '../../fixtures/source-work-flat.ts';
 import { requestSyntax, resolveSyntax, type SyntaxDemand, type SyntaxSourceClient } from '../../../src/syntax/work.ts';
 

@@ -1,6 +1,10 @@
 # Client requests, validation and settlement
 
-The transport adapters turn a published compatible provider into correlated operations. They own request envelopes, caller waits and physical settlement; the controller separately owns whether a logical source may run or fall back. The [native request pipeline](../occipital/requests-and-resources.md) describes the other side. The [protocol](../occipital/protocol.md) is the single exact wire reference.
+The transport adapters correlate requests with replies on the selected provider and manage caller waits and physical settlement.
+The controller decides whether a logical source may run or fall back.
+`src/occipital/wire/` defines the client-side v4 messages and validates replies after transport admission.
+The [native request pipeline](../occipital/requests-and-resources.md) describes the other side.
+The [protocol reference](../occipital/protocol.md) defines the exact wire format.
 
 ## A request carries a captured expectation
 
@@ -23,13 +27,17 @@ Collection and abort alone do not return physical credit.
 
 Owner-local transient bytes remain outstanding until that return; passive completion includes them rather than inferring physical release from an empty logical job map. The existing weak lifetime index retains the same operation until physical return: SOURCE/CLOSE exclude same-key native dispatch, and held SOURCE remains the public unsettled/Pi-veto projection independently of its already recorded terminal receipt. Matching actual owned-stop proof exempts only that SOURCE projection/Pi veto, not native serialization or credit. Physical permission changes notify the current logical key after refund, including a replacement source incarnation, through the same coalesced notice path. Parser reconstruction cannot overtake its newly queued lease CLOSE. Disposal forbids new card work but does not suppress ordinary draining of already-owed lease cleanup: after held jobs settle, queued CLOSE operations can still use the existing physical authority and finish refunding the disposed owner. A correlated SOURCE, STYLE or CLOSE `worker_gone` first establishes its own terminal disposition and removes logical membership, then tells the broker that this active current route's worker is unavailable. Broker retirement therefore cannot rewrite that faulting operation as abandoned work; the physical `finally` remains mandatory if availability delivery fails. The wire's execution label is not overridden for an older compatible helper.
 
-`src/occipital/semantic-protocol.ts` owns the plain JSON request types. `SemanticDataRequest` distinguishes finite/open SOURCE, append, close and generic STYLE; the broker accepts only this DATA set. `SemanticTransportRequest` additionally permits source-free `describe` on CONTROL. The admission variants require a wait value for `bounded_queue` and forbid it for `try_now`; close has no admission fields. SOURCE hints permit absent or null language/path fields. Numeric ranges, array cardinality and incoming values still require runtime validation; request typing neither copies envelopes nor treats a raw reply as decoded.
+`src/occipital/wire/semantic-protocol.ts` owns the plain JSON request types.
+ `SemanticDataRequest` distinguishes finite/open SOURCE, append, close and generic STYLE; the broker accepts only this DATA set. `SemanticTransportRequest` additionally permits source-free `describe` on CONTROL. The admission variants require a wait value for `bounded_queue` and forbid it for `try_now`; close has no admission fields. SOURCE hints permit absent or null language/path fields. Numeric ranges, array cardinality and incoming values still require runtime validation; request typing neither copies envelopes nor treats a raw reply as decoded.
 
 ## Preflight before encoding, validation before adoption
 
 The request path checks actual JSON policy size rather than rejecting a source from a worst-case text-size multiplier. `SourceExecution.dispatch` uses `dataJsonBytes` with the negotiated request cap before entering the provider. The transport then enforces its own lane and encoding bounds.
 
-`dataJsonBytes` in `src/occipital/data-json.ts` walks plain JSON values without invoking property getters or creating a source-sized JSON string. It counts escapes and UTF-8 representation, rejects cycles and unsupported object/value forms, and bounds nesting. Shared request encoding also rejects serialization hooks before calling `JSON.stringify`, then checks that the encoded size agrees. Stdio uses its own bounded encoder and adds the length frame.
+`dataJsonBytes` in `src/occipital/wire/data-json.ts` walks plain JSON values without invoking property getters or creating a source-sized JSON string.
+It counts escapes and UTF-8 representation, rejects cycles and unsupported object/value forms, and bounds nesting.
+Shared request encoding also rejects serialization hooks before calling `JSON.stringify`, then checks that the encoded size agrees.
+Stdio uses its own bounded encoder and adds the length frame.
 
 Reply handling has successive responsibilities:
 

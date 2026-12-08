@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createLocalOwnedFactory, createOwnedFactory } from '../../../src/occipital/factories.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
-import { SEMANTIC_PROTOCOL_VERSION } from '../../../src/occipital/semantic-protocol.ts';
+import { SEMANTIC_PROTOCOL_VERSION } from '../../../src/occipital/wire/semantic-protocol.ts';
 import { awaitFixture } from '../../fixtures/await-fixture.ts';
 
 

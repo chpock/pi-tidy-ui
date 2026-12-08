@@ -1,17 +1,17 @@
 import { PiPreparation, PiProjectionHolder, type PiProjectionPayload, type StagedPiProjection } from './pi-projection.ts';
 import { ContextArena, type ContextRef } from './context-arena.ts';
-import { SemanticError } from '../../occipital/semantic-codec.ts';
+import { SemanticError } from '../../occipital/wire/semantic-codec.ts';
 import { SemanticRanges } from './semantic-ranges.ts';
 import type { CardRole } from '../../appearance/card-roles.ts';
 import type { ConcreteStyle } from '../../appearance/style-materialization.ts';
 import { completeRoles, equalPresentation, presentationPeak } from './ready-presentation.ts';
 import { displayMetadataBytes, ReadyDisplayPublication, readyDisplayBytes, type ReadyDisplayCandidate, type ReadyDisplayEntry, type ReadyDisplayUpdate } from './ready-display-publication.ts';
 import type { CaptureSelection } from './ready-display-publication.ts';
-import type { SemanticChunk } from '../../occipital/semantic-source.ts';
+import type { SemanticChunk } from '../../occipital/wire/semantic-source.ts';
 import { OCCIPITAL_LIMITS } from '../../occipital/limits.ts';
 import { DataBudget, type DataCharge } from '../../resources/data-budget.ts';
 import { AccountedSnapshot, SemanticCapture, SemanticCaptureGroup } from './semantic-capture.ts';
-import type { StyleExpression } from '../../occipital/style-types.ts';
+import type { StyleExpression } from '../../occipital/wire/style-types.ts';
 
 type Snapshot = AccountedSnapshot;
 type SnapshotData = Readonly<{ version: number; text: string; utf8Bytes: number }>;

@@ -12,16 +12,16 @@ import type { Close, CloseJob, CloseOperation, Job, PresentationRecord, SourceJo
 
 export type { StyleSelection } from './controller-styles.ts';
 import { type DiagnosticFields, type DiagnosticLevel, type DiagnosticSink, diagnose, diagnosticError, reportRuntime, unexpectedDiagnostic } from '../diagnostics.ts';
-import { RemoteFault } from '../occipital/protocol.ts';
-import { decodeSemanticClosed as decodeClosed, decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION, type SemanticDescription as Description, type SemanticDataRequest } from '../occipital/semantic-protocol.ts';
-import type { SemanticExpectation as ExpectedSource, SemanticChunk } from '../occipital/semantic-source.ts';
+import { RemoteFault } from '../occipital/wire/protocol.ts';
+import { decodeSemanticClosed as decodeClosed, decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION, type SemanticDescription as Description, type SemanticDataRequest } from '../occipital/wire/semantic-protocol.ts';
+import type { SemanticExpectation as ExpectedSource, SemanticChunk } from '../occipital/wire/semantic-source.ts';
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
 import type { BorrowedSource, CardSourcePort, GroupDisplayBasis, SourceDemand, SourceDisplayBasis, SourceExecutionStats, SourceLifecyclePort, SourcePumpPort, SourceRecordStatus, SourceStatisticsPort, SourceWorkStatus } from './source-ports.ts';
 export type { BorrowedPiSource, BorrowedSource, DisplayRangeReader, GroupDisplayBasis, PiFailure, PiProjectionReader, SourceDemand, SourceDisplayBasis, SourceExecutionState, SourceRecordStatus, SourceWorkStatus } from './source-ports.ts';
 import { SemanticRetentionPool, type SemanticRetentionLimits, type SemanticRelease as ReleaseReceipt } from './storage/semantic-retention.ts';
 import { OCCIPITAL_LIMITS } from '../occipital/limits.ts';
 import { HIGHLIGHT_LIMITS } from './limits.ts';
-import { dataJsonBytes } from '../occipital/data-json.ts';
+import { dataJsonBytes } from '../occipital/wire/data-json.ts';
 import { RequestFailure } from '../occipital/request-failure.ts';
 import { DEFAULT_PROVIDER_CLOCK, type ProviderBroker, type ProviderClock, type ProviderRetirementOrigin } from '../occipital/provider.ts';
 import { admittedSource, classifySourceInput, matchingSourceVersion, nextSource, queuedSource, sourceExecution, sourceFaultCause, sourceRefused, sourceSatisfied, sourceUncertain, SOURCE_RETRY_MS, type SourceCause, type SourceDecision, type SourceOutcome, type SourceRefusal } from './source-state.ts';

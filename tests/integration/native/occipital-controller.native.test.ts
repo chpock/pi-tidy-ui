@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import type { SourceDemand } from '../../../src/highlighting/source-ports.ts';
-import { decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as VERSION } from '../../../src/occipital/semantic-protocol.ts';
+import { decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as VERSION } from '../../../src/occipital/wire/semantic-protocol.ts';
 import { ContextArena } from '../../../src/highlighting/storage/context-arena.ts';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';

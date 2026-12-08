@@ -9,9 +9,9 @@ import { ContextArena, type ContextRef } from '../../../src/highlighting/storage
 import { SemanticRanges } from '../../../src/highlighting/storage/semantic-ranges.ts';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import type { ReadyPresentation } from '../../../src/highlighting/storage/ready-presentation.ts';
-import { decodeSemanticSources, type SemanticExpectation } from '../../../src/occipital/semantic-source.ts';
+import { decodeSemanticSources, type SemanticExpectation } from '../../../src/occipital/wire/semantic-source.ts';
 import { CARD_ROLES, type CardRole } from '../../../src/appearance/card-roles.ts';
-import { decodeStyleResult } from '../../../src/occipital/semantic-codec.ts';
+import { decodeStyleResult } from '../../../src/occipital/wire/semantic-codec.ts';
 import { materializeStyle, type ConcreteStyle } from '../../../src/appearance/style-materialization.ts';
 
 const A = 'a'.repeat(64), B = 'd'.repeat(64), rules = 'b'.repeat(64), grant = () => true;

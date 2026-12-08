@@ -1,7 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { EventEmitter } from 'node:events';
-import type { ReplySize } from './data-json.ts';
-import { SEMANTIC_PROTOCOL_VERSION, SEMANTIC_OPERATIONS, type SemanticTransportRequest } from './semantic-protocol.ts';
+import type { ReplySize } from './wire/data-json.ts';
+import { SEMANTIC_PROTOCOL_VERSION, SEMANTIC_OPERATIONS, type SemanticTransportRequest } from './wire/semantic-protocol.ts';
 import { OCCIPITAL_LIMITS } from './limits.ts';
 import { RequestFailure } from './request-failure.ts';
 import type { TransportEnd } from './transport-end.ts';

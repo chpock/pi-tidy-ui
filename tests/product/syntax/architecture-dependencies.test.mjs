@@ -23,8 +23,8 @@ const publicationTypeDependencies = new Set([
 ]);
 const publicationRuntimeDependencies = new Set([
   ...sourceDecisionModules, 'src/highlighting/controller-styles.ts', 'src/highlighting/card-publication.ts',
-  'src/highlighting/style-preparation.ts', 'src/appearance/card-roles.ts', 'src/occipital/semantic-protocol.ts',
-  'src/diagnostics.ts', 'src/occipital/protocol.ts', 'src/occipital/limits.ts',
+  'src/highlighting/style-preparation.ts', 'src/appearance/card-roles.ts', 'src/occipital/wire/semantic-protocol.ts',
+  'src/diagnostics.ts', 'src/occipital/wire/protocol.ts', 'src/occipital/limits.ts',
   'src/highlighting/limits.ts', 'src/highlighting/controller-limits.ts',
 ]);
 const highlightingModules = [
@@ -87,7 +87,7 @@ const governedModules = new Set([
   'src/appearance/style-ansi.ts',
   'src/appearance/theme-preference.ts',
   'src/appearance/style-materialization.ts',
-  'src/occipital/style-types.ts',
+  'src/occipital/wire/style-types.ts',
   'src/resources/data-budget.ts',
   ...highlightingModules,
   ...applicationModules,
@@ -99,7 +99,7 @@ const pureModules = new Set([
   'src/appearance/card-roles.ts',
   'src/appearance/semantic-regions.ts',
   'src/appearance/theme-preference.ts',
-  'src/occipital/style-types.ts',
+  'src/occipital/wire/style-types.ts',
 ]);
 const movedRoleNames = new Set(['CARD_ROLES', 'CardRole']);
 const movedPreferenceNames = new Set(['ThemeVariant', 'ThemePreference', 'copyThemePreference', 'sameThemePreference']);
@@ -116,7 +116,7 @@ const piTuiDisplayBindings = new Set([
   'OkhslChannels', 'OklchChannels', 'OklchColorValue', 'okhslColor', 'oklchColor', 'RgbColorValue', 'rgbColor',
   'TerminalColorMode', 'TextAttributes', 'TextStyle', 'TuiMouseEvent', 'TuiMouseEventResult',
 ]);
-const genericStyleTypesPath = 'src/occipital/style-types.ts';
+const genericStyleTypesPath = 'src/occipital/wire/style-types.ts';
 const presentationAndPayloadFiles = new Set([
   'src/bash-card.ts', 'src/card-frame.ts', 'src/card-theme.ts',
   'src/display-path.ts', 'src/editor-card.ts', 'src/editor-status.ts', 'src/file-card.ts',
@@ -429,8 +429,8 @@ function assertStorageDependency(edge) {
     || edge.target === 'src/resources/data-budget.ts'
     || edge.target === 'src/appearance/card-roles.ts'
     || edge.target === 'src/appearance/style-materialization.ts'
-    || ['src/occipital/semantic-codec.ts', 'src/occipital/semantic-source.ts',
-      'src/occipital/style-types.ts', 'src/occipital/limits.ts'].includes(edge.target);
+    || ['src/occipital/wire/semantic-codec.ts', 'src/occipital/wire/semantic-source.ts',
+      'src/occipital/wire/style-types.ts', 'src/occipital/limits.ts'].includes(edge.target);
   if (!allowed) throw new Error(`storage module imports execution or native operation ownership: ${edgeKey(edge)}`);
 }
 
@@ -649,7 +649,7 @@ const menuDataDependencies = new Map([
     ['src/display-path.ts', { values: ['displayPath'] }],
     ['src/themes/catalogue.ts', { values: ['THEME_FAMILIES', 'themeFamilyEntry'] }],
     ['src/themes/selection.ts', { values: ['resolveTheme'] }],
-    ['src/occipital/semantic-protocol.ts', { values: ['SEMANTIC_PROTOCOL_VERSION'] }],
+    ['src/occipital/wire/semantic-protocol.ts', { values: ['SEMANTIC_PROTOCOL_VERSION'] }],
   ])],
 ]);
 
@@ -933,7 +933,7 @@ const cardLeaves = new Map([
     types: new Set(['src/cards/file-model.ts', 'src/cards/preparation.ts', 'src/cards/display-input.ts', 'src/rendering/card-values.ts', 'src/resources/data-budget.ts']),
   }],
   ['src/syntax/card-palette.ts', {
-    values: new Set(['src/themes/selection.ts', 'src/occipital/style-rules.ts', 'src/syntax/semantic-rules.ts']),
+    values: new Set(['src/themes/selection.ts', 'src/occipital/wire/style-rules.ts', 'src/syntax/semantic-rules.ts']),
     types: new Set(['src/cards/display-input.ts', 'src/highlighting/source-ports.ts', 'src/resources/data-budget.ts', 'src/syntax/pi-input.ts', 'src/syntax/work.ts']),
   }],
   ['src/syntax/card-read.ts', { values: new Set(), types: new Set(paidReadTypes.keys()) }],
@@ -1018,20 +1018,20 @@ function assertMigratedContracts() {
   const roles = declarationExportNames(parseSource('src/appearance/card-roles.ts'));
   const preference = declarationExportNames(parseSource('src/appearance/theme-preference.ts'));
   const styles = declarationExportNames(parseSource(genericStyleTypesPath));
-  const codec = declarationExportNames(parseSource('src/occipital/semantic-codec.ts'));
+  const codec = declarationExportNames(parseSource('src/occipital/wire/semantic-codec.ts'));
   const settings = declarationExportNames(parseSource('src/settings.ts'));
   const sourceExecution = declarationExportNames(parseSource('src/highlighting/source-execution.ts'));
   const budget = declarationExportNames(parseSource('src/resources/data-budget.ts'));
 
   for (const name of movedRoleNames) assert.ok(roles.has(name), `appearance/card-roles.ts must own ${name}`);
   for (const name of movedPreferenceNames) assert.ok(preference.has(name), `appearance/theme-preference.ts must own ${name}`);
-  for (const name of movedStyleTypeNames) assert.ok(styles.has(name), `occipital/style-types.ts must own ${name}`);
+  for (const name of movedStyleTypeNames) assert.ok(styles.has(name), `occipital/wire/style-types.ts must own ${name}`);
   for (const name of [...movedRoleNames, ...movedStyleTypeNames]) {
     assert.ok(!codec.has(name), `semantic-codec.ts must not export moved ${name}`);
   }
   const codecReexports = [
-    ...reexportedSourceNames('src/occipital/semantic-codec.ts', 'src/appearance/card-roles.ts'),
-    ...reexportedSourceNames('src/occipital/semantic-codec.ts', genericStyleTypesPath),
+    ...reexportedSourceNames('src/occipital/wire/semantic-codec.ts', 'src/appearance/card-roles.ts'),
+    ...reexportedSourceNames('src/occipital/wire/semantic-codec.ts', genericStyleTypesPath),
   ];
   assert.ok(!codecReexports.includes('*') && !codecReexports.some(name => movedRoleNames.has(name) || movedStyleTypeNames.has(name)),
     'semantic-codec.ts must not forward the moved role or style types');
@@ -1314,11 +1314,11 @@ test('dependency parser and architecture rules reject synthetic boundary violati
     import type { ThemePreference as LocalChoice } from './appearance/theme-preference.ts';
   `);
   assert.deepEqual([...reexportedSourceNames('src/settings.ts', 'src/appearance/theme-preference.ts', aliasedSettings)], ['ThemePreference']);
-  const aliasedCodec = parseSource('src/occipital/semantic-codec.ts', `
+  const aliasedCodec = parseSource('src/occipital/wire/semantic-codec.ts', `
     import type { StyleExpression as LocalExpression } from './style-types.ts';
     export type { LocalExpression as PublicExpression };
   `);
-  assert.deepEqual([...reexportedSourceNames('src/occipital/semantic-codec.ts', genericStyleTypesPath, aliasedCodec)], ['StyleExpression']);
+  assert.deepEqual([...reexportedSourceNames('src/occipital/wire/semantic-codec.ts', genericStyleTypesPath, aliasedCodec)], ['StyleExpression']);
   assert.throws(() => assertImportFree('synthetic.ts', parseSource('synthetic.ts', "import { basename } from 'node:path';")), /must remain import-free/);
 
   assert.doesNotThrow(() => assertKnownGovernedModule('src/appearance/theme-preference.ts'));
@@ -1331,7 +1331,7 @@ test('dependency parser and architecture rules reject synthetic boundary violati
     source: 'src/appearance/new-adapter.ts', target: genericStyleTypesPath, kind: 'type-only',
   }));
   const emptyValueImport = moduleReferences(parseSource('src/appearance/new-adapter.ts',
-    `import {} from '../occipital/style-types.ts';`))[0];
+    `import {} from '../occipital/wire/style-types.ts';`))[0];
   assert.equal(emptyValueImport.kind, 'value');
   assert.throws(() => assertEdgePolicy({ source: 'src/appearance/new-adapter.ts',
     target: resolveRelativeImport('src/appearance/new-adapter.ts', emptyValueImport.specifier), kind: emptyValueImport.kind,
@@ -1393,11 +1393,11 @@ test('retained storage imports only its shared resource, model and wire-data lea
     'src/highlighting/work-registry.ts', 'src/highlighting/style-preparation.ts',
     'src/highlighting/limits.ts', 'src/syntax/work.ts', 'src/application/syntax-client.ts',
     'src/occipital/provider.ts', 'src/occipital/broker.ts', 'src/occipital/client.ts',
-    'src/occipital/stdio.ts', 'src/occipital/shared.ts', 'src/occipital/semantic-protocol.ts'];
+    'src/occipital/stdio.ts', 'src/occipital/shared.ts', 'src/occipital/wire/semantic-protocol.ts'];
   const allowed = ['src/highlighting/storage/context-arena.ts', 'src/resources/data-budget.ts',
     'src/appearance/card-roles.ts', 'src/appearance/style-materialization.ts',
-    'src/occipital/semantic-codec.ts', 'src/occipital/semantic-source.ts',
-    'src/occipital/style-types.ts', 'src/occipital/limits.ts'];
+    'src/occipital/wire/semantic-codec.ts', 'src/occipital/wire/semantic-source.ts',
+    'src/occipital/wire/style-types.ts', 'src/occipital/limits.ts'];
   for (const source of sources) for (const kind of ['type-only', 'value']) {
     for (const target of forbidden) {
       assert.throws(() => assertEdgePolicy({ source, target, kind }), /storage module imports execution or native operation ownership/);
@@ -1454,7 +1454,7 @@ test('card preparation rejects provider acquisition and private highlighting imp
   for (const kind of ['type-only', 'value', 'mixed']) {
     for (const target of ['src/occipital/provider.ts', 'src/occipital/acquisition.ts', 'src/occipital/discovery.ts',
       'src/occipital/factories.ts', 'src/occipital/stdio.ts', 'src/occipital/shared.ts',
-      'src/occipital/semantic-codec.ts', 'src/highlighting/pi-fallback.ts', 'src/highlighting/card-publication.ts',
+      'src/occipital/wire/semantic-codec.ts', 'src/highlighting/pi-fallback.ts', 'src/highlighting/card-publication.ts',
       'src/highlighting/work-registry.ts', 'src/highlighting/style-preparation.ts', 'src/highlighting/storage/pi-projection.ts']) {
       assert.throws(() => assertEdgePolicy({ source, target, kind }), /card preparation imports/);
     }
@@ -1485,7 +1485,7 @@ test('rendering accepts concrete style and numeric data, never preparation or so
     for (const kind of ['type-only', 'value', 'mixed']) {
       for (const target of ['src/cards/file-model.ts', 'src/cards/file-sources.ts', 'src/syntax/cards.ts',
         'src/syntax/work.ts', 'src/highlighting/source-ports.ts', 'src/highlighting/source-execution.ts',
-        'src/highlighting/storage/semantic-retention.ts', 'src/occipital/style-types.ts', 'src/occipital/provider.ts',
+        'src/highlighting/storage/semantic-retention.ts', 'src/occipital/wire/style-types.ts', 'src/occipital/provider.ts',
         'src/tool-adapters/contracts.ts', 'src/application/syntax-client.ts', 'src/host/pi/tool.ts',
         'src/presentation/tool.ts', 'src/themes/selection.ts', 'src/appearance/theme-preference.ts', 'src/text-wrap.ts', 'src/unclassified-owner.ts', ...presentationAndPayloadFiles]) {
         if (source === 'src/rendering/card-layout.ts' && target === 'src/card-frame.ts'

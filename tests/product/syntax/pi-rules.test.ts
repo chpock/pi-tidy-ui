@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ThemeColor } from '@earendil-works/pi-coding-agent';
 import { PI_DIRECT_BINDINGS, PI_MARKER_BINDINGS, PI_REGION_ROLES, PI_RULE_BINDINGS } from '../../../src/syntax/pi-adapter.ts';
-import { fingerprintRules } from '../../../src/occipital/style-rules.ts';
+import { fingerprintRules } from '../../../src/occipital/wire/style-rules.ts';
 
 // Compile against the selected public host graph, without importing it at runtime.
 const publicRoles: readonly ThemeColor[] = PI_DIRECT_BINDINGS;

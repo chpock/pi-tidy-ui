@@ -1,6 +1,6 @@
 import { materializeStyle, type ConcreteStyle } from '../appearance/style-materialization.ts';
 import type { PiProjectionReader, SourceDisplayBasis } from '../highlighting/source-ports.ts';
-import type { StyleExpression } from '../occipital/style-types.ts';
+import type { StyleExpression } from '../occipital/wire/style-types.ts';
 import type { DataCharge, GeometryFunding } from '../resources/data-budget.ts';
 import type { PiInputRead } from './pi-input.ts';
 

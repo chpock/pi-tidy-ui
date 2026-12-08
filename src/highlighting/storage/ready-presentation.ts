@@ -1,5 +1,5 @@
 import { CARD_ROLES, type CardRole } from '../../appearance/card-roles.ts';
-import type { LiteralInk } from '../../occipital/style-types.ts';
+import type { LiteralInk } from '../../occipital/wire/style-types.ts';
 import type { DataCharge, DataGrant } from '../../resources/data-budget.ts';
 import type { ContextRef } from './context-arena.ts';
 import { concreteStyleKey, type ConcreteStyle } from '../../appearance/style-materialization.ts';

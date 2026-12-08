@@ -1,5 +1,5 @@
 import { colorToRgb, foregroundAnsi, indexedColor, rgbColor, type Color, type TerminalColorMode } from '@earendil-works/pi-tui';
-import type { LiteralInk } from '../occipital/style-types.ts';
+import type { LiteralInk } from '../occipital/wire/style-types.ts';
 import type { StyleBinding } from './style-materialization.ts';
 
 const invalid = (): never => { throw new Error('invalid Pi binding prefix'); };

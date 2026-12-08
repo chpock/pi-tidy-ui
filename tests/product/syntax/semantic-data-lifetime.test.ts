@@ -10,7 +10,7 @@ import { SemanticRetentionPool } from '../../../src/highlighting/storage/semanti
 import { CONTROLLER_LIMITS, sourceReservation } from '../../../src/highlighting/controller-limits.ts';
 import { OCCIPITAL_LIMITS } from '../../../src/occipital/limits.ts';
 import { HIGHLIGHT_LIMITS } from '../../../src/highlighting/limits.ts';
-import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
+import type { SemanticChunk } from '../../../src/occipital/wire/semantic-source.ts';
 const vocabulary = 'a'.repeat(64);
 const chunk = (key = 'a', generation = 1): SemanticChunk => ({ key, generation, vocabulary, source_version: 1, revision: 1,
   source_bytes: 3, replace_from: 0, committed_bytes: 2, complete: false, lease: 'lease',

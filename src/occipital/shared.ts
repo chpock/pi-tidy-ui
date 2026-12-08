@@ -1,6 +1,6 @@
-import { SEMANTIC_CAPABILITY, SEMANTIC_PROTOCOL_VERSION, SEMANTIC_OPERATIONS, type SemanticTransportRequest } from './semantic-protocol.ts';
+import { SEMANTIC_CAPABILITY, SEMANTIC_PROTOCOL_VERSION, SEMANTIC_OPERATIONS, type SemanticTransportRequest } from './wire/semantic-protocol.ts';
 import { OCCIPITAL_LIMITS } from './limits.ts';
-import { dataJsonBytes, type ReplySize } from './data-json.ts';
+import { dataJsonBytes, type ReplySize } from './wire/data-json.ts';
 import { RequestFailure } from './request-failure.ts';
 import type { TransportEnd } from './transport-end.ts';
 

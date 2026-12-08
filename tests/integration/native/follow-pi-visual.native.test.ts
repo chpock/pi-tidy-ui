@@ -14,7 +14,7 @@ import { samplePiPrefix } from '../../../src/appearance/terminal-ink.ts';
 import { samplePiBindings } from '../../../src/syntax/pi-bindings.ts';
 import { samplePiPalette } from '../../../src/syntax/pi-palette.ts';
 import { compileStyleAnsi } from '../../../src/appearance/style-ansi.ts';
-import { fingerprintRules, type RuleDefinition } from '../../../src/occipital/style-rules.ts';
+import { fingerprintRules, type RuleDefinition } from '../../../src/occipital/wire/style-rules.ts';
 import { readInputs, validateNative } from '../../../scripts/test/context.mjs';
 import { awaitFixture } from '../../fixtures/await-fixture.ts';
 import { followPiTheme } from '../../fixtures/follow-pi-themes.ts';

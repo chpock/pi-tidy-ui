@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { ContextArena } from '../../../src/highlighting/storage/context-arena.ts';
-import { decodeContextBatch, SemanticError } from '../../../src/occipital/semantic-codec.ts';
+import { decodeContextBatch, SemanticError } from '../../../src/occipital/wire/semantic-codec.ts';
 
 const vocabulary = 'a'.repeat(64), grant = () => true;
 const decode = (rows: number[][][]) => decodeContextBatch(rows, { vocabularySize: 65536, maxBytes: 64 << 20 }, HIGHLIGHT_LIMITS).batches;

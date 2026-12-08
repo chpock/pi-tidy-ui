@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import { CONTROLLER_LIMITS } from '../../../src/highlighting/controller-limits.ts';
-import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
+import type { SemanticChunk } from '../../../src/occipital/wire/semantic-source.ts';
 
 const vocabulary = 'a'.repeat(64);
 

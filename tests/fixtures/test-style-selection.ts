@@ -23,7 +23,7 @@ export function syntheticSelection(seed = 1, owner = 'owned', ruleSeed = seed) {
 }
 
 export function compactSelection(seed = 1, owner = 'compact', ruleMarker?: string) {
-  const definition: import('../../src/occipital/style-rules.ts').RuleDefinition = {
+  const definition: import('../../src/occipital/wire/style-rules.ts').RuleDefinition = {
     revision: 2,
     binding_slots: 1,
     default: { foreground: { kind: 'binding', slot: 0 }, background: { kind: 'inherit' }, attributes: 0, attribute_mask: 0 },

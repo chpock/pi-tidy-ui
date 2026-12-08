@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { colorToRgb, rgbColor, type TerminalColorMode } from '@earendil-works/pi-tui';
-import type { LiteralInk } from '../../../src/occipital/style-types.ts';
+import type { LiteralInk } from '../../../src/occipital/wire/style-types.ts';
 import type { DiagnosticSink } from '../../../src/diagnostics.ts';
 import { SEMANTIC_REGIONS } from '../../../src/appearance/semantic-regions.ts';
 import { outputInk } from '../../../src/appearance/terminal-ink.ts';

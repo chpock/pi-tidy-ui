@@ -16,9 +16,9 @@ import { resolvePublicFileToolDefinition } from '../../fixtures/sdk-contract-sup
 import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import type { SyntaxClient } from '../../../src/application/syntax-client.ts';
 import type { ProviderSnapshot } from '../../../src/occipital/provider.ts';
-import { SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION, decodeSemanticDescription } from '../../../src/occipital/semantic-protocol.ts';
+import { SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION, decodeSemanticDescription } from '../../../src/occipital/wire/semantic-protocol.ts';
 import { semanticDescriptor } from '../../fixtures/semantic-provider.ts';
-import { fingerprintRules } from '../../../src/occipital/style-rules.ts';
+import { fingerprintRules } from '../../../src/occipital/wire/style-rules.ts';
 import { resolveTheme } from '../../../src/themes/selection.ts';
 import { palettePreference } from '../../fixtures/palette-preference.ts';
 import { CardSources } from '../../../src/syntax/cards.ts';

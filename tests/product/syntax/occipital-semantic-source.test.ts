@@ -2,7 +2,7 @@ import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HIGHLIGHT_LIMITS } from '../../../src/highlighting/limits.ts';
-import { decodeSemanticSources, type SemanticExpectation } from '../../../src/occipital/semantic-source.ts';
+import { decodeSemanticSources, type SemanticExpectation } from '../../../src/occipital/wire/semantic-source.ts';
 
 const identity = { vocabulary: 'a'.repeat(64), vocabularySize: 20, sourceBytes: 64 * 1024 * 1024, runs: (64 << 20) / 4, batchSources: 8 };
 const expected = (key = 'a', replacementText = 'αX\np', patch: Partial<SemanticExpectation> = {}): SemanticExpectation => ({

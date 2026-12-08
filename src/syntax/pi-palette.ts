@@ -3,7 +3,7 @@ import type { Color, TerminalColorMode } from '@earendil-works/pi-tui';
 import { CARD_ROLES, type CardRole } from '../appearance/card-roles.ts';
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
 import { inkColor, outputInk, samplePiPrefix } from '../appearance/terminal-ink.ts';
-import type { LiteralInk } from '../occipital/style-types.ts';
+import type { LiteralInk } from '../occipital/wire/style-types.ts';
 import { PI_MARKER_BINDINGS, PI_MARKER_REGIONS, PI_RULE_BINDINGS, piBindingInkRole } from './pi-adapter.ts';
 import { samplePiBindings } from './pi-bindings.ts';
 import { effectiveColor } from './pi-color.ts';

@@ -8,7 +8,7 @@ import test from 'node:test';
 import { childEnv, readInputs, validateNative } from '../../../scripts/test/context.mjs';
 import { acquireNative } from '../../../src/occipital/native.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
-import { decodeSemanticDescription, decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as VERSION } from '../../../src/occipital/semantic-protocol.ts';
+import { decodeSemanticDescription, decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as VERSION } from '../../../src/occipital/wire/semantic-protocol.ts';
 
 test('actual running helper survives obsolete-download pruning and warm cleanup retries after exit', async t => {
   const native = validateNative(readInputs()), bytes = await readFile(native.path);

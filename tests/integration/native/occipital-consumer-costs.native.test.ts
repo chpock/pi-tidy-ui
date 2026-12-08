@@ -21,7 +21,7 @@ import { ProviderBroker } from '../../../src/occipital/provider.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
 import { DataBudget, DataCharge } from '../../../src/resources/data-budget.ts';
 import { CARD_ROLES } from '../../../src/appearance/card-roles.ts';
-import { inspectContextBatch } from '../../../src/occipital/semantic-codec.ts';
+import { inspectContextBatch } from '../../../src/occipital/wire/semantic-codec.ts';
 import { OCCIPITAL_LIMITS } from '../../../src/occipital/limits.ts';
 import { readInputs, validateNative } from '../../../scripts/test/context.mjs';
 import { awaitFixture } from '../../fixtures/await-fixture.ts';
@@ -30,8 +30,8 @@ import { createSemanticRuleDefinition } from '../../../src/syntax/semantic-rules
 import type { ConcreteStyle } from '../../../src/appearance/style-materialization.ts';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import { decodeSemanticDescription, decodeSemanticSourceReply, decodeSemanticStyleReply, SEMANTIC_PROTOCOL_VERSION,
-  type SemanticDataRequest, type SemanticTransportRequest } from '../../../src/occipital/semantic-protocol.ts';
-import { fingerprintRules } from '../../../src/occipital/style-rules.ts';
+  type SemanticDataRequest, type SemanticTransportRequest } from '../../../src/occipital/wire/semantic-protocol.ts';
+import { fingerprintRules } from '../../../src/occipital/wire/style-rules.ts';
 import { ownedStyleSelection } from '../../fixtures/owned-style-selection.ts';
 import { resolveTheme } from '../../../src/themes/selection.ts';
 

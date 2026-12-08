@@ -1,7 +1,7 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { decodeSemanticDescription, decodeSemanticEnvelope, decodeSemanticStyleReply, decodeSemanticSourceReply, decodeSemanticClosed } from '../../../src/occipital/semantic-protocol.ts';
+import { decodeSemanticDescription, decodeSemanticEnvelope, decodeSemanticStyleReply, decodeSemanticSourceReply, decodeSemanticClosed } from '../../../src/occipital/wire/semantic-protocol.ts';
 import { OCCIPITAL_LIMITS } from '../../../src/occipital/limits.ts';
 import { HIGHLIGHT_LIMITS } from '../../../src/highlighting/limits.ts';
 const fp = 'a'.repeat(64), rules = 'b'.repeat(64);

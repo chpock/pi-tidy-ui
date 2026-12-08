@@ -4,11 +4,11 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { OCCIPITAL_LIMITS } from '../../../src/occipital/limits.ts';
 import { HIGHLIGHT_LIMITS } from '../../../src/highlighting/limits.ts';
-import { decodeContextBatch, decodeStyleResult, SemanticError, type SemanticDecodeLimits } from '../../../src/occipital/semantic-codec.ts';
-import { decodeSemanticDescription, decodeSemanticSourceReply } from '../../../src/occipital/semantic-protocol.ts';
+import { decodeContextBatch, decodeStyleResult, SemanticError, type SemanticDecodeLimits } from '../../../src/occipital/wire/semantic-codec.ts';
+import { decodeSemanticDescription, decodeSemanticSourceReply } from '../../../src/occipital/wire/semantic-protocol.ts';
 import { semanticDescriptor } from '../../fixtures/semantic-provider.ts';
 import { ContextArena } from '../../../src/highlighting/storage/context-arena.ts';
-import { decodeSemanticSources } from '../../../src/occipital/semantic-source.ts';
+import { decodeSemanticSources } from '../../../src/occipital/wire/semantic-source.ts';
 
 const vocabulary = 'a'.repeat(64), rules = 'b'.repeat(64);
 const bounds = { vocabularySize: 1, maxBytes: OCCIPITAL_LIMITS.retainedBytes };

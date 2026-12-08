@@ -5,7 +5,7 @@ import test from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { ContextArena, type ContextRef } from '../../../src/highlighting/storage/context-arena.ts';
 import { SemanticRanges } from '../../../src/highlighting/storage/semantic-ranges.ts';
-import { decodeSemanticSources, type SemanticChunk } from '../../../src/occipital/semantic-source.ts';
+import { decodeSemanticSources, type SemanticChunk } from '../../../src/occipital/wire/semantic-source.ts';
 
 const vocabulary = 'a'.repeat(64), grant = () => true;
 const counters = { committed_line_calls: 0, committed_line_bytes: 0, tail_calls: 0, tail_bytes: 0 };

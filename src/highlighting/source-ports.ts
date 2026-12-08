@@ -3,7 +3,7 @@ import type { ProviderRetirementOrigin, ProviderSnapshot } from '../occipital/pr
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
 import type { GeometryFunding } from '../resources/data-budget.ts';
 import type { StyleSelection } from './controller-styles.ts';
-import type { StyleExpression } from '../occipital/style-types.ts';
+import type { StyleExpression } from '../occipital/wire/style-types.ts';
 import type { SourcePreparation, SourceWorkGroup } from './work-registry.ts';
 
 export interface SourceDemand {

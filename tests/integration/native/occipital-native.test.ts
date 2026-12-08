@@ -9,10 +9,10 @@ import { StdioTransport } from '../../../src/occipital/stdio.ts';
 import { OCCIPITAL_LIMITS } from '../../../src/occipital/limits.ts';
 import { HIGHLIGHT_LIMITS } from '../../../src/highlighting/limits.ts';
 import { decodeSemanticDescription, decodeSemanticSourceReply, decodeSemanticStyleReply, SEMANTIC_PROTOCOL_VERSION as VERSION,
-  type SemanticTransportRequest } from '../../../src/occipital/semantic-protocol.ts';
-import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
+  type SemanticTransportRequest } from '../../../src/occipital/wire/semantic-protocol.ts';
+import type { SemanticChunk } from '../../../src/occipital/wire/semantic-source.ts';
 import { createSemanticRuleDefinition } from '../../../src/syntax/semantic-rules.ts';
-import { fingerprintRules } from '../../../src/occipital/style-rules.ts';
+import { fingerprintRules } from '../../../src/occipital/wire/style-rules.ts';
 
 const binary = validateNative(readInputs()).path;
 type SemanticRequestPayload<T = SemanticTransportRequest> = T extends { v: number; ticket: string } ? Omit<T, 'v' | 'ticket'> : never;

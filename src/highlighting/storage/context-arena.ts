@@ -1,5 +1,5 @@
-import { SemanticError } from '../../occipital/semantic-codec.ts';
-import type { Ink, StyleExpression } from '../../occipital/style-types.ts';
+import { SemanticError } from '../../occipital/wire/semantic-codec.ts';
+import type { Ink, StyleExpression } from '../../occipital/wire/style-types.ts';
 import { DataBudget, dataGrant, type DataCharge, type DataGrant } from '../../resources/data-budget.ts';
 import { OCCIPITAL_LIMITS } from '../../occipital/limits.ts';
 

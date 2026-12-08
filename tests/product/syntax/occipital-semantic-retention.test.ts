@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
-import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
+import type { SemanticChunk } from '../../../src/occipital/wire/semantic-source.ts';
 
 const vocabulary = 'a'.repeat(64), rules = 'b'.repeat(64), grant = () => true;
 function chunk(key: string, generation: number, text: string, options: Partial<SemanticChunk> = {}): SemanticChunk {

@@ -7,7 +7,7 @@ import { getThemeByName } from '../../../node_modules/@earendil-works/pi-coding-
 import { samplePiBindings } from '../../../src/syntax/pi-bindings.ts';
 import { PI_DIRECT_BINDINGS, PI_REGION_ROLES, PI_RULE_BINDINGS } from '../../../src/syntax/pi-adapter.ts';
 import { materializeStyle } from '../../../src/appearance/style-materialization.ts';
-import { fingerprintRules } from '../../../src/occipital/style-rules.ts';
+import { fingerprintRules } from '../../../src/occipital/wire/style-rules.ts';
 
 function theme(mode: 'truecolor' | '256color', faint = true) {
   const backgroundRoles = new Set(['selectedBg', 'searchMatchBg', 'userMessageBg', 'customMessageBg', 'toolPendingBg', 'toolSuccessBg', 'toolErrorBg']);

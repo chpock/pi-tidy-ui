@@ -2,13 +2,13 @@ import '../../fixtures/test-guard.mjs';
 
 // Compile-only fixtures: uninvoked bodies verify contracts without issuing invalid requests.
 import type { ProviderBroker, ProviderTransport } from '../../../src/occipital/provider.ts';
-import type { SemanticDataRequest, SemanticTransportRequest } from '../../../src/occipital/semantic-protocol.ts';
-import type { SemanticDecodeLimits } from '../../../src/occipital/semantic-codec.ts';
-import { decodeContextBatch, decodeStyleResult } from '../../../src/occipital/semantic-codec.ts';
-import { decodeSemanticSourceReply, decodeSemanticStyleReply, type SemanticDescription } from '../../../src/occipital/semantic-protocol.ts';
-import { decodeSemanticSources, type SemanticExpectation, type SemanticSourceIdentity } from '../../../src/occipital/semantic-source.ts';
-import type { StyleIdentity } from '../../../src/occipital/style-types.ts';
-import type { RuleDefinition } from '../../../src/occipital/style-rules.ts';
+import type { SemanticDataRequest, SemanticTransportRequest } from '../../../src/occipital/wire/semantic-protocol.ts';
+import type { SemanticDecodeLimits } from '../../../src/occipital/wire/semantic-codec.ts';
+import { decodeContextBatch, decodeStyleResult } from '../../../src/occipital/wire/semantic-codec.ts';
+import { decodeSemanticSourceReply, decodeSemanticStyleReply, type SemanticDescription } from '../../../src/occipital/wire/semantic-protocol.ts';
+import { decodeSemanticSources, type SemanticExpectation, type SemanticSourceIdentity } from '../../../src/occipital/wire/semantic-source.ts';
+import type { StyleIdentity } from '../../../src/occipital/wire/style-types.ts';
+import type { RuleDefinition } from '../../../src/occipital/wire/style-rules.ts';
 
 function assertRequestTypeBoundaries(broker: Pick<ProviderBroker, 'request'>, transport: Pick<ProviderTransport, 'request'>, generation: number) {
   const describe = { v: 4, op: 'describe', ticket: 'describe-ticket' } satisfies SemanticTransportRequest;

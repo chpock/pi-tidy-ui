@@ -1,5 +1,5 @@
 import { SEMANTIC_REGIONS, type SemanticRegion } from '../appearance/semantic-regions.ts';
-import type { RuleDefinition, RuleFont, StyleRule } from '../occipital/style-rules.ts';
+import type { RuleDefinition, RuleFont, StyleRule } from '../occipital/wire/style-rules.ts';
 
 export const SEMANTIC_BINDING_SLOTS = SEMANTIC_REGIONS.length;
 

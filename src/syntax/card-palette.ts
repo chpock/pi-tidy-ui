@@ -1,6 +1,6 @@
 import type { CardDisplayInput } from '../cards/display-input.ts';
 import type { CardSourcePort } from '../highlighting/source-ports.ts';
-import { fingerprintRules } from '../occipital/style-rules.ts';
+import { fingerprintRules } from '../occipital/wire/style-rules.ts';
 import type { GeometryFunding } from '../resources/data-budget.ts';
 import { resolveTheme, type ThemeDescription } from '../themes/selection.ts';
 import type { PaletteInputLease } from './pi-input.ts';

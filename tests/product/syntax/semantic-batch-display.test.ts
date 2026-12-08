@@ -8,8 +8,8 @@ import { SemanticRetentionPool } from '../../../src/highlighting/storage/semanti
 import type { ReadyDisplayCandidate } from '../../../src/highlighting/storage/ready-display-publication.ts';
 import type { ReadyPresentation } from '../../../src/highlighting/storage/ready-presentation.ts';
 import { CARD_ROLES, type CardRole } from '../../../src/appearance/card-roles.ts';
-import { decodeContextBatch, decodeStyleResult } from '../../../src/occipital/semantic-codec.ts';
-import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
+import { decodeContextBatch, decodeStyleResult } from '../../../src/occipital/wire/semantic-codec.ts';
+import type { SemanticChunk } from '../../../src/occipital/wire/semantic-source.ts';
 import { SemanticRanges, type SemanticRangeView } from '../../../src/highlighting/storage/semantic-ranges.ts';
 import type { ContextRef } from '../../../src/highlighting/storage/context-arena.ts';
 import { materializeStyle, type ConcreteStyle } from '../../../src/appearance/style-materialization.ts';

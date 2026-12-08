@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { fingerprintRules, type RuleDefinition } from '../../../src/occipital/style-rules.ts';
+import { fingerprintRules, type RuleDefinition } from '../../../src/occipital/wire/style-rules.ts';
 
 const empty: RuleDefinition = { revision: 2, binding_slots: 0,
   default: { foreground: { kind: 'inherit' }, background: { kind: 'inherit' }, attributes: 0, attribute_mask: 0 }, rules: [] };
@@ -88,7 +88,7 @@ test('style identities: the producer and consumer share the frozen field-order-i
 });
 
 test('style rules: a long nonterminal dot run is rejected without monopolizing the host event loop', () => {
-  const module = new URL('../../../src/occipital/style-rules.ts', import.meta.url).href;
+  const module = new URL('../../../src/occipital/wire/style-rules.ts', import.meta.url).href;
   const script = `import assert from 'node:assert/strict';
     const {fingerprintRules} = await import(${JSON.stringify(module)});
     const value = ${JSON.stringify(empty)};

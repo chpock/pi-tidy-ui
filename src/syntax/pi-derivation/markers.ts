@@ -2,7 +2,7 @@ import { colorToOklch, oklchColor, type Color, type TerminalColorMode } from '@e
 import type { ThemeColor } from '@earendil-works/pi-coding-agent';
 import { inkColor, outputInk } from '../../appearance/terminal-ink.ts';
 import type { StyleBinding } from '../../appearance/style-materialization.ts';
-import type { LiteralInk } from '../../occipital/style-types.ts';
+import type { LiteralInk } from '../../occipital/wire/style-types.ts';
 import { PI_MARKER_REGIONS, PI_RULE_BINDINGS } from '../pi-adapter.ts';
 import { contrast, luminance } from '../pi-color.ts';
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import { SemanticRanges } from '../../../src/highlighting/storage/semantic-ranges.ts';
-import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
+import type { SemanticChunk } from '../../../src/occipital/wire/semantic-source.ts';
 import { installProjection, visitProjection } from '../../fixtures/pi-projection.ts';
 
 function chunk(key: string, generation: number, text: string, version = 1, revision = 1, replace_from = 0): SemanticChunk {

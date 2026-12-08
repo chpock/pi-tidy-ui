@@ -1,4 +1,4 @@
-import { OCCIPITAL_LIMITS } from './limits.ts';
+import { OCCIPITAL_LIMITS } from '../limits.ts';
 import { inspectContextBatch, SemanticError, type SemanticDecodeLimits } from './semantic-codec.ts';
 import type { Counters } from './protocol.ts';
 

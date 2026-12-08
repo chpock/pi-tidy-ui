@@ -8,9 +8,9 @@ import { ContextArena, type ContextRef } from '../../../src/highlighting/storage
 import { SemanticRanges } from '../../../src/highlighting/storage/semantic-ranges.ts';
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import type { ReadyPresentation } from '../../../src/highlighting/storage/ready-presentation.ts';
-import type { SemanticChunk } from '../../../src/occipital/semantic-source.ts';
+import type { SemanticChunk } from '../../../src/occipital/wire/semantic-source.ts';
 import { CARD_ROLES, type CardRole } from '../../../src/appearance/card-roles.ts';
-import { decodeStyleResult } from '../../../src/occipital/semantic-codec.ts';
+import { decodeStyleResult } from '../../../src/occipital/wire/semantic-codec.ts';
 import { materializeStyle, type ConcreteStyle } from '../../../src/appearance/style-materialization.ts';
 const vocabulary = 'a'.repeat(64), otherVocabulary = 'd'.repeat(64), rules = 'b'.repeat(64), grant = () => true;
 const vectors = JSON.parse(readFileSync(new URL('../../../protocol/syntax-v4/vectors.json', import.meta.url), 'utf8'));

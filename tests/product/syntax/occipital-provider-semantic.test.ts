@@ -5,7 +5,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { ProviderBroker, type ProviderTransport } from '../../../src/occipital/provider.ts';
 import type { TransportEnd } from '../../../src/occipital/transport-end.ts';
 import { semanticDescriptor } from '../../fixtures/semantic-provider.ts';
-import type { SemanticTransportRequest } from '../../../src/occipital/semantic-protocol.ts';
+import type { SemanticTransportRequest } from '../../../src/occipital/wire/semantic-protocol.ts';
 
 const fingerprint = 'a'.repeat(64);
 function descriptor(ticket: unknown) { return semanticDescriptor(ticket, 'peer'); }

@@ -1,5 +1,5 @@
 // Flat context/style primitives for the active v4 application contract.
-import { OCCIPITAL_LIMITS } from './limits.ts';
+import { OCCIPITAL_LIMITS } from '../limits.ts';
 import type { Ink, StyleExpression, StyleIdentity } from './style-types.ts';
 
 export interface ContextBounds { readonly vocabularySize: number; readonly maxBytes: number }

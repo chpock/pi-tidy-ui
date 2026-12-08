@@ -3,7 +3,7 @@ import { decodeStyleResult, SemanticError, type SemanticDecodeLimits } from './s
 import type { RuleDefinition } from './style-rules.ts';
 import type { StyleIdentity } from './style-types.ts';
 import { decodeSemanticSources, type SemanticExpectation } from './semantic-source.ts';
-import { OCCIPITAL_LIMITS } from './limits.ts';
+import { OCCIPITAL_LIMITS } from '../limits.ts';
 import { replyJsonBytes, type ReplySize } from './data-json.ts';
 
 export const SEMANTIC_PROTOCOL_VERSION = 4;

@@ -12,7 +12,7 @@ import { readInputs, validateNative } from '../../../../scripts/test/context.mjs
 import { sharedHostEnv } from '../../../fixtures/shared-host-environment.mjs';
 import { runCleanupSteps } from '../../../fixtures/terminal-cleanup.mjs';
 import { createSemanticRuleDefinition } from '../../../../src/syntax/semantic-rules.ts';
-import { fingerprintRules } from '../../../../src/occipital/style-rules.ts';
+import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
 
 const inputs = readInputs();
 const binary = validateNative(inputs).path;

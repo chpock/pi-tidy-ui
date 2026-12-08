@@ -10,7 +10,7 @@ import { ProviderBroker } from '../../../../src/occipital/provider.ts';
 import { StdioTransport } from '../../../../src/occipital/stdio.ts';
 import { CARD_ROLES, type CardRole } from '../../../../src/appearance/card-roles.ts';
 import { createSemanticRuleDefinition } from '../../../../src/syntax/semantic-rules.ts';
-import { fingerprintRules } from '../../../../src/occipital/style-rules.ts';
+import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
 import { readInputs, validateNative } from '../../../../scripts/test/context.mjs';
 import { awaitFixture } from '../../../fixtures/await-fixture.ts';

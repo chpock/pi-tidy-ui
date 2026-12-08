@@ -18,7 +18,7 @@ import { PROVIDER_LIMITS, type ProviderClock, type ProviderTransport } from '../
 import type { TransportEnd } from '../../../src/occipital/transport-end.ts';
 import { ExpectedOwnedUnavailable } from '../../../src/occipital/owned-startup.ts';
 import { semanticDescriptor } from '../../fixtures/semantic-provider.ts';
-import { fingerprintRules } from '../../../src/occipital/style-rules.ts';
+import { fingerprintRules } from '../../../src/occipital/wire/style-rules.ts';
 import { createSemanticRuleDefinition } from '../../../src/syntax/semantic-rules.ts';
 import { ownedStyleSelection } from '../../fixtures/owned-style-selection.ts';
 import { compactSelection } from '../../fixtures/test-style-selection.ts';

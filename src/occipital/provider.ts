@@ -1,7 +1,7 @@
 import { diagnose, diagnosticError, reportRuntime, type DiagnosticFields, type DiagnosticSink } from '../diagnostics.ts';
-import type { ReplySize } from './data-json.ts';
+import type { ReplySize } from './wire/data-json.ts';
 import { decodeSemanticDescription as decodeDescription, SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION,
-  type SemanticDataRequest, type SemanticDescription as Description, type SemanticTransportRequest } from './semantic-protocol.ts';
+  type SemanticDataRequest, type SemanticDescription as Description, type SemanticTransportRequest } from './wire/semantic-protocol.ts';
 import { RequestFailure } from './request-failure.ts';
 import type { TransportEnd } from './transport-end.ts';
 import { ExpectedOwnedUnavailable } from './owned-startup.ts';
