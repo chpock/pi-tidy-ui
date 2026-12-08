@@ -54,7 +54,9 @@ function workCompletion(): WorkCompletion {
   return { promise, resolve };
 }
 const workSettled = Promise.resolve(true), workCancelled = Promise.resolve(false);
-type Lifetime = { bytes: number; owner: WeakRef<SourceExecution>; jobs: Set<WeakRef<Job>>; charges: Set<DataCharge>; groups: Set<GroupHold>; data?: SemanticRetentionPool; completion?: WorkCompletion; wake?: ReturnType<ProviderClock['setTimeout']> };
+type CreditWaiter = { wake(): void };
+type TerminalReplyTarget = { settleTerminalReply(job: Job, value: unknown, rejected: boolean): void };
+type Lifetime = { bytes: number; owner: WeakRef<CreditWaiter>; jobs: Set<WeakRef<Job>>; charges: Set<DataCharge>; groups: Set<GroupHold>; data?: SemanticRetentionPool; completion?: WorkCompletion; wake?: ReturnType<ProviderClock['setTimeout']> };
 let nextExecution = 0;
 const ignored = () => { };
 // A signal can outlive its owner; a receiver-created abort stack retains it.
@@ -62,7 +64,8 @@ const sourceRetired = new Error('occipital source retired');
 // Credit survives owner GC and abort, until actual terminal settlement. Module
 // incarnation only: parent reload/provider cleanup remains an integration gate.
 const flight = { jobs: 0, bytes: 0, bookkeepingBytes: 0 };
-const waiters = new Set<WeakRef<SourceExecution>>();
+// Admission, withdrawal and finalization must use the same weak handle as the set key.
+const waiters = new Set<WeakRef<CreditWaiter>>();
 const lifetimes = new FinalizationRegistry<Lifetime>(lifetime => {
   lifetime.wake?.cancel(); lifetime.wake = undefined;
   lifetime.completion?.resolve(false); lifetime.completion = undefined;
@@ -82,7 +85,7 @@ function releaseStyle(job: Job): void {
 }
 
 
-function waitForCredit(owner: WeakRef<SourceExecution>): void {
+function waitForCredit(owner: WeakRef<CreditWaiter>): void {
   // Membership is prepaid by each owner's128-byte lifetime ticket. There is no
   // independent waiter count ceiling or abandoned live callback at a magic count.
   for (const waiter of waiters) if (!waiter.deref()) waiters.delete(waiter);
@@ -98,27 +101,30 @@ function releaseRequest(job: Job): void {
   const pending = [...waiters]; waiters.clear();
   for (const owner of pending) owner.deref()?.wake();
 }
-function terminalReply(owner: WeakRef<SourceExecution>, job: Job, value: unknown, rejected: boolean): void {
+function terminalReply(owner: WeakRef<TerminalReplyTarget>, job: Job, value: unknown, rejected: boolean): void {
   const execution = owner.deref();
-  try { execution?.settle(job, value, rejected); }
-  finally { if (execution) execution.physicalSettled(job); else releaseRequest(job); }
+  if (execution) execution.settleTerminalReply(job, value, rejected);
+  else releaseRequest(job);
 }
-function completion(owner: WeakRef<SourceExecution>, job: Job) {
+function completion(owner: WeakRef<TerminalReplyTarget>, job: Job) {
   return {
     reply: (value: unknown) => terminalReply(owner, job, value, false),
     failed: (error: unknown) => terminalReply(owner, job, error, true)
   };
 }
-function executionActive(owner: WeakRef<SourceExecution>) {
+function executionActive(owner: WeakRef<{ readonly active: boolean }>) {
   return () => owner.deref()?.active === true;
 }
-function retryWake(owner: WeakRef<SourceExecution>, token: object) {
+function retryWake(owner: WeakRef<{ wakeDue(token: object): void }>, token: object) {
   return () => owner.deref()?.wakeDue(token);
 }
-function geometryGrant(owner: WeakRef<SourceExecution>, group?: WeakRef<SourceWorkGroup>, id?: number) {
+function geometryGrant(
+  owner: WeakRef<{ grantGeometry(bytes: number, group?: SourceWorkGroup, id?: number): DataGrant | undefined }>,
+  group?: WeakRef<SourceWorkGroup>, id?: number,
+) {
   return (bytes: number) => owner.deref()?.grantGeometry(bytes, group?.deref(), id);
 }
-function notice(owner: WeakRef<SourceExecution>, epoch: number) { return () => owner.deref()?.notifyChange(epoch); }
+function notice(owner: WeakRef<{ notifyChange(epoch: number): void }>, epoch: number) { return () => owner.deref()?.notifyChange(epoch); }
 function coherent(text: string): boolean {
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
@@ -1130,7 +1136,7 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
     if (job.operation === 'source') job.source = undefined;
     releaseStyle(job);
   }
-  physicalSettled(job: Job): void {
+  private physicalSettled(job: Job): void {
     try {
       let permission: SourceWorkStatus | undefined;
       try { if (job.operation === 'source') permission = this.workStatus(job.key); }
@@ -1188,11 +1194,13 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
     try { if (keys.length || groups.length) this.options.onChange?.(keys, groups.length ? groups : undefined); } catch { /* Caller presentation must not disrupt source ownership. */ }
     finally { this.notifying = false; this.completeWork(); }
   }
-  settle(job: Job, raw: unknown, rejected: boolean): void {
-    if (!this.jobs.has(job.id)) return;
-    if (job.operation === 'style') this.publication.settle(job, raw, rejected);
-    else if (job.operation === 'close') this.settleClose(job, raw, rejected);
-    else this.settleSource(job, raw, rejected);
+  settleTerminalReply(job: Job, raw: unknown, rejected: boolean): void {
+    try {
+      if (!this.jobs.has(job.id)) return;
+      if (job.operation === 'style') this.publication.settle(job, raw, rejected);
+      else if (job.operation === 'close') this.settleClose(job, raw, rejected);
+      else this.settleSource(job, raw, rejected);
+    } finally { this.physicalSettled(job); }
   }
   private settleClose(job: CloseJob, raw: unknown, rejected: boolean): void {
     const owner = job.close.health?.deref(), healthOwner = owner && this.states.get(job.key) === owner ? owner : undefined;

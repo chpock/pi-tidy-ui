@@ -2615,6 +2615,36 @@ for (const incarnation of ['current', 'reused'] as const) test(`physical settlem
   } finally { c.dispose(); await awaitFixture(broker.dispose()); for (const call of host.calls) call.reject(new RequestFailure('cleanup', 'not_started')); await settle(); }
 });
 
+test('physical settlement: an exception before reply validation still returns the held job and bytes', async t => {
+  const { host, controller: c } = fixture();
+  c.observe(demand('held reply', 1, true)); c.flush(); await settle();
+  assert.equal(host.calls.length, 1);
+  const held = c.stats();
+  assert.equal(held.globalUnsettledJobs, 1);
+  assert.ok(held.globalTransientBytes > 0);
+  const completion = c.whenSettled();
+  let completed: boolean | undefined;
+  void completion.then(result => { completed = result; });
+  await settle();
+  assert.equal(completed, undefined, 'observer is waiting for the held job');
+
+  const isReady = host.isReady;
+  let injected = 0;
+  t.mock.method(host, 'isReady', (generation: number) => {
+    if (!injected) { injected++; throw new Error('reply-time readiness observer failed'); }
+    return isReady.call(host, generation);
+  });
+  host.answer(0); await settle();
+  assert.equal(injected, 1, 'reply reached the fault before validation');
+  const refunded = c.stats();
+  assert.equal(refunded.unsettledJobs, 0);
+  assert.equal(refunded.globalUnsettledJobs, 0);
+  assert.equal(refunded.transientBytes, 0);
+  assert.equal(refunded.globalTransientBytes, 0);
+  assert.equal(c.status('source')?.acknowledgedVersion, undefined);
+  assert.equal(completed, true, 'the already-waiting observer sees completed refund');
+});
+
 test('physical settlement: disposed root drains queued lease cleanup without new card work', async () => {
   const { host, controller: c } = fixture();
   for (let index = 0; index < 3; index++) {
