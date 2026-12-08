@@ -73,7 +73,10 @@ Download handling validates the declared origin and allowed redirects, counts ac
 
 Process ownership adds a different constraint. The owned factory maintains one module-level slot spanning factory and broker owners. Its absolute attempt budget includes waiting for the previous slot, acquiring the executable and launching it. It checks the slot again after acquisition because another caller may have launched while this one awaited delivery.
 
-The slot is released only after the transport’s actual `close()` promise settles successfully. An expired wait, a sent termination signal or an `ended` notification is not interchangeable with that settlement. Thus a bounded cleanup wait can finish unsuccessfully while the earlier helper still prevents another launch.
+The factory registers for confirmed cleanup; the transport calls back only after its `close()` promise fulfills.
+An expired wait, a sent termination signal or an `ended` notification is not interchangeable with that settlement.
+The broker can still retire the route on `ended` without waiting for cleanup.
+A bounded cleanup wait can finish unsuccessfully while the earlier helper still prevents another launch.
 
 ## Providers and lifecycle
 

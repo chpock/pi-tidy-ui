@@ -87,18 +87,6 @@ function reserve(): OwnedSlot {
   return slot;
 }
 
-/** Separate factory scope: the module guard must not retain an installed owner. */
-function exitObserver(owner: WeakRef<StdioTransport>, slot: OwnedSlot) {
-  return () => {
-    const transport = owner.deref();
-    if (!transport) return; // No public close settlement, therefore no exit proof.
-    try { void transport.close().then(slot.release, ignored); } catch { /* Keep the guard on unproved exit. */ }
-  };
-}
-function trackOwned(transport: StdioTransport, slot: OwnedSlot) {
-  void transport.ended.then(exitObserver(new WeakRef(transport), slot)).catch(ignored);
-}
-
 /** Owned half of the ProviderOptions seam. It sends no metadata or source; the
  * broker remains the compatibility authority. The module slot spans factory and
  * broker owners and is released ONLY by actual public StdioTransport.close().
@@ -156,7 +144,7 @@ function ownedFactory(options: OwnedLaunchOptions, acquire: (signal: AbortSignal
           requestDeadlineMs: options.requestDeadlineMs, terminateGraceMs: options.terminateGraceMs,
           env: options.env, cwd: options.cwd });
       } catch (error) { slot.release(); throw error; }
-      trackOwned(transport, slot);
+      transport.afterCleanup(slot.release);
       // Constructor is synchronous; transfer drops the acquisition abort listener.
       diagnose(options.diagnostic, 'INFO', 'occipital', 'Owned stdio transport created; broker compatibility check still pending');
       return transport;

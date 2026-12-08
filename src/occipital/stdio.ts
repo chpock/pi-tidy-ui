@@ -73,6 +73,13 @@ interface Outgoing { ticket: string; cancel: boolean; bytes: Buffer | undefined 
 type CancelFrame = { v: typeof SEMANTIC_PROTOCOL_VERSION; cancel: string };
 class StdioError extends RequestFailure {}
 const ignoreSettlement = () => {};
+function cleanupNotice(owner: WeakRef<StdioTransport>, confirmed: () => void) {
+  return () => {
+    const transport = owner.deref();
+    if (!transport) return;
+    return transport.close().then(confirmed);
+  };
+}
 const operations: ReadonlySet<string> = new Set(SEMANTIC_OPERATIONS);
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -282,6 +289,11 @@ export class StdioTransport {
   close(): Promise<void> {
     this.retire(new StdioError('stdio closed'), 'closed');
     return this.closed;
+  }
+
+  /** Observe successful public close after retirement without keeping the transport alive. */
+  afterCleanup(confirmed: () => void): void {
+    void this.ended.then(cleanupNotice(new WeakRef(this), confirmed)).catch(ignoreSettlement);
   }
 
   get hasPendingRequests(): boolean { return this.pending.size > 0; }

@@ -8,7 +8,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createOwnedFactory } from '../../../src/occipital/factories.ts';
+import { createLocalOwnedFactory, createOwnedFactory } from '../../../src/occipital/factories.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
 import { SEMANTIC_PROTOCOL_VERSION } from '../../../src/occipital/semantic-protocol.ts';
 import { awaitFixture } from '../../fixtures/await-fixture.ts';
@@ -58,4 +58,27 @@ test('real exact helper: zero acquisition requests; repeated owners wait actual 
   const secondReply = await second.request({ v: SEMANTIC_PROTOCOL_VERSION, op: 'describe', ticket: 'fixture:second' }) as { status: string };
   assert.equal(secondReply.status, 'ok'); await second.close();
   assert.equal(second.stats().childState, 'exited'); assert.equal(second.stats().ownedListeners, 0);
+});
+
+test('real owned factory releases the slot after a synchronous spawn failure', async t => {
+  const f = await setup(t);
+  const options = { command: binary, cwd: f.cacheDir, env: childEnv(f.cacheDir), attemptDeadlineMs: 1500,
+    requestDeadlineMs: 3000, terminateGraceMs: 30 };
+  const signal = new AbortController().signal;
+  // Node rejects NUL in cwd before it can return a child or emit an async spawn error.
+  const failed = await createLocalOwnedFactory({ ...options, cwd: `${f.cacheDir}\0` })(signal);
+  t.after(() => failed.close());
+  assert.ok(failed instanceof StdioTransport);
+  assert.equal(failed.endReason, 'lost');
+  assert.equal(failed.stats().spawnCount, 0);
+  assert.equal(failed.stats().childState, 'exited');
+  assert.equal(failed.stats().ownedListeners, 0);
+  assert.equal(f.spawns(), 1);
+
+  // The first consumer has not called close; the factory must observe already-finished cleanup.
+  const next = await awaitFixture(createLocalOwnedFactory(options)(signal));
+  t.after(() => next.close());
+  assert.equal(f.spawns(), 2);
+  const reply = await next.request({ v: SEMANTIC_PROTOCOL_VERSION, op: 'describe', ticket: 'fixture:after-spawn-failure' }) as { status: string };
+  assert.equal(reply.status, 'ok');
 });
