@@ -13,6 +13,7 @@ export function debugLoggingDiagnostics() { return loggingDebug?.deref()?.status
 
 interface ContextCell { current?: ExtensionContext }
 interface DiagnosticContext extends ContextCell { session: string; logging?: SessionLogging }
+type RecordSnapshot = (sink: DiagnosticSink) => void;
 function diagnosticCapture(owner: WeakRef<DiagnosticContext>): DiagnosticSink {
   return (level, area, message, fields) => owner.deref()?.logging?.sink(level, area, message, fields);
 }
@@ -34,8 +35,35 @@ export class SessionDiagnostics {
 
   constructor(options?: false | Omit<JournalOptions, 'warn' | 'enabled'>) { this.options = options; }
   get sink(): DiagnosticSink | undefined { return this.diagnostic; }
-  get journal(): SessionLogging | undefined { return this.logging; }
+  get journalSink(): DiagnosticSink | undefined { return this.logging?.sink; }
   healthSnapshot() { return this.health?.snapshot(); }
+  journalStatus() { return this.logging?.status(); }
+  journalNameChanged(name?: string): void { this.logging?.nameChanged(name); }
+  setJournalEnabled(enabled: boolean): Promise<void> | undefined { return this.logging?.setEnabled(enabled); }
+
+  async retryJournal(): Promise<'unavailable' | 'inactive' | 'active'> {
+    const log = this.logging;
+    if (!log) return 'unavailable';
+    await log.setEnabled(true);
+    // Retry describes the current binding, which shutdown may already have released.
+    return this.logging?.status().state === 'active' ? 'active' : 'inactive';
+  }
+
+  recordJournalSnapshot(record: RecordSnapshot): void {
+    const log = this.logging;
+    if (log?.status().capture) record(log.sink);
+  }
+
+  async writeJournalSnapshot(record: RecordSnapshot, current: () => boolean): Promise<'notCapturing' | 'retired' | 'writeFailed' | 'written'> {
+    const log = this.logging;
+    if (!log) return 'notCapturing';
+    const { capture, state } = log.status();
+    if (!capture || state !== 'active') return 'notCapturing';
+    record(log.sink);
+    await log.flush();
+    if (!current() || this.logging !== log) return 'retired';
+    return log.status().state === 'active' ? 'written' : 'writeFailed';
+  }
 
   begin(ctx: ExtensionContext, reason: string, captureEnabled: boolean, onSelectedSink?: (sink: DiagnosticSink) => void): void {
     const identity = ctx.sessionManager.getSessionId();

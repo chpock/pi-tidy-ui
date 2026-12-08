@@ -6,15 +6,24 @@ import type { SessionLogging } from '../../src/session-logging.ts';
 
 function consumer(binding: SessionDiagnostics, ctx: ExtensionContext): void {
   const sink: DiagnosticSink | undefined = binding.sink;
-  const journal: SessionLogging | undefined = binding.journal;
+  const journalSink: DiagnosticSink | undefined = binding.journalSink;
+  const journal: ReturnType<SessionLogging['status']> | undefined = binding.journalStatus();
   const health: RuntimeHealthSnapshot | undefined = binding.healthSnapshot();
   binding.refreshJournalContext(ctx);
   const close: Promise<void> | undefined = binding.closeJournal('reload');
-  void sink; void journal; void health; void close;
+  void sink; void journalSink; void journal; void health; void close;
+  const record = (_sink: DiagnosticSink): void => {};
+  binding.journalNameChanged('new name');
+  void binding.setJournalEnabled(false);
+  void binding.retryJournal();
+  binding.recordJournalSnapshot(record);
+  void binding.writeJournalSnapshot(record, () => true);
   // @ts-expect-error The diagnostic sink is selected by session identity, not caller assignment.
   binding.sink = undefined;
-  // @ts-expect-error Journal reference release belongs to the binding's explicit lifecycle.
-  binding.journal = undefined;
+  // @ts-expect-error The writer must not escape the binding.
+  void binding.journal;
+  // @ts-expect-error The selected text sink is not assigned by its consumer.
+  binding.journalSink = undefined;
   // @ts-expect-error Observation does not own source disposal.
   binding.stopSyntax();
   // @ts-expect-error Observation does not own native hooks.

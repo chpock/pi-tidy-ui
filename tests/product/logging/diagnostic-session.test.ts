@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { SessionDiagnostics, debugLoggingDiagnostics } from '../../../src/application/diagnostic-session.ts';
 import { diagnose, reportRuntime, type DiagnosticSink } from '../../../src/diagnostics.ts';
@@ -16,6 +16,18 @@ function context(session = 'diagnostic-session') {
     getSessionId: () => session, getSessionFile: () => `/example/${session}.jsonl`,
   }, ui: { theme: { name: 'dark' }, notify(message: string, level: string) { notices.push({ message, level }); } } } as unknown as ExtensionContext;
   return { ctx, notices };
+}
+
+function selectedWriter(t: TestContext, binding: SessionDiagnostics): SessionLogging {
+  const status = SessionLogging.prototype.status;
+  let writer: SessionLogging | undefined;
+  const observer = t.mock.method(SessionLogging.prototype, 'status', function (this: SessionLogging) {
+    writer = this; return status.call(this);
+  });
+  try { binding.journalStatus(); }
+  finally { observer.mock.restore(); }
+  assert.ok(writer);
+  return writer;
 }
 
 async function release(binding: SessionDiagnostics) {
@@ -32,7 +44,8 @@ test('diagnostic binding keeps health without journals, reuses same-session sink
     binding.begin(first.ctx, 'startup', true, onSelected);
     assert.equal(selected.length, 1);
     const original = binding.sink;
-    assert.equal(typeof original?.runtime, 'function'); assert.equal(binding.journal, undefined);
+    assert.equal(typeof original?.runtime, 'function');
+    assert.equal(binding.journalStatus(), undefined); assert.equal(binding.journalSink, undefined);
     binding.begin(current.ctx, 'resume', false, onSelected);
     assert.equal(selected.length, 2); assert.equal(selected[1] === original, true);
     assert.equal(binding.sink === original, true);
@@ -53,19 +66,21 @@ test('diagnostic binding keeps health without journals, reuses same-session sink
   } finally { await release(binding); }
 });
 
-test('capture off creates a disabled run without filesystem work and same-session begin never replaces or enables it', async () => {
+test('capture off creates a disabled run without filesystem work and same-session begin never replaces or enables it', async t => {
   const root = await fs.mkdtemp(join(tmpdir(), 'tidy-observer-disabled-')), unused = join(root, 'not-created');
   const binding = new SessionDiagnostics({ root: unused }), { ctx } = context(), selectedWithJournal: boolean[] = [];
-  const onSelected = (sink: DiagnosticSink) => { assert.equal(sink === binding.sink, true); selectedWithJournal.push(Boolean(binding.journal)); };
+  const onSelected = (sink: DiagnosticSink) => { assert.equal(sink === binding.sink, true); selectedWithJournal.push(Boolean(binding.journalSink)); };
   try {
     binding.begin(ctx, 'startup', false, onSelected);
-    const journal = binding.journal; assert.equal(Boolean(journal), true); await journal!.ready();
-    const original = journal!.status();
-    diagnose(binding.sink, 'INFO', 'runtime', 'Disabled capture sentinel'); await journal!.flush();
+    const journal = selectedWriter(t, binding); await journal.ready();
+    const originalSink = binding.journalSink, original = binding.journalStatus()!;
+    diagnose(binding.sink, 'INFO', 'runtime', 'Disabled capture sentinel'); await journal.flush();
     binding.begin(ctx, 'resume', true, onSelected);
     assert.deepEqual(selectedWithJournal, [false, true]);
-    assert.equal(binding.journal === journal, true); assert.equal(binding.journal!.status().run, original.run);
-    const status = journal!.status();
+    assert.equal(binding.journalSink === originalSink, true);
+    assert.equal(selectedWriter(t, binding) === journal, true);
+    const status = binding.journalStatus()!;
+    assert.equal(status.run, original.run);
     assert.equal(status.capture, false); assert.equal(status.records, 0); assert.equal(status.writes, 0);
     assert.equal(status.scans, 0); assert.equal(status.timer, false);
     assert.equal(debugLoggingDiagnostics()!.run, original.run);
@@ -75,7 +90,7 @@ test('capture off creates a disabled run without filesystem work and same-sessio
   } finally { await release(binding); await fs.rm(root, { recursive: true, force: true }); }
 });
 
-test('journal warning refresh is separate from health context and journal release preserves outgoing records until final release', async () => {
+test('journal warning refresh is separate from health context and journal release preserves outgoing records until final release', async t => {
   const root = await fs.mkdtemp(join(tmpdir(), 'tidy-observer-contexts-')), health = context(), warning = context();
   let fail = false, faults = 0, finish!: () => void;
   const io = { ...fs, async open(...args: Parameters<typeof fs.open>) {
@@ -90,7 +105,7 @@ test('journal warning refresh is separate from health context and journal releas
   let pending: Promise<void> | undefined;
   try {
     binding.begin(health.ctx, 'startup', true);
-    const journal = binding.journal!, sink = binding.sink, scope = {};
+    const journal = selectedWriter(t, binding), sink = binding.sink, scope = {};
     await journal.ready(); binding.refreshJournalContext(warning.ctx);
     reportRuntime(sink, { kind: 'failure', scope, operation: 'separate-contexts', area: 'appearance', code: 'observer_control' });
     await turn();
@@ -104,7 +119,8 @@ test('journal warning refresh is separate from health context and journal releas
     SessionLogging.prototype.close = function (reason) { return this === journal ? pending! : close.call(this, reason); };
     binding.retireHealth();
     assert.equal(binding.closeJournal('reload') === pending, true, 'close returns the existing writer Promise without an extra continuation');
-    binding.releaseJournal(); assert.equal(binding.journal, undefined);
+    binding.releaseJournal();
+    assert.equal(binding.journalSink, undefined); assert.equal(binding.journalStatus(), undefined);
     diagnose(sink, 'INFO', 'runtime', 'Outgoing record after journal-reference release'); await journal.flush();
     const records = journal.status().records;
     binding.release();
@@ -122,5 +138,71 @@ test('journal warning refresh is separate from health context and journal releas
       try { await release(binding); }
       finally { await fs.rm(root, { recursive: true, force: true }); }
     }
+  }
+});
+
+test('retry completes as inactive when shutdown releases its writer during initialization', { timeout: 8000 }, async t => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'tidy-observer-retry-release-'));
+  let entered!: () => void, resume!: () => void;
+  const entering = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { resume = resolve; });
+  let failOpen = true, holdMkdir = false, failures = 0;
+  const io = { ...fs, async open(...args: Parameters<typeof fs.open>) {
+    if (failOpen) { failOpen = false; failures++; throw Object.assign(Error('Controlled write failure'), { code: 'ENOSPC' }); }
+    return fs.open(...args);
+  } };
+  t.mock.method(io, 'mkdir', async (...args: Parameters<typeof fs.mkdir>) => {
+    if (!holdMkdir) return fs.mkdir(...args);
+    holdMkdir = false; entered(); await held;
+    throw Object.assign(Error('Controlled delayed initialization failure'), { code: 'EIO' });
+  });
+  const binding = new SessionDiagnostics({ root, limits: { closeWaitMs: 100 }, io });
+  let retry: ReturnType<SessionDiagnostics['retryJournal']> | undefined;
+  try {
+    assert.equal(await binding.retryJournal(), 'unavailable');
+    binding.begin(context().ctx, 'startup', true);
+    await selectedWriter(t, binding).ready();
+    assert.equal(failures, 1); assert.equal(binding.journalStatus()?.state, 'failed');
+    holdMkdir = true;
+    retry = binding.retryJournal();
+    await Promise.race([entering, retry.then(() => { throw Error('Retry did not enter writer initialization'); })]);
+    assert.equal(binding.journalStatus()?.state, 'starting');
+    await release(binding);
+    assert.equal(binding.journalStatus(), undefined);
+    resume();
+    assert.equal(await retry, 'inactive');
+    assert.equal(binding.journalStatus(), undefined);
+  } finally {
+    resume();
+    try { await retry; }
+    finally { try { await release(binding); } finally { await fs.rm(root, { recursive: true, force: true }); } }
+  }
+});
+
+test('snapshot flushes its captured writer even if synchronous recording changes the binding', async t => {
+  const root = await fs.mkdtemp(join(tmpdir(), 'tidy-observer-synchronous-selection-'));
+  const first = context('first'), next = context('next');
+  let switchOnRecord = false, captured: SessionLogging | undefined;
+  const binding = new SessionDiagnostics({ root, now() {
+    if (switchOnRecord) { switchOnRecord = false; binding.begin(next.ctx, 'switch', true); }
+    return Date.now();
+  } });
+  try {
+    binding.begin(first.ctx, 'startup', true);
+    captured = selectedWriter(t, binding);
+    await captured.ready();
+    const flush = SessionLogging.prototype.flush, targets: string[] = [];
+    t.mock.method(SessionLogging.prototype, 'flush', function (this: SessionLogging) {
+      targets.push(this === captured ? 'captured' : 'other');
+      return flush.call(this);
+    });
+    switchOnRecord = true;
+    const result = await binding.writeJournalSnapshot(sink => sink('INFO', 'runtime', 'Snapshot sentinel'), () => true);
+    assert.equal(binding.journalStatus()?.session, 'next');
+    assert.deepEqual(targets, ['captured']);
+    assert.equal(result, 'retired');
+  } finally {
+    try { await captured?.close('switch'); }
+    finally { try { await release(binding); } finally { await fs.rm(root, { recursive: true, force: true }); } }
   }
 });

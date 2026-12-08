@@ -39,6 +39,9 @@ own interface: same-id sink/writer reuse, synchronous notification of the exact 
 every begin (including unavailable/reused journals), capture Off with no filesystem work,
 independent warning/health contexts, restart after release, exact writer-close Promise identity,
 and outgoing journal delivery until the final observation release.
+The binding captures the writer for an explicit snapshot even if a supplied clock changes the binding during emission.
+A held retry that resumes after writer release reports inactive without reading a released writer.
+The factory replacement test verifies distinct final reads: snapshot reads no retired or replacement writer, while retry reads the current replacement once.
 
 Its filesystem-failure control observes one real failed write and the corresponding warning
 destination. Dependency controls restrict the binding to explicit observer/configuration imports
@@ -50,9 +53,9 @@ literal alternate loads. The entry diagnostic check normalizes explicit `.ts` pa
 requiring synthetic probe targets to exist; actual production inventory separately requires those
 files.
 
-Other path spellings use the existing source resolver. The uninvoked diagnostic capability
-consumer requires readonly selected sink/journal references and rejects
-source/native/snapshot-aggregation authority or an application-owner bag at construction.
+Other path spellings use the existing source resolver.
+The uninvoked diagnostic capability consumer permits read-only selected sinks, detached status and journal operations.
+It rejects direct access to the journal writer, source/native/snapshot-aggregation authority and an application-owner bag at construction.
 
 ## Notifications, journal I/O and work counters
 

@@ -457,10 +457,7 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
       nativeRendererFailureBridge.current = nativeRendererFailureReporter(sink);
     });
   }
-  function logSnapshot() {
-    const logging = diagnostics.journal;
-    if (!logging?.status().capture) return;
-    const sink = logging.sink;
+  function logSnapshot(sink: DiagnosticSink) {
     diagnose(sink, "INFO", "runtime", "Snapshot of existing runtime state", { presentation: preferences.appearanceEnabled, adapter: controller?.active ?? false,
       syntax: preferences.nativeHighlightingEnabled, terminalColors: preferences.terminalColorsEnabled, footer: footer.active, mode: liveContext?.mode });
     controller?.logSnapshot();
@@ -498,14 +495,14 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
   const colors = new TerminalColorSession({
     context: () => liveContext, appearanceEnabled: () => preferences.appearanceEnabled,
     terminalColorsEnabled: () => preferences.terminalColorsEnabled,
-    diagnosticSink: () => diagnostics.sink, journalSink: () => diagnostics.journal?.sink,
+    diagnosticSink: () => diagnostics.sink, journalSink: () => diagnostics.journalSink,
     themeSetting: () => pi.getSettings().theme, terminalLifecycle: ensureSyntax, defaults: () => options.terminalDefaults,
   });
   const palette = () => colors.palette(liveContext!.ui.theme);
   let directorySource: GitBranchSource | undefined;
   const footer = new FooterSession({
     context: () => liveContext, appearanceEnabled: () => preferences.appearanceEnabled,
-    editorEligible: () => controller?.editorActive ?? false, journalSink: () => diagnostics.journal?.sink,
+    editorEligible: () => controller?.editorActive ?? false, journalSink: () => diagnostics.journalSink,
     autoCompaction: () => pi.getSettings().compaction?.enabled ?? true,
   });
   const statusWidget = "pi-tidy-ui-editor-status";
@@ -515,9 +512,9 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
     startLogging(ctx, "presentation startup");
     footer.advance();
     directorySource?.refresh(true);
-    if (ctx.mode !== "tui" || !preferences.appearanceEnabled) { diagnose(diagnostics.journal?.sink, "INFO", "runtime", "Presentation startup skipped", { mode: ctx.mode, enabled: preferences.appearanceEnabled }); return; }
+    if (ctx.mode !== "tui" || !preferences.appearanceEnabled) { diagnose(diagnostics.journalSink, "INFO", "runtime", "Presentation startup skipped", { mode: ctx.mode, enabled: preferences.appearanceEnabled }); return; }
     colors.start(ctx);
-    if (controller?.active) { diagnose(diagnostics.journal?.sink, "INFO", "runtime", "Existing presentation reused"); footer.start(ctx); return; }
+    if (controller?.active) { diagnose(diagnostics.journalSink, "INFO", "runtime", "Existing presentation reused"); footer.start(ctx); return; }
     if (!warnedBudgetFlags) {
       warnedBudgetFlags = true;
       for (const flag of retiredBudgetFlags) if (pi.getFlag(flag) !== undefined)
@@ -558,7 +555,7 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
         },
       });
       controller = installed;
-      diagnose(diagnostics.journal?.sink, "INFO", "runtime", "Presentation installation finished", { active: installed.active, reason: installed.reason });
+      diagnose(diagnostics.journalSink, "INFO", "runtime", "Presentation installation finished", { active: installed.active, reason: installed.reason });
       if (installed.active) sourceRuntime.attach(installed);
       return { render: () => [], invalidate() {} };
     });
@@ -582,7 +579,7 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
   const refreshFooter = (event: unknown, ctx: ExtensionContext) => {
     liveContext = ctx; syntaxContext.current = ctx; footer.advance();
     const kind = event && typeof event === "object" ? (event as { type?: unknown }).type : undefined;
-    diagnose(diagnostics.journal?.sink, "DEBUG", "runtime", "Pi semantic boundary observed; existing footer snapshot invalidated", {
+    diagnose(diagnostics.journalSink, "DEBUG", "runtime", "Pi semantic boundary observed; existing footer snapshot invalidated", {
       event: typeof kind === "string" && ["session_tree", "session_compact", "model_select", "message_end", "turn_end", "agent_end", "tool_execution_end"].includes(kind) ? kind : "unspecified",
       model: ctx.model?.name, provider: ctx.model?.provider, thinking: ctx.thinkingLevel });
   };
@@ -625,19 +622,19 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
       },
       nativeHighlighting: value => syntax?.setEnabled(value),
       nativeFailed: () => { if (ctx.hasUI) notify(ctx.ui, 'Native highlighting preference could not be applied.', 'warning'); },
-    }, diagnostics.sink, diagnostics.journal?.sink);
+    }, diagnostics.sink, diagnostics.journalSink);
   }
   pi.on('session_start', (event, ctx) => startSession(ctx, event.reason));
   pi.on("session_info_changed", (event) => {
     // Async handlers may deliver old notifications last; reread current saved metadata once.
     footer.nameChanged();
     activeMenu?.sessionNameChanged();
-    diagnostics.journal?.nameChanged(event.name);
+    diagnostics.journalNameChanged(event.name);
   });
   function quiesceSession(ctx: ExtensionContext): void {
     applicationScope.retire(); preferences.stopWatching(); activeMenu?.close(); activeMenu = undefined;
     liveBashCalls.clear(); footer.resetName();
-    liveContext = ctx; logSnapshot(); footer.cancelDeferred(); nativeRendererFailureBridge.current = undefined; diagnostics.retireHealth();
+    liveContext = ctx; diagnostics.recordJournalSnapshot(logSnapshot); footer.cancelDeferred(); nativeRendererFailureBridge.current = undefined; diagnostics.retireHealth();
     controller?.quiesce();
   }
   async function shutdownSession(ctx: ExtensionContext, reason: string) {
@@ -666,13 +663,13 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
     const owner: TidyMenuOwner = {
       snapshot() {
         return menuSnapshot(preferences, { color: colors.status()?.state, syntax: syntax?.snapshot(),
-          logs: diagnostics.journal?.status(), health: diagnostics.healthSnapshot(), appearance: controller });
+          logs: diagnostics.journalStatus(), health: diagnostics.healthSnapshot(), appearance: controller });
       },
       readSessionName: () => current() ? ctx.sessionManager.getSessionName() : undefined,
       async prepareThemes() { if (current()) await ensureSyntax(ctx).prepareThemes(); },
       previewTheme(choice) { if (current()) syntax?.previewTheme(choice); },
       act: action => performMenuAction(action, {
-        preferences, scope, diagnostic: diagnostics.sink, journal: diagnostics.journal?.sink,
+        preferences, scope, diagnostic: diagnostics.sink, journal: diagnostics.journalSink,
         switches: {
           appearance(value) {
             if (value) startPresentation(ctx);
@@ -684,8 +681,8 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
           },
           terminalColors: value => colors.applyPreference(value, ctx),
           nativeHighlighting: value => syntax?.setEnabled(value),
-          logging: value => diagnostics.journal?.setEnabled(value),
-          recordingFailed: () => diagnostics.journal?.status().state === 'failed',
+          logging: value => diagnostics.setJournalEnabled(value),
+          recordingFailed: () => diagnostics.journalStatus()?.state === 'failed',
         },
         applyAppearance: () => startPresentation(ctx),
         reapplyTerminalColors() { colors.reapply(ctx); },
@@ -700,18 +697,8 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
           return controller.clearCache() + footer.clearLayouts();
         },
         recording: {
-          async retry() {
-            if (!preferences.loggingEnabled || !diagnostics.journal) return 'unavailable';
-            await diagnostics.journal.setEnabled(true);
-            return diagnostics.journal.status().state === 'active' ? 'active' : 'inactive';
-          },
-          async writeSnapshot() {
-            const log = diagnostics.journal;
-            if (!log?.status().capture || log.status().state !== 'active') return 'notCapturing';
-            logSnapshot(); await log.flush();
-            if (!current() || diagnostics.journal !== log) return 'retired';
-            return log.status().state === 'active' ? 'written' : 'writeFailed';
-          },
+          retry: () => preferences.loggingEnabled ? diagnostics.retryJournal() : Promise.resolve('unavailable'),
+          writeSnapshot: () => diagnostics.writeJournalSnapshot(logSnapshot, current),
         },
       }),
       cacheDetails(page) {
