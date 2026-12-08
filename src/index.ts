@@ -427,12 +427,23 @@ function nativeRendererFailureReporter(rendererSink: DiagnosticSink): NativeRend
   };
 }
 
+// Retained native components must not keep the extension factory's session alive.
+function nativeRendererDiagnostics() {
+  let binding: WeakRef<SessionDiagnostics> | undefined;
+  return {
+    bind(owner: SessionDiagnostics): void { binding = new WeakRef(owner); },
+    reporter(): NativeRendererFailureReporter | undefined {
+      const sink = binding?.deref()?.liveSink();
+      return sink && nativeRendererFailureReporter(sink);
+    },
+  };
+}
+
 export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions = {}) {
   if (typeof pi.registerToolRenderer !== 'function')
     throw new Error(`Pi ${VERSION} is unsupported; pi-tidy-ui requires Pi 1.0.1 or newer with public registerToolRenderer support.`);
-  const nativeRendererFailureBridge: { current?: NativeRendererFailureReporter } = {};
-  const rendererResolver = createLazyNativeRendererResolver(() => nativeRendererFailureBridge.current);
-  pi.registerToolRenderer(rendererResolver);
+  const nativeReports = nativeRendererDiagnostics();
+  pi.registerToolRenderer(createLazyNativeRendererResolver(nativeReports.reporter));
   pi.registerFlag("tidy-ui-card", { type: "string", description: "Additional comma-separated tool names that retain native cards" });
   pi.registerFlag("tidy-ui-compact", { type: "string", description: "Comma-separated tool names that use compact summaries instead of native cards" });
   const retiredBudgetFlags = ["tidy-ui-cache-mb", "tidy-ui-card-cache-mb"];
@@ -451,10 +462,9 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
   const liveBashCalls = new Set<string>();
   const syntaxContext: SyntaxContext = {};
   const diagnostics = new SessionDiagnostics(options.logging);
+  nativeReports.bind(diagnostics);
   function startLogging(ctx: ExtensionContext, reason: string) {
-    diagnostics.begin(ctx, reason, preferences.loggingEnabled, sink => {
-      nativeRendererFailureBridge.current = nativeRendererFailureReporter(sink);
-    });
+    diagnostics.begin(ctx, reason, preferences.loggingEnabled);
   }
   function logSnapshot(sink: DiagnosticSink) {
     diagnose(sink, "INFO", "runtime", "Snapshot of existing runtime state", { presentation: preferences.appearanceEnabled, adapter: controller?.active ?? false,
@@ -632,7 +642,7 @@ export default function tidyUi(pi: ExtensionAPI, options: TidyUiRuntimeOptions =
   function quiesceSession(ctx: ExtensionContext): void {
     applicationScope.retire(); preferences.stopWatching(); activeMenu?.close(); activeMenu = undefined;
     liveBashCalls.clear(); footer.resetName();
-    liveContext = ctx; diagnostics.recordJournalSnapshot(logSnapshot); footer.cancelDeferred(); nativeRendererFailureBridge.current = undefined; diagnostics.retireHealth();
+    liveContext = ctx; diagnostics.recordJournalSnapshot(logSnapshot); footer.cancelDeferred(); diagnostics.retireHealth();
     controller?.quiesce();
   }
   async function shutdownSession(ctx: ExtensionContext, reason: string) {

@@ -37,17 +37,17 @@ async function release(binding: SessionDiagnostics) {
 }
 
 test('diagnostic binding keeps health without journals, reuses same-session sinks and can restart after release', async () => {
-  const binding = new SessionDiagnostics(false), first = context(), current = context(), selected: DiagnosticSink[] = [];
-  const onSelected = (sink: DiagnosticSink) => { assert.equal(sink === binding.sink, true); selected.push(sink); };
+  const binding = new SessionDiagnostics(false), first = context(), current = context();
   first.ctx.sessionManager.getSessionFile = () => { throw Error('Disabled journal must not request file metadata'); };
   try {
-    binding.begin(first.ctx, 'startup', true, onSelected);
-    assert.equal(selected.length, 1);
+    assert.equal(binding.liveSink(), undefined);
+    binding.begin(first.ctx, 'startup', true);
     const original = binding.sink;
     assert.equal(typeof original?.runtime, 'function');
+    assert.equal(binding.liveSink() === original, true);
     assert.equal(binding.journalStatus(), undefined); assert.equal(binding.journalSink, undefined);
-    binding.begin(current.ctx, 'resume', false, onSelected);
-    assert.equal(selected.length, 2); assert.equal(selected[1] === original, true);
+    binding.begin(current.ctx, 'resume', false);
+    assert.equal(binding.liveSink() === original, true);
     assert.equal(binding.sink === original, true);
     const scope = {};
     reportRuntime(original, { kind: 'failure', scope, operation: 'context-refresh', area: 'appearance', code: 'observer_control' });
@@ -55,28 +55,35 @@ test('diagnostic binding keeps health without journals, reuses same-session sink
     assert.equal(first.notices.length, 0); assert.equal(current.notices.length, 1);
     assert.equal(binding.healthSnapshot()!.errors, 1); assert.equal(binding.healthSnapshot()!.active, 1);
     binding.retireHealth(); assert.equal(binding.healthSnapshot()!.active, 0);
+    assert.equal(binding.liveSink(), undefined);
+    assert.equal(binding.sink === original, true);
+    binding.begin(current.ctx, 'resume', false);
+    assert.equal(binding.liveSink() === original, true, 'same-ID begin reopens live selection without recreating health');
+    reportRuntime(binding.liveSink(), { kind: 'failure', scope, operation: 'after-retire', area: 'appearance', code: 'observer_control' });
+    assert.equal(binding.healthSnapshot()!.errors, 1, 'same-ID begin does not revive retired health');
+    binding.retireHealth();
     assert.equal(binding.closeJournal('reload'), undefined);
     binding.releaseJournal(); binding.release();
-    assert.equal(binding.sink, undefined); assert.equal(binding.healthSnapshot(), undefined);
+    assert.equal(binding.sink, undefined); assert.equal(binding.liveSink(), undefined); assert.equal(binding.healthSnapshot(), undefined);
     reportRuntime(original, { kind: 'failure', scope, operation: 'retired-context', area: 'appearance', code: 'observer_control' });
     await turn(); assert.equal(current.notices.length, 1);
-    binding.begin(current.ctx, 'startup', true, onSelected);
-    assert.equal(selected.length, 3);
+    binding.begin(current.ctx, 'startup', true);
     assert.equal(binding.sink === original, false); assert.equal(binding.healthSnapshot()!.errors, 0);
+    assert.equal(binding.liveSink() === binding.sink, true);
   } finally { await release(binding); }
 });
 
 test('capture off creates a disabled run without filesystem work and same-session begin never replaces or enables it', async t => {
   const root = await fs.mkdtemp(join(tmpdir(), 'tidy-observer-disabled-')), unused = join(root, 'not-created');
-  const binding = new SessionDiagnostics({ root: unused }), { ctx } = context(), selectedWithJournal: boolean[] = [];
-  const onSelected = (sink: DiagnosticSink) => { assert.equal(sink === binding.sink, true); selectedWithJournal.push(Boolean(binding.journalSink)); };
+  const binding = new SessionDiagnostics({ root: unused }), { ctx } = context();
   try {
-    binding.begin(ctx, 'startup', false, onSelected);
+    binding.begin(ctx, 'startup', false);
     const journal = selectedWriter(t, binding); await journal.ready();
-    const originalSink = binding.journalSink, original = binding.journalStatus()!;
+    const originalSink = binding.journalSink, original = binding.journalStatus()!, live = binding.liveSink();
+    assert.equal(typeof live, 'function');
     diagnose(binding.sink, 'INFO', 'runtime', 'Disabled capture sentinel'); await journal.flush();
-    binding.begin(ctx, 'resume', true, onSelected);
-    assert.deepEqual(selectedWithJournal, [false, true]);
+    binding.begin(ctx, 'resume', true);
+    assert.equal(binding.liveSink() === live, true);
     assert.equal(binding.journalSink === originalSink, true);
     assert.equal(selectedWriter(t, binding) === journal, true);
     const status = binding.journalStatus()!;

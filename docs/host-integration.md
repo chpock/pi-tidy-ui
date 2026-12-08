@@ -56,7 +56,13 @@ The native slot observer does not forward arbitrary public UI operations or reta
 2. The factory registers `tidy-ui-card` and `tidy-ui-compact` string flags. Deprecated `tidy-ui-cache-mb` and `tidy-ui-card-cache-mb` are accepted but ignored: live layouts are not subject to those former eviction budgets. Supplying them produces a bounded warning when presentation starts.
 3. It starts one preference-load promise. Loading preferences does not construct the presentation adapter or start a syntax provider. The initial defaults are Follow Pi, terminal matching Off and native highlighting On; failures are reported rather than silently saved over the input file.
 4. `startSession` closes an old popup, advances `ApplicationScope`, aborts old unpublished shared-switch saves before allocating the successor signal, clears transient Bash-call IDs/name state and waits for preferences if necessary. A later epoch invalidates that continuation.
-5. The factory-lived diagnostic binding selects logging/health from the public session identity. It synchronously lends the selected sink to root composition before the journal branch; composition publishes a native-failure callback frozen to that sink. The native owner still chooses the current callback at report time. Same-ID starts reuse observers; optional journal construction cannot move ahead of sink publication. Aggregate snapshots stay in composition. Presentation starts only in TUI mode with appearance enabled. Print/JSON/RPC paths do not install terminal presentation or open the menu.
+5. The factory-lived diagnostic binding selects logging and health from the public session identity.
+   Same-ID starts reuse observers.
+   The binding makes the selected sink available for native reports before optional journal construction.
+   The native owner looks up a callback at report time, and each returned callback is bound to the selected sink at that lookup.
+   Aggregate snapshots stay in composition.
+   Presentation starts only in TUI mode with appearance enabled.
+   Print, JSON and RPC paths do not install terminal presentation or open the menu.
 6. `TerminalColorSession.start(ctx)` establishes the zero-row terminal observer before presentation capture. Its factory binds public terminal start/stop to colors and `ensureSyntax(ctx)`. This can construct the syntax runtime, but construction leaves its client disabled: an observer may exist even if presentation attachment later fails.
 7. A separate zero-row public capture-widget factory obtains the actual live TUI.
    `FooterSession` makes its startup slot observation in this callback before syntax lookup and presentation-hook installation.

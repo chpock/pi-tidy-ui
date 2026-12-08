@@ -5,9 +5,9 @@
 ## Session and journal lifetimes
 
 Session-observation controls use the actual extension factory. A held real syntax-disposal Promise
-requires zero journal-close calls until settlement; an outgoing cleanup sentinel must then survive
-in the single closed journal. A disposal-entry record alone cannot detect closing the journal in
-parallel with unfinished cleanup.
+requires zero journal-close calls until settlement and no new native reporter while cleanup is held.
+An outgoing cleanup sentinel must still survive in the single closed journal.
+A disposal-entry record alone cannot detect closing the journal in parallel with unfinished cleanup.
 
 A supplied journal-clock control invokes the actual deferred native owner's report during
 construction and requires the current health sink to be selected already, without materializing a
@@ -17,9 +17,10 @@ observed ordinary-production race.
 A separate actual-renderer-owner control retains one selected failure callback across replacement
 and requires that callback to stay scoped to its original health, while the same native owner
 resolves the current provider for a later report. These are two distinct lifetime requirements.
+An abandoned synthetic host control keeps the native provider reachable and requires its active health observer to be collected.
 Separate controls retain actual health sinks across a different-session start, require old
-records/incidents to reach neither the replacement journal nor its health, and verify live
-health/journal delivery after advancing jobs and calling GC.
+records and incidents to reach neither the replacement journal nor its health, and verify live
+health and journal delivery after advancing jobs and calling GC.
 
 The binding must strongly own active context cells even though observer edges are weak. These
 checks retain writer instances for inspection and do not claim collection of retired journals or
@@ -35,10 +36,10 @@ A closed `SessionLogging` discards that late invocation, so this is destination 
 claim that a closed file gains another record.
 
 `diagnostic-session.test.ts` supplements that factory evidence through the diagnostic binding's
-own interface: same-id sink/writer reuse, synchronous notification of the exact selected sink on
-every begin (including unavailable/reused journals), capture Off with no filesystem work,
-independent warning/health contexts, restart after release, exact writer-close Promise identity,
-and outgoing journal delivery until the final observation release.
+own interface: same-ID sink and writer reuse, selection for live reports only between begin and health retirement,
+capture Off with no filesystem work, independent warning and health contexts, restart after release,
+exact writer-close Promise identity, and outgoing journal delivery until final observation release.
+A same-ID begin reopens live reporting without reviving retired health.
 The binding captures the writer for an explicit snapshot even if a supplied clock changes the binding during emission.
 A held retry that resumes after writer release reports inactive without reading a released writer.
 The factory replacement test verifies distinct final reads: snapshot reads no retired or replacement writer, while retry reads the current replacement once.

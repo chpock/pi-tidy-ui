@@ -6,12 +6,13 @@ import type { SessionLogging } from '../../src/session-logging.ts';
 
 function consumer(binding: SessionDiagnostics, ctx: ExtensionContext): void {
   const sink: DiagnosticSink | undefined = binding.sink;
+  const liveSink: DiagnosticSink | undefined = binding.liveSink();
   const journalSink: DiagnosticSink | undefined = binding.journalSink;
   const journal: ReturnType<SessionLogging['status']> | undefined = binding.journalStatus();
   const health: RuntimeHealthSnapshot | undefined = binding.healthSnapshot();
   binding.refreshJournalContext(ctx);
   const close: Promise<void> | undefined = binding.closeJournal('reload');
-  void sink; void journalSink; void journal; void health; void close;
+  void sink; void liveSink; void journalSink; void journal; void health; void close;
   const record = (_sink: DiagnosticSink): void => {};
   binding.journalNameChanged('new name');
   void binding.setJournalEnabled(false);

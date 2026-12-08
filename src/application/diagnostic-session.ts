@@ -12,7 +12,14 @@ let loggingDebug: WeakRef<SessionLogging> | undefined;
 export function debugLoggingDiagnostics() { return loggingDebug?.deref()?.status(); }
 
 interface ContextCell { current?: ExtensionContext }
-interface DiagnosticContext extends ContextCell { session: string; logging?: SessionLogging }
+interface DiagnosticContext extends ContextCell { logging?: SessionLogging }
+interface DiagnosticSelection {
+  readonly session: string;
+  readonly context: DiagnosticContext;
+  readonly health: RuntimeHealth;
+  readonly sink: DiagnosticSink;
+  acceptingLiveReports: boolean;
+}
 type RecordSnapshot = (sink: DiagnosticSink) => void;
 function diagnosticCapture(owner: WeakRef<DiagnosticContext>): DiagnosticSink {
   return (level, area, message, fields) => owner.deref()?.logging?.sink(level, area, message, fields);
@@ -27,16 +34,18 @@ function loggingNotice(owner: WeakRef<ContextCell>) {
 /** Factory-lived selection of session health and optional run-bound journals. */
 export class SessionDiagnostics {
   private readonly options: false | Omit<JournalOptions, 'warn' | 'enabled'> | undefined;
-  private health?: RuntimeHealth;
-  private diagnostic?: DiagnosticSink;
-  private diagnosticContext?: DiagnosticContext;
+  private selected?: DiagnosticSelection;
   private logging?: SessionLogging;
   private loggingContext?: ContextCell;
 
   constructor(options?: false | Omit<JournalOptions, 'warn' | 'enabled'>) { this.options = options; }
-  get sink(): DiagnosticSink | undefined { return this.diagnostic; }
+  get sink(): DiagnosticSink | undefined { return this.selected?.sink; }
+  liveSink(): DiagnosticSink | undefined {
+    const selected = this.selected;
+    return selected?.acceptingLiveReports ? selected.sink : undefined;
+  }
   get journalSink(): DiagnosticSink | undefined { return this.logging?.sink; }
-  healthSnapshot() { return this.health?.snapshot(); }
+  healthSnapshot() { return this.selected?.health.snapshot(); }
   journalStatus() { return this.logging?.status(); }
   journalNameChanged(name?: string): void { this.logging?.nameChanged(name); }
   setJournalEnabled(enabled: boolean): Promise<void> | undefined { return this.logging?.setEnabled(enabled); }
@@ -65,17 +74,20 @@ export class SessionDiagnostics {
     return log.status().state === 'active' ? 'written' : 'writeFailed';
   }
 
-  begin(ctx: ExtensionContext, reason: string, captureEnabled: boolean, onSelectedSink?: (sink: DiagnosticSink) => void): void {
+  begin(ctx: ExtensionContext, reason: string, captureEnabled: boolean): void {
     const identity = ctx.sessionManager.getSessionId();
-    if (this.diagnosticContext?.session !== identity) {
-      this.health?.dispose();
-      if (this.diagnosticContext) { this.diagnosticContext.current = undefined; this.diagnosticContext.logging = undefined; }
-      this.diagnosticContext = { current: ctx, session: identity };
-      const owner = new WeakRef(this.diagnosticContext);
-      this.health = new RuntimeHealth(runtimeNotice(owner)); this.diagnostic = this.health.sink(diagnosticCapture(owner));
-    } else this.diagnosticContext.current = ctx;
-    // Journal construction can invoke supplied clock/I/O callbacks before returning.
-    onSelectedSink?.(this.diagnostic!);
+    const previousSelection = this.selected;
+    if (previousSelection?.session !== identity) {
+      previousSelection?.health.dispose();
+      this.release();
+      const context: DiagnosticContext = { current: ctx };
+      const owner = new WeakRef(context), health = new RuntimeHealth(runtimeNotice(owner));
+      this.selected = { session: identity, context, health, sink: health.sink(diagnosticCapture(owner)), acceptingLiveReports: true };
+    } else {
+      previousSelection.context.current = ctx;
+      previousSelection.acceptingLiveReports = true;
+    }
+    // Live reports can arrive from supplied clock/I/O callbacks during journal construction.
     if (this.options === false) return;
     const session = ctx.sessionManager.getSessionId();
     if (this.logging?.status().session === session) { if (this.loggingContext) this.loggingContext.current = ctx; return; }
@@ -85,12 +97,16 @@ export class SessionDiagnostics {
     this.logging = new SessionLogging({ session, sessionFile: ctx.sessionManager.getSessionFile(), cwd: ctx.cwd,
       extension: extensionVersion, pi: VERSION, reason, mode: ctx.mode, provider: ctx.model?.provider, theme: ctx.ui.theme.name },
     { ...this.options, enabled: captureEnabled, warn: loggingNotice(new WeakRef(this.loggingContext)) });
-    this.diagnosticContext!.logging = this.logging;
+    this.selected!.context.logging = this.logging;
     loggingDebug = new WeakRef(this.logging);
   }
 
   refreshJournalContext(ctx: ExtensionContext): void { if (this.loggingContext) this.loggingContext.current = ctx; }
-  retireHealth(): void { this.health?.dispose(); }
+  retireHealth(): void {
+    if (!this.selected) return;
+    this.selected.acceptingLiveReports = false;
+    this.selected.health.dispose();
+  }
   closeJournal(reason: string): Promise<void> | undefined { return this.logging?.close(reason); }
   releaseJournal(): void {
     // Outgoing cleanup still reaches its journal until final observation release.
@@ -99,7 +115,7 @@ export class SessionDiagnostics {
     this.loggingContext = undefined;
   }
   release(): void {
-    if (this.diagnosticContext) { this.diagnosticContext.current = undefined; this.diagnosticContext.logging = undefined; }
-    this.diagnosticContext = undefined; this.diagnostic = undefined; this.health = undefined;
+    if (this.selected) { this.selected.context.current = undefined; this.selected.context.logging = undefined; }
+    this.selected = undefined;
   }
 }

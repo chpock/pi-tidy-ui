@@ -3902,8 +3902,14 @@ test('entry diagnostic journal remains open until actual syntax disposal settles
   RuntimeHealth.prototype.sink = function (journal) { outgoing = healthSink.call(this, journal); return outgoing; };
   SessionLogging.prototype.close = function (reason) { closes++; return close.call(this, reason); };
   try {
-    h = fixture('tui', { root: directory }); await h.ready; await h.start(); await settled();
+    h = fixture('tui', { root: directory }); await h.ready;
+    const wrapper = Reflect.get(writeOwner(h, 'cleanup-reporter-window', 'const phaseControl = 1;'), 'callRendererComponent');
+    assert.equal(wrapper instanceof DeferredRenderer, true);
+    const provider = Reflect.get(Reflect.get(wrapper, 'owner'), 'reporter') as () => NativeRendererFailureReporter | undefined;
+    assert.equal(typeof provider(), 'undefined', 'no native reporter before begin');
+    await h.start(); await settled();
     assert.equal(h.counts.constructed, 1); assert.equal(Boolean(outgoing?.runtime), true);
+    assert.equal(typeof provider(), 'function', 'native reporting is available before quiesce');
     SyntaxRuntime.prototype.dispose = function () {
       const stopped = dispose.call(this); entered();
       return Promise.all([stopped, held]).then(() => {
@@ -3914,7 +3920,9 @@ test('entry diagnostic journal remains open until actual syntax disposal settles
     await Promise.race([entering, stopping.then(() => { throw Error('Shutdown did not await the actual syntax owner'); })]);
     await turn();
     assert.equal(closes, 0, 'the outgoing journal must not close while actual syntax cleanup is held');
+    assert.equal(typeof provider(), 'undefined', 'native reporting stops while the combined sink can still write to the outgoing journal');
     release(); await stopping;
+    assert.equal(typeof provider(), 'undefined', 'final release does not restore native reporting');
     assert.equal(closes, 1);
     const closed = (await fs.readdir(directory)).filter(name => name.endsWith('.closed.log'));
     assert.equal(closed.length, 1);
@@ -4028,6 +4036,35 @@ test('entry native reporting reads the current provider while a retained selecte
     assert.equal(h.notices.length, notices + 1); assert.equal(h.counts.constructed, 0);
     assertNativeRendererCold(tool, 'call', 'reporter lifetime control');
   } finally { RuntimeHealth.prototype.sink = healthSink; await h.stop(); }
+});
+
+
+test('retaining a native reporter provider does not retain an abandoned diagnostic session', async () => {
+  const healthSink = RuntimeHealth.prototype.sink;
+  async function abandonedSession() {
+    const h = fixture('tui', false, undefined, { appearanceEnabled: false, loggingEnabled: false });
+    let health: WeakRef<RuntimeHealth> | undefined;
+    RuntimeHealth.prototype.sink = function (journal) { health = new WeakRef(this); return healthSink.call(this, journal); };
+    try {
+      await h.ready; await h.start(); await settled();
+      const wrapper = Reflect.get(writeOwner(h, 'weak-native-provider', 'const weakControl = 1;'), 'callRendererComponent');
+      assert.equal(wrapper instanceof DeferredRenderer, true);
+      const provider = Reflect.get(Reflect.get(wrapper, 'owner'), 'reporter') as () => NativeRendererFailureReporter | undefined;
+      assert.equal(typeof provider(), 'function');
+      assert.ok(health);
+      const cleanup = cleanups.indexOf(h.stop);
+      assert.ok(cleanup >= 0);
+      // Keep the provider, but drop the synthetic host, without retiring its active health.
+      cleanups.splice(cleanup, 1);
+      return { provider, health };
+    } finally { RuntimeHealth.prototype.sink = healthSink; }
+  }
+  assert.equal(typeof global.gc, 'function');
+  const { provider, health } = await abandonedSession();
+  for (let i = 0; i < 8; i++) { await turn(); global.gc!(); }
+  assert.equal(health.deref() === undefined, true, 'the retained provider cannot keep active health alive');
+  // The baseline provider can still return an inert function.
+  assert.doesNotThrow(() => provider()?.({}, 'write', 'call', 'failure'));
 });
 
 
