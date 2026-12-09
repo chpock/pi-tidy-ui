@@ -201,14 +201,28 @@
 
 ## Registry, Pi fallback and local recoloring
 
-Product-level registry behavior is directly exercised in
-`tests/product/syntax/occipital-controller.test.ts`: active style selection, including a selection
-change inside `prepare()`, shares the two-entry registry quota and held host-turn continuation
-across repeated direct flushes and microtasks; paused grouped SOURCE remains `not_started` and
-fallback-ineligible until explicit resume; and a retired SOURCE's `stream.close` stays unsettled
-until its terminal reply, then releases its transient charge without a stale source-change notice.
+`tests/product/syntax/controller/occipital-controller-preparation.test.ts` covers registry work,
+retained display, deliberate suspension and completion.
+Its active-selection controls preserve the two-entry registry quota and held host-turn continuation
+across direct flushes, microtasks and a selection change inside `prepare()`.
+When a group is paused, the older SOURCE acknowledgement remains valid, but the newer version
+cannot dispatch or use Pi fallback while the group is paused.
+Resuming the group allows the newer version to dispatch.
 
-The unretainable-result control separately checks both `status()` and `workStatus()`: validated
+`tests/product/syntax/controller/occipital-controller.test.ts` covers SOURCE admission, settlement
+and recovery.
+A retired SOURCE's `stream.close` stays unsettled until its terminal reply, then releases its
+transient charge without a stale source-change notice.
+
+Selecting `occipital-controller.test.ts` alone does not run the preparation suite.
+Select both files for the complete controller coverage previously in that file:
+
+```sh
+node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
+  --suite groups --files occipital-controller.test.ts,occipital-controller-preparation.test.ts
+```
+
+The SOURCE suite's unretainable-result control checks both `status()` and `workStatus()`: validated
 SOURCE execution remains acknowledged despite refused local adoption, while there is no retained
 classification/checkpoint and storage protection is still active. Once its job and physical credit
 settle, fallback remains eligible when no other execution barrier applies; repeated identical
@@ -313,9 +327,10 @@ before the refund baseline is measured. Then keep a live peer, perform the bound
 check, and require the owner/preparation to collect, the reader to become invalid and global
 bookkeeping to decrease.
 
-Withdrawal controls keep another controller's two physical slots held while pausing/removing the
-last blocked preparation, both alone and with an unpaused but idle sibling; a genuinely queued
-sibling must still block. Cover SOURCE freeze/removal/refusal/empty replacement and desired STYLE
+Withdrawal controls in `occipital-controller-preparation.test.ts` keep another controller's two
+physical slots held while pausing or removing the last blocked preparation, both alone and with an
+unpaused but idle sibling.
+A genuinely queued sibling must still block. Cover SOURCE freeze/removal/refusal/empty replacement and desired STYLE
 withdrawal, retaining genuinely useful frozen STYLE.
 
 Also replace a parsed, clean SOURCE that is blocked only on STYLE with a different empty

@@ -33,7 +33,9 @@ test('selected files rather than suite labels establish native shared and profil
   assert.deepEqual(resolveSelection(root,{suite:'terminal',files:'cli/shared/syntax-shared.cli.test.mjs'}).requirements,['native','shared']);
   assert.deepEqual(resolveSelection(root,{suite:'unit',files:'cli/profile/profile.cli.test.mjs'}).requirements,['integration']);
   const footer=featurePlan(['footer']); assert.deepEqual(footer.requirements,[]); assert.ok(footer.cli.includes('cli/footer/footer.cli.test.mjs'));
-  assert.ok(footer.node.includes('product/syntax/occipital-controller.test.ts')); assert.ok(!footer.node.includes('integration/native/occipital-controller.native.test.ts'));
+  assert.ok(footer.node.includes('product/syntax/controller/occipital-controller.test.ts'));
+  assert.ok(footer.node.includes('product/syntax/controller/occipital-controller-preparation.test.ts'));
+  assert.ok(!footer.node.includes('integration/native/occipital-controller.native.test.ts'));
 });
 test('unknown empty and consumer selection cannot masquerade as passing feature coverage', t => {
   const root=fixture(t);

@@ -53,7 +53,9 @@ test('feature completion composes types product baseline smoke and affected phys
     calls.push(options);return {status:'passed',counts:{pass:1,fail:0,skipped:0},selected:options.files?.split(',')??[]};
   });
   assert.equal(report.status,'passed');assert.deepEqual(calls.map(c=>c.suite),['check','groups','groups']);assert.deepEqual(report.features,['footer']);
-  assert.ok(calls[1].files.includes('product/syntax/occipital-controller.test.ts'));assert.ok(!calls[1].files.includes('integration/native/occipital-controller.native.test.ts'));
+  assert.ok(calls[1].files.includes('product/syntax/controller/occipital-controller.test.ts'));
+  assert.ok(calls[1].files.includes('product/syntax/controller/occipital-controller-preparation.test.ts'));
+  assert.ok(!calls[1].files.includes('integration/native/occipital-controller.native.test.ts'));
   assert.deepEqual(calls[2].files.split(','),['cli/footer/footer.cli.test.mjs','cli/lifecycle/smoke/smoke.cli.test.mjs']);assert.deepEqual(report.requirements,[]);
   assert.ok(JSON.parse(readFileSync(join(output,'report.json'))).elapsedMs>=0);
 });
