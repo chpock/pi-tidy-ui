@@ -2,6 +2,23 @@
 
 [Testing](../testing.md) · [Choose a subsystem](coverage.md)
 
+## Extension entry SDK suites
+
+- `syntax-entry-lifetime.test.ts` covers application startup, settings, diagnostics and shutdown.
+  It includes terminal stop and resume, even when the test observes card preparation or rows.
+- `syntax-entry-file-presentation.test.ts` checks what a file card displays and whether it uses
+  pi-tidy-ui or Pi's renderer.
+- `syntax-entry-preparation.test.ts` checks when work starts, how often it runs, and which data
+  remains available after an input change or a funding refusal.
+
+The old `syntax-entry.test.ts` selector is no longer valid.
+Run all three suites to cover the original scenarios:
+
+```sh
+node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
+  --suite groups --files syntax-entry-lifetime.test.ts,syntax-entry-file-presentation.test.ts,syntax-entry-preparation.test.ts
+```
+
 ## Coordinates, construction and lifetime
 
 The nested group/card scaling controls in `card-layout.test.ts` instrument the actual private
@@ -64,7 +81,7 @@ uninterrupted preparation reaches all slots; pause preserves the first two admit
 replacement keeps the winning incarnation, and removal unregisters it. No abandoned traversal
 submits a third request or reports successful preparation.
 
-Expanded-error controls in `tests/product/syntax/syntax-entry.test.ts` separately count
+Expanded-error controls in `tests/product/syntax/entry/syntax-entry-preparation.test.ts` separately count
 saved-source reads and segmentation of a known body: cold preparation must perform both, while
 unchanged and resized visits perform neither. They verify unchanged retained detail credit across
 widths, zero outstanding grants and immediate release on removal while the component remains
@@ -157,7 +174,7 @@ Additional generic display utilities need an explicit allowed binding, not a who
 exception. Reverse-edge controls include the concrete appearance converter for type-only, value
 and mixed imports.
 
-- `syntax-entry.test.ts` includes render-stack witnesses for cold/refused read, write and edit
+- `syntax-entry-preparation.test.ts` includes render-stack witnesses for cold/refused read, write and edit
   admission, predecessor `fileMeasure`, and already-applied owned-palette mode drift.
   `CardSources.updateDisplay` must remain outside render/fileMeasure; a deferred drain rereads
   current owner, attachment, hide, expansion, width, native visibility and mode.
@@ -166,6 +183,10 @@ and mixed imports.
   status frame, but unchanged refusal must not create a frame loop or invalidate/re-admit a warm
   unrelated sibling. Restoring funding must recover the same expanded body without toggling or
   replacing saved data. Warm and width-only visits must not repeat display preparation.
+
+  Valid data with refused preparation stays in pi-tidy-ui's view and can recover at the same
+  expansion. In contrast, `syntax-entry-file-presentation.test.ts` checks that an accepted full
+  view with unsupported saved metadata delegates to Pi's existing renderer.
 
 - The real SDK host controls deny initial palette acquisition and compiled-paint grants separately
   after logical file admission, under Native Off and an external palette owner. Keep the accepted

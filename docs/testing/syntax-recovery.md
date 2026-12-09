@@ -267,8 +267,10 @@ protocol-outcome check, not evidence that a physical process pause caused the st
 
 ## Terminal stop and protocol outcomes
 
-The terminal-stop admission control in `syntax-entry.test.ts` uses the actual extension factory,
-public terminal binding and SDK tool components. An active prepared card positively controls the
+The terminal-stop admission control in `syntax-entry-lifetime.test.ts` uses the actual extension
+factory, public terminal binding and SDK tool components. See the
+[three extension entry SDK suites](file-preparation.md#extension-entry-sdk-suites) for the full
+selection. An active prepared card positively controls the
 observation; while the terminal is stopped, a new component and changed arguments must produce no
 accepted-input or prepared-publication receipts and no provider reacquisition, even though SDK
 updates continue without frames.
