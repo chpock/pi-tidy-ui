@@ -30,12 +30,18 @@ caller.
 
 ## Governed imports and capabilities
 
-`tests/product/syntax/architecture-dependencies.test.mjs` uses the installed TypeScript AST API to
-guard production `src/` ownership: logical `cards` models and segment rules, numeric `resources`,
-pure `appearance` models, the import-free SOURCE/STYLE fact-and-action leaves, the import-free
-generic style-type leaf, the appearance-owned concrete style converter's type-only wire-shape
-dependency, native acquisition/protocol ownership, highlighting and application families, resolved
-relative imports, and the prohibition on production imports back into `src/index.ts`.
+The two suites in `tests/product/syntax/architecture/` use the installed TypeScript AST API.
+`architecture-dependencies.test.mjs` checks production `src/` imports and ownership.
+It classifies the governed module families, including highlighting and application.
+It checks logical card models and segment rules, numeric resources, pure appearance and SOURCE/STYLE models,
+the generic style types, the concrete style converter's type-only wire dependency, and native acquisition and protocol ownership.
+It also checks resolved relative imports, host boundaries and the ban on production imports back into `src/index.ts`.
+
+`architecture-application.test.mjs` checks the capabilities used by application and entry composition.
+It covers syntax choices, preferences, menu data and actions, session diagnostics, and footer and terminal-color bindings.
+The currentness checks limit the named capabilities the scope may import to the `PreferenceScope` type.
+For literal relative module references to the scope that the entry check detects, it accepts only static import declarations.
+It also rejects references to `AbortController` and mutable variables initialized with numeric literals directly in the default entry function.
 
 The palette checks keep owned theme loading independent of syntax policy.
 Shared appearance values and terminal ink conversion cannot import either palette adapter.
@@ -180,6 +186,9 @@ wire leaves; both type and value edges to execution, registry, consumer ports,
 preparation/application/presentation or native operation/provider owners are rejected.
 
 The resource contract also rejects a restored legacy budget module or an execution-owner
-forwarding export of the resource module. The harness accepts a tight `--files` selection or a
-`--groups` selection, not both at once: select this guard by file in the focused loop, then run
-the full `syntax,settings` groups after changing these ownership boundaries.
+forwarding export of the resource module.
+
+Select one suite by basename for a focused check.
+To run both suites, use `--files architecture-dependencies.test.mjs,architecture-application.test.mjs`.
+After changing these ownership boundaries, run the broader `--groups syntax,settings` selection
+instead of combining `--files` and `--groups`.
