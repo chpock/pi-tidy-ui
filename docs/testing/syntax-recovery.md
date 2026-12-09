@@ -419,15 +419,17 @@ and observes a matching eviction receipt before PageDown. It inspects the first 
 cells before a frame-requesting fence, repeats the round-trip, resizes, and requires unchanged
 SOURCE/STYLE counters.
 
-Separate SDK checks make the ordinary preparation of a second card evict the first parser entry at
-460 KiB and require both cards to keep their colors. They retain Pi-only FILE ranges without
-reclassification and cover rebinding, corrected Bash text and a same-turn Occipital Off→On. A
-budget control holds the remaining credit during Off and verifies that discarded lookups return
+SDK checks in `syntax-cards-display.test.ts` make ordinary preparation of a second card evict the
+first parser entry at 460 KiB and require both cards to keep their colors.
+They retain Pi-only FILE ranges without reclassification and cover rebinding, corrected Bash text
+and a same-turn Occipital Off→On.
+A budget control holds the remaining credit during Off and verifies that discarded lookups return
 usable credit only after the old read unwinds, while structural roles remain available without
 replacement.
 
-Multi-segment edit controls count one full group borrow at capture and zero parser validity checks
-when reading the accepted ranges. Bash and FILE controls require adjacent contexts with the same
+Multi-segment edit controls in `card-layout.test.ts` count one full group borrow at capture and
+zero parser validity checks when reading the accepted ranges.
+Bash and FILE controls in `syntax-cards-display.test.ts` require adjacent contexts with the same
 materialized style to emit one ANSI segment while preserving a real change in font attributes.
 
 The native Write volume control kills its idle owned helper only after complete prefix parsing,

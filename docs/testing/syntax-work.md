@@ -199,6 +199,21 @@
   editor is a workspace-relative script launched with the prepared Node alias: Pi splits its
   editor setting on spaces, so absolute commands would fail in some valid prepared roots.
 
+## Card display and work suites
+
+`tests/product/syntax/cards/syntax-cards-display.test.ts` checks what a card shows and retains:
+previews, row geometry, palettes and paint.
+`tests/product/syntax/cards/syntax-cards.test.ts` checks when a card can prepare, submit and settle
+highlighting work, and which owner can still accept the result.
+
+Selecting `syntax-cards.test.ts` alone does not run the display checks.
+Select both files for the coverage previously in that file:
+
+```sh
+node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
+  --suite groups --files syntax-cards.test.ts,syntax-cards-display.test.ts
+```
+
 ## Registry, Pi fallback and local recoloring
 
 `tests/product/syntax/controller/occipital-controller-preparation.test.ts` covers registry work,

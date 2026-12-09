@@ -222,10 +222,10 @@ shape. `tests/harness/performance/readiness.test.mjs` executes all three with th
 palette/source identity formats and unchanged readiness/invalidation checks.
 
 This harness file is not selected by ordinary `syntax,settings` groups: select it explicitly when
-changing the shared observer, in addition to affected product/integration checks. The real FILE
-regression in `tests/product/syntax/syntax-cards.test.ts` requires readiness with truecolor paint,
-denies the replacement paint-table grant and observes retained RGB colors with readiness false,
-then restores funding and requires readiness with actual indexed colors.
+changing the shared observer, in addition to affected product/integration checks.
+The FILE regression in `tests/product/syntax/cards/syntax-cards-display.test.ts` requires readiness
+with truecolor paint, denies the replacement paint-table grant and observes retained RGB colors
+with readiness false, then restores funding and requires readiness with actual indexed colors.
 
 A considered input identity or an accepted visit alone cannot prove that the requested terminal
 color mode was installed.
