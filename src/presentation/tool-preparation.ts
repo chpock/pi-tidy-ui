@@ -4,8 +4,8 @@ import type { CardPreparationPort } from './card-preparation.ts';
 import type { FileDetailDraft } from './file-details.ts';
 import type { ToolCallStates } from './tool-call-state.ts';
 import type { ToolFieldAccessors, ToolProducerPresenter } from './tool-producers.ts';
-import type { ToolPresentationPolicy } from './tool-policy.ts';
-import type { ToolRoutingPresenter } from './tool-routing-presenter.ts';
+import type { ToolPresentationPolicy } from './routing/tool-policy.ts';
+import type { ToolRoutingPresenter } from './routing/tool-routing-presenter.ts';
 import type { FileInputSnapshot, FileSourceSnapshot, ToolPresentationSessions, ToolSyntaxState } from './tool-sessions.ts';
 
 interface PaletteObservation {

@@ -72,8 +72,8 @@ const renderingModules = ['src/rendering/card-values.ts', 'src/rendering/card-st
 const presentationModules = [
   'src/presentation/cache-owner.ts', 'src/presentation/card-preparation.ts', 'src/presentation/file-details.ts', 'src/presentation/tool-call-state.ts',
   'src/presentation/file-detail-presenter.ts', 'src/presentation/prepared-layout-presenter.ts',
-  'src/presentation/queued-presenter.ts', 'src/presentation/tool-intents.ts', 'src/presentation/tool-policy.ts',
-  'src/presentation/tool-producers.ts', 'src/presentation/tool-routing-presenter.ts', 'src/presentation/tool-sessions.ts', 'src/presentation/tool-summary-presenter.ts',
+  'src/presentation/queued-presenter.ts', 'src/presentation/routing/tool-intents.ts', 'src/presentation/routing/tool-policy.ts',
+  'src/presentation/tool-producers.ts', 'src/presentation/routing/tool-routing-presenter.ts', 'src/presentation/tool-sessions.ts', 'src/presentation/tool-summary-presenter.ts',
   'src/presentation/tool-preparation.ts', 'src/presentation/tool-view-presenter.ts',
   'src/presentation/user-presenter.ts', 'src/presentation/spinner.ts',
 ];
@@ -891,7 +891,7 @@ function assertPresentationDependency(edge) {
     && edge.target === 'src/diagnostics.ts';
   const producerInterpretation = edge.source === 'src/presentation/tool-producers.ts'
     && ['src/tool-adapters/registry.ts', 'src/tool-adapters/contracts.ts'].includes(edge.target);
-  const presentationAdapterContracts = ['src/presentation/tool-call-state.ts', 'src/presentation/tool-policy.ts', 'src/presentation/tool-sessions.ts'].includes(edge.source)
+  const presentationAdapterContracts = ['src/presentation/tool-call-state.ts', 'src/presentation/routing/tool-policy.ts', 'src/presentation/tool-sessions.ts'].includes(edge.source)
     && edge.target === 'src/tool-adapters/contracts.ts' && edge.kind === 'type-only';
   const allowed = isPresentationModule(edge.target) || edge.target.startsWith('src/rendering/')
     || edge.target.startsWith('src/resources/') || edge.target.startsWith('src/appearance/')

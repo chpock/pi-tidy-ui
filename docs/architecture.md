@@ -44,6 +44,7 @@ The native session in `src/host/pi/` supplies attachment information and access 
 Composition obtains operations that need only a tool component directly from the host binding.
 Composition creates one `ToolCallStates` per installation, independently of the latest-layout handles in `ToolPresentationSessions`.
 `ToolProducerPresenter` uses its weak records for shared saved-call observations and derived facts, and handles input refresh after native updates.
+`src/presentation/routing/` contains the presentation choices, eligibility policy, and native visibility checks.
 `ToolPresentationPolicy` selects a typed presentation intent.
 It reads the same call state separately to choose between the preview and full views of an eligible Edit or Write card.
 `ToolRoutingPresenter` queries native visibility only through the supplied host ports.

@@ -5,11 +5,11 @@ import type { SavedToolResult } from '../../../src/tool-adapters/contracts.ts';
 import type { CardDisplayInput } from '../../../src/cards/display-input.ts';
 import type { CardSources } from '../../../src/syntax/cards.ts';
 import type { CardPreparationPort } from '../../../src/presentation/card-preparation.ts';
-import { ToolPresentationPolicy } from '../../../src/presentation/tool-policy.ts';
-import { ToolRoutingPresenter } from '../../../src/presentation/tool-routing-presenter.ts';
+import { ToolPresentationPolicy } from '../../../src/presentation/routing/tool-policy.ts';
+import { ToolRoutingPresenter } from '../../../src/presentation/routing/tool-routing-presenter.ts';
 import { ToolCallStates } from '../../../src/presentation/tool-call-state.ts';
 import { ToolProducerPresenter } from '../../../src/presentation/tool-producers.ts';
-import { selectToolPresentationIntent } from '../../../src/presentation/tool-intents.ts';
+import { selectToolPresentationIntent } from '../../../src/presentation/routing/tool-intents.ts';
 
 type Owner = {
   name: string;

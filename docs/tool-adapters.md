@@ -20,8 +20,8 @@ Saved arguments, results and identity selection remain on the adapter side.
 | Estimates over borrowed input and funded source decoding | Producer adapter |
 | Pending excerpts and complete saved error sources | Producer adapter |
 | Component attachment, native visibility, callbacks and restoration | [Pi host integration](host-integration.md) |
-| Typed per-call presentation intent and shared route predicates | `src/presentation/tool-policy.ts` |
-| Native self-shell visibility and exact renderer-owner queries | `src/presentation/tool-routing-presenter.ts` through host-supplied ports |
+| Typed per-call presentation intent and shared route predicates | `src/presentation/routing/tool-policy.ts` |
+| Native self-shell visibility and exact renderer-owner queries | `src/presentation/routing/tool-routing-presenter.ts` through host-supplied ports |
 | Expansion, preview-window state, image children and hit testing | Shared host/presentation machinery |
 | Construction grants, source scheduling, retained measurements and paint | [Prepared cards](syntax/prepared-cards.md) |
 | Bounded serialization, masking, wrapping, frames and palette application | Shared presentation primitives |

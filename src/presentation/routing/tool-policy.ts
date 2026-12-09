@@ -1,6 +1,6 @@
-import type { ToolCallSnapshot, ToolCardKind } from '../tool-adapters/contracts.ts';
-import type { ToolProducerPresenter } from './tool-producers.ts';
-import type { ToolCallStates } from './tool-call-state.ts';
+import type { ToolCallSnapshot, ToolCardKind } from '../../tool-adapters/contracts.ts';
+import type { ToolProducerPresenter } from '../tool-producers.ts';
+import type { ToolCallStates } from '../tool-call-state.ts';
 import { selectToolPresentationIntent, type ToolPresentationIntent } from './tool-intents.ts';
 
 export interface ToolPresentationFacts<Owner> {
