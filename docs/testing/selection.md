@@ -82,6 +82,9 @@ source-impact routing. Structural `linux` and `posix` directories declare applic
 files outside their platform scope fail; automatic suite/group/feature exclusion is retained in
 `platformExclusions`, not counted as performed or passing integration coverage.
 
+Directories without a selection role can group related cases.
+For example, `tests/cli/native/syntax/follow-pi/` groups Follow Pi scenarios that still belong to the `native` and `syntax` groups and require the native helper.
+
 Owned suspend's six cases belong to the `native` feature, shared suspend's six to `shared`;
 `syntax` and complete CLI retain all twelve. The separate `--suite native` Node/integration alias
 is unchanged.

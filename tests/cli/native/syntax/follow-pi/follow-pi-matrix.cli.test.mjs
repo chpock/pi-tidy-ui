@@ -1,14 +1,14 @@
-import '../../../fixtures/test-guard.mjs';
+import '../../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { colorToRgb, indexedColor, rgbColor, colorToOklch } from '@earendil-works/pi-tui';
-import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
-import { paintProof, publications, delimiterCells, followPiMarkers, spans, publicInk } from '../../../fixtures/follow-pi-physical.mjs';
-import { prepareSyntaxNative, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady } from '../../../fixtures/syntax-cli-support.mjs';
+import { PiTerminal } from '../../../../fixtures/terminal-harness.mjs';
+import { closeTerminals } from '../../../../fixtures/terminal-cleanup.mjs';
+import { semanticPhaseReady } from '../../../../fixtures/syntax-observation.mjs';
+import { paintProof, publications, delimiterCells, followPiMarkers, spans, publicInk } from '../../../../fixtures/follow-pi-physical.mjs';
+import { prepareSyntaxNative, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady } from '../../../../fixtures/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const same = (a, b) => a.fg === b.fg && a.fgMode === b.fgMode;
