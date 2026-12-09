@@ -71,10 +71,22 @@ SOURCE/STYLE work when compatible complete scopes remain retained.
 
 ## Actual client, retry deadlines and retained work
 
-Client recovery controls in `tests/product/syntax/occipital-client.test.ts` use the actual
-`SyntaxClient`, broker and source owner with explicit transport and clock fixtures. They require
-useful current SOURCE to re-enter after an uncertain shared-connection end or a failed initial
-acquisition without terminal callbacks, reobservation or Off/On.
+The two client suites use the actual `SyntaxClient`, broker and source owner with explicit
+transport and clock fixtures:
+
+- `tests/product/syntax/client/occipital-client-recovery.test.ts` covers failures and automatic
+  retries. Useful current SOURCE must re-enter after an uncertain shared-connection end or failed
+  initial acquisition without terminal callbacks, reobservation or Off/On.
+- `tests/product/syntax/client/occipital-client.test.ts` covers ordinary client operation, including
+  deliberate terminal stop and return, admission and execution scheduling.
+
+Selecting `occipital-client.test.ts` alone does not run the recovery cases.
+Select both files for the complete client suite:
+
+```sh
+node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
+  --suite groups --files occipital-client.test.ts,occipital-client-recovery.test.ts
+```
 
 The clock follows the next scheduled opportunity rather than asserting an unselected retry
 duration; a recovered source must actually become exact, and earlier shared uncertainty must still
@@ -101,10 +113,12 @@ before release, while completion remains pending and repeated recovery admission
 operation.
 
 Final metadata, describe-only acquisition, cleanup and warm no-notification checks follow the
-actual factory release. A paired non-ready metadata-refusal case requires a real native offer with
-insufficient native bookkeeping but successful SDK Pi preparation. Its bounded long native path
-makes native metadata cost more than Pi's path-free source record; the shared bookkeeping cap must
-fund the card and Pi record, not accidentally refuse both.
+actual factory release.
+
+The non-ready metadata-refusal case in `occipital-client.test.ts` requires a real native offer with
+insufficient native bookkeeping but successful SDK Pi preparation.
+Its bounded long native path makes native metadata cost more than Pi's path-free source record;
+the shared bookkeeping cap must fund the card and Pi record, not accidentally refuse both.
 
 Before checking the ordinary card offer, direct boundary probes admit/remove a small native record
 with an exact bookkeeping refund and refuse the long-path input without changing that charge;
@@ -122,9 +136,9 @@ refusal-only check. Both arms remove the input and require its snapshot charge t
 
 ### SOURCE retry deadlines and eviction
 
-Affected-SOURCE retry controls in `occipital-client.test.ts` deliver a correlated invalid body or
-a documented temporary `busy`/`queue_expired` outcome while a sibling request succeeds on the same
-shared route. They require no resend before sixty seconds, one automatic resend at the due
+Affected-SOURCE retry controls in `occipital-client-recovery.test.ts` deliver a correlated invalid
+body or a documented temporary `busy`/`queue_expired` outcome while a sibling request succeeds on
+the same shared route. They require no resend before sixty seconds, one automatic resend at the due
 opportunity, no peer resend or healthy-route retirement, passive completion that excludes the
 future wake, and no further resend after success.
 
@@ -153,9 +167,11 @@ cleanup and reconnect. The old execution barrier may truthfully end, but equal-i
 must preserve the original failure-time deadline rather than reset it or measure another minute
 from connection replacement.
 
-Wake-lifetime controls retain a cancelled callback across Off/On and invoke it after a successor
-is armed, requiring that successor's handle/deadline and eventual one-time retry to survive. A
-detached first client/source owner with a live execution timeout must collect while a second
+Wake and continuation controls are in `occipital-client.test.ts`.
+The wake-lifetime controls retain a cancelled callback across Off/On and invoke it after a
+successor is armed, requiring that successor's handle, deadline and eventual one-time retry to
+survive.
+A detached first client/source owner with a live execution timeout must collect while a second
 client remains active; cancellation and exact bookkeeping refund use the same handle, with GC
 before weak dereference.
 
@@ -179,10 +195,12 @@ unrelated broker timer.
 These are declared ownership/accounting checks, not measured timer allocation sizes or physical
 RAM claims.
 
-Stream-capacity controls use a protocol-legal descriptor fixture with one open slot; the real
-native default is unchanged. A correlated unusable open result leaves conservative unaddressable
-liability, while a valid open leaves a known stream. Both cases hold a real finite SOURCE request
-alongside the stream and forbid route retirement or abort before that peer succeeds.
+Stream-capacity controls in `occipital-client-recovery.test.ts` use a protocol-legal descriptor
+fixture with one open slot; the real native default is unchanged.
+A correlated unusable open result leaves conservative unaddressable liability, while a valid open
+leaves a known stream.
+Both cases hold a real finite SOURCE request alongside the stream and forbid route retirement or
+abort before that peer succeeds.
 
 Fully unaddressable exhausted capacity must recover through ordinary connection cleanup; a known
 holder instead waits for its actual close acknowledgement and admits the waiting stream on the
@@ -192,20 +210,23 @@ peer scopes.
 These are injected-policy controls, not evidence of native malformed replies or a reproduced
 default-limit saturation.
 
-Coalesced-STYLE retry controls share one real missing-context request between two preparation
-owners, pause one before an invalid-body or temporary no-start result, and revisit it thirty
-seconds later with changed local bindings. Both owners must use the original failure time: no
-early resend, one shared resend at sixty seconds, both latest-binding publications after success
-and no further SOURCE or STYLE retry.
-
+Coalesced-STYLE retry controls in `occipital-client-recovery.test.ts` share one real missing-context
+request between two preparation owners, pause one before an invalid-body or temporary no-start
+result, and revisit it thirty seconds later with changed local bindings.
+Both owners must use the original failure time: no early resend, one shared resend at sixty
+seconds, both latest-binding publications after success and no further SOURCE or STYLE retry.
 A late visit cannot start a new minute; palette/binding-only changes cannot erase a generic
-deadline. The existing three-owner STYLE cache-miss control also counts preparations and context
-visits across twenty unchanged refreshes after a temporary rejection and unrelated cache progress:
-a newly observed miss must remain remembered during the original retry delay, while a later
-missing-context cache fill still publishes both owners locally.
-
+deadline.
 The preparations remain strongly owned through publication while their registry registrations stay
-weak. Native-lifecycle controls compare the same typed local no-start settling before and after
+weak.
+
+The separate STYLE cache-miss control in `occipital-controller-styles.test.ts` starts with three
+owners and counts preparations and context visits across twenty unchanged refreshes after a
+temporary rejection and unrelated cache progress.
+A newly observed miss must remain remembered during the original retry delay, while a later
+missing-context cache fill still publishes both relevant owners locally.
+
+Native-lifecycle controls compare the same typed local no-start settling before and after
 explicit Off. Both preserve truthful permission and credit settlement, then the same funded On
 input must retain queued native priority and run to exact acknowledged SOURCE; an unchanged active
 refusal remains a separate no-loop control.
@@ -225,17 +246,17 @@ message text. A compatible-generation held-success control separately requires r
 parse and captured valid expressions without an extra STYLE request; it is not a
 transport-retirement witness.
 
-Retained-STYLE controls in `occipital-client.test.ts` disconnect an idle shared route after actual
-SOURCE and STYLE success, then select either cached generic rules with changed local bindings or
-genuinely missing rules. With no presentation callback, cached expressions must publish locally
+Retained-STYLE controls in `occipital-client-recovery.test.ts` disconnect an idle shared route
+after actual SOURCE and STYLE success, then select either cached generic rules with changed local
+bindings or genuinely missing rules. With no presentation callback, cached expressions must publish locally
 without reacquisition; missing styles must activate useful connection recovery and resolve STYLE
 without another SOURCE, generation change or source observation.
 
 Positive final publication precedes the warm-frame no-new-RPC/context-traversal assertions. They
 test exact local need derivation, not acquisition on lack of a fast cache-coverage proof.
 
-The parser-resynchronization control in `occipital-client.test.ts` follows two streaming-state
-losses separated by an acknowledged useful result, on the same functioning connection. The first
+The parser-resynchronization control in `occipital-client-recovery.test.ts` follows two
+streaming-state losses separated by an acknowledged useful result, on the same functioning connection. The first
 full reconstruction is immediate; the next cannot begin before sixty seconds from the first, but
 must remain automatically available without reobservation, terminal callbacks or Off/On.
 
@@ -254,9 +275,11 @@ updates continue without frames.
 
 Normal useful return must prepare both the cold component and the latest changed input, not revive
 stale source. This is distinct from gating native dispatch or cancelling completion observers
-alone. A direct actual-client SOURCE control separately requires observation itself to refuse
-admission while stopped, without creating a record, payload, RPC or future wake; ordinary return
-accepts and executes the current input.
+alone.
+
+A direct SOURCE control in `occipital-client.test.ts` separately requires observation itself to
+refuse admission while stopped, without creating a record, payload, RPC or future wake.
+Ordinary return accepts and executes the current input.
 
 Separate cases cover streamed Bash command/output, pending and failed file details, and a cold
 foreign self-rendered read whose deferred work is already queued when the terminal stops. They
@@ -267,7 +290,8 @@ Stopped SDK updates cannot build details or revive the queued callback. On usefu
 frames must show the latest SDK data without stale old content, even while the optional native
 provider is unavailable.
 
-The actual-client protocol controls distinguish execution evidence from resource retry permission.
+The protocol controls in `occipital-client-recovery.test.ts` distinguish execution evidence from
+resource retry permission.
 SOURCE `data_limit`, `state_limit`, `session_limit` and started `busy`, and STYLE started
 `data_limit`, require useful-only retries sixty seconds after the actual failed settlement without
 retiring the functioning route.
@@ -279,9 +303,11 @@ must remain suppressed through elapsed time and local rebinding, then resolve ge
 generic rules without reparsing SOURCE.
 
 Requests remain held for five controlled seconds before failure, so the assertions distinguish
-failure-time pacing from request-start pacing. A SOURCE action-table contrast permits useful
-connection recovery during an individual SOURCE delay, while refusing oversized targets and
-preserving the original deadline before any data dispatch.
+failure-time pacing from request-start pacing.
+
+A separate SOURCE action-table contrast in `source-state.test.ts` permits useful connection
+recovery during an individual SOURCE delay, while refusing oversized targets and preserving the
+original deadline before any data dispatch.
 
 Separate real-owner continuation controls deliver compatible growth and same-text finalization
 before or after a loss reply; neither may append against the lost continuation or start a
@@ -299,8 +325,8 @@ reject a small lifetime allowance.
 These controls supply bounded protocol replies; they do not induce OOM, exhaust native memory or
 reproduce a worker panic.
 
-Worker-availability controls in `occipital-client.test.ts` deliver correlated `worker_gone`
-outcomes with both execution dispositions through the actual client. They require retirement of
+Worker-availability controls in `occipital-client-recovery.test.ts` deliver correlated
+`worker_gone` outcomes with both execution dispositions through the actual client. They require retirement of
 only the affected connection, useful SOURCE recovery without disturbing a held independent
 client's request, and missing STYLE recovery from retained complete scopes without SOURCE replay.
 
@@ -330,8 +356,9 @@ remain separate.
 
 ## Service recovery and route replacement
 
-Service-recovery scope controls distinguish known optional absence using the real
-`ExpectedOwnedUnavailable` boundary and count factory starts, not elapsed timings. Useful
+Service-recovery scope controls in `occipital-client-recovery.test.ts` distinguish known optional
+absence using the real `ExpectedOwnedUnavailable` boundary and count factory starts, not elapsed
+timings. Useful
 absent-native input must keep minute-spaced retries without a lifetime stop, while removed
 interest stops them. A separate real-client control establishes an actual owned-route loss,
 successful useful SOURCE on its replacement and then explicit native Off/On; On must preserve the
@@ -357,13 +384,18 @@ failure interval; distinguish normal terminal reactivation from a subsequent fai
 deliver an overdue timer after a large clock jump to reject catch-up.
 
 Repeated owned loss must exceed the former lifetime restart cap without SOURCE success resetting
-it. Keep these separate from parser-reconstruction pacing and the healthy-owned shared-preference
-probe window. The idle terminal-stop client control first establishes a ready metadata-only
-connection with zero SOURCE/STYLE jobs, requires connection close and cancelled observations on
-stop, then proves ordinary useful activation and warm stability; do not preserve idle-generation
-retention as the stop contract.
+it.
+Parser reconstruction has its own pacing, and the healthy-owned shared-preference probe check in
+`occipital-client.test.ts` concerns ordinary Off/On, not a new failure cycle.
 
-Real prepared-Bash controls keep the command/source revision unchanged when formation completes:
+The idle terminal-stop control in `occipital-client.test.ts` first establishes a ready metadata-only
+connection with zero SOURCE/STYLE jobs.
+It requires connection close and cancelled observations on stop, then proves ordinary useful
+activation and warm stability.
+It does not require idle-generation retention after stop.
+
+The prepared-Bash and admission-interest controls are in `occipital-client.test.ts`.
+The prepared-Bash cases keep the command/source revision unchanged when formation completes:
 pair ready-route final append with completion prepared during held replacement negotiation, then
 require the complete current input after readiness without another text update or UI refresh.
 Establish real open SOURCE and STYLE publication first; visible exact text is not proof that
