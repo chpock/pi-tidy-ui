@@ -1,11 +1,11 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { childEnv, readInputs } from '../../scripts/test/context.mjs';
-import { runNativeCommand, summarizeNativeCache } from '../../scripts/test/native-build/native-diagnostics.mjs';
+import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
+import { runNativeCommand, summarizeNativeCache } from '../../../scripts/test/native-build/native-diagnostics.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(),'native-diagnostics-'));

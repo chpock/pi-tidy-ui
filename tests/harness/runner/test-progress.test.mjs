@@ -1,9 +1,9 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { runFeature } from '../../scripts/test/feature.mjs';
-import { execute } from '../../scripts/test/run.mjs';
+import { runFeature } from '../../../scripts/test/feature.mjs';
+import { execute } from '../../../scripts/test/run.mjs';
 
 function readJson(path) { return JSON.parse(readFileSync(path, 'utf8')); }
 function readJsonl(path) { return readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line)); }
@@ -12,11 +12,11 @@ test('regular runner report includes measured per-test progress from the actual 
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { readInputs } = await import('../../scripts/test/context.mjs');
+  const { readInputs } = await import('../../../scripts/test/context.mjs');
   const root = mkdtempSync(join(tmpdir(), 'runner-progress-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const inputs = readInputs(), output = join(root, 'report.json');
-  const report = await execute({ inputs: inputs.inputsPath, suite: 'unit', files: 'harness/progress-reporter.test.mjs', output });
+  const report = await execute({ inputs: inputs.inputsPath, suite: 'unit', files: 'harness/runner/progress-reporter.test.mjs', output });
   assert.equal(report.status, 'passed');
   assert.equal(report.steps.length, 1);
   assert.ok(report.steps[0].elapsedMs > 0);
@@ -32,7 +32,7 @@ test('feature report is atomically current during each stage and retains stage d
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { readInputs } = await import('../../scripts/test/context.mjs');
+  const { readInputs } = await import('../../../scripts/test/context.mjs');
   const root = mkdtempSync(join(tmpdir(), 'feature-progress-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const inputPath = readInputs().inputsPath;
@@ -60,7 +60,7 @@ test('feature report preserves active stage and writes a durable failure record 
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { readInputs } = await import('../../scripts/test/context.mjs');
+  const { readInputs } = await import('../../../scripts/test/context.mjs');
   const root = mkdtempSync(join(tmpdir(), 'feature-progress-failure-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const inputPath = readInputs().inputsPath, output = join(root, 'feature');

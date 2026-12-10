@@ -119,7 +119,7 @@ new traffic/measurements, and name any excluded required coverage in the working
 calling a partial run the full suite.
 
 Use the runner's `--skip` for exclusions: a negative `--pattern` can match a parent test and
-thereby include the supposedly excluded child. `tests/harness/test-filtering.test.ts` checks
+thereby include the supposedly excluded child. `tests/harness/runner/test-filtering.test.ts` checks
 actual top-level and nested body non-execution on the current Node executable.
 
 Pure provider/controller/range/palette tests do not establish Rust or transport compatibility.

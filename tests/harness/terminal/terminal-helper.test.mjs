@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import xterm from '@xterm/headless';
-import { PiTerminal, observeRenderFrames } from '../fixtures/terminal-harness.mjs';
-import { compareEditReplayColors } from '../fixtures/edit-replay-comparator.mjs';
-import { observedCacheActivity, observedCacheLayouts } from '../fixtures/cache-menu-observation.ts';
+import { PiTerminal, observeRenderFrames } from '../../fixtures/terminal-harness.mjs';
+import { compareEditReplayColors } from '../../fixtures/edit-replay-comparator.mjs';
+import { observedCacheActivity, observedCacheLayouts } from '../../fixtures/cache-menu-observation.ts';
 
 const { Terminal } = xterm;
 

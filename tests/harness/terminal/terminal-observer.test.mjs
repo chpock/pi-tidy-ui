@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -7,10 +7,10 @@ import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { readInputs } from '../../scripts/test/context.mjs';
-import { planTerminalObserver } from '../fixtures/terminal-observer-plan.mjs';
-import { installTerminalObserver } from '../fixtures/terminal-observer.mjs';
-import { PiTerminal, observeNativeReceipts, observeRenderFrames, detachTerminalScreen } from '../fixtures/terminal-harness.mjs';
+import { readInputs } from '../../../scripts/test/context.mjs';
+import { planTerminalObserver } from '../../fixtures/terminal-observer-plan.mjs';
+import { installTerminalObserver } from '../../fixtures/terminal-observer.mjs';
+import { PiTerminal, observeNativeReceipts, observeRenderFrames, detachTerminalScreen } from '../../fixtures/terminal-harness.mjs';
 import xterm from '@xterm/headless';
 
 function fixture(t, paint = () => 'NATIVE_FRAME', capture, Editor) {

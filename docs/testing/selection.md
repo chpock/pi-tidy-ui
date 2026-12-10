@@ -109,6 +109,10 @@ is unchanged.
   `packaging/` is Pi-sensitive ordinary coverage on every required Node/Pi profile, including
   nightly latest and daemon regressions. `delivery/` contains inert delivery/release/Make
   controls, separately once per Node/minimum Pi.
+  The `runner/`, `terminal/`, `native-harness/`, and `scenario-support/` subdirectories group checks
+  for test execution, PTY and terminal observation, the Rust test harness, and support for product
+  and CLI scenarios. These groups do not change selection or prerequisites.
+  `harness/native-harness/` contains Node controls for the separate `tests/native-build/` runner.
 
 - **[native-build/](https://github.com/chpock/pi-tidy-ui/tree/main/tests/native-build)**: Pi-free
   Node tests requiring pinned native tools, including the real Cargo ancestry control; uses the

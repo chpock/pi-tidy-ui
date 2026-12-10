@@ -1,7 +1,7 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closeTerminals, closeTerminalsInParallel, runCleanupSteps } from '../fixtures/terminal-cleanup.mjs';
+import { closeTerminals, closeTerminalsInParallel, runCleanupSteps } from '../../fixtures/terminal-cleanup.mjs';
 
 for (const failure of ['close', 'dispose']) test(`terminal cleanup preserves ${failure} failure but still closes/disposes later terminals and the host`, async () => {
   const calls = [], error = new Error(`first ${failure} failed`);

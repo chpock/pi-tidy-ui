@@ -1,12 +1,12 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { childEnv, readInputs } from '../../scripts/test/context.mjs';
-import { sharedHostEnv } from '../fixtures/shared-host-environment.mjs';
+import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
+import { sharedHostEnv } from '../../fixtures/shared-host-environment.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'shared-host-budget-'));

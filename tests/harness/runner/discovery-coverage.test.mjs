@@ -1,11 +1,11 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { featurePlan, resolveSelection } from '../../scripts/test/catalog.mjs';
-import { readInputs } from '../../scripts/test/context.mjs';
+import { featurePlan, resolveSelection } from '../../../scripts/test/catalog.mjs';
+import { readInputs } from '../../../scripts/test/context.mjs';
 
 // These expectations preserve the baseline cadence; they do not select executable tests.
 test('baseline Pi-sensitive packaging controls remain in unit and outside once-per-Node delivery', () => {

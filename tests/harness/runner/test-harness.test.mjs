@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
@@ -10,11 +10,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
-import { childEnv, validateNative, validateHost, readInputs } from '../../scripts/test/context.mjs';
-import { MINIMUM_PI } from '../../scripts/test/ci-plan.mjs';
-import { execute, isolatedCommand, selectSuite } from '../../scripts/test/run.mjs';
-import { discoverEntries, resolveSelection, testEntries } from '../../scripts/test/catalog.mjs';
-import { defaultInputsPath, dependencyIdentity, materializeSource, materializeTools, refreshInputs, snapshotIdentity, sourceIdentity, validateNeutralRunRoot } from '../../scripts/test/prepare.mjs';
+import { childEnv, validateNative, validateHost, readInputs } from '../../../scripts/test/context.mjs';
+import { MINIMUM_PI } from '../../../scripts/test/ci-plan.mjs';
+import { execute, isolatedCommand, selectSuite } from '../../../scripts/test/run.mjs';
+import { discoverEntries, resolveSelection, testEntries } from '../../../scripts/test/catalog.mjs';
+import { defaultInputsPath, dependencyIdentity, materializeSource, materializeTools, refreshInputs, snapshotIdentity, sourceIdentity, validateNeutralRunRoot } from '../../../scripts/test/prepare.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'tidy-harness-'));
@@ -204,12 +204,12 @@ function repository(t, files) {
 function admissionFixture(t, probe = 'import {test} from "node:test"; test("intentional assertion", () => { throw new Error("intentional product assertion"); });', runtimeName = 'runtime', additionalFiles = {}) {
   const value = repository(t, {
     '.gitignore': 'node_modules/\n', 'package.json': '{"type":"module"}', 'package-lock.json': '{}',
-    'scripts/test/bootstrap.mjs': readFileSync(new URL('../../scripts/test/bootstrap.mjs', import.meta.url)),
-    'scripts/test/context.mjs': readFileSync(new URL('../../scripts/test/context.mjs', import.meta.url)),
-    'scripts/test/progress-reporter.mjs': readFileSync(new URL('../../scripts/test/progress-reporter.mjs', import.meta.url)),
-    'scripts/test/progress.mjs': readFileSync(new URL('../../scripts/test/progress.mjs', import.meta.url)),
-    'scripts/test/resources.mjs': readFileSync(new URL('../../scripts/test/resources.mjs', import.meta.url)),
-    'scripts/test/resource-worker.mjs': readFileSync(new URL('../../scripts/test/resource-worker.mjs', import.meta.url)),
+    'scripts/test/bootstrap.mjs': readFileSync(new URL('../../../scripts/test/bootstrap.mjs', import.meta.url)),
+    'scripts/test/context.mjs': readFileSync(new URL('../../../scripts/test/context.mjs', import.meta.url)),
+    'scripts/test/progress-reporter.mjs': readFileSync(new URL('../../../scripts/test/progress-reporter.mjs', import.meta.url)),
+    'scripts/test/progress.mjs': readFileSync(new URL('../../../scripts/test/progress.mjs', import.meta.url)),
+    'scripts/test/resources.mjs': readFileSync(new URL('../../../scripts/test/resources.mjs', import.meta.url)),
+    'scripts/test/resource-worker.mjs': readFileSync(new URL('../../../scripts/test/resource-worker.mjs', import.meta.url)),
     ...Object.fromEntries(testEntries.map(({ file }) => ['tests/' + file, ''])),
     'tests/harness/test-fixtures.test.ts': probe,
     ...additionalFiles,
@@ -458,7 +458,7 @@ function assertWorkerBound(f, expectedMaximum) {
 }
 
 function startControlCLI(f, jobs) {
-  const runner = spawn(f.inputs.node.path, [fileURLToPath(new URL('../../scripts/test/run.mjs', import.meta.url)),
+  const runner = spawn(f.inputs.node.path, [fileURLToPath(new URL('../../../scripts/test/run.mjs', import.meta.url)),
     '--inputs', f.path, '--suite', 'harness', '--files', f.selected.join(','), '--jobs', String(jobs), '--output', f.output],
     { env:childEnv(join(f.root, 'outer'), {}, f.inputs), stdio:'ignore' });
   const closed = new Promise((resolve, reject) => { runner.once('error', reject); runner.once('close', (code, signal) => resolve({code, signal})); });
@@ -614,7 +614,7 @@ test('repeated tool preparation removes tools no longer declared without inherit
 
 test('importing preparation and runner APIs never executes CLI parsing for caller positional arguments', t => {
   const { root, inputs } = fixture(t);
-  const modules = ['../../scripts/test/prepare.mjs', '../../scripts/test/run.mjs'].map(path => new URL(path, import.meta.url).href);
+  const modules = ['../../../scripts/test/prepare.mjs', '../../../scripts/test/run.mjs'].map(path => new URL(path, import.meta.url).href);
   const result = execFileSync(process.execPath, ['--input-type=module', '-e',
     `for (const url of ${JSON.stringify(modules)}) await import(url); console.log('import-only');`, 'build'],
     { cwd: root, env: childEnv(root, {}, inputs), encoding: 'utf8' });
@@ -635,7 +635,7 @@ test('clean and poisoned callers execute the same coverage without loading ambie
   writeFileSync(hook, `require('node:fs').appendFileSync(${JSON.stringify(marker)}, JSON.stringify({entry:process.argv[1]})+'\\n');`);
   const npmrc = join(pollution, '.npmrc'); writeFileSync(npmrc, 'registry=http://127.0.0.1:1/\n');
   const before = readFileSync(npmrc), base = childEnv(join(f.root, 'caller'), {}, f.inputs);
-  const runner = fileURLToPath(new URL('../../scripts/test/run.mjs', import.meta.url));
+  const runner = fileURLToPath(new URL('../../../scripts/test/run.mjs', import.meta.url));
   const run = async (name, env) => {
     const output = join(f.root, name + '.json');
     const child = spawn(f.inputs.node.path, [runner, '--inputs', f.path, '--suite', 'harness', '--files', 'harness/test-fixtures.test.ts', '--output', output], { env, stdio: 'ignore' });
@@ -666,7 +666,7 @@ test('owned npm setup rejects an unsupported selected Node engine instead of pro
 });
 
 test('every Node test entry rejects direct execution without bootstrap even when inputs are supplied', t => {
-  const directory = fileURLToPath(new URL('../', import.meta.url));
+  const directory = fileURLToPath(new URL('../../', import.meta.url));
   for (const { file } of discoverEntries(readInputs().pi.root).filter(entry => entry.layer !== 'script' && entry.category !== 'native-build')) {
     const contents = readFileSync(join(directory, file), 'utf8');
     for (const source of [contents, '// Comment header\r\n' + contents.replace(/\r?\n/g, '\r\n')]) {
@@ -677,7 +677,7 @@ test('every Node test entry rejects direct execution without bootstrap even when
     }
   }
   const { root } = fixture(t), inputs = readInputs();
-  const result = spawnSync(inputs.node.path, ['--test', '--test-name-pattern=^no-tests-selected$', join(directory, 'harness/terminal-harness.test.mjs')],
+  const result = spawnSync(inputs.node.path, ['--test', '--test-name-pattern=^no-tests-selected$', join(directory, 'harness/terminal/terminal-harness.test.mjs')],
     { cwd: inputs.pi.root, env: childEnv(join(root, 'direct'), { TIDY_TEST_CONTEXT_READY: undefined }, inputs), encoding: 'utf8', timeout: 15000 });
   assert.notEqual(result.status, 0);
   assert.equal((result.stdout + result.stderr).includes('Tests require a fresh isolated process'), true);
@@ -709,7 +709,7 @@ function preparationFixture(t) {
   const tools = join(f.root, 'tools.json'); writeFileSync(tools, JSON.stringify({ npm }));
   const output = join(f.root, 'prepared'), runParent = join(f.root, 'runtime'); mkdirSync(runParent);
   const invoke = (args = [], preload) => spawnSync(original.node.path, [
-    ...(preload ? ['--import', pathToFileURL(preload).href] : []), fileURLToPath(new URL('../../scripts/test/prepare.mjs', import.meta.url)),
+    ...(preload ? ['--import', pathToFileURL(preload).href] : []), fileURLToPath(new URL('../../../scripts/test/prepare.mjs', import.meta.url)),
     '--root', f.checkout, '--output', output, '--run-root', runParent, '--tools', tools, ...(preload ? [] : ['--offline']), ...args],
     { cwd: f.root, env: childEnv(join(f.root, 'caller'), {}, original), encoding: 'utf8', timeout: 15000 });
   return { ...f, output, runParent, marker, compileMarker, rustRoot, invoke };

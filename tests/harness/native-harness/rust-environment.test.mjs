@@ -1,10 +1,10 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import test from 'node:test';
-import {childEnv,readInputs,rustLoaderEnvironment} from '../../scripts/test/context.mjs';
+import {childEnv,readInputs,rustLoaderEnvironment} from '../../../scripts/test/context.mjs';
 
 test('Rust tool environment derives Darwin loader path from the declared toolchain, never ambient SDK or libraries', t => {
   const root=mkdtempSync(join(process.env.TIDY_TEST_ROOT,'rust-env-'));

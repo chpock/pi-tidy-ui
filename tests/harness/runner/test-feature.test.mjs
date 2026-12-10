@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -7,9 +7,9 @@ import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlin
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { childEnv, digest, readInputs } from '../../scripts/test/context.mjs';
-import { dependencyIdentity, materializeDependencies, materializeSource, refreshInputs, sourceIdentity } from '../../scripts/test/prepare.mjs';
-import { runFeature } from '../../scripts/test/feature.mjs';
+import { childEnv, digest, readInputs } from '../../../scripts/test/context.mjs';
+import { dependencyIdentity, materializeDependencies, materializeSource, refreshInputs, sourceIdentity } from '../../../scripts/test/prepare.mjs';
+import { runFeature } from '../../../scripts/test/feature.mjs';
 function temporary(t) { const root=mkdtempSync(join(tmpdir(),'feature-')); t.after(()=>rmSync(root,{recursive:true,force:true})); return root; }
 function sourceFixture(t) {
   const root=temporary(t), source=join(root,'source'), runRoot=join(root,'runtime'), tree=join(runRoot,'project'), preparation=join(root,'preparation'), original=readInputs(), version=original.pi.version;
@@ -119,7 +119,7 @@ test('interrupted source refresh remembers attempted additions until later clean
 
 test('actual feature CLI accepts additional Pi type-check option before sealed input admission',t=>{
   const root=temporary(t),output=join(root,'report'),inputs=readInputs();
-  const result=spawnSync(process.execPath,[fileURLToPath(new URL('../../scripts/test/feature.mjs',import.meta.url)),'--inputs',join(root,'missing-inputs.json'),'--features','footer','--affected-only','--check-types','--output',output],{env:childEnv(join(root,'invocation'),{},inputs),encoding:'utf8'});
+  const result=spawnSync(process.execPath,[fileURLToPath(new URL('../../../scripts/test/feature.mjs',import.meta.url)),'--inputs',join(root,'missing-inputs.json'),'--features','footer','--affected-only','--check-types','--output',output],{env:childEnv(join(root,'invocation'),{},inputs),encoding:'utf8'});
   assert.notEqual(result.status,0,'an absent sealed graph must still fail');
   assert.doesNotMatch(result.stderr,/ERR_PARSE_ARGS_UNKNOWN_OPTION/);
   const report=JSON.parse(readFileSync(join(output,'report.json'),'utf8'));

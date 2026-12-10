@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -8,10 +8,10 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
-import progressReporter from '../../scripts/test/progress-reporter.mjs';
-import { readProgressEvents, summarizeTestEvents, workspaceRelativeTestFile } from '../../scripts/test/progress.mjs';
+import progressReporter from '../../../scripts/test/progress-reporter.mjs';
+import { readProgressEvents, summarizeTestEvents, workspaceRelativeTestFile } from '../../../scripts/test/progress.mjs';
 
-const reporterPath = fileURLToPath(new URL('../../scripts/test/progress-reporter.mjs', import.meta.url));
+const reporterPath = fileURLToPath(new URL('../../../scripts/test/progress-reporter.mjs', import.meta.url));
 
 function temporary(t) {
   const root = mkdtempSync(join(tmpdir(), 'test-progress-'));

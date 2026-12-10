@@ -1,10 +1,10 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { test } from 'node:test';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { Component, OverlayOptions } from '@earendil-works/pi-tui';
-import { withMenu } from '../helpers/menu-driver.ts';
+import { withMenu } from '../../helpers/menu-driver.ts';
 
 for (const dynamic of [false, true]) test(`menu driver resolves options once and retains ${dynamic ? 'live property' : 'callback snapshot'} sizing`, async () => {
   let width = 39, calls = 0;

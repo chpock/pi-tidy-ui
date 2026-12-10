@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { childEnv, readInputs, toolPath } from '../../scripts/test/context.mjs';
-import { parseJobGroup } from '../fixtures/job-control.mjs';
+import { childEnv, readInputs, toolPath } from '../../../scripts/test/context.mjs';
+import { parseJobGroup } from '../../fixtures/job-control.mjs';
 
 const posixOnly = process.platform === 'win32' ? 'POSIX PTY prerequisite; unavailable on Windows' : false;
-const bridgePath = fileURLToPath(new URL('../fixtures/pty_bridge.py', import.meta.url));
+const bridgePath = fileURLToPath(new URL('../../fixtures/pty_bridge.py', import.meta.url));
 const payload = Buffer.from('shutdown:\x1b[31m界\x1b[0m\r\n'.repeat(32768));
 const childSource = `
 import os, signal, sys, time, tty

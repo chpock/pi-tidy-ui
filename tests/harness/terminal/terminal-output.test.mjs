@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { setImmediate as turn } from 'node:timers/promises';
 import test from 'node:test';
 import xterm from '@xterm/headless';
-import { createEventRecorder, writeDiagnosticJson } from '../fixtures/terminal-output.ts';
-import { createPtyOutputWriter, observeNativeReceipts, observeRenderFrames, PiTerminal } from '../fixtures/terminal-harness.mjs';
+import { createEventRecorder, writeDiagnosticJson } from '../../fixtures/terminal-output.ts';
+import { createPtyOutputWriter, observeNativeReceipts, observeRenderFrames, PiTerminal } from '../../fixtures/terminal-harness.mjs';
 
 import { CustomEditor } from '@earendil-works/pi-coding-agent';
-import foreignEditorExtension from '../fixtures/foreign-editor.ts';
+import foreignEditorExtension from '../../fixtures/foreign-editor.ts';
 
 const { Terminal } = xterm;
 

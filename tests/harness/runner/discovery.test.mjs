@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -7,9 +7,9 @@ import { dirname, join } from 'node:path';
 import childProcess, { spawnSync } from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { discoverEntries, featurePlan, resolveSelection } from '../../scripts/test/catalog.mjs';
-import { childEnv, readInputs } from '../../scripts/test/context.mjs';
-import { execute } from '../../scripts/test/run.mjs';
+import { discoverEntries, featurePlan, resolveSelection } from '../../../scripts/test/catalog.mjs';
+import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
+import { execute } from '../../../scripts/test/run.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'discovery-'));

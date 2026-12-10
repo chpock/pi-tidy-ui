@@ -155,7 +155,7 @@ retain the existing 12-second failure deadline without repeated 30ms polling. Th
 `CLI event journal:` controls exercise these reads with tiny inputs.
 
 Pure journal, popup, comparator, paging and completion-gate controls live in
-`tests/harness/terminal-helper.test.mjs`, not the physical CLI entry point. Physical captures are
+`tests/harness/terminal/terminal-helper.test.mjs`, not the physical CLI entry point. Physical captures are
 local execution evidence only: CI uploads no captures or reports, only the one-day same-run native
 transfers described in [Fixed CI obligations](ci.md#producers-artifacts-and-caches); safe
 summaries remain in job logs.

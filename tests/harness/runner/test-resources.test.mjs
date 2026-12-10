@@ -1,4 +1,4 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -8,11 +8,11 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { focusedRerun, readWorkerResources, scopeResources, summarizeWorkerResources } from '../../scripts/test/resources.mjs';
-import { readProgressEvents, summarizeTestEvents } from '../../scripts/test/progress.mjs';
+import { focusedRerun, readWorkerResources, scopeResources, summarizeWorkerResources } from '../../../scripts/test/resources.mjs';
+import { readProgressEvents, summarizeTestEvents } from '../../../scripts/test/progress.mjs';
 
-const hook = fileURLToPath(new URL('../../scripts/test/resource-worker.mjs', import.meta.url));
-const reporter = fileURLToPath(new URL('../../scripts/test/progress-reporter.mjs', import.meta.url));
+const hook = fileURLToPath(new URL('../../../scripts/test/resource-worker.mjs', import.meta.url));
+const reporter = fileURLToPath(new URL('../../../scripts/test/progress-reporter.mjs', import.meta.url));
 
 function temporary(t) {
   const root = mkdtempSync(join(tmpdir(), 'test-resources-'));

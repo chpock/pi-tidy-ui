@@ -1,12 +1,12 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
-import { readPendingJson, themePhaseReady } from '../fixtures/syntax-observation.mjs';
-import * as syntax from '../fixtures/syntax-cli-support.mjs';
+import { readPendingJson, themePhaseReady } from '../../fixtures/syntax-observation.mjs';
+import * as syntax from '../../fixtures/syntax-cli-support.mjs';
 
 test('syntax counter observations tolerate incomplete publication but propagate other I/O errors', t => {
   const root = mkdtempSync(join(tmpdir(), 'syntax-observation-'));

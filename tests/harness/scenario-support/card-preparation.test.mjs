@@ -1,7 +1,7 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { selectPreparations, completedPreparations } from '../fixtures/card-preparation.mjs';
+import { selectPreparations, completedPreparations } from '../../fixtures/card-preparation.mjs';
 
 const update = (call, key) => ({ type: 'card_preparation', call, tool: 'edit', phase: 'updated', update: key, sourceEligible: true });
 const prepared = (call, key, outcomes = ['pi']) => ({ ...update(call, key), phase: 'prepared', applied: true, refused: 0, publication: 4, outcomes });

@@ -1,13 +1,13 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { childEnv, readInputs } from '../../scripts/test/context.mjs';
+import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
 
-const helper = new URL('../fixtures/terminal-code-cache.mjs', import.meta.url).href;
+const helper = new URL('../../fixtures/terminal-code-cache.mjs', import.meta.url).href;
 
 test('separate test processes share only compiled-code directories until the owning run is cleaned', { timeout: 20000 }, async t => {
   const root = mkdtempSync(join(tmpdir(), 'compile-workers-')), workers = [];

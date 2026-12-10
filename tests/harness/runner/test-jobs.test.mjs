@@ -1,12 +1,12 @@
-import '../fixtures/test-guard.mjs';
+import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readInputs } from '../../scripts/test/context.mjs';
-import { fileJobs } from '../../scripts/test/run.mjs';
-import { runFeature } from '../../scripts/test/feature.mjs';
+import { readInputs } from '../../../scripts/test/context.mjs';
+import { fileJobs } from '../../../scripts/test/run.mjs';
+import { runFeature } from '../../../scripts/test/feature.mjs';
 
 function temporary(t) {
   const root = mkdtempSync(join(tmpdir(), 'test-jobs-'));
