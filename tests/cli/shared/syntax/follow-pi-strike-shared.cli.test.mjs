@@ -1,13 +1,13 @@
 import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal-cleanup.mjs';
-import { sharedSyntaxHost } from '../../../fixtures/shared-syntax-host.mjs';
-import { fileSourceEvents, semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
-import { paintProof, followPiMarkers, paintPreviewProof } from '../../../fixtures/follow-pi-physical.mjs';
-import { followPiEditExcerpts } from '../../../fixtures/follow-pi-source.ts';
-import { prepareSyntaxNative, requiredSharedHost, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady, peerSource } from '../../../fixtures/syntax-cli-support.mjs';
+import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { sharedSyntaxHost } from '../../../fixtures/native/shared-syntax-host.mjs';
+import { fileSourceEvents, semanticPhaseReady } from '../../../fixtures/syntax/syntax-observation.mjs';
+import { paintProof, followPiMarkers, paintPreviewProof } from '../../../fixtures/syntax/palettes/follow-pi-physical.mjs';
+import { followPiEditExcerpts } from '../../../fixtures/syntax/palettes/follow-pi-source.ts';
+import { prepareSyntaxNative, requiredSharedHost, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady, peerSource } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { binary, fixture, descriptor } = await prepareSyntaxNative();
 const publications = terminal => new Map(terminal.events().filter(e => e.type === 'syntax_card_publication').map(e => [e.id, e]));

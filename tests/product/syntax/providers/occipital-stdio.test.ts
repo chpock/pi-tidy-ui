@@ -8,7 +8,7 @@ import test from 'node:test';
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
 import { StdioTransport, STDIO_LIMITS } from '../../../../src/occipital/stdio.ts';
 
-const fixture = fileURLToPath(new URL('../../../fixtures/occipital-stdio.mjs', import.meta.url));
+const fixture = fileURLToPath(new URL('../../../fixtures/native/occipital-stdio.mjs', import.meta.url));
 // Exercise the production DATA boundary, including backpressure and late credit.
 const fixtureDataBytes=STDIO_LIMITS.requestBytes;
 const fixtureRetainedBytes=2*(2*fixtureDataBytes+STDIO_LIMITS.cancelBytes+8)

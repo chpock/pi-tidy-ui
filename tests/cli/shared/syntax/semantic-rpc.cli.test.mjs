@@ -9,8 +9,8 @@ import { createHash } from 'node:crypto';
 import { setTimeout as pause } from 'node:timers/promises';
 import { SubcClient, SubcError } from '@cortexkit/subc-client';
 import { readInputs, validateNative } from '../../../../scripts/test/context.mjs';
-import { sharedHostEnv } from '../../../fixtures/shared-host-environment.mjs';
-import { runCleanupSteps } from '../../../fixtures/terminal-cleanup.mjs';
+import { sharedHostEnv } from '../../../fixtures/native/shared-host-environment.mjs';
+import { runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
 import { createSemanticRuleDefinition } from '../../../../src/syntax/semantic-rules.ts';
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
 

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fileHeading, readHeading } from '../../../src/file-card.ts';
 import { displayPath } from '../../../src/display-path.ts';
 import { describeArgs } from '../../../src/summary-args.ts';
-import { Tool, plain, setup } from '../../fixtures/sdk-contract-support.ts';
+import { Tool, plain, setup } from '../../fixtures/contracts/sdk-contract-support.ts';
 
 const cwd = '/w/projects/pi-toolview';
 

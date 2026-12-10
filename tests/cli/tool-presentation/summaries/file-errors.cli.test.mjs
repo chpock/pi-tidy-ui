@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
 import { join } from 'node:path';
-import { PiTerminal, artifacts, plain, lines, assertFits, toolLines } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { compactContent, errorSummaryColors, mouseAt, persisted, referenceCell } from '../../../fixtures/main-cli-support.mjs';
+import { PiTerminal, artifacts, plain, lines, assertFits, toolLines } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { compactContent, errorSummaryColors, mouseAt, persisted, referenceCell } from '../../../fixtures/presentation/main-cli-support.mjs';
 
 const failures = [
   { name: 'read', args: { path: 'missing.txt' }, title: '→ Read missing.txt', marker: 'ENOENT', forbidden: [] },

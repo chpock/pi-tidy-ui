@@ -9,16 +9,16 @@ import type { SourcePreparation } from '../../../../src/highlighting/work-regist
 import { decodeSemanticDescription } from '../../../../src/occipital/wire/semantic-protocol.ts';
 import { CARD_ROLES, type CardRole } from '../../../../src/appearance/card-roles.ts';
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
-import { compactSelection, syntheticSelection } from '../../../fixtures/test-style-selection.ts';
+import { compactSelection, syntheticSelection } from '../../../fixtures/syntax/palettes/test-style-selection.ts';
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
 import { DataBudget, type DataGrant } from '../../../../src/resources/data-budget.ts';
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
 import type { SemanticRetentionPool } from '../../../../src/highlighting/storage/semantic-retention.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import type { DiagnosticSink } from '../../../../src/diagnostics.ts';
 import { ContextArena } from '../../../../src/highlighting/storage/context-arena.ts';
 import { SemanticRanges } from '../../../../src/highlighting/storage/semantic-ranges.ts';
-import { awaitFixture } from '../../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';
 
 type Frame = Record<string, any>;
 const definition = syntheticSelection().definition;

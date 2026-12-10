@@ -3,7 +3,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { SourceExecution } from '../../../../../src/highlighting/source-execution.ts';
 import type { SourceDemand } from '../../../../../src/highlighting/source-ports.ts';
 import { decodeSemanticDescription, SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION } from '../../../../../src/occipital/wire/semantic-protocol.ts';
-import { semanticDescriptor } from '../../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../../fixtures/native/semantic-provider.ts';
 import { SemanticRetentionPool } from '../../../../../src/highlighting/storage/semantic-retention.ts';
 import { fingerprintRules } from '../../../../../src/occipital/wire/style-rules.ts';
 import type { ProviderSnapshot } from '../../../../../src/occipital/provider.ts';

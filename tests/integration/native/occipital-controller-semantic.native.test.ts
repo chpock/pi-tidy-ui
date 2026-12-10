@@ -8,9 +8,9 @@ import { tmpdir } from 'node:os';
 import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import { ProviderBroker } from '../../../src/occipital/provider.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
-import { syntheticSelection } from '../../fixtures/test-style-selection.ts';
+import { syntheticSelection } from '../../fixtures/syntax/palettes/test-style-selection.ts';
 import { readInputs, validateNative } from '../../../scripts/test/context.mjs';
-import { awaitFixture } from '../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
 
 const binary = validateNative(readInputs()).path;
 

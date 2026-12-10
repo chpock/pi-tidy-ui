@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import test from 'node:test';
-import * as npmPreparation from '../../fixtures/npm-preparation.ts';
+import * as npmPreparation from '../../fixtures/packaging/npm-preparation.ts';
 const { runNpmPreparation, summarizeNpmLog, summarizeNpmTimings } = npmPreparation;
 const configuredThreads = Number(process.env.UV_THREADPOOL_SIZE);
 const configuredThreadpoolSize = Number.isSafeInteger(configuredThreads) && configuredThreads > 0 ? configuredThreads : null;
@@ -181,7 +181,7 @@ test('published delivery fixture retains npm child and capture failures when its
   const root = await mkdtemp(join(tmpdir(), 'tidy-npm-outer-failure-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const repo = resolve(import.meta.dirname, "../../..");
-  const reference = JSON.parse(await readFile(join(repo, 'tests/fixtures/occipital-release-0.1.4.json'), 'utf8')) as { artifacts: { target: string }[] };
+  const reference = JSON.parse(await readFile(join(repo, 'tests/fixtures/packaging/occipital-release-0.1.4.json'), 'utf8')) as { artifacts: { target: string }[] };
   const artifacts = reference.artifacts.map(({ target }) => ({ target,
     sha256: '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881',
     url: `https://github.com/chpock/pi-tidy-ui/releases/download/occipital-v1.0.0/occipital-v1.0.0-${target}${target.startsWith('windows-') ? '.exe' : ''}`, maxBytes: 16 }));
@@ -193,7 +193,8 @@ test('published delivery fixture retains npm child and capture failures when its
   await symlink(join(repo, 'packages'), join(root, 'packages'), aliasType);
   await writeFile(join(root, 'package.json'), '{"name":"pi-tidy-ui","version":"0.0.0","type":"module","files":["src","LICENSE"]}');
   await copyFile(join(repo, 'LICENSE'), join(root, 'LICENSE'));
-  for (const name of ['published-occipital.mjs', 'npm-preparation.ts']) await copyFile(join(repo, 'tests/fixtures', name), join(fixtures, name));
+  await mkdir(join(fixtures, 'packaging'));
+  for (const name of ['published-occipital.mjs', 'packaging/npm-preparation.ts']) await copyFile(join(repo, 'tests/fixtures', name), join(fixtures, name));
   for (const name of ['native.ts', 'version.ts']) await copyFile(join(repo, 'src/occipital', name), join(native, name));
   await copyFile(join(repo, 'src/occipital/release.ts'), join(native, 'release.ts'));
   const { readInputs, childEnv } = await import('../../../scripts/test/context.mjs');

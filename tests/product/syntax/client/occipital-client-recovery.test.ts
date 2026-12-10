@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { PROVIDER_LIMITS } from '../../../../src/occipital/provider.ts';
 import { ExpectedOwnedUnavailable } from '../../../../src/occipital/owned-startup.ts';
-import { compactSelection } from '../../../fixtures/test-style-selection.ts';
+import { compactSelection } from '../../../fixtures/syntax/palettes/test-style-selection.ts';
 import { CardSources } from '../../../../src/syntax/cards.ts';
 import { PaletteInputOwner } from '../../../../src/syntax/pi-input-owner.ts';
 import { fileToolReaderFixture } from '../../../fixtures/tool-adapters/reader-fixture.ts';

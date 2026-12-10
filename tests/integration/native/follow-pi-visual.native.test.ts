@@ -16,9 +16,9 @@ import { samplePiPalette } from '../../../src/syntax/pi-palette.ts';
 import { compileStyleAnsi } from '../../../src/appearance/style-ansi.ts';
 import { fingerprintRules, type RuleDefinition } from '../../../src/occipital/wire/style-rules.ts';
 import { readInputs, validateNative } from '../../../scripts/test/context.mjs';
-import { awaitFixture } from '../../fixtures/await-fixture.ts';
-import { followPiTheme } from '../../fixtures/follow-pi-themes.ts';
-import { followPiScreenshotText, followPiText } from '../../fixtures/follow-pi-source.ts';
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
+import { followPiTheme } from '../../fixtures/syntax/palettes/follow-pi-themes.ts';
+import { followPiScreenshotText, followPiText } from '../../fixtures/syntax/palettes/follow-pi-source.ts';
 
 const inputs = readInputs(), binary = validateNative(inputs);
 const corpus: { id: string; language: string; source: string }[] = JSON.parse(await readFile(new URL('../../../crates/occipital/tests/fixtures/follow_pi_corpus.json', import.meta.url), 'utf8'));
@@ -27,7 +27,7 @@ corpus.push({ id: 'operator-screenshot-excerpt', language: 'markdown', source: f
 const parents = { headingMarker: 'markdown-heading', stringDelimiter: 'syntax-string', inlineCodeDelimiter: 'markdown-code', linkDelimiter: 'markdown-link-text' } as const;
 const slot = (region: typeof PI_RULE_BINDINGS[number]) => PI_RULE_BINDINGS.indexOf(region);
 const markerSlot = (binding: PiMarkerBinding) => slot(PI_MARKER_REGIONS[binding]);
-const baseline: RuleDefinition = JSON.parse(await readFile(new URL('../../fixtures/follow-pi-baseline-rules.json', import.meta.url), 'utf8'));
+const baseline: RuleDefinition = JSON.parse(await readFile(new URL('../../fixtures/syntax/palettes/follow-pi-baseline-rules.json', import.meta.url), 'utf8'));
 const baselineHeadingForeground = baseline.rules.find(rule => rule.path.includes('markup.heading'))?.foreground;
 if (baselineHeadingForeground?.kind !== 'binding') throw new Error('baseline Markdown heading must use a direct binding');
 assert.equal(baselineHeadingForeground.slot, slot('markdown-heading'), 'the frozen baseline keeps heading content on the common semantic slot');

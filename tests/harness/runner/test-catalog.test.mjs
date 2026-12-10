@@ -148,7 +148,7 @@ test('suspend support import registers no tests and requires no native/shared pr
   const path = join(root, 'inputs.json');
   writeFileSync(path, JSON.stringify({ ...inputs, native: undefined, sharedHost: undefined }));
   const result = spawnSync(inputs.node.path, ['--input-type=module', '-e',
-    `await import(${JSON.stringify(new URL('../../fixtures/occipital-suspend.mjs', import.meta.url).href)}); console.log('SUSPEND_IMPORTED');`],
+    `await import(${JSON.stringify(new URL('../../fixtures/native/occipital-suspend.mjs', import.meta.url).href)}); console.log('SUSPEND_IMPORTED');`],
   { cwd: inputs.pi.root, env: childEnv(root, { TIDY_TEST_INPUTS: path }), encoding: 'utf8', timeout: 15000 });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, 'SUSPEND_IMPORTED\n', 'support imports must not register cases, hooks or prepare physical resources');
@@ -161,7 +161,7 @@ test('suspend entries register exactly twelve serial semantic cases with unchang
   const probe = `
     import assert from 'node:assert/strict';
     import { registerHooks } from 'node:module';
-    const supportURL = ${JSON.stringify(new URL('../../fixtures/occipital-suspend.mjs', import.meta.url).href)};
+    const supportURL = ${JSON.stringify(new URL('../../fixtures/native/occipital-suspend.mjs', import.meta.url).href)};
     const support = await import(supportURL);
     assert.deepEqual(support.suspendOperations, ['SOURCE', 'STYLE', 'APPEND']);
     const entries = ${JSON.stringify(suspendEntries.map(entry => ({ ...entry, url: pathToFileURL(join(inputs.pi.root, 'tests', entry.file)).href })))};

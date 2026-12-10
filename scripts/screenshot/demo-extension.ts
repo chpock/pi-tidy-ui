@@ -1,6 +1,6 @@
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import { createAssistantMessageEventStream, type AssistantMessage } from '@earendil-works/pi-ai';
-import { createEventRecorder } from '../../tests/fixtures/terminal-output.ts';
+import { createEventRecorder } from '../../tests/fixtures/terminal/terminal-output.ts';
 import tidyUi from '../../src/index.ts';
 import { demo as example } from './demo.mjs';
 

@@ -4,11 +4,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal } from "../../../fixtures/terminal-harness.mjs";
+import { PiTerminal } from "../../../fixtures/terminal/terminal-harness.mjs";
 import { THEME_CATALOGUE } from '../../../../src/themes/catalogue.ts';
-import { closeTerminals, runCleanupSteps } from "../../../fixtures/terminal-cleanup.mjs";
-import { nativeReady, semanticStyle, semanticPhaseReady } from "../../../fixtures/syntax-observation.mjs";
-import { prepareSyntaxNative, inputs, scenario, chooseTheme, settledStats, body, work, finish, persisted, savedThemeSession, until, themeMarkers, themeForegrounds, syntaxReady, retainedNativeThemeStats, expectedThemeColors, traffic, captureThenRenderDiagnostics, expressionForeground } from "../../../fixtures/syntax-cli-support.mjs";
+import { closeTerminals, runCleanupSteps } from "../../../fixtures/terminal/terminal-cleanup.mjs";
+import { nativeReady, semanticStyle, semanticPhaseReady } from "../../../fixtures/syntax/syntax-observation.mjs";
+import { prepareSyntaxNative, inputs, scenario, chooseTheme, settledStats, body, work, finish, persisted, savedThemeSession, until, themeMarkers, themeForegrounds, syntaxReady, retainedNativeThemeStats, expectedThemeColors, traffic, captureThenRenderDiagnostics, expressionForeground } from "../../../fixtures/syntax/syntax-cli-support.mjs";
 
 const { binary, fixture, descriptor } = await prepareSyntaxNative();
 

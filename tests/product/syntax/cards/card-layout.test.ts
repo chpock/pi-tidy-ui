@@ -17,10 +17,10 @@ import { SourceExecution } from '../../../../src/highlighting/source-execution.t
 import { getThemeByName, setThemeInstance } from '../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
 import { createSemanticRuleDefinition } from '../../../../src/syntax/semantic-rules.ts';
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
-import { syntheticSelection } from '../../../fixtures/test-style-selection.ts';
+import { syntheticSelection } from '../../../fixtures/syntax/palettes/test-style-selection.ts';
 import { resolveTheme } from '../../../../src/themes/selection.ts';
 import { decodeSemanticDescription } from '../../../../src/occipital/wire/semantic-protocol.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
 import { highlightCode } from '@earendil-works/pi-coding-agent';
 import { bashToolReaderFixture, fileToolReaderFixture, type ToolCallFixture } from '../../../fixtures/tool-adapters/reader-fixture.ts';
@@ -42,7 +42,7 @@ const { layoutCard } = await import('../../../../src/rendering/card-layout.ts');
 const { CardSources } = await import('../../../../src/syntax/cards.ts');
 const { PaletteInputOwner } = await import('../../../../src/syntax/pi-input-owner.ts');
 const { SyntaxRuntime } = await import('../../../../src/application/syntax-runtime.ts');
-const glyphOracle = JSON.parse(readFileSync(new URL('../../../fixtures/card-glyph-oracle.json', import.meta.url), 'utf8')).cases as { revision: number; width: number; outputPad: number; rows: string[] }[];
+const glyphOracle = JSON.parse(readFileSync(new URL('../../../fixtures/presentation/card-glyph-oracle.json', import.meta.url), 'utf8')).cases as { revision: number; width: number; outputPad: number; rows: string[] }[];
 loader.deregister();
 function funding(budget = new DataBudget(64_000_000)): CardFunding { return { budget, grant: bytes => budget.reserve(bytes) }; }
 function fileInput(call: ToolCallFixture, revision = 1, sourceRevision = revision, serviceRevision = revision) {

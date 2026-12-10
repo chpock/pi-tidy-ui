@@ -2,7 +2,7 @@ import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { history } from '../../../scripts/test/performance/workloads.mjs';
-import { verifyPerformanceTools } from '../../fixtures/performance-integrity.mjs';
+import { verifyPerformanceTools } from '../../fixtures/performance/performance-integrity.mjs';
 
 function fixture() {
   const expected = history({ cards: 4 }).tools;

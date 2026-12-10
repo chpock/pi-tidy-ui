@@ -12,9 +12,9 @@ import { ContextArena } from '../../../src/highlighting/storage/context-arena.ts
 import { SemanticRetentionPool } from '../../../src/highlighting/storage/semantic-retention.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
 import { DEFAULT_PROVIDER_CLOCK, PROVIDER_LIMITS, ProviderBroker } from '../../../src/occipital/provider.ts';
-import { awaitFixture } from '../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
 import { readInputs, validateNative } from '../../../scripts/test/context.mjs';
-import { ownedStyleSelection } from '../../fixtures/owned-style-selection.ts';
+import { ownedStyleSelection } from '../../fixtures/syntax/palettes/owned-style-selection.ts';
 
 const inputs = readInputs(), binary = validateNative(inputs);
 function demand(text: string, version = 1, complete = false, key = 'source'): SourceDemand {

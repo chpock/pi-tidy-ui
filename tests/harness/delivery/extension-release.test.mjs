@@ -16,7 +16,7 @@ import { stageRelease } from "../../../scripts/release/native-release.mjs";
 import { artifactName, assetName, assembleRelease } from "../../../scripts/release/native-ci.mjs";
 
 const repo = resolve(import.meta.dirname, "../../.."), run = promisify(execFile);
-const release = JSON.parse(await readFile(join(repo, 'tests/fixtures/occipital-release-0.1.4.json'), 'utf8'));
+const release = JSON.parse(await readFile(join(repo, 'tests/fixtures/packaging/occipital-release-0.1.4.json'), 'utf8'));
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'extension-release-')); t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'src/occipital'), { recursive: true });

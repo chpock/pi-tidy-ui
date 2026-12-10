@@ -1,4 +1,4 @@
-import { plain, type Tool } from "../fixtures/sdk-contract-support.ts";
+import { plain, type Tool } from "../fixtures/contracts/sdk-contract-support.ts";
 
 // Bash cards are a separate presentation, not a specialization of describeArgs.
 export function bashBody(tool: Tool, width = 80): string[] {

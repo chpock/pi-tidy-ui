@@ -1,6 +1,6 @@
 import '../../../fixtures/test-guard.mjs';
 import { HIGHLIGHT_LIMITS } from '../../../../src/highlighting/limits.ts';
-import { installProjection, visitProjection, projectionRanges } from '../../../fixtures/pi-projection.ts';
+import { installProjection, visitProjection, projectionRanges } from '../../../fixtures/syntax/pi-projection.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';

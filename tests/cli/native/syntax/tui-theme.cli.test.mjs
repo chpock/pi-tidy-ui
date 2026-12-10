@@ -5,10 +5,10 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
-import { PiTerminal, until as waitForTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal-cleanup.mjs';
-import { nativeReady } from '../../../fixtures/syntax-observation.mjs';
-import { prepareSyntaxNative, captureThenRenderDiagnostics, chooseTheme, settledStats, persisted, until, finish } from '../../../fixtures/syntax-cli-support.mjs';
+import { PiTerminal, until as waitForTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { nativeReady } from '../../../fixtures/syntax/syntax-observation.mjs';
+import { prepareSyntaxNative, captureThenRenderDiagnostics, chooseTheme, settledStats, persisted, until, finish } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const rgb = hex => Number.parseInt(hex.replace('#', ''), 16);

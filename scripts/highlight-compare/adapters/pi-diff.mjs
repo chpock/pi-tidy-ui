@@ -1,5 +1,5 @@
 import xterm from '@xterm/headless';
-import { detachTerminalScreen } from '../../../tests/fixtures/terminal-harness.mjs';
+import { detachTerminalScreen } from '../../../tests/fixtures/terminal/terminal-harness.mjs';
 import { cellStyle } from '../model.mjs';
 import { mapNumberedDiff } from './numbered-diff.mjs';
 

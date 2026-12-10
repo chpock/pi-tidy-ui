@@ -3,11 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
+import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { semanticPhaseReady } from '../../../fixtures/syntax/syntax-observation.mjs';
 import { prepareSyntaxNative, savedThemeSession, syntaxReady, chooseTheme, settledStats, captureThenRenderDiagnostics,
-  themeMarkers, themeForegrounds, expectedThemeColors, work, traffic, finish } from '../../../fixtures/syntax-cli-support.mjs';
+  themeMarkers, themeForegrounds, expectedThemeColors, work, traffic, finish } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const cellStyle = cell => ({ text: cell.text, width: cell.width, fg: cell.fg, fgMode: cell.fgMode,

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, artifacts, plain, byName, assertFits, until } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { persisted, traffic, allBashCards, compactContent, panelCells, bashScreenStyle, moveAt, panelAt, sgrAt } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, artifacts, plain, byName, assertFits, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { persisted, traffic, allBashCards, compactContent, panelCells, bashScreenStyle, moveAt, panelAt, sgrAt } from '../../fixtures/presentation/main-cli-support.mjs';
 
 test('real CLI: component-owned layout work counters and released retained memory',
   { timeout: 120000 }, async () => {

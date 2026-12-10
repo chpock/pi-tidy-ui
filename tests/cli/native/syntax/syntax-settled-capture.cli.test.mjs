@@ -4,9 +4,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal-cleanup.mjs';
-import { prepareSyntaxNative, savedThemeSession, themeMarkers, work, finish, inputs } from '../../../fixtures/syntax-cli-support.mjs';
+import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { prepareSyntaxNative, savedThemeSession, themeMarkers, work, finish, inputs } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 

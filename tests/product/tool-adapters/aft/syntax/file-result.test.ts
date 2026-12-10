@@ -2,7 +2,7 @@ import '../../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { captureToolCall, createToolReader } from '../../../../../src/tool-adapters/registry.ts';
-import { Tool, plain, setup } from '../../../../fixtures/sdk-contract-support.ts';
+import { Tool, plain, setup } from '../../../../fixtures/contracts/sdk-contract-support.ts';
 
 for (const hiddenHeader of [false, true]) test(`AFT preview uses the same saved format as full (header=${hiddenHeader})`, () => {
   const prefix = Array.from({ length: 1200 }, (_, index) => `+${index + 1} NUMBERED_${index + 1}`).join('\n');

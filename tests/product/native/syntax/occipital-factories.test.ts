@@ -1,5 +1,5 @@
 import "../../../fixtures/test-guard.mjs";
-import { deferred, bytes, release, setup } from "../../../fixtures/factory-contract-support.ts";
+import { deferred, bytes, release, setup } from "../../../fixtures/contracts/factory-contract-support.ts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
@@ -11,8 +11,8 @@ import type { SharedFactoryOptions } from "../../../../src/occipital/factories.t
 import { ProviderBroker, type ProviderTransport } from "../../../../src/occipital/provider.ts";
 import { SharedTransport, type SharedSdk, type SharedClient, type SharedRouteHandle } from "../../../../src/occipital/shared.ts";
 import { connectionCandidates } from "../../../../src/occipital/discovery.ts";
-import { awaitFixture } from "../../../fixtures/await-fixture.ts";
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { awaitFixture } from "../../../fixtures/contracts/await-fixture.ts";
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 
 
 

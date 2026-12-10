@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { readInputs, childEnv } from '../../../scripts/test/context.mjs';
-import { PiTerminal, assertFits } from '../../fixtures/terminal-harness.mjs';
-import { editorPaint } from '../../fixtures/editor-paint.ts';
+import { PiTerminal, assertFits } from '../../fixtures/terminal/terminal-harness.mjs';
+import { editorPaint } from '../../fixtures/presentation/editor-paint.ts';
 import * as native from '@earendil-works/pi-tui';
 import xterm from '@xterm/headless';
 
@@ -18,7 +18,7 @@ test('terminal harness import registers no CLI tests', t => {
   const root = mkdtempSync(join(tmpdir(), 'tidy-harness-import-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const result = spawnSync(inputs.node.path, ['--input-type=module', '-e',
-    `await import(${JSON.stringify(new URL('../../fixtures/terminal-harness.mjs', import.meta.url).href)}); console.log('HARNESS_IMPORTED');`],
+    `await import(${JSON.stringify(new URL('../../fixtures/terminal/terminal-harness.mjs', import.meta.url).href)}); console.log('HARNESS_IMPORTED');`],
   { cwd: inputs.pi.root, env: childEnv(root), encoding: 'utf8', timeout: 15000 });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, 'HARNESS_IMPORTED\n', 'import must not register or execute the broad terminal suite');

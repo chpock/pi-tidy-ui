@@ -53,7 +53,7 @@ only as detached deeply frozen evidence plus artifact location. Focused consumer
 missing reference; all feature-bearing processes and replays remain independent, and comparisons
 use the original exact projections without additional normalization.
 
-The shared `tests/fixtures/terminal-harness.mjs` support registers no tests; importing it does not
+The shared `tests/fixtures/terminal/terminal-harness.mjs` support registers no tests; importing it does not
 run the broad terminal suite. A focused entry still requires its own declared inputs. Structured-style
 coverage checks actual RGB/font cells in write/old/new sources and the complete selected local palette across
 unified/split frames, gutters, signs and semantic diff backgrounds.

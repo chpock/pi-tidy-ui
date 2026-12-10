@@ -368,7 +368,7 @@ export async function prepare(options) {
     checkpoint('nativeAndRustInputs');
     if (options.archives) {
       if (inputs.native) {
-        const { prepareConsumerClosure } = await import('../../tests/fixtures/consumer-preparation.mjs');
+        const { prepareConsumerClosure } = await import('../../tests/fixtures/packaging/consumer-preparation.mjs');
         inputs.registry = await prepareConsumerClosure(inputs, { offline: options.offline });
       }
       save(join(output, 'registry.json'), inputs.registry);

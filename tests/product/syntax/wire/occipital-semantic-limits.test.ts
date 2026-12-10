@@ -6,7 +6,7 @@ import { OCCIPITAL_LIMITS } from '../../../../src/occipital/limits.ts';
 import { HIGHLIGHT_LIMITS } from '../../../../src/highlighting/limits.ts';
 import { decodeContextBatch, decodeStyleResult, SemanticError, type SemanticDecodeLimits } from '../../../../src/occipital/wire/semantic-codec.ts';
 import { decodeSemanticDescription, decodeSemanticSourceReply } from '../../../../src/occipital/wire/semantic-protocol.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import { ContextArena } from '../../../../src/highlighting/storage/context-arena.ts';
 import { decodeSemanticSources } from '../../../../src/occipital/wire/semantic-source.ts';
 

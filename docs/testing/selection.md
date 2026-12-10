@@ -132,9 +132,14 @@ The two fixed consumer scripts remain explicit interfaces outside test-file disc
 `tests/fixtures/published-occipital.mjs` (`published-consumer`, requiring explicit
 extension-tag/public-network authority).
 
-Shared support under `tests/fixtures/` retains the actual-SDK cache/GC probes, offline scripted
-provider, production extension drivers, foreign-editor controls, terminal output publisher, Python
-PTY bridge/xterm harness and locked integration profile. Importing support registers no tests.
+Shared support under `tests/fixtures/` does not register tests on import.
+`terminal/` holds the PTY bridge, frame observation and terminal color controls.
+`pi-drivers/` holds shared interactive fixtures, including the offline provider and editor drivers.
+Specialized drivers stay with their scenarios: `presentation/` for cards and cache,
+`syntax/` for highlighting and palettes, and `performance/` for measurement.
+`native/` holds helper and transport controls. `contracts/`, `packaging/`, and
+`integration-profile/` keep their own inputs and helpers.
+The guard and the two fixed consumer entry points stay at the fixture root.
 
 Presentation and counter obligations are listed [by subsystem](coverage.md) rather than duplicated
 as a filename inventory.

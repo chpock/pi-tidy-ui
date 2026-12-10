@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal } from "../../../../fixtures/terminal-harness.mjs";
-import { runCleanupSteps } from "../../../../fixtures/terminal-cleanup.mjs";
-import { assertSyntaxStockReference } from "../../../../fixtures/syntax-stock-reference.mjs";
-import { nativeReady } from "../../../../fixtures/syntax-observation.mjs";
-import { prepareSyntaxNative, scenario, stockReference, traffic, persisted, sourceColors, captureThenRenderDiagnostics, assertRestoredFilePreview, loggingIdle, loggingPrivacy, loggerWork, loggingFrame, work, settledStats, body, syntaxReady, finish } from "../../../../fixtures/syntax-cli-support.mjs";
+import { PiTerminal } from "../../../../fixtures/terminal/terminal-harness.mjs";
+import { runCleanupSteps } from "../../../../fixtures/terminal/terminal-cleanup.mjs";
+import { assertSyntaxStockReference } from "../../../../fixtures/syntax/syntax-stock-reference.mjs";
+import { nativeReady } from "../../../../fixtures/syntax/syntax-observation.mjs";
+import { prepareSyntaxNative, scenario, stockReference, traffic, persisted, sourceColors, captureThenRenderDiagnostics, assertRestoredFilePreview, loggingIdle, loggingPrivacy, loggerWork, loggingFrame, work, settledStats, body, syntaxReady, finish } from "../../../../fixtures/syntax/syntax-cli-support.mjs";
 
 const { loggingFixture, descriptor } = await prepareSyntaxNative();
 

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { setImmediate as turn } from 'node:timers/promises';
 import test from 'node:test';
-import { installPerformanceObserver } from '../../fixtures/performance-observer.mjs';
-import { instrumentPerformanceLayout, planPerformanceLayout } from '../../fixtures/performance-layout-plan.mjs';
+import { installPerformanceObserver } from '../../fixtures/performance/performance-observer.mjs';
+import { instrumentPerformanceLayout, planPerformanceLayout } from '../../fixtures/performance/performance-layout-plan.mjs';
 import { readInputs } from '../../../scripts/test/context.mjs';
 
 const key = Symbol.for('pi-tidy-ui.performance.observer');

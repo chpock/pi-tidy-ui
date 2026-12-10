@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fixtures, artifacts, byName, until } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals, closeTerminalsInParallel } from '../../fixtures/terminal-cleanup.mjs';
-import { colorTerminal, colorTraffic, persisted, selectDarkDark } from '../../fixtures/main-cli-support.mjs';
+import { fixtures, artifacts, byName, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals, closeTerminalsInParallel } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { colorTerminal, colorTraffic, persisted, selectDarkDark } from '../../fixtures/presentation/main-cli-support.mjs';
 
 for (const mode of ['fullscreen', 'regular']) test(`terminal colors: fresh install preserves profile defaults until explicit opt-in (${mode})`, async () => {
   const live = colorTerminal(`colors-default-off-${mode}`, mode, { tidyUiSettings: null });
@@ -171,7 +171,7 @@ test('terminal colors: initially automatic and first production late load stay i
     finally { await closeTerminals([cold.terminal]); }
     for (const project of [false, true]) {
       const loader = join(artifacts, `colors-first-late-${mode}-${project}.ts`);
-      const importDriver = `import driver from ${JSON.stringify(join(fixtures, 'terminal-colors-driver.ts'))};\n`;
+      const importDriver = `import driver from ${JSON.stringify(join(fixtures, 'terminal/colors/terminal-colors-driver.ts'))};\n`;
       writeFileSync(loader, importDriver + 'export default async function(pi) { process.env.TIDY_UI_TEST_COLORS_NATIVE = "1"; await driver(pi); }\n');
       const late = colorTerminal(`colors-first-late-${mode}-${project}`, mode, { automatic: !project, project, driver: loader });
       try {
@@ -241,7 +241,7 @@ for (const mode of ['fullscreen', 'regular']) {
   });
 
   test(`session transitions: disabling the extension on reload leaves native UI and process-exit color cleanup (${mode})`, async () => {
-    const loader = join(artifacts, `colors-unload-${mode}.ts`), imported = `import driver from ${JSON.stringify(join(fixtures, 'terminal-colors-driver.ts'))};\n`;
+    const loader = join(artifacts, `colors-unload-${mode}.ts`), imported = `import driver from ${JSON.stringify(join(fixtures, 'terminal/colors/terminal-colors-driver.ts'))};\n`;
     writeFileSync(loader, imported + 'export default async function(pi) { await driver(pi); }\n');
     const live = colorTerminal(`colors-unload-${mode}`, mode, { driver: loader });
     try {

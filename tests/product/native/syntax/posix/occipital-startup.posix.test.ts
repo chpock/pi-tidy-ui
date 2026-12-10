@@ -11,9 +11,9 @@ import { SyntaxRuntime } from '../../../../../src/application/syntax-runtime.ts'
 import { RuntimeHealth } from '../../../../../src/runtime-health.ts';
 import type { ProviderOptions } from '../../../../../src/occipital/provider.ts';
 import type { StdioTransport } from '../../../../../src/occipital/stdio.ts';
-import { semanticDescriptor } from '../../../../fixtures/semantic-provider.ts';
-import { awaitFixture } from '../../../../fixtures/await-fixture.ts';
-import { deferred, release } from '../../../../fixtures/factory-contract-support.ts';
+import { semanticDescriptor } from '../../../../fixtures/native/semantic-provider.ts';
+import { awaitFixture } from '../../../../fixtures/contracts/await-fixture.ts';
+import { deferred, release } from '../../../../fixtures/contracts/factory-contract-support.ts';
 
 async function directory(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'occipital-startup-'));

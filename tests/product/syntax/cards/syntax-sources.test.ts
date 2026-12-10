@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { filePreviewText } from '../../../../src/cards/file-input.ts';
 import { fileSources } from '../../../../src/cards/file-sources.ts';
 import { bashToolReaderFixture, fileToolReaderFixture, prepareFileToolCall } from '../../../fixtures/tool-adapters/reader-fixture.ts';
-import { fileCardFixture as renderFileCard, bashCardFixture as renderBashCard, preparedCard } from '../../../fixtures/prepared-card.ts';
+import { fileCardFixture as renderFileCard, bashCardFixture as renderBashCard, preparedCard } from '../../../fixtures/presentation/prepared-card.ts';
 import { stripVTControlCharacters } from 'node:util';
 
 import { getThemeByName } from '../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';

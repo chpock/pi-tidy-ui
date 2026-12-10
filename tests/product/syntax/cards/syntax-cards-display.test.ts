@@ -24,9 +24,9 @@ import { paintFlat } from '../../../../src/rendering/flat-paint.ts';
 import { stripVTControlCharacters } from 'node:util';
 import { bashToolReaderFixture } from '../../../fixtures/tool-adapters/reader-fixture.ts';
 import { RETENTION_LIMITS } from '../../../../src/highlighting/storage/retention.ts';
-import { palettePreference } from '../../../fixtures/palette-preference.ts';
-import { observePaletteInput } from '../../../fixtures/palette-input-observer.mjs';
-import { preparedCardReady } from '../../../fixtures/performance-readiness.mjs';
+import { palettePreference } from '../../../fixtures/syntax/palettes/palette-preference.ts';
+import { observePaletteInput } from '../../../fixtures/syntax/palettes/palette-input-observer.mjs';
+import { preparedCardReady } from '../../../fixtures/performance/performance-readiness.mjs';
 import { type Frame, type Owner, fileInput, withFileCall, withBashCall, bash, written, edited, read, fixture, settle, inspect, weakFilePayloads, cardState, command, style, themeReady, disposeCardFixtures } from './support/card-fixture.ts';
 
 afterEach(disposeCardFixtures);

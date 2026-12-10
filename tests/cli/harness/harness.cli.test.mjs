@@ -6,15 +6,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { PiTerminal, assertFits } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
+import { PiTerminal, assertFits } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
 import { childEnv, readInputs, toolPath } from '../../../scripts/test/context.mjs';
 
 test('CLI compilation caches reuse code, not sessions, and reject changed source with a warm loader', { timeout: 60000 }, async t => {
   const probe = mkdtempSync(join(tmpdir(), 'pi-compile-probe-'));
   // A child-owned TMPDIR isolates the cold control from other files using the runner cache.
   const child = spawn(readInputs().node.path, [
-    fileURLToPath(new URL('../../fixtures/compilation-cache-control.mjs', import.meta.url)), probe], {
+    fileURLToPath(new URL('../../fixtures/terminal/compilation-cache-control.mjs', import.meta.url)), probe], {
     env: childEnv(join(probe, 'suite')), stdio: ['ignore', 'ignore', 'pipe'], timeout: 45000,
   });
   let stderr = '', startupError;
@@ -67,8 +67,8 @@ test('terminal harness uses the prepared CLI despite an ambient CLI override and
   assert.equal(control.status, 0); assert.equal(existsSync(marker), true, 'positive control must load the customizer');
   rmSync(marker);
   const result = spawnSync(inputs.node.path, ['--input-type=module', '-e', `
-    const { PiTerminal } = await import(${JSON.stringify(new URL('../../fixtures/terminal-harness.mjs', import.meta.url).href)});
-    const { closeTerminals } = await import(${JSON.stringify(new URL('../../fixtures/terminal-cleanup.mjs', import.meta.url).href)});
+    const { PiTerminal } = await import(${JSON.stringify(new URL('../../fixtures/terminal/terminal-harness.mjs', import.meta.url).href)});
+    const { closeTerminals } = await import(${JSON.stringify(new URL('../../fixtures/terminal/terminal-cleanup.mjs', import.meta.url).href)});
     const terminal = new PiTerminal('harness-selected-cli', { extraEnv: { PYTHONPATH: ${JSON.stringify(root)} } });
     try {
       await terminal.ready();

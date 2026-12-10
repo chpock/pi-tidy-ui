@@ -5,8 +5,8 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
 import { SharedTransport, SHARED_LIMITS, type SharedSdk, type SharedClient, type SharedRouteHandle } from '../../../../src/occipital/shared.ts';
-import { awaitFixture } from '../../../fixtures/await-fixture.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import { decodeSemanticDescription, decodeSemanticSourceReply, type SemanticTransportRequest } from '../../../../src/occipital/wire/semantic-protocol.ts';
 
 function deferred<T>() {

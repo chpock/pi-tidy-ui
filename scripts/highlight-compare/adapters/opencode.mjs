@@ -12,7 +12,7 @@ import { StringDecoder } from 'node:string_decoder';
 import { createRequire } from 'node:module';
 import { isolatedCommand } from '../../test/run.mjs';
 import { childEnv, toolPath } from '../../test/context.mjs';
-import { detachTerminalScreen, observeRenderFrames } from '../../../tests/fixtures/terminal-harness.mjs';
+import { detachTerminalScreen, observeRenderFrames } from '../../../tests/fixtures/terminal/terminal-harness.mjs';
 
 const PINNED_VERSION = '1.19.5';
 const PINNED_SHA256 = '7df4e4136301f16589b0f30bf91a61380fca5f8ef22dd36570f5ebe1d4ec802c';
@@ -24,7 +24,7 @@ const OPEN_TUI_CODE_LINES = '317-421';
 const NATIVE_THEMES = new Set(('aura ayu carbonfox catppuccin catppuccin-frappe catppuccin-macchiato cobalt2 cursor dracula everforest flexoki github gruvbox kanagawa lucent-orng material matrix mercury monokai nightowl nord one-dark opencode orng osaka-jade palenight rosepine solarized synthwave84 tokyonight vercel vesper zenburn').split(' '));
 const ASSET_EXTENSIONS = new Set(['.wasm', '.scm']);
 const SAVED_MODEL = { providerID: 'opencode', modelID: 'big-pickle' };
-const BRIDGE_PATH = fileURLToPath(new URL('../../../tests/fixtures/pty_bridge.py', import.meta.url));
+const BRIDGE_PATH = fileURLToPath(new URL('../../../tests/fixtures/terminal/pty_bridge.py', import.meta.url));
 
 function readInputs(value) {
   const inputs = typeof value === 'string' ? JSON.parse(readFileSync(value, 'utf8')) : value;

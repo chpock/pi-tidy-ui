@@ -11,9 +11,9 @@ import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { childEnv, readInputs, toolPath } from '../../../scripts/test/context.mjs';
-import { installConsumer, prepareConsumerClosure, readConsumerArchiveManifest, rewriteConsumerLock, seedConsumerLock, verifyConsumerReplay } from '../../fixtures/consumer-preparation.mjs';
-import { runNpmPreparation } from '../../fixtures/npm-preparation.ts';
-import { startLocalRegistry } from '../../fixtures/local-registry.mjs';
+import { installConsumer, prepareConsumerClosure, readConsumerArchiveManifest, rewriteConsumerLock, seedConsumerLock, verifyConsumerReplay } from '../../fixtures/packaging/consumer-preparation.mjs';
+import { runNpmPreparation } from '../../fixtures/packaging/npm-preparation.ts';
+import { startLocalRegistry } from '../../fixtures/packaging/local-registry.mjs';
 
 const run = promisify(execFile);
 
@@ -35,7 +35,7 @@ test('consumer lock rewriting changes only validated fixture URL origins', () =>
 test('consumer preparation import has no setup/network/install side effects', async t => {
   const inputs = readInputs(), root = await mkdtemp(join(tmpdir(), 'tidy-consumer-import-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const module = pathToFileURL(join(import.meta.dirname, "../../fixtures/consumer-preparation.mjs")).href;
+  const module = pathToFileURL(join(import.meta.dirname, "../../fixtures/packaging/consumer-preparation.mjs")).href;
   const result = await run(inputs.node.path, ['--input-type=module', '-e', `let fetches=0;globalThis.fetch=()=>{fetches++;throw Error('unexpected network')};
     const module=await import(${JSON.stringify(module)});console.log(JSON.stringify({fetches,exported:typeof module.prepareConsumerClosure}));`], {
     env: childEnv(root, { TIDY_TEST_INPUTS: undefined }, inputs), timeout: 10000 });

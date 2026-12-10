@@ -11,7 +11,7 @@ import { releaseRef } from '../../scripts/release/version.mjs';
 import { candidateTargets } from '../../scripts/release/native-release.mjs';
 import {enabledTargets} from '../../scripts/release/platforms.mjs';
 import { publishedDeclaration, stageExtensionPackage } from '../../scripts/release/extension-release.mjs';
-import { runNpmPreparation, summarizeTemporaryDrive } from './npm-preparation.ts';
+import { runNpmPreparation, summarizeTemporaryDrive } from './packaging/npm-preparation.ts';
 
 // External delivery control: parent invokes this only for pi-tidy-ui releases.
 const inputs = readInputs(), repo = inputs.source.root, authorizedRef = process.env.TIDY_TEST_RELEASE_REF;

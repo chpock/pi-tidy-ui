@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, artifacts, plain, lines, byName, toolLines, assertFits, deferredNativePreparation } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { Terminal, nativeAfterMultiline, leadingBlanks, compactContent, summaryText, summaryExpected, errorSummaryColors, persisted, sgrAt } from '../../../fixtures/main-cli-support.mjs';
+import { PiTerminal, artifacts, plain, lines, byName, toolLines, assertFits, deferredNativePreparation } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { Terminal, nativeAfterMultiline, leadingBlanks, compactContent, summaryText, summaryExpected, errorSummaryColors, persisted, sgrAt } from '../../../fixtures/presentation/main-cli-support.mjs';
 
 for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'representative saved diff shapes' : 'actual stock writes'} and lifecycle/native/replay`,
   { timeout: 180000 }, async () => {

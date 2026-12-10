@@ -6,9 +6,9 @@ import { type SettingsLoadResult, type SettingsPatch, type SettingsSaveResult, t
 import type { ThemePreference, ThemeVariant } from '../../../../../src/appearance/theme-preference.ts';
 import { type ProviderClock, type ProviderTransport } from '../../../../../src/occipital/provider.ts';
 import type { TransportEnd } from '../../../../../src/occipital/transport-end.ts';
-import { semanticDescriptor } from '../../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../../fixtures/native/semantic-provider.ts';
 import { fingerprintRules } from '../../../../../src/occipital/wire/style-rules.ts';
-import { ownedStyleSelection } from '../../../../fixtures/owned-style-selection.ts';
+import { ownedStyleSelection } from '../../../../fixtures/syntax/palettes/owned-style-selection.ts';
 
 const piPreference: ThemePreference = { kind: 'pi', variant: 'dark' };
 const native = { id: 'gruvbox-dark', label: 'Gruvbox Dark', fingerprint: 'owned-palette-v2:gruvbox-dark' };

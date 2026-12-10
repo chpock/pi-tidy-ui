@@ -2,13 +2,13 @@ import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import test from 'node:test';
-import { PiTerminal } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal-cleanup.mjs';
-import { semanticSourceContext, semanticStyle, semanticPhaseReady, nativeReady } from '../../fixtures/syntax-observation.mjs';
+import { PiTerminal } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { semanticSourceContext, semanticStyle, semanticPhaseReady, nativeReady } from '../../fixtures/syntax/syntax-observation.mjs';
 import { SEMANTIC_REGIONS } from '../../../src/appearance/semantic-regions.ts';
 import { sampleOwnedPalette } from '../../../src/themes/owned-palette.ts';
-import { sharedSyntaxHost, reaped } from '../../fixtures/shared-syntax-host.mjs';
-import { prepareSyntaxNative, requiredSharedHost, scenario, traffic, persisted, menuAction, chooseTheme, stats, intermediateStats, settledStats, captureThenRenderDiagnostics, work, peerSource, finish, body, shebangScenario, shebangContextColors, shebangStringColors, expressionForeground, expressionAttributes, sourceColors } from '../../fixtures/syntax-cli-support.mjs';
+import { sharedSyntaxHost, reaped } from '../../fixtures/native/shared-syntax-host.mjs';
+import { prepareSyntaxNative, requiredSharedHost, scenario, traffic, persisted, menuAction, chooseTheme, stats, intermediateStats, settledStats, captureThenRenderDiagnostics, work, peerSource, finish, body, shebangScenario, shebangContextColors, shebangStringColors, expressionForeground, expressionAttributes, sourceColors } from '../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { binary, fixture, descriptor } = await prepareSyntaxNative();
 

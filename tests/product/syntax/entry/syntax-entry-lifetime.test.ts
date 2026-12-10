@@ -25,7 +25,7 @@ import { PreparedLayoutPresenter } from '../../../../src/presentation/prepared-l
 import { RenderCache } from '../../../../src/render-cache.ts';
 import { ToolProducerPresenter } from '../../../../src/presentation/tool-producers.ts';
 import { DeferredRenderer, type NativeRendererFailureReporter } from '../../../../src/host/pi/lazy-native-renderers.ts';
-import { extensionHarness as sharedExtensionHarness } from '../../../fixtures/sdk-contract-support.ts';
+import { extensionHarness as sharedExtensionHarness } from '../../../fixtures/contracts/sdk-contract-support.ts';
 import { themes, cleanups, plainRows, fixture, writeSource, writeToolDefinition, readOwner, writeOwner, completeLiveFile, completeLiveWrite, settled, assertNativeRendererCold, stopEntryFixtures } from './support/entry-fixture.ts';
 
 afterEach(stopEntryFixtures);

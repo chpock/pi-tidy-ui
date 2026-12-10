@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { setImmediate as turn } from 'node:timers/promises';
 import test from 'node:test';
 import xterm from '@xterm/headless';
-import { createEventRecorder, writeDiagnosticJson } from '../../fixtures/terminal-output.ts';
-import { createPtyOutputWriter, observeNativeReceipts, observeRenderFrames, PiTerminal } from '../../fixtures/terminal-harness.mjs';
+import { createEventRecorder, writeDiagnosticJson } from '../../fixtures/terminal/terminal-output.ts';
+import { createPtyOutputWriter, observeNativeReceipts, observeRenderFrames, PiTerminal } from '../../fixtures/terminal/terminal-harness.mjs';
 
 import { CustomEditor } from '@earendil-works/pi-coding-agent';
-import foreignEditorExtension from '../../fixtures/foreign-editor.ts';
+import foreignEditorExtension from '../../fixtures/pi-drivers/foreign-editor.ts';
 
 const { Terminal } = xterm;
 

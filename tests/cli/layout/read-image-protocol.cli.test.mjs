@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { TUI_KEYBINDINGS } from '@earendil-works/pi-tui';
-import { PiTerminal, deferredNativePreparation } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { sgrAt } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, deferredNativePreparation } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { sgrAt } from '../../fixtures/presentation/main-cli-support.mjs';
 
 const file = 'read-image-protocol.png';
 const heightPx = 540;

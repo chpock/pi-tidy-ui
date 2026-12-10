@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, extension, plain, lines, byName, toolLines, assertFits, until } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { compact, semanticColors, simpleBashCards, execution, persisted, compactContent, summaryText, sgrAt } from '../../../fixtures/main-cli-support.mjs';
+import { PiTerminal, extension, plain, lines, byName, toolLines, assertFits, until } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { compact, semanticColors, simpleBashCards, execution, persisted, compactContent, summaryText, sgrAt } from '../../../fixtures/presentation/main-cli-support.mjs';
 
 test('real CLI: isolated offline stock control and terminal transport', { timeout: 60000 }, async () => {
   const stock = new PiTerminal('stock-control');

@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { createReadTool, SessionManager } from '@earendil-works/pi-coding-agent';
-import { PiTerminal, plain } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { referenceCell } from '../../../fixtures/main-cli-support.mjs';
+import { PiTerminal, plain } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { referenceCell } from '../../../fixtures/presentation/main-cli-support.mjs';
 
 const readWarning = '[read output truncated]';
 const readSizeLimit = '[read output truncated: output size limit reached]';

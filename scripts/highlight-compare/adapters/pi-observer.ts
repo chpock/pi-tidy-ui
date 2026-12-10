@@ -3,7 +3,7 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import tidyUi from '../../../src/index.ts';
 import { SyntaxClient } from '../../../src/application/syntax-client.ts';
 import { CardSources, type CardDisplayInput } from '../../../src/syntax/cards.ts';
-import { registerCaptureProducer } from '../../../tests/fixtures/terminal-capture.mjs';
+import { registerCaptureProducer } from '../../../tests/fixtures/terminal/terminal-capture.mjs';
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 

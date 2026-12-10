@@ -15,7 +15,7 @@ import { ExtensionSettings, SETTINGS_FILE_MAX_BYTES, type SettingsLoadResult, ty
 import type { ThemePreference, ThemeVariant } from '../../../../src/appearance/theme-preference.ts';
 import { type ProviderTransport } from '../../../../src/occipital/provider.ts';
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
-import { compactSelection } from '../../../fixtures/test-style-selection.ts';
+import { compactSelection } from '../../../fixtures/syntax/palettes/test-style-selection.ts';
 import { CardSources } from '../../../../src/syntax/cards.ts';
 import { PaletteInputOwner } from '../../../../src/syntax/pi-input-owner.ts';
 import { bashToolReaderFixture, fileToolReaderFixture } from '../../../fixtures/tool-adapters/reader-fixture.ts';

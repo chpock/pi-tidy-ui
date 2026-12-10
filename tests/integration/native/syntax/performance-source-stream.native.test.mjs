@@ -17,7 +17,7 @@ test('performance source-stream: actual helper publishes STYLE before readiness'
   writeFileSync(config, JSON.stringify({ scenario }));
   try {
     const child = spawnSync(inputs.node.path, ['--expose-gc', '--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/bootstrap.mjs')).href,
-      join(inputs.pi.root, 'tests/fixtures/performance-source.mjs')], { cwd: inputs.pi.root,
+      join(inputs.pi.root, 'tests/fixtures/performance/performance-source.mjs')], { cwd: inputs.pi.root,
       env: childEnv(directory, { TIDY_TEST_CONTEXT_READY: '1', TIDY_TEST_PERF_CONFIG: config, TIDY_TEST_PERF_RESULT: output }, inputs),
       encoding: 'utf8', timeout: 40_000, maxBuffer: 128 * 1024 });
     assert.ifError(child.error);

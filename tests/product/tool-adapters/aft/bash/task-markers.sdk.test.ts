@@ -2,7 +2,7 @@ import "../../../../fixtures/test-guard.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bashBody } from "../../../../helpers/bash-body.ts";
-import { bashTool, plain, setup } from "../../../../fixtures/sdk-contract-support.ts";
+import { bashTool, plain, setup } from "../../../../fixtures/contracts/sdk-contract-support.ts";
 
 const reminder = (text: string) => `<system-reminder>\n${text}\n</system-reminder>`;
 const aftTaskId = 'bash-443fe78c4d7f1e35';

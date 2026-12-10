@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import test from 'node:test';
 import { sliceByColumn, visibleWidth } from '@earendil-works/pi-tui';
-import { PiTerminal, plain, byName, toolLines, assertFits, until } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal-cleanup.mjs';
-import { referenceCell, allBashCards, traffic, sgrAt } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, plain, byName, toolLines, assertFits, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { referenceCell, allBashCards, traffic, sgrAt } from '../../fixtures/presentation/main-cli-support.mjs';
 
 const fileNames = new Set(['write', 'edit']);
 const nonFileTools = dump => dump.tools.filter(tool => !fileNames.has(tool.name));

@@ -7,12 +7,12 @@ import test from 'node:test';
 import { setImmediate as hostTurn } from 'node:timers/promises';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { sampleOwnedPalette } from '../../../../src/themes/owned-palette.ts';
-import { PiTerminal } from "../../../fixtures/terminal-harness.mjs";
-import { closeTerminals, runCleanupSteps } from "../../../fixtures/terminal-cleanup.mjs";
-import { reaped } from "../../../fixtures/shared-syntax-host.mjs";
-import { assertSyntaxStockReference } from "../../../fixtures/syntax-stock-reference.mjs";
-import { nativeReady, semanticStyle, semanticPhaseReady, semanticSourceContext } from "../../../fixtures/syntax-observation.mjs";
-import { prepareSyntaxNative, inputs, scenario, traffic, persisted, stats, sourceColors, body, assertRestoredFilePreview, work, until, finish, settledStats, intermediateStats, captureThenRenderDiagnostics, stockReference, syntaxReady, savedThemeSession, themeForegrounds, expectedThemeColors, expressionForeground, expressionAttributes, initialThemeStats, retainedNativeThemeStats, themeMarkers, chooseTheme, shebangScenario, shebangContextColors, shebangStringColors } from "../../../fixtures/syntax-cli-support.mjs";
+import { PiTerminal } from "../../../fixtures/terminal/terminal-harness.mjs";
+import { closeTerminals, runCleanupSteps } from "../../../fixtures/terminal/terminal-cleanup.mjs";
+import { reaped } from "../../../fixtures/native/shared-syntax-host.mjs";
+import { assertSyntaxStockReference } from "../../../fixtures/syntax/syntax-stock-reference.mjs";
+import { nativeReady, semanticStyle, semanticPhaseReady, semanticSourceContext } from "../../../fixtures/syntax/syntax-observation.mjs";
+import { prepareSyntaxNative, inputs, scenario, traffic, persisted, stats, sourceColors, body, assertRestoredFilePreview, work, until, finish, settledStats, intermediateStats, captureThenRenderDiagnostics, stockReference, syntaxReady, savedThemeSession, themeForegrounds, expectedThemeColors, expressionForeground, expressionAttributes, initialThemeStats, retainedNativeThemeStats, themeMarkers, chooseTheme, shebangScenario, shebangContextColors, shebangStringColors } from "../../../fixtures/syntax/syntax-cli-support.mjs";
 
 const { binary, fixture, descriptor } = await prepareSyntaxNative();
 

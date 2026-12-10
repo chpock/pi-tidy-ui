@@ -1,9 +1,9 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Tool, plain } from '../../fixtures/sdk-contract-support.ts';
-import { summaryConsumer } from '../../fixtures/summary-consumer.ts';
-import { withCompletionMarkers } from '../../fixtures/source-policy-variant.ts';
+import { Tool, plain } from '../../fixtures/contracts/sdk-contract-support.ts';
+import { summaryConsumer } from '../../fixtures/presentation/summary-consumer.ts';
+import { withCompletionMarkers } from '../../fixtures/presentation/source-policy-variant.ts';
 
 test('compact summary consumer preserves shipped status and spinner policy', () => {
   const tool = new Tool(), consumer = summaryConsumer(tool);

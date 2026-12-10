@@ -4,9 +4,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import test from 'node:test';
-import { PiTerminal, fixtures, plain, assertFits } from '../../fixtures/terminal-harness.mjs';
-import { runCleanupSteps } from '../../fixtures/terminal-cleanup.mjs';
-import { Terminal } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, fixtures, plain, assertFits } from '../../fixtures/terminal/terminal-harness.mjs';
+import { runCleanupSteps } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { Terminal } from '../../fixtures/presentation/main-cli-support.mjs';
 
 for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adaptive height, native dequeue/delivery and replay (${mode})`,
   { timeout: 180000 }, async () => {
@@ -33,7 +33,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       const terminal = new PiTerminal(`queued-${name}-${mode}`, { mode, ...options,
         agentSettings: { steeringMode: 'one-at-a-time', followUpMode: 'one-at-a-time' },
         extraEnv: { TIDY_UI_TEST_QUEUED_CARDS: '1', ...(native ? { TIDY_UI_TEST_QUEUE_NATIVE: '1' } : {}) },
-        extensions: [join(fixtures, 'queued-driver.ts')] });
+        extensions: [join(fixtures, 'pi-drivers/queued-driver.ts')] });
       terminal.queuedNative = native;
       terminals.push(terminal); await terminal.ready(); await terminal.resize(100, 120); return terminal;
     };

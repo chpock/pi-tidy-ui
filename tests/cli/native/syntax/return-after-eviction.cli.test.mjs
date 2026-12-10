@@ -4,15 +4,15 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
-import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { readPendingJson, semanticStyle } from '../../../fixtures/syntax-observation.mjs';
-import { chooseTheme, expressionForeground, finish, prepareSyntaxNative, syntaxReady, traffic, until } from '../../../fixtures/syntax-cli-support.mjs';
+import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { readPendingJson, semanticStyle } from '../../../fixtures/syntax/syntax-observation.mjs';
+import { chooseTheme, expressionForeground, finish, prepareSyntaxNative, syntaxReady, traffic, until } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const marker = 'RETURN_EVICTION_TARGET';
 const palette = 'aura-dark';
-const { fixture, descriptor } = await prepareSyntaxNative();
-const extension = resolve(dirname(fixture), '../cli/native/syntax/support/pressure-driver.ts');
+const { extensionRoot, descriptor } = await prepareSyntaxNative();
+const extension = join(extensionRoot, 'tests/cli/native/syntax/support/pressure-driver.ts');
 mkdirSync(dirname(extension), { recursive: true });
 copyFileSync(new URL('./support/pressure-driver.ts', import.meta.url), extension);
 

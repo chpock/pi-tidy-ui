@@ -14,10 +14,10 @@ import { RequestFailure } from '../../../../../src/occipital/request-failure.ts'
 import { resolveTheme } from '../../../../../src/themes/selection.ts';
 import { SyntaxRuntime } from '../../../../../src/application/syntax-runtime.ts';
 import { PaletteInputOwner } from '../../../../../src/syntax/pi-input-owner.ts';
-import { semanticDescriptor } from '../../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../../fixtures/native/semantic-provider.ts';
 import { bashToolReaderFixture, fileToolReaderFixture, type ToolCallFixture } from '../../../../fixtures/tool-adapters/reader-fixture.ts';
 import type { ThemePreference } from '../../../../../src/appearance/theme-preference.ts';
-import { palettePreference } from '../../../../fixtures/palette-preference.ts';
+import { palettePreference } from '../../../../fixtures/syntax/palettes/palette-preference.ts';
 
 type Frame = Record<string, any>;
 type Owner = { input?: CardDisplayInput };

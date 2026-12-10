@@ -8,11 +8,11 @@ import { decodeSemanticDescription } from '../../../../src/occipital/wire/semant
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
 import type { ProviderBroker } from '../../../../src/occipital/provider.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import { HIGHLIGHT_LIMITS } from '../../../../src/highlighting/limits.ts';
 import { SemanticRetentionPool } from '../../../../src/highlighting/storage/semantic-retention.ts';
 import { SemanticRanges } from '../../../../src/highlighting/storage/semantic-ranges.ts';
-import { syntheticSelection } from '../../../fixtures/test-style-selection.ts';
+import { syntheticSelection } from '../../../fixtures/syntax/palettes/test-style-selection.ts';
 
 type Frame = Record<string, any>;
 const counters = { committed_line_calls: 0, committed_line_bytes: 0, tail_calls: 1, tail_bytes: 0 };

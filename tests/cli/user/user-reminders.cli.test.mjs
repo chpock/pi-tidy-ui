@@ -5,8 +5,8 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { foregroundAnsi, parseColor } from '@earendil-works/pi-tui';
-import { PiTerminal, plain, until } from '../../fixtures/terminal-harness.mjs';
-import { referenceCell } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, plain, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { referenceCell } from '../../fixtures/presentation/main-cli-support.mjs';
 
 const open = '<system-reminder>', close = '</system-reminder>';
 const completion = [open, '[BACKGROUND BASH COMPLETED]', '- task bash-52f99df4e0e01d31 (exit 0)',

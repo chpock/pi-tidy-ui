@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { Container, Image, Spacer, Text, getCapabilities, setCapabilities, type Component } from '@earendil-works/pi-tui';
 import { cardGeometry } from '../../../../src/card-frame.ts';
 import { visibleWidth } from '@earendil-works/pi-tui';
-import { hasHostInk } from '../../../fixtures/host-cells.ts';
+import { hasHostInk } from '../../../fixtures/terminal/host-cells.ts';
 import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefinition, ToolExecutionComponent, type ToolRenderers } from '@earendil-works/pi-coding-agent';
 import { type TidyUiRuntimeOptions } from '../../../../src/index.ts';
 import { SourceExecution } from '../../../../src/highlighting/source-execution.ts';

@@ -4,10 +4,10 @@ import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import type { CardTheme } from "../../../../../src/card-theme.ts";
 import { bashBody } from "../../../../helpers/bash-body.ts";
-import { hasHostInk } from "../../../../fixtures/host-cells.ts";
+import { hasHostInk } from "../../../../fixtures/terminal/host-cells.ts";
 import { CardSources } from '../../../../../src/syntax/cards.ts';
 import type { MeasuredText } from '../../../../../src/rendering/measured-rows.ts';
-import { cardInputTheme, Root, bashTool, installTidyUi, mouse, plain, setup } from "../../../../fixtures/sdk-contract-support.ts";
+import { cardInputTheme, Root, bashTool, installTidyUi, mouse, plain, setup } from "../../../../fixtures/contracts/sdk-contract-support.ts";
 
 // Shapes follow AFT 0.59.0: raw-Bash repeat trailers and appended Pi tool_result text blocks.
 const reminder = (text: string) => `<system-reminder>\n${text}\n</system-reminder>`;

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, artifacts, plain, lines, byName, toolLines, assertFits } from '../../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../../fixtures/terminal-cleanup.mjs';
-import { multilineLayout, persisted, nativeAfterMultiline, simpleBashCards, Terminal, compactContent, summaryText, summaryExpected, errorSummaryColors, leadingBlanks, fixtureBoundedSummary, fixtureQuotedPreview, summarySize } from '../../../../fixtures/main-cli-support.mjs';
+import { PiTerminal, artifacts, plain, lines, byName, toolLines, assertFits } from '../../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../../fixtures/terminal/terminal-cleanup.mjs';
+import { multilineLayout, persisted, nativeAfterMultiline, simpleBashCards, Terminal, compactContent, summaryText, summaryExpected, errorSummaryColors, leadingBlanks, fixtureBoundedSummary, fixtureQuotedPreview, summarySize } from '../../../../fixtures/presentation/main-cli-support.mjs';
 
 test('real CLI: bounded argument previews, path-only edits and visible payloads preserve native data and replay',
   { timeout: 180000 }, async () => {

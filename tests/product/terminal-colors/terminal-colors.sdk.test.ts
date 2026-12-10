@@ -12,7 +12,7 @@ import { resolveTerminalDefaults, parseThemeDefaults, TerminalColors, type Defau
 import { menuPage, setAppearance, setColors } from "../../helpers/menu-driver.ts";
 import { RuntimeHealth } from '../../../src/runtime-health.ts';
 import type { DiagnosticSink } from '../../../src/diagnostics.ts';
-import { Tool, extensionHarness } from "../../fixtures/sdk-contract-support.ts";
+import { Tool, extensionHarness } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test("terminal defaults resolve independent explicit values, own vars, zero, BOM and SDK color forms", () => {
   assert.deepEqual(resolveTerminalDefaults({ colors: { text: "ink" }, export: { pageBg: "surface" }, vars: { ink: "#abc", surface: "next", next: 0 } }),
@@ -493,7 +493,7 @@ test('terminal ownership: broken-source resume refreshes an unowned profile back
 
 
 test('terminal binding selects health and initializes process defaults only at actual widget construction', () => {
-  const probe = new URL('../../fixtures/terminal-color-session-defaults.ts', import.meta.url).href;
+  const probe = new URL('../../fixtures/terminal/colors/terminal-color-session-defaults.ts', import.meta.url).href;
   const child = spawnSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', `await import(${JSON.stringify(probe)});`],
     { encoding: 'utf8', timeout: 15000 });
   assert.equal(child.status, 0, child.stderr);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import type { TransportEnd } from '../../../../src/occipital/transport-end.ts';
 import { StdioTransport } from '../../../../src/occipital/stdio.ts';
 import { SharedTransport, type SharedClient } from '../../../../src/occipital/shared.ts';

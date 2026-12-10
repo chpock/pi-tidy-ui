@@ -9,7 +9,7 @@ import { Theme } from '@earendil-works/pi-coding-agent';
 import { colorToHex, visibleWidth } from '@earendil-works/pi-tui';
 import xterm from '@xterm/headless';
 import { readInputs, validateNative } from '../../../../scripts/test/context.mjs';
-import { sharedPiIsolationHost, sharedPiProgress } from '../../../fixtures/shared-pi-isolation.mjs';
+import { sharedPiIsolationHost, sharedPiProgress } from '../../../fixtures/native/shared-pi-isolation.mjs';
 import { createSemanticRuleDefinition } from '../../../../src/syntax/semantic-rules.ts';
 import { samplePiBindings } from '../../../../src/syntax/pi-bindings.ts';
 import { samplePiCardPalette } from '../../../../src/syntax/pi-palette.ts';

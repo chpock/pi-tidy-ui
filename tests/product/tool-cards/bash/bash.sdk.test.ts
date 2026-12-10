@@ -4,10 +4,10 @@ import test from "node:test";
 import xterm from "@xterm/headless";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import type { CardTheme } from "../../../../src/card-theme.ts";
-import { hostCells, hasHostInk } from '../../../fixtures/host-cells.ts';
-import { cardInputTheme } from '../../../fixtures/sdk-contract-support.ts';
+import { hostCells, hasHostInk } from '../../../fixtures/terminal/host-cells.ts';
+import { cardInputTheme } from '../../../fixtures/contracts/sdk-contract-support.ts';
 import { getThemeByName } from '../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
-import { Root, Text, Tool, bashTool, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../../fixtures/sdk-contract-support.ts";
+import { Root, Text, Tool, bashTool, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../../fixtures/contracts/sdk-contract-support.ts";
 
 import { bashBody } from "../../../helpers/bash-body.ts";
 

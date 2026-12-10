@@ -3,7 +3,7 @@ import { watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SourceExecution } from '../../../../../src/highlighting/source-execution.ts';
 import { SemanticRetentionPool } from '../../../../../src/highlighting/storage/semantic-retention.ts';
-import syntaxDriver from '../../../../fixtures/syntax-driver.ts';
+import syntaxDriver from '../../../../fixtures/syntax/syntax-driver.ts';
 
 /** Physical scroll must not be disturbed by typing a command into the input editor. */
 export default function pressureDriver(pi: ExtensionAPI) {

@@ -8,7 +8,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { rgbColor, type Component, type TerminalColors as ReportedColors } from '@earendil-works/pi-tui';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { TerminalColorSession, terminalColorDiagnostics } from '../../../src/application/terminal-color-session.ts';
-import { Root } from '../../fixtures/sdk-contract-support.ts';
+import { Root } from '../../fixtures/contracts/sdk-contract-support.ts';
 
 function colorBinding() {
   const directory = mkdtempSync(join(tmpdir(), 'tidy-color-binding-'));

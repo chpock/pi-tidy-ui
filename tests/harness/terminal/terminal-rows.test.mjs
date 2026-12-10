@@ -6,9 +6,9 @@ import cp from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { EventEmitter } from 'node:events';
 import { PassThrough, Writable } from 'node:stream';
-import { PiTerminal } from '../../fixtures/terminal-harness.mjs';
-import { assertFits } from '../../fixtures/terminal-rows.mjs';
-import { editorPaint } from '../../fixtures/editor-paint.ts';
+import { PiTerminal } from '../../fixtures/terminal/terminal-harness.mjs';
+import { assertFits } from '../../fixtures/terminal/terminal-rows.mjs';
+import { editorPaint } from '../../fixtures/presentation/editor-paint.ts';
 import * as native from '@earendil-works/pi-tui';
 
 const { Terminal } = xterm;

@@ -14,7 +14,7 @@ import { installTidyUi } from '../../../src/index.ts';
 import { CardLayout } from '../../../src/rendering/card-layout.ts';
 import { CardSources } from '../../../src/syntax/cards.ts';
 import { measure, type MeasuredText, type MeasuredRowLayout, type GeometryPolicy } from '../../../src/rendering/measured-rows.ts';
-import { observeSyntaxLocalWork } from '../../fixtures/syntax-local-work.ts';
+import { observeSyntaxLocalWork } from '../../fixtures/syntax/syntax-local-work.ts';
 import { stripVTControlCharacters } from 'node:util';
 import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import { ProviderBroker } from '../../../src/occipital/provider.ts';
@@ -24,7 +24,7 @@ import { CARD_ROLES } from '../../../src/appearance/card-roles.ts';
 import { inspectContextBatch } from '../../../src/occipital/wire/semantic-codec.ts';
 import { OCCIPITAL_LIMITS } from '../../../src/occipital/limits.ts';
 import { readInputs, validateNative } from '../../../scripts/test/context.mjs';
-import { awaitFixture } from '../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
 import { preparePaletteInput } from '../../../src/syntax/pi-input.ts';
 import { createSemanticRuleDefinition } from '../../../src/syntax/semantic-rules.ts';
 import type { ConcreteStyle } from '../../../src/appearance/style-materialization.ts';
@@ -32,7 +32,7 @@ import { SemanticRetentionPool } from '../../../src/highlighting/storage/semanti
 import { decodeSemanticDescription, decodeSemanticSourceReply, decodeSemanticStyleReply, SEMANTIC_PROTOCOL_VERSION,
   type SemanticDataRequest, type SemanticTransportRequest } from '../../../src/occipital/wire/semantic-protocol.ts';
 import { fingerprintRules } from '../../../src/occipital/wire/style-rules.ts';
-import { ownedStyleSelection } from '../../fixtures/owned-style-selection.ts';
+import { ownedStyleSelection } from '../../fixtures/syntax/palettes/owned-style-selection.ts';
 import { resolveTheme } from '../../../src/themes/selection.ts';
 
 const inputs = readInputs(), binary = validateNative(inputs);

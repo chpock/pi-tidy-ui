@@ -4,9 +4,9 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import test from 'node:test';
-import { PiTerminal, artifacts, fixtures, plain, lines, byName, assertFits, until } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { allBashCards, bashArguments, persisted, bashCard, bashScreenStyle, mouseAt, panelCells, moveAt, panelAt, bashPointerChecks, traffic, compactContent, bashGeometry, actualCommandCells, referenceCell, hardRows } from '../../../fixtures/main-cli-support.mjs';
+import { PiTerminal, artifacts, fixtures, plain, lines, byName, assertFits, until } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { allBashCards, bashArguments, persisted, bashCard, bashScreenStyle, mouseAt, panelCells, moveAt, panelAt, bashPointerChecks, traffic, compactContent, bashGeometry, actualCommandCells, referenceCell, hardRows } from '../../../fixtures/presentation/main-cli-support.mjs';
 
 const joinedCardText = (tool) => tool.lines.map((row) => plain(row).replace(/^\s*┃\s?/u, '').trim()).join('');
 
@@ -202,7 +202,7 @@ test('real CLI: an expanded Bash card publishes output produced in the external 
     const writeGate = name => writeFileSync(join(live.output, name), 'go');
     const outputRow = (screen, text) => screen.some(row => row.trimEnd() === ` ┃ ${text}`);
     try {
-      copyFileSync(join(fixtures, editor), join(live.work, editor));
+      copyFileSync(join(fixtures, 'pi-drivers', editor), join(live.work, editor));
       await live.ready();
       live.send('\x0f'); await live.settle();
       live.send('run bash-stream\r'); await live.event('provider_gate'); writeGate('provider-go');

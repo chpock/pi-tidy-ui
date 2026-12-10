@@ -4,13 +4,13 @@ import test from "node:test";
 import { Spacer, visibleWidth } from "@earendil-works/pi-tui";
 import { cardGeometry } from "../../../src/card-frame.ts";
 import { renderUserCard } from "../../../src/user-card.ts";
-import { hostCells } from '../../fixtures/host-cells.ts';
+import { hostCells } from '../../fixtures/terminal/host-cells.ts';
 import type { CardTheme } from "../../../src/card-theme.ts";
 import { UserMessageComponent } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/user-message.js";
 import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { sliceByColumn } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
-import { Container, Root, Text, Tool, installTidyUi } from "../../fixtures/sdk-contract-support.ts";
+import { Container, Root, Text, Tool, installTidyUi } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 // Actual SDK user-message controls: native Markdown/transformers and terminal zones stay authoritative.
 const zoneStart = "\x1b]133;A\x07", zoneEnd = "\x1b]133;B\x07\x1b]133;C\x07";

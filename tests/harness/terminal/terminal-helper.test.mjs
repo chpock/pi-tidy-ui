@@ -6,9 +6,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import xterm from '@xterm/headless';
-import { PiTerminal, observeRenderFrames } from '../../fixtures/terminal-harness.mjs';
-import { compareEditReplayColors } from '../../fixtures/edit-replay-comparator.mjs';
-import { observedCacheActivity, observedCacheLayouts } from '../../fixtures/cache-menu-observation.ts';
+import { PiTerminal, observeRenderFrames } from '../../fixtures/terminal/terminal-harness.mjs';
+import { compareEditReplayColors } from '../../fixtures/presentation/edit-replay-comparator.mjs';
+import { observedCacheActivity, observedCacheLayouts } from '../../fixtures/presentation/cache/cache-menu-observation.ts';
 
 const { Terminal } = xterm;
 

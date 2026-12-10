@@ -55,7 +55,7 @@ test('entry registers the menu, flags and public lazy renderer; retired argument
 
 
 test('the real Bash fixture closes its heredoc and executes the following command', async () => {
-  const source = ts.createSourceFile('driver.ts', await readFile(new URL('../../fixtures/driver.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true);
+  const source = ts.createSourceFile('driver.ts', await readFile(new URL('../../fixtures/pi-drivers/driver.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true);
   let calls: ts.ArrayLiteralExpression | undefined;
   const visit = (node: ts.Node): void => {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'bashReal' && node.initializer && ts.isArrayLiteralExpression(node.initializer)) calls = node.initializer;

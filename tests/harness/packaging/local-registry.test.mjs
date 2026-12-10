@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
-import { startLocalRegistry } from '../../fixtures/local-registry.mjs';
+import { startLocalRegistry } from '../../fixtures/packaging/local-registry.mjs';
 
 async function archive(t, name = '@fixture/scoped', version = '1.2.3') {
   const root = await mkdtemp(join(tmpdir(), 'tidy-local-registry-'));
@@ -81,7 +81,7 @@ test('local registry close releases the listening endpoint', async t => {
 
 test('actual npm installs prepared closure with optional present/absent using only the fixture registry', async t => {
   const { readInputs, childEnv } = await import('../../../scripts/test/context.mjs');
-  const { runNpmPreparation } = await import('../../fixtures/npm-preparation.ts');
+  const { runNpmPreparation } = await import('../../fixtures/packaging/npm-preparation.ts');
   const inputs = readInputs(), root = await mkdtemp(join(tmpdir(), 'tidy-registry-npm-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const poisonCache = join(root, 'ambient-cache'), poisonConfig = join(root, 'ambient.npmrc'), poisonStartup = join(root, 'ambient-startup.mjs');
@@ -225,8 +225,8 @@ test('seeded third-party archives never replace authentic full registry metadata
 
 test('actual npm preserves satisfying selected host lock versions while authentic metadata exposes newer versions', async t => {
   const { readInputs, childEnv } = await import('../../../scripts/test/context.mjs');
-  const { runNpmPreparation } = await import('../../fixtures/npm-preparation.ts');
-  const { seedConsumerLock, rewriteConsumerLock } = await import('../../fixtures/consumer-preparation.mjs');
+  const { runNpmPreparation } = await import('../../fixtures/packaging/npm-preparation.ts');
+  const { seedConsumerLock, rewriteConsumerLock } = await import('../../fixtures/packaging/consumer-preparation.mjs');
   const inputs = readInputs(), root = await mkdtemp(join(tmpdir(), 'tidy-locked-consumer-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const pack = join(root, 'pack'); await mkdir(pack);

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import test from 'node:test';
-import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { runCleanupSteps } from '../../../fixtures/terminal-cleanup.mjs';
-import { semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
-import { prepareSyntaxNative, savedThemeSession, settledStats, captureThenRenderDiagnostics, finish, work } from '../../../fixtures/syntax-cli-support.mjs';
+import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { semanticPhaseReady } from '../../../fixtures/syntax/syntax-observation.mjs';
+import { prepareSyntaxNative, savedThemeSession, settledStats, captureThenRenderDiagnostics, finish, work } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 for (const mode of ['regular', 'fullscreen']) test(`runtime health CLI: ${mode} unexpected SOURCE reply is visible without logging and another card cannot hide it`,

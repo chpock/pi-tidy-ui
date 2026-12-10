@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stripVTControlCharacters as plain } from 'node:util';
 import { getThemeByName } from '../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
-import { fileCardFixture, bashCardFixture } from '../../../fixtures/prepared-card.ts';
+import { fileCardFixture, bashCardFixture } from '../../../fixtures/presentation/prepared-card.ts';
 import { visibleWidth } from '@earendil-works/pi-tui';
 
 const theme = getThemeByName('dark')!;

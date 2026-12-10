@@ -9,9 +9,9 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readInputs, childEnv } from '../../scripts/test/context.mjs';
 import { candidateTargets, executableDigest } from '../../scripts/release/native-release.mjs';
-import { rewriteConsumerLock } from './consumer-preparation.mjs';
-import { startLocalRegistry } from './local-registry.mjs';
-import { runNpmPreparation, summarizeTemporaryDrive } from './npm-preparation.ts';
+import { rewriteConsumerLock } from './packaging/consumer-preparation.mjs';
+import { startLocalRegistry } from './packaging/local-registry.mjs';
+import { runNpmPreparation, summarizeTemporaryDrive } from './packaging/npm-preparation.ts';
 
 const inputs = readInputs(), repo = inputs.source.root, native = inputs.native;
 assert.equal(process.version, inputs.node.version);

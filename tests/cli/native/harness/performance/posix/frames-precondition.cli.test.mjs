@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { readInputs } from '../../../../../../scripts/test/context.mjs';
 import { history, plan } from '../../../../../../scripts/test/performance/workloads.mjs';
-import { runPerformanceCLI } from '../../../../../fixtures/performance-cli.mjs';
-import { runCleanupSteps } from '../../../../../fixtures/terminal-cleanup.mjs';
+import { runPerformanceCLI } from '../../../../../fixtures/performance/performance-cli.mjs';
+import { runCleanupSteps } from '../../../../../fixtures/terminal/terminal-cleanup.mjs';
 
 const inputs = readInputs();
 

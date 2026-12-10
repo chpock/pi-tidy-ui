@@ -4,8 +4,8 @@ import test from 'node:test';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PiTerminal } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
+import { PiTerminal } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
 
 test('terminal fixture seeding stays default-on but can preserve an explicit caller workspace', async () => {
   const terminals = [], workspace = mkdtempSync(join(tmpdir(), 'terminal-workspace-'));

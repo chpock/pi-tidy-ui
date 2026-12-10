@@ -5,7 +5,7 @@ import xterm from "@xterm/headless";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { describeArgs, sanitize } from "../../../src/index.ts";
 import { PRIORITY_FIELDS, VALUE_TEXT_LIMIT, SUMMARY_TEXT_LIMIT } from "../../../src/summary-args.ts";
-import { Container, Root, Text, Tool, editDiff, installTidyUi, mouse, plain, setup, spinnerFrames, type TuiMouseEvent, rawStockFileToolRenderers } from "../../fixtures/sdk-contract-support.ts";
+import { Container, Root, Text, Tool, editDiff, installTidyUi, mouse, plain, setup, spinnerFrames, type TuiMouseEvent, rawStockFileToolRenderers } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test("adjacent summaries skip empty siblings but separate visible text and cards", () => {
   const first = new Tool(), second = new Tool("grep", { pattern: "needle", path: "src" });

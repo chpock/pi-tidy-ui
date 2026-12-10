@@ -127,7 +127,7 @@ source-hash rejection stays mandatory.
 A cold racer may reuse a peer's newly published entry, but at least one actual miss and subsequent
 Jiti/native hits are required. Sharing compiled source never shares module evaluation, HOME or
 sessions. Startup gates are bounded test controls, not cache locks or retries. The maintained
-executable fixture `tests/fixtures/compilation-cache-control.mjs` owns a separate child TMPDIR so
+executable fixture `tests/fixtures/terminal/compilation-cache-control.mjs` owns a separate child TMPDIR so
 other scheduled files cannot warm its cache first; no function serialization or nested test-runner
 pool is needed.
 

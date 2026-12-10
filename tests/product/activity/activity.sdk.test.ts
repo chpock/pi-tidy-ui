@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TuiAltScreen, TuiMainScreen, type Terminal } from "@earendil-works/pi-tui";
 import { setAppearance } from "../../helpers/menu-driver.ts";
-import { Container, Root, Tool, color, extensionHarness, installTidyUi, plain, setup, type TuiMouseEvent } from "../../fixtures/sdk-contract-support.ts";
+import { Container, Root, Tool, color, extensionHarness, installTidyUi, plain, setup, type TuiMouseEvent } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test("one execution-only spinner clock changes prefixes without rebuilding cached summaries and stops immediately", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });

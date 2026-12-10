@@ -148,7 +148,7 @@ async function executePrepared(options, output, inputs, directory, guard, readMa
     const env = childEnv(trialDirectory, { TIDY_TEST_CONTEXT_READY: '1', TIDY_TEST_PERF_CONFIG: configPath, TIDY_TEST_PERF_RESULT: targetPath,
       TIDY_TEST_PERF_PROFILE: join(output, `${label}-allocation-profile.json`) }, inputs);
     const args = ['--expose-gc', '--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/bootstrap.mjs')).href,
-      join(inputs.pi.root, `tests/fixtures/performance-${policy.entry}.mjs`)];
+      join(inputs.pi.root, `tests/fixtures/performance/performance-${policy.entry}.mjs`)];
     const proof = prepared(inputs, env); if (proof.tree !== source.tree) throw new Error('Source changed during performance batch');
     const scope = await guard(inputs, trialDirectory, label, args, env, scopePath);
     const target = existsSync(targetPath) ? json(targetPath) : { outcome: 'failed', phases: [], failure: { message: 'Target did not produce its result' } };

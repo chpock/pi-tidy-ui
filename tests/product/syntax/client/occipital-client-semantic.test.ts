@@ -7,7 +7,7 @@ import type { ProviderTransport } from '../../../../src/occipital/provider.ts';
 import { themePatch, type SettingsLoadResult } from '../../../../src/settings.ts';
 import type { ThemePreference } from '../../../../src/appearance/theme-preference.ts';
 import type { TransportEnd } from '../../../../src/occipital/transport-end.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 
 class MetadataPeer implements ProviderTransport {
   readonly calls: string[] = [];

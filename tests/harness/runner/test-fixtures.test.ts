@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
-import { awaitFixture } from '../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
 
 test('fixture waiter preserves values and original rejection without delaying settlement', async () => {
   assert.equal(await awaitFixture(Promise.resolve(42)), 42);

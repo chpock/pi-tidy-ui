@@ -10,8 +10,8 @@ import type { TidyMenuOwner, TidyMenuSnapshot, TidyMenuAction } from '../../../s
 import { DataBudget } from '../../../src/resources/data-budget.ts';
 import { SyntaxRuntime } from '../../../src/application/syntax-runtime.ts';
 import { THEME_CATALOGUE, THEME_FAMILIES } from '../../../src/themes/catalogue.ts';
-import { observePaletteInput } from '../../fixtures/palette-input-observer.mjs';
-import { cacheMenuSample } from '../../fixtures/cache-menu-sample.ts';
+import { observePaletteInput } from '../../fixtures/syntax/palettes/palette-input-observer.mjs';
+import { cacheMenuSample } from '../../fixtures/presentation/cache/cache-menu-sample.ts';
 
 const colors = { fg: (_: string, text: string) => text, bold: (text: string) => text };
 const preference = (id: string, variant?: 'dark' | 'light') => {

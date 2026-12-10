@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import test from 'node:test';
 import { sliceByColumn } from '@earendil-works/pi-tui';
-import { PiTerminal, artifacts, plain, byName, assertFits, until } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { bashGeometry, referenceCell, Terminal, allBashCards, compactContent, persisted, sgrAt } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, artifacts, plain, byName, assertFits, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { bashGeometry, referenceCell, Terminal, allBashCards, compactContent, persisted, sgrAt } from '../../fixtures/presentation/main-cli-support.mjs';
 
 test('real CLI: user cards share Bash geometry with customMessageLabel and preserve native Markdown',
   { timeout: 120000 }, async () => {

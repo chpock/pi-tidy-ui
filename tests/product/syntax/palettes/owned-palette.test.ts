@@ -16,7 +16,7 @@ import { CARD_ROLES } from '../../../../src/appearance/card-roles.ts';
 import { OWNED_PALETTE_FILE_BYTES, parseOwnedPaletteBytes, parseOwnedPaletteData, sampleOwnedPalette, validateOwnedPaletteData } from '../../../../src/themes/owned-palette.ts';
 import { THEME_CATALOGUE } from '../../../../src/themes/catalogue.ts';
 import { resolveTheme } from '../../../../src/themes/selection.ts';
-import { palettePreference } from '../../../fixtures/palette-preference.ts';
+import { palettePreference } from '../../../fixtures/syntax/palettes/palette-preference.ts';
 import { PaletteInputOwner } from '../../../../src/syntax/pi-input-owner.ts';
 import { DataBudget } from '../../../../src/resources/data-budget.ts';
 import { getThemeByName } from '../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';

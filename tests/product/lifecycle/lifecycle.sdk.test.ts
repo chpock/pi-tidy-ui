@@ -4,7 +4,7 @@ import test from "node:test";
 import { parseColor, TuiAltScreen, TuiMainScreen, type Terminal } from "@earendil-works/pi-tui";
 import type { CardTheme } from "../../../src/card-theme.ts";
 import { setAppearance } from "../../helpers/menu-driver.ts";
-import { Container, Root, Text, Tool, bashTool, color, extensionHarness, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../fixtures/sdk-contract-support.ts";
+import { Container, Root, Text, Tool, bashTool, color, extensionHarness, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test("native rich overrides, non-read image/expanded and hidden tools delegate exactly", () => {
   const tools = ["bash", "powershell", "write", "edit"].map((name) => new Tool(name));

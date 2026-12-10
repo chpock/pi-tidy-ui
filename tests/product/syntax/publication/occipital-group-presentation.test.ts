@@ -14,10 +14,10 @@ import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts'
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
 import { HIGHLIGHT_LIMITS } from '../../../../src/highlighting/limits.ts';
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import { SEMANTIC_REGIONS } from '../../../../src/appearance/semantic-regions.ts';
 import { createSemanticRuleDefinition } from '../../../../src/syntax/semantic-rules.ts';
-import { compactSelection } from '../../../fixtures/test-style-selection.ts';
+import { compactSelection } from '../../../fixtures/syntax/palettes/test-style-selection.ts';
 
 type Frame = Record<string, any>;
 const baseDefinition = createSemanticRuleDefinition();

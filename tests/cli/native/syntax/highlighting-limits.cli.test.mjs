@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { stripVTControlCharacters as plain } from 'node:util';
 import { sampleOwnedPalette } from '../../../../src/themes/owned-palette.ts';
-import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { reaped } from '../../../fixtures/shared-syntax-host.mjs';
-import { syntaxToolData as raw } from '../../../fixtures/syntax-tool-data.mjs';
-import { nativeReady, semanticStyle } from '../../../fixtures/syntax-observation.mjs';
-import { prepareSyntaxNative, inputs, syntaxReady, intermediateStats, settledStats, captureThenRenderDiagnostics, traffic, persisted, finish, chooseTheme, expressionForeground, expressionAttributes, work } from '../../../fixtures/syntax-cli-support.mjs';
+import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { reaped } from '../../../fixtures/native/shared-syntax-host.mjs';
+import { syntaxToolData as raw } from '../../../fixtures/syntax/syntax-tool-data.mjs';
+import { nativeReady, semanticStyle } from '../../../fixtures/syntax/syntax-observation.mjs';
+import { prepareSyntaxNative, inputs, syntaxReady, intermediateStats, settledStats, captureThenRenderDiagnostics, traffic, persisted, finish, chooseTheme, expressionForeground, expressionAttributes, work } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const nativeBytes = 65536, piBytes = 8192;

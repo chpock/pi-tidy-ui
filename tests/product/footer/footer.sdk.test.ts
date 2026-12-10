@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join, parse, sep } from "node:path";
 import xterm from "@xterm/headless";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { awaitFixture } from "../../fixtures/await-fixture.ts";
+import { awaitFixture } from "../../fixtures/contracts/await-fixture.ts";
 import { renderEditorStatus, directoryStatus } from "../../../src/editor-status.ts";
 import { InteractiveMode } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/interactive-mode.js";
 import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
@@ -15,7 +15,7 @@ import { stripVTControlCharacters } from "node:util";
 import { menuPage, setAppearance } from "../../helpers/menu-driver.ts";
 import type { JournalOptions } from "../../../src/debug-log.ts";
 import { FooterSession } from "../../../src/application/footer-session.ts";
-import { Container, CustomEditor, Text, editorSetup, fixtureSettings, fixtureSyntaxOptions, plain, tidyUi, type ExtensionAPI, type ExtensionContext } from "../../fixtures/sdk-contract-support.ts";
+import { Container, CustomEditor, Text, editorSetup, fixtureSettings, fixtureSyntaxOptions, plain, tidyUi, type ExtensionAPI, type ExtensionContext } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test("editor directory abbreviates the native home only at a path boundary before fitting", () => {
   const previous = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };

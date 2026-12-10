@@ -122,7 +122,13 @@ The collection contains every planned/completed trial, exact selected-host lock/
 
 Without a policy, comparison is descriptive (`observed`), not a green performance guarantee. Environment, workload, capabilities, profiling/GC policy and phase/work shape must be compatible. Source/helper identities may differ because they are the products being compared. Missing/failed repetitions cannot pass. Incompatible runs say `not-comparable`, not improved.
 
-Collector identity conservatively hashes all `scripts/test/` plus test fixture/support/helper inputs, including support unused by a particular scenario. Changing such support can invalidate comparison without visibly changing that scenario. Environment equality includes hashed machine identity, kernel/CPU information, memory size, selected Node executable bytes, exact host lock/package identities, affinity and limits; matching Node/Pi version strings is insufficient. Measurement, scenario and capability records must also match. Phase/work compatibility compares phase IDs, operation totals, counter-name sets and GC method, **not equal counter values**: counters remain measured observations and correctness assertions. Optional observation structure must be compatible as well.
+Collector identity hashes the paths and bytes of all `scripts/test/` files and test fixture, support and helper inputs, even if a scenario does not use them.
+A move alone changes this identity. Collect a new baseline before comparing results with the new layout.
+
+Environment equality includes hashed machine identity, kernel/CPU information, memory size, selected Node executable bytes, exact host lock/package identities, affinity and limits. Matching Node/Pi version strings is insufficient.
+Measurement, scenario and capability records must also match.
+Phase/work compatibility compares phase IDs, operation totals, counter-name sets and GC method, **not equal counter values**: counters remain measured observations and correctness assertions.
+Optional observation structure must be compatible as well.
 
 Optional `--policy FILE` maps case IDs to phase/metric thresholds, for example:
 

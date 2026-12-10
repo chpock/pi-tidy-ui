@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, plain, until } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { persisted, traffic } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, plain, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { persisted, traffic } from '../../fixtures/presentation/main-cli-support.mjs';
 
 for (const mode of ['regular', 'fullscreen']) test(`notifications: real prefixed error/warning and unchanged foreign info (${mode})`,
   { timeout: 60000 }, async () => {

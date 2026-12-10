@@ -419,7 +419,7 @@ test('GNU executable inspection reads actual version needs before staging and pr
 // Actual GNU wrapper/Make invocation, ordering, isolation and failure controls live in makefile.test.ts.
 
 test('installed npm preparation has five-minute headroom without changing native deadlines or output limits', async () => {
-  const preparation = await readFile(join(repo, 'tests/fixtures/npm-preparation.ts'), 'utf8');
+  const preparation = await readFile(join(repo, 'tests/fixtures/packaging/npm-preparation.ts'), 'utf8');
   assert.match(preparation, /timeout: 300000, maxBuffer: 1024 \* 1024/);
   const fixture = await readFile(join(repo, 'tests/fixtures/published-occipital.mjs'), 'utf8');
   assert.match(fixture, /Installed source did not complete[\s\S]*\}, 10000\)/);

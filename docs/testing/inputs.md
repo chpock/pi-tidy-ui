@@ -68,7 +68,7 @@ remain live. Leaving the production default port implicit makes otherwise-privat
 during parallel file execution.
 
 All private Subconscious test-host launchers use
-[`sharedHostEnv`](https://github.com/chpock/pi-tidy-ui/blob/main/tests/fixtures/shared-host-environment.mjs),
+[`sharedHostEnv`](https://github.com/chpock/pi-tidy-ui/blob/main/tests/fixtures/native/shared-host-environment.mjs),
 which composes the existing sanitized `childEnv` with `SUBC_CGROUP_PLACEMENT=disabled` and
 **`TOKIO_WORKER_THREADS=2`**. This explicit integration-fixture budget keeps hosts and managed
 helpers inside the verified aggregate scope and avoids multiplying CPU-count-sized async worker

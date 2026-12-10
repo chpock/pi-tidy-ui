@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
-import { PiTerminal, fixtures, artifacts, plain, assertFits, until } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal-cleanup.mjs';
+import { PiTerminal, fixtures, artifacts, plain, assertFits, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal/terminal-cleanup.mjs';
 import { childEnv, toolPath } from '../../../scripts/test/context.mjs';
-import { referenceCell, traffic, footerObserve, footerPhysical, persisted } from '../../fixtures/main-cli-support.mjs';
+import { referenceCell, traffic, footerObserve, footerPhysical, persisted } from '../../fixtures/presentation/main-cli-support.mjs';
 
 test('right-aligned cwd and live Git branch preserve colors padding and zero hot-frame queries', {}, async () => {
   const terminals = [], base = mkdtempSync(join(tmpdir(), 'tidy-ui-cwd-cli-'));
@@ -58,7 +58,7 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
       mkdirSync(workspace, { recursive: true });
       const git = (...args) => { const result = spawnSync(toolPath('git'), ['-C', repo, ...args], { encoding: 'utf8', env: childEnv(base) }); assert.equal(result.status, 0, result.stderr); };
       let branch = 'feature/input-status'; git('init', '-b', branch);
-      const terminal = new PiTerminal(`cwd-${mode}`, { mode, workspace, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'editor-driver.ts')] });
+      const terminal = new PiTerminal(`cwd-${mode}`, { mode, workspace, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(terminal); await terminal.ready(); await terminal.resize(220);
       await branchPublished(terminal, branch);
       let dump = await observe(terminal, 'full'); await check(dump, { full: true, branch, name });
@@ -100,7 +100,7 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
       assert.deepEqual(traffic(terminal, 2), traffic(native, 2), 'cwd/status presentation leaves model traffic unchanged');
       await native.close();
       const replay = new PiTerminal(`cwd-replay-${mode}`, { mode, workspace, session: terminal.session,
-        agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'editor-driver.ts')] });
+        agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(replay); await replay.ready(); await replay.resize(220);
       await branchPublished(replay, branch);
       const replayDump = await observe(replay, 'replay'); await check(replayDump, { full: true, branch, name });
@@ -118,7 +118,7 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
       await terminal.close();
 
       const homeTerminal = new PiTerminal(`cwd-home-${mode}`, { mode, agentSettings: { editorPaddingX: 1 },
-        extensions: [join(fixtures, 'editor-driver.ts')] });
+        extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(homeTerminal);
       assert.equal(spawnSync(toolPath('git'), ['-C', homeTerminal.work, 'init', '-b', 'home-main'], { env: childEnv(homeTerminal.temp) }).status, 0);
       await homeTerminal.ready(); await homeTerminal.resize(220);
@@ -154,7 +154,7 @@ test('footer whole-status fitting colors native data warm counters ownership and
   const terminals = [], observations = [];
   try {
     for (const mode of ['regular', 'fullscreen']) {
-      const options = { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1' }, extensions: [join(fixtures, 'footer-driver.ts')] };
+      const options = { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] };
       const native = new PiTerminal(`footer-native-${mode}`, options); terminals.push(native); await native.ready();
       await native.run('future'); const nativeTraffic = await native.capture('traffic');
       const control = await footerObserve(native, 'accounting', 'accounting'); assert.equal(control.owner, 'FooterComponent');
@@ -249,7 +249,7 @@ test('footer session name fills spare columns without repacking statuses and res
   const terminals = [], observations = [];
   try {
     for (const mode of ['regular', 'fullscreen']) {
-      const options = { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1' }, extensions: [join(fixtures, 'footer-driver.ts')] };
+      const options = { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] };
       const native = new PiTerminal(`footer-name-native-${mode}`, options); terminals.push(native); await native.ready();
       await native.run('future'); const nativeTraffic = await native.capture('traffic');
       const nativeName = await footerObserve(native, 'named', { action: 'name', sessionName: 'SESSION' });
@@ -378,7 +378,7 @@ test('footer session name fills spare columns without repacking statuses and res
 
 test('footer cache history tracks every real request including equal CH, cold zero, unknown, colors and replay', { timeout: 180000 }, async () => {
   const terminals = [];
-  const options = { extraEnv: { TIDY_UI_TEST_FOOTER: '1', TIDY_UI_TEST_FOOTER_HISTORY: '1' }, extensions: [join(fixtures, 'footer-driver.ts')] };
+  const options = { extraEnv: { TIDY_UI_TEST_FOOTER: '1', TIDY_UI_TEST_FOOTER_HISTORY: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] };
   const reports = dump => dump.entries.filter(e => e.type === 'message' && e.message.role === 'assistant').map(e => {
     const u = e.message.usage, prompt = u.input + u.cacheRead + u.cacheWrite;
     return prompt > 0 ? u.cacheRead / prompt * 100 : undefined;
@@ -469,7 +469,7 @@ test('footer animated Working and short-height clipping do not rescan session or
   const terminals = [];
   try {
     for (const mode of ['regular', 'fullscreen']) {
-      const terminal = new PiTerminal(`footer-working-${mode}`, { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1', TIDY_UI_TEST_FOOTER_PRESENTATION: '1' }, extensions: [join(fixtures, 'footer-driver.ts')] });
+      const terminal = new PiTerminal(`footer-working-${mode}`, { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1', TIDY_UI_TEST_FOOTER_PRESENTATION: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] });
       terminals.push(terminal); await terminal.ready(); terminal.send('run pending\r'); await terminal.event('provider_gate');
       const baseline = await footerObserve(terminal, 'busy', 'statuses', true); footerPhysical(baseline);
       assert.ok(baseline.screen.some(row => row.includes('Working')));
@@ -479,7 +479,7 @@ test('footer animated Working and short-height clipping do not rescan session or
         assert.equal(clipped.owner, 'FooterView'); assert.ok(clipped.rows.length > 0);
         assert.equal(clipped.statusIdentity, baseline.statusIdentity, 'height clipping cannot replace or stop the native indicator');
         assert.ok(clipped.nativeStatusRows.some(row => plain(row).includes('Working')), 'native container still renders its active object despite dock clipping');
-        const control = new PiTerminal('footer-height-native-separate', { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1' }, extensions: [join(fixtures, 'footer-driver.ts')] });
+        const control = new PiTerminal('footer-height-native-separate', { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] });
         terminals.push(control); await control.ready(); control.send('run pending\r'); await control.event('provider_gate');
         const before = await footerObserve(control, 'native-busy', 'snapshot', true);
         const separated = await footerObserve(control, 'native-separate', 'native-separate', true);

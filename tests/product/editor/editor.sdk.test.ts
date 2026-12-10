@@ -4,7 +4,7 @@ import test from "node:test";
 import xterm from "@xterm/headless";
 import { Editor, CURSOR_MARKER, Spacer, visibleWidth, truncateToWidth, colorToRgb, type Component } from "@earendil-works/pi-tui";
 import { editorGeometry, renderEditorCard } from "../../../src/editor-card.ts";
-import { editorPaint, editorPlain } from "../../fixtures/editor-paint.ts";
+import { editorPaint, editorPlain } from "../../fixtures/presentation/editor-paint.ts";
 import { renderEditorStatus } from "../../../src/editor-status.ts";
 import { IdleStatus, StatusIndicator } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/status-indicator.js";
 import { InteractiveMode } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/interactive-mode.js";
@@ -12,7 +12,7 @@ import { createChatViewport } from "../../../node_modules/@earendil-works/pi-cod
 import { renderLayoutFrame } from "../../../node_modules/@earendil-works/pi-tui/dist/layout.js";
 import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { setAppearance } from "../../helpers/menu-driver.ts";
-import { Container, CustomEditor, Text, Tool, color, editorSetup, extensionHarness, installTidyUi, mouse, type ExtensionContext, type TidyUiOptions } from "../../fixtures/sdk-contract-support.ts";
+import { Container, CustomEditor, Text, Tool, color, editorSetup, extensionHarness, installTidyUi, mouse, type ExtensionContext, type TidyUiOptions } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test("editor card uses configured exterior geometry without exchanging native state or caching input", () => {
   const nativeRender = Editor.prototype.render;

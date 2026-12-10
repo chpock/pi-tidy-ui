@@ -1,7 +1,7 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createSyntaxStockReferences, assertSyntaxStockReference } from '../../fixtures/syntax-stock-reference.mjs';
+import { createSyntaxStockReferences, assertSyntaxStockReference } from '../../fixtures/syntax/syntax-stock-reference.mjs';
 
 const evidence = (mode = 'fullscreen') => ({
   traffic: [

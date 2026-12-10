@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { readInputs, validateNative } from '../../../../scripts/test/context.mjs';
-import { sharedSyntaxHost } from '../../../fixtures/shared-syntax-host.mjs';
-import { peerSource } from '../../../fixtures/syntax-cli-support.mjs';
-import { runCleanupSteps } from '../../../fixtures/terminal-cleanup.mjs';
+import { sharedSyntaxHost } from '../../../fixtures/native/shared-syntax-host.mjs';
+import { peerSource } from '../../../fixtures/syntax/syntax-cli-support.mjs';
+import { runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
 
 test('two concurrently live shared hosts use independent OS-assigned loopback ports', { timeout: 45000 }, async () => {
   const inputs = readInputs(), binary = validateNative(inputs).path;

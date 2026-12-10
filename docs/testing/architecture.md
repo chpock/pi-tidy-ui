@@ -64,7 +64,7 @@ Registry and storage cannot import publication or execution records.
 Erased-record controls reject runtime initialization and value-bearing declarations.
 For other allowed type dependencies, whole-declaration type imports and exports erase completely; element-level type modifiers can preserve an executable empty import under native stripping.
 
-The strict compiler's uninvoked `tests/fixtures/execution-authority.types.ts` consumer permits
+The strict compiler's uninvoked `tests/fixtures/contracts/execution-authority.types.ts` consumer permits
 display/STYLE outcome mutations while rejecting SOURCE, registry-turn, cancellation,
 physical-credit and coalesced-peer mutation authority. It also accepts context traversal through a
 borrowed capture and rejects releasing a group/member, detaching the payload or mutating its

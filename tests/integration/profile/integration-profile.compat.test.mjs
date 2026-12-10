@@ -6,12 +6,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { readInputs, childEnv } from '../../../scripts/test/context.mjs';
-import { getInstalledIntegrationProfile } from '../../fixtures/integration-profile.mjs';
+import { getInstalledIntegrationProfile } from '../../fixtures/integration-profile/integration-profile.mjs';
 
 const inputs = readInputs();
 const audited = JSON.parse(readFileSync(new URL('../../fixtures/integration-profile/package.json', import.meta.url), 'utf8'));
 const lock = JSON.parse(readFileSync(new URL('../../fixtures/integration-profile/package-lock.json', import.meta.url), 'utf8'));
-const builder = new URL('../../fixtures/integration-profile.mjs', import.meta.url).href;
+const builder = new URL('../../fixtures/integration-profile/integration-profile.mjs', import.meta.url).href;
 function sandbox(t) {
   const root = mkdtempSync(join(tmpdir(), 'tidy-profile-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));

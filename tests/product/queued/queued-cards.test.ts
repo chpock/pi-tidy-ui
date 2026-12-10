@@ -240,7 +240,7 @@ test("queued cards leave subsequent native pending components untouched and do n
 });
 
 test("queued-card layouts collect with the first native owner under an active adapter", () => {
-  const result = spawnSync(process.execPath, ["--expose-gc", new URL("../../fixtures/queued-gc-probe.ts", import.meta.url).pathname], { encoding: "utf8", timeout: 30000 });
+  const result = spawnSync(process.execPath, ["--expose-gc", new URL("../../fixtures/presentation/cache/queued-gc-probe.ts", import.meta.url).pathname], { encoding: "utf8", timeout: 30000 });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const proof = JSON.parse(result.stdout.trim());
   assert.equal(proof.preInstallNativeOwnerCollected, true);

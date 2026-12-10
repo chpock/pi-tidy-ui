@@ -107,7 +107,7 @@ view.
 They retain counts 0/1/6, available-source bounds, changed rows and write classification before
 context omission; they do not claim a complete alternate-build heading or physical-terminal check.
 
-`tests/fixtures/source-policy-variant.ts` supports those contexts and the documented
+`tests/fixtures/presentation/source-policy-variant.ts` supports those contexts and the documented
 completion-marker reversal as bounded source-policy variants, not runtime settings or
 private-export injection. Its TypeScript AST transform requires exactly one module-level constant
 with the shipped primitive value, replaces only that initializer, and relocates literal static
@@ -127,7 +127,7 @@ alternate default-factory/full-package/physical-CLI build; ordinary SDK/factory 
 remains separate.
 
 The metadata-only file-height reference used by Edit/Write/layout checks lives in
-`tests/fixtures/file-card-reference.ts`, not a production export. It retains a comparison against
+`tests/fixtures/presentation/file-card-reference.ts`, not a production export. It retains a comparison against
 the live prepared-layout path without introducing another runtime measurement owner.
 
 ## Cold preparation and shared deferred work

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { describeArgs } from '../../../src/index.ts';
 import { installTestToolNames } from '../../fixtures/tool-adapters/reader-fixture.ts';
-import { Tool, plain, setup } from '../../fixtures/sdk-contract-support.ts';
+import { Tool, plain, setup } from '../../fixtures/contracts/sdk-contract-support.ts';
 
 test('a static adapter entry connects a new name to shared cards, summaries, spacing and expansion', async t => {
   const aliases = { lookup_text: 'read', save_text: 'write', change_text: 'edit', run_command: 'bash' } as const;

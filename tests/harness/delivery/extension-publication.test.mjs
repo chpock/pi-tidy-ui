@@ -584,7 +584,7 @@ test('real staged extension packs exact metadata/native pins and verifies its ac
   await writeFile(join(source, 'LICENSE'), 'MIT fixture\n');
   await writeFile(join(source, 'CHANGELOG.md'), '# Changes\n\n## [Unreleased]\n');
   await writeFile(join(source, 'src/occipital/release.ts'), await readFile(join(repo, 'src/occipital/release.ts')));
-  const release = JSON.parse(await readFile(join(repo, 'tests/fixtures/occipital-release-0.1.4.json'), 'utf8'));
+  const release = JSON.parse(await readFile(join(repo, 'tests/fixtures/packaging/occipital-release-0.1.4.json'), 'utf8'));
   const packageDirectory = join(f.root, 'staged-extension');
   await stageExtensionPackage({ root: source, output: packageDirectory, version: '0.1.0', release });
   await writeFile(f.planPath, JSON.stringify({ ...f.plan, packageDirectory }));

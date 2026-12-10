@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { bashBody } from "../../../../helpers/bash-body.ts";
-import { hasHostInk } from "../../../../fixtures/host-cells.ts";
-import { cardInputTheme, Root, bashTool, installTidyUi, mouse, setup } from "../../../../fixtures/sdk-contract-support.ts";
+import { hasHostInk } from "../../../../fixtures/terminal/host-cells.ts";
+import { cardInputTheme, Root, bashTool, installTidyUi, mouse, setup } from "../../../../fixtures/contracts/sdk-contract-support.ts";
 
 test("bash removes only an exact separated final exit-footer duplicate without rewriting results", () => {
   const tool = bashTool("false"), footer = "[exit code: 7]";

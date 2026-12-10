@@ -14,7 +14,7 @@ for (const variant of ['native', 'off', 'on']) test(`performance SDK driver: tin
   writeFileSync(config, JSON.stringify({ scenario: workload('render', variant, { cards: 4, iterations: 2, warmup: 1 }) }));
   try {
     const child = spawnSync(inputs.node.path, ['--expose-gc', '--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/bootstrap.mjs')).href,
-      join(inputs.pi.root, 'tests/fixtures/performance-sdk.mjs')], { cwd: inputs.pi.root,
+      join(inputs.pi.root, 'tests/fixtures/performance/performance-sdk.mjs')], { cwd: inputs.pi.root,
       env: childEnv(directory, { TIDY_TEST_CONTEXT_READY: '1', TIDY_TEST_PERF_CONFIG: config, TIDY_TEST_PERF_RESULT: output }, inputs),
       encoding: 'utf8', timeout: 20000, maxBuffer: 128 * 1024 });
     assert.ifError(child.error); assert.equal(child.signal, null); assert.equal(child.status, 0, existsSync(output) ? JSON.parse(readFileSync(output, 'utf8')).failure?.message : child.stderr);
@@ -37,7 +37,7 @@ for (const [id, variant, iterations = 2] of [['stream', 'native', 110], ['stream
     writeFileSync(config, JSON.stringify({ scenario, repetition: id === 'observer' ? 1 : 0 }));
     try {
       const child = spawnSync(inputs.node.path, ['--expose-gc', '--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/bootstrap.mjs')).href,
-        join(inputs.pi.root, `tests/fixtures/performance-${scenario.entry ?? scenario.driver}.mjs`)], { cwd: inputs.pi.root,
+        join(inputs.pi.root, `tests/fixtures/performance/performance-${scenario.entry ?? scenario.driver}.mjs`)], { cwd: inputs.pi.root,
         env: childEnv(directory, { TIDY_TEST_CONTEXT_READY: '1', TIDY_TEST_PERF_CONFIG: config, TIDY_TEST_PERF_RESULT: output }, inputs),
         encoding: 'utf8', timeout: 20000, maxBuffer: 128 * 1024 });
       assert.ifError(child.error); assert.equal(child.signal, null); assert.equal(child.status, 0, existsSync(output) ? JSON.parse(readFileSync(output, 'utf8')).failure?.message : child.stderr);
@@ -69,7 +69,7 @@ for (const corruption of ['args', 'details']) test(`performance SDK corruption d
     } return Reflect.apply(original,this,args); };`;
   try {
     const child = spawnSync(inputs.node.path, ['--expose-gc', '--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/bootstrap.mjs')).href,
-      '--import', `data:text/javascript,${encodeURIComponent(shim)}`, join(inputs.pi.root, 'tests/fixtures/performance-sdk.mjs')], { cwd: inputs.pi.root,
+      '--import', `data:text/javascript,${encodeURIComponent(shim)}`, join(inputs.pi.root, 'tests/fixtures/performance/performance-sdk.mjs')], { cwd: inputs.pi.root,
       env: childEnv(directory, { TIDY_TEST_CONTEXT_READY: '1', TIDY_TEST_PERF_CONFIG: config, TIDY_TEST_PERF_RESULT: output }, inputs),
       encoding: 'utf8', timeout: 20000, maxBuffer: 128 * 1024 });
     assert.ifError(child.error); assert.equal(child.signal, null); assert.equal(child.status, 1, 'corrupted workload must fail even when all rendering markers survive');

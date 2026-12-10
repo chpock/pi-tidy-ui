@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, plain, until } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { referenceCell, traffic, persisted } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, plain, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { referenceCell, traffic, persisted } from '../../fixtures/presentation/main-cli-support.mjs';
 
 const variantLabel = 'Code color variant';
 const selected = terminal => terminal.tidyRows().find(row => row.startsWith('→ ')) ?? '';

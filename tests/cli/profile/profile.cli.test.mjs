@@ -4,10 +4,10 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { getInstalledIntegrationProfile } from '../../fixtures/integration-profile.mjs';
-import { PiTerminal, artifacts, plain, byName } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { persisted, compactContent } from '../../fixtures/main-cli-support.mjs';
+import { getInstalledIntegrationProfile } from '../../fixtures/integration-profile/integration-profile.mjs';
+import { PiTerminal, artifacts, plain, byName } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { persisted, compactContent } from '../../fixtures/presentation/main-cli-support.mjs';
 
 test('real CLI: installed-profile registrations and real local task renderers',
   { timeout: 120000 }, async (t) => {

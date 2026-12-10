@@ -10,10 +10,10 @@ import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import { ProviderBroker } from '../../../src/occipital/provider.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
 import { CARD_ROLES, type CardRole } from '../../../src/appearance/card-roles.ts';
-import { syntheticSelection } from '../../fixtures/test-style-selection.ts';
+import { syntheticSelection } from '../../fixtures/syntax/palettes/test-style-selection.ts';
 import type { ConcreteStyle } from '../../../src/appearance/style-materialization.ts';
 import { readInputs, validateNative } from '../../../scripts/test/context.mjs';
-import { awaitFixture } from '../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
 const inputs = readInputs(), binary = validateNative(inputs);
 const baseSelection = syntheticSelection(1, 'owned');
 function paletteInput(revision: number) {

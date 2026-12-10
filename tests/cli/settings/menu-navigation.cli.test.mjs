@@ -5,9 +5,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sliceByColumn } from '@earendil-works/pi-tui';
-import { PiTerminal, until } from '../../fixtures/terminal-harness.mjs';
-import { observedClearResult } from '../../fixtures/cache-menu-observation.ts';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
+import { PiTerminal, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { observedClearResult } from '../../fixtures/presentation/cache/cache-menu-observation.ts';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
 
 for (const mode of ['regular', 'fullscreen']) test(`menu hints name the actual select and cancel keys (${mode})`,
   { timeout: 60000 }, async () => {
@@ -429,7 +429,7 @@ for (const mode of ['regular', 'fullscreen']) test(`cache opens two peer pages a
 
 for (const mode of ['regular', 'fullscreen']) test(`troubleshooting repaints a health change without terminal input (${mode})`,
   { timeout: 60000 }, async () => {
-    const driver = fileURLToPath(new URL('../../fixtures/live-status-driver.ts', import.meta.url));
+    const driver = fileURLToPath(new URL('../../fixtures/pi-drivers/live-status-driver.ts', import.meta.url));
     const live = new PiTerminal(`live-troubleshooting-${mode}`, { mode, extensions: [driver],
       tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false, loggingEnabled: false } });
     try {
@@ -453,7 +453,7 @@ for (const mode of ['regular', 'fullscreen']) test(`troubleshooting repaints a h
 
 for (const mode of ['regular', 'fullscreen']) test(`Diagnostic logs repaints journal counters without terminal input (${mode})`,
   { timeout: 60000 }, async () => {
-    const driver = fileURLToPath(new URL('../../fixtures/live-status-driver.ts', import.meta.url));
+    const driver = fileURLToPath(new URL('../../fixtures/pi-drivers/live-status-driver.ts', import.meta.url));
     const live = new PiTerminal(`live-diagnostic-logs-${mode}`, { mode, extensions: [driver],
       tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false },
       extraEnv: { TIDY_UI_TEST_LIVE_LOGS: '1' } });

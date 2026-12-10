@@ -8,19 +8,19 @@ import { Box, visibleWidth, parseColor, colorToRgb } from "@earendil-works/pi-tu
 import { ToolExecutionComponent as NativeToolExecution, createEditToolDefinition } from "@earendil-works/pi-coding-agent";
 import { cardGeometry, frameRows, insidePanel } from "../../../src/card-frame.ts";
 import { editorGeometry } from "../../../src/editor-card.ts";
-import { measureFileCard } from '../../fixtures/file-card-reference.ts';
+import { measureFileCard } from '../../fixtures/presentation/file-card-reference.ts';
 import { SourceExecution } from "../../../src/highlighting/source-execution.ts";
 import type { CardTheme } from "../../../src/card-theme.ts";
-import { hostCells, hasHostInk } from '../../fixtures/host-cells.ts';
-import { cardInputTheme } from '../../fixtures/sdk-contract-support.ts';
+import { hostCells, hasHostInk } from '../../fixtures/terminal/host-cells.ts';
+import { cardInputTheme } from '../../fixtures/contracts/sdk-contract-support.ts';
 import { LAYOUT_KINDS, MEMORY_FIELDS, RenderCache } from "../../../src/render-cache.ts";
-import { observedCacheLayouts, observedCacheActivity, observedClearResult } from "../../fixtures/cache-menu-observation.ts";
+import { observedCacheLayouts, observedCacheActivity, observedClearResult } from "../../fixtures/presentation/cache/cache-menu-observation.ts";
 import { UserMessageComponent } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/user-message.js";
 import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { sliceByColumn } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
 import { withMenu, setAppearance } from "../../helpers/menu-driver.ts";
-import { Container, Root, Text, Tool, bashTool, color, editDiff, extensionHarness, installTidyUi, mouse, plain, setup, spinnerFrames } from "../../fixtures/sdk-contract-support.ts";
+import { Container, Root, Text, Tool, bashTool, color, editDiff, extensionHarness, installTidyUi, mouse, plain, setup, spinnerFrames } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test('unchanged tool rows with a separator let Pi reuse the previous array', () => {
   const predecessor = bashTool('first'), tool = bashTool('second');
@@ -307,7 +307,7 @@ test("optional layout diagnostics distinguish retained estimates from whole-proc
 });
 
 test("actual SDK viewport caches work and permits detached tool collection with active adapter", () => {
-  const probe = spawnSync(process.execPath, ["--expose-gc", "tests/fixtures/cache-probe.ts"], { encoding: "utf8", timeout: 20000 });
+  const probe = spawnSync(process.execPath, ["--expose-gc", "tests/fixtures/presentation/cache/cache-probe.ts"], { encoding: "utf8", timeout: 20000 });
   assert.equal(probe.status, 0, probe.stderr);
   const records = JSON.parse(probe.stdout);
   assert.equal(records[0].segments, 0); assert.equal(records[1].segments, 0);
@@ -319,7 +319,7 @@ test("actual SDK viewport caches work and permits detached tool collection with 
 });
 
 test("actual SDK last spinner participant is collected with its live callback and leaves no fallback", () => {
-  const probe = spawnSync(process.execPath, ["--expose-gc", "tests/fixtures/spinner-gc-probe.ts"], { encoding: "utf8", timeout: 20000 });
+  const probe = spawnSync(process.execPath, ["--expose-gc", "tests/fixtures/presentation/cache/spinner-gc-probe.ts"], { encoding: "utf8", timeout: 20000 });
   assert.equal(probe.status, 0, probe.stderr);
   const record = JSON.parse(probe.stdout);
   assert.deepEqual(record, { lastParticipantCollected: true, callbackRetainedDuringGc: true,
@@ -498,7 +498,7 @@ test("layout diagnostics preserve group attribution and ignore retired launch bu
 });
 
 test("actual SDK mixed card working set stays warm and never evicts ordinary layouts", () => {
-  const probe = spawnSync(process.execPath, ["--expose-gc", "tests/fixtures/cache-partition-probe.ts"], { encoding: "utf8", timeout: 45000 });
+  const probe = spawnSync(process.execPath, ["--expose-gc", "tests/fixtures/presentation/cache/cache-partition-probe.ts"], { encoding: "utf8", timeout: 45000 });
   assert.equal(probe.status, 0, probe.stderr);
   const result = JSON.parse(probe.stdout);
   assert.equal(result.detachedEditCollected, true);

@@ -9,7 +9,7 @@ import { samplePiBindings } from '../../../../src/syntax/pi-bindings.ts';
 import { PI_MARKER_VARIANT_CANDIDATE_COUNT, PI_MARKER_VARIANT_SCRATCH_BYTES } from '../../../../src/syntax/pi-derivation/markers.ts';
 import { samplePiPalette, type PiPaletteTheme } from '../../../../src/syntax/pi-palette.ts';
 import { PI_MARKER_REGIONS, PI_RULE_BINDINGS, piBindingInkRole, type PiDerivedMarker, type PiMarkerBinding } from '../../../../src/syntax/pi-adapter.ts';
-import { followPiTheme } from '../../../fixtures/follow-pi-themes.ts';
+import { followPiTheme } from '../../../fixtures/syntax/palettes/follow-pi-themes.ts';
 
 const slot = (region: typeof PI_RULE_BINDINGS[number]) => PI_RULE_BINDINGS.indexOf(region);
 const markerSlot = (binding: PiMarkerBinding) => slot(PI_MARKER_REGIONS[binding]);

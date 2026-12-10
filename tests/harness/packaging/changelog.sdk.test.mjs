@@ -25,7 +25,7 @@ test('actual Pi package discovery and changelog reader consume the staged stable
   await writeFile(join(source, 'CHANGELOG.md'), history);
   await writeFile(join(source, 'src/fixture.ts'), 'export default function () {}\n');
   await writeFile(join(source, 'src/occipital/release.ts'), await readFile(join(repo, 'src/occipital/release.ts')));
-  const release = JSON.parse(await readFile(join(repo, 'tests/fixtures/occipital-release-0.1.4.json'), 'utf8'));
+  const release = JSON.parse(await readFile(join(repo, 'tests/fixtures/packaging/occipital-release-0.1.4.json'), 'utf8'));
   for (const mode of ['stable', 'prerelease', 'development']) {
     const version = mode === 'prerelease' ? '0.2.0-rc.1' : '0.2.0', packageRoot = join(root, mode);
     const changelog = mode === 'development' ? undefined : extensionChangelog(history, version, release.version);

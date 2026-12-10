@@ -4,9 +4,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { until } from '../../fixtures/terminal-harness.mjs';
-import { colorTerminal } from '../../fixtures/main-cli-support.mjs';
-import { parseJobGroup } from '../../fixtures/job-control.mjs';
+import { until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { colorTerminal } from '../../fixtures/presentation/main-cli-support.mjs';
+import { parseJobGroup } from '../../fixtures/terminal/job-control.mjs';
 
 const quote = value => `'${value.replaceAll("'", "'\\''")}'`;
 async function suspend(terminal, name) {

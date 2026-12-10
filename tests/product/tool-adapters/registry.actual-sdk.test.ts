@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Text } from '@earendil-works/pi-tui';
 import { installTestToolNames } from '../../fixtures/tool-adapters/reader-fixture.ts';
-import { plain, resolvePublicFileToolDefinition, setup } from '../../fixtures/sdk-contract-support.ts';
+import { plain, resolvePublicFileToolDefinition, setup } from '../../fixtures/contracts/sdk-contract-support.ts';
 
 const dist = dirname(fileURLToPath(import.meta.resolve('@earendil-works/pi-coding-agent')));
 const { ToolExecutionComponent } = await import(pathToFileURL(resolve(dist, 'modes/interactive/components/tool-execution.js')).href);

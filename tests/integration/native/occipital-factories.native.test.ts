@@ -1,5 +1,5 @@
 import '../../fixtures/test-guard.mjs';
-import { deferred, release, setup } from '../../fixtures/factory-contract-support.ts';
+import { deferred, release, setup } from '../../fixtures/contracts/factory-contract-support.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { childEnv, readInputs, validateNative } from '../../../scripts/test/context.mjs';
@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createLocalOwnedFactory, createOwnedFactory } from '../../../src/occipital/factories.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
 import { SEMANTIC_PROTOCOL_VERSION } from '../../../src/occipital/wire/semantic-protocol.ts';
-import { awaitFixture } from '../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
 
 
 

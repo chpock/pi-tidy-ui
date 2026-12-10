@@ -1,6 +1,6 @@
 import '../../../../fixtures/test-guard.mjs';
 import test from 'node:test';
-import { prepareSyntaxNative, runSuspendCase, suspendOperations } from '../../../../fixtures/occipital-suspend.mjs';
+import { prepareSyntaxNative, runSuspendCase, suspendOperations } from '../../../../fixtures/native/occipital-suspend.mjs';
 
 const prepared = await prepareSyntaxNative();
 test('Occipital deliberate suspend recovery: shared, fullscreen (Linux stopped-helper evidence)', { timeout: 180000 }, async suite => {

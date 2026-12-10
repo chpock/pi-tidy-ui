@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, extension, artifacts, plain, lines, byName, toolLines } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { referenceCell, persisted } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, extension, artifacts, plain, lines, byName, toolLines } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { referenceCell, persisted } from '../../fixtures/presentation/main-cli-support.mjs';
 
 for (const mode of ['regular', 'fullscreen']) test(`real CLI: spinner shares Working frames with a document-inactivity fallback (${mode})`,
   { timeout: 180000 }, async () => {

@@ -6,8 +6,8 @@ import type { TidyMenuSnapshot, TidyMenuPage, TidyMenuCommandIntent } from '../.
 import type { SyntaxMenuSnapshot } from '../../../src/application/syntax-menu.ts';
 import { cacheMenuDetails } from '../../../src/application/cache-menu.ts';
 import { layoutMemory } from '../../../src/render-cache.ts';
-import { cacheMenuSample } from '../../fixtures/cache-menu-sample.ts';
-import { observedCacheLayouts, observedCacheActivity } from '../../fixtures/cache-menu-observation.ts';
+import { cacheMenuSample } from '../../fixtures/presentation/cache/cache-menu-sample.ts';
+import { observedCacheLayouts, observedCacheActivity } from '../../fixtures/presentation/cache/cache-menu-observation.ts';
 
 const view = { themeLoading: false, themeLoadFailed: false };
 const preferences = () => ({ appearanceEnabled: true, terminalColorsEnabled: true, nativeHighlightingEnabled: true, loggingEnabled: true,

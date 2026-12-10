@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
-import { sharedHostEnv } from '../../fixtures/shared-host-environment.mjs';
+import { sharedHostEnv } from '../../fixtures/native/shared-host-environment.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'shared-host-budget-'));

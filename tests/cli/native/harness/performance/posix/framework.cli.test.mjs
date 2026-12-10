@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { readInputs } from '../../../../../../scripts/test/context.mjs';
 import { workload } from '../../../../../../scripts/test/performance/workloads.mjs';
-import { runPerformanceCLI } from '../../../../../fixtures/performance-cli.mjs';
-import { runCleanupSteps } from '../../../../../fixtures/terminal-cleanup.mjs';
+import { runPerformanceCLI } from '../../../../../fixtures/performance/performance-cli.mjs';
+import { runCleanupSteps } from '../../../../../fixtures/terminal/terminal-cleanup.mjs';
 
 const inputs = readInputs();
 for (const variant of ['native', 'on']) test(`performance CLI correctness: ${variant} observes real warm frames, not timing thresholds`, { timeout: 45000 }, async t => {

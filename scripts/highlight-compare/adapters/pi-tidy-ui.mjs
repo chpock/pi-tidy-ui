@@ -1,7 +1,7 @@
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
-import { PiTerminal, root } from '../../../tests/fixtures/terminal-harness.mjs';
+import { PiTerminal, root } from '../../../tests/fixtures/terminal/terminal-harness.mjs';
 import { validateNative } from '../../test/context.mjs';
 import { digest } from '../model.mjs';
 import { mapPiDiffView, verifyPiDiffPaint } from './pi-diff.mjs';

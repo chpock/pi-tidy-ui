@@ -6,11 +6,11 @@ import test from 'node:test';
 import { stripVTControlCharacters as plain } from 'node:util';
 import { sampleOwnedPalette } from '../../../../src/themes/owned-palette.ts';
 import { THEME_CATALOGUE } from '../../../../src/themes/catalogue.ts';
-import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
-import { syntaxToolData as raw } from '../../../fixtures/syntax-tool-data.mjs';
-import { nativeReady, semanticStyle, semanticPhaseReady } from '../../../fixtures/syntax-observation.mjs';
-import { prepareSyntaxNative, inputs, settledStats, captureThenRenderDiagnostics, syntaxReady, until, work, body, traffic, persisted, finish, chooseTheme, expressionForeground } from '../../../fixtures/syntax-cli-support.mjs';
+import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
+import { syntaxToolData as raw } from '../../../fixtures/syntax/syntax-tool-data.mjs';
+import { nativeReady, semanticStyle, semanticPhaseReady } from '../../../fixtures/syntax/syntax-observation.mjs';
+import { prepareSyntaxNative, inputs, settledStats, captureThenRenderDiagnostics, syntaxReady, until, work, body, traffic, persisted, finish, chooseTheme, expressionForeground } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const receipt = snapshot => ({ node: snapshot.node, counts: snapshot.counts, work: work(snapshot), leases: snapshot.source.remoteLeases, unsettled: snapshot.source.globalUnsettledJobs });

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { setImmediate as turn } from 'node:timers/promises';
 import test from 'node:test';
-import { PiTerminal } from '../../fixtures/terminal-harness.mjs';
+import { PiTerminal } from '../../fixtures/terminal/terminal-harness.mjs';
 
 function receiver() {
   return Object.assign(Object.create(PiTerminal.prototype), {

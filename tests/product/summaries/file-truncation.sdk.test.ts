@@ -2,7 +2,7 @@ import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
-import { cardInputTheme, installTidyUi, mouse, plain, Root, Tool } from '../../fixtures/sdk-contract-support.ts';
+import { cardInputTheme, installTidyUi, mouse, plain, Root, Tool } from '../../fixtures/contracts/sdk-contract-support.ts';
 
 const readStatus = '[read output truncated]';
 const readLineLimit = '[read output truncated: line limit reached]';

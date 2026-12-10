@@ -107,7 +107,7 @@ test("actual SDK clear/remove hooks restore only owned methods", () => {
 });
 
 test("actual SDK long transcript stays warm and releases rendered data and accounting on removal and GC", () => {
-  const probe = spawnSync(process.execPath, ["--expose-gc", "tests/fixtures/component-layout-probe.ts"], { encoding: "utf8", timeout: 60000 });
+  const probe = spawnSync(process.execPath, ["--expose-gc", "tests/fixtures/presentation/cache/component-layout-probe.ts"], { encoding: "utf8", timeout: 60000 });
   assert.equal(probe.status, 0, probe.stderr);
   const result = JSON.parse(probe.stdout);
   assert.ok(result.cold.entries > 2048);

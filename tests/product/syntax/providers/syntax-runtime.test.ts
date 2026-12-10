@@ -6,7 +6,7 @@ import { SyntaxRuntime } from '../../../../src/application/syntax-runtime.ts';
 import { ApplicationPreferences } from '../../../../src/application/preferences.ts';
 import type { ProviderTransport } from '../../../../src/occipital/provider.ts';
 import type { TransportEnd } from '../../../../src/occipital/transport-end.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import { CARD_ROLES, type CardRole } from '../../../../src/appearance/card-roles.ts';
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
 import { SourceExecution } from '../../../../src/highlighting/source-execution.ts';

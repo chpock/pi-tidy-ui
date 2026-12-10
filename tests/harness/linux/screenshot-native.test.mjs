@@ -10,14 +10,14 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { childEnv, digest, readInputs } from '../../../scripts/test/context.mjs';
 import { renderFoot } from '../../../scripts/screenshot/foot.mjs';
-import { runTool } from '../../fixtures/screenshot-tools.mjs';
+import { runTool } from '../../fixtures/terminal/screenshot-tools.mjs';
 
 function fixture(t, mode) {
   const root = mkdtempSync(join(tmpdir(), 'screenshot-tools-')), output = join(root, 'output'), groups = [];
   mkdirSync(output);
   writeFileSync(join(root, 'control.json'), JSON.stringify({ mode, output }));
   writeFileSync(join(output, 'preview.json'), JSON.stringify({ dimensions: { columns: 160, rows: 104 } }));
-  const actor = fileURLToPath(new URL('../../fixtures/screenshot-tools.mjs', import.meta.url));
+  const actor = fileURLToPath(new URL('../../fixtures/terminal/screenshot-tools.mjs', import.meta.url));
   const tools = Object.fromEntries(['foot', 'grim', 'hyprctl', 'python3', 'fc-match', 'rg', 'fd', 'bwrap'].map(name => {
     const path = join(root, name);
     writeFileSync(path, `#!${process.execPath}\nimport { runTool } from ${JSON.stringify(actor)};\nawait runTool(${JSON.stringify(name)}, ${JSON.stringify(root)});\n`, { mode: 0o755 });

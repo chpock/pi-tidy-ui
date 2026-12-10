@@ -10,12 +10,12 @@ import { DataBudget } from '../../../../src/resources/data-budget.ts';
 import { preparePiFlat } from '../../../../src/highlighting/pi-flat.ts';
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
 import { decodeSemanticDescription } from '../../../../src/occipital/wire/semantic-protocol.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
-import { syntheticSelection } from '../../../fixtures/test-style-selection.ts';
+import { syntheticSelection } from '../../../fixtures/syntax/palettes/test-style-selection.ts';
 import type { ThemeDescription } from '../../../../src/themes/selection.ts';
 import type { RuleDefinition } from '../../../../src/occipital/wire/style-rules.ts';
-import { neutral, fileRows, bashRows, piSpans } from '../../../fixtures/source-work-flat.ts';
+import { neutral, fileRows, bashRows, piSpans } from '../../../fixtures/syntax/source-work-flat.ts';
 import { requestSyntax, resolveSyntax, type SyntaxDemand, type SyntaxSourceClient } from '../../../../src/syntax/work.ts';
 
 const fingerprint = 'a'.repeat(64);

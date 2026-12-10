@@ -1,5 +1,5 @@
 import "../../../../fixtures/test-guard.mjs";
-import { release, setup } from "../../../../fixtures/factory-contract-support.ts";
+import { release, setup } from "../../../../fixtures/contracts/factory-contract-support.ts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chmod, writeFile } from 'node:fs/promises';

@@ -1,5 +1,5 @@
 import '../../../fixtures/test-guard.mjs';
-import { installControllerProjection, installProjection } from '../../../fixtures/pi-projection.ts';
+import { installControllerProjection, installProjection } from '../../../fixtures/syntax/pi-projection.ts';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { SourceExecution } from '../../../../src/highlighting/source-execution.ts';

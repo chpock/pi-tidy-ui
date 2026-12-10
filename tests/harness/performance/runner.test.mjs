@@ -21,7 +21,7 @@ function assertCachePaths(cache, root, paths = { join, relative }) {
   assert.equal(paths.relative(root, cache.jiti), paths.join('pi-terminal-code', 'jiti'));
 }
 function assertDriverPath(target, root, entry, paths = { join, relative }) {
-  assert.equal(paths.relative(root, target), paths.join('tests', 'fixtures', `performance-${entry}.mjs`));
+  assert.equal(paths.relative(root, target), paths.join('tests', 'fixtures', 'performance', `performance-${entry}.mjs`));
 }
 function temporary(t) {
   const directory = mkdtempSync(join(readInputs().runRoot, 'runner-control-'));
@@ -107,7 +107,7 @@ test('performance runner: execution-support closure changes collector identity, 
   assert.equal(typeof runner.performanceIdentity, 'function');
   const root = temporary(t);
   const files = ['scripts/test/bootstrap.mjs', 'scripts/test/context.mjs', 'scripts/test/performance/run.mjs',
-    'tests/fixtures/driver.ts', 'tests/fixtures/output.mjs', 'tests/support/nested/control.mjs', 'tests/helpers/control.mjs', 'src/index.ts', 'package.json'];
+    'tests/fixtures/pi-drivers/driver.ts', 'tests/fixtures/output.mjs', 'tests/support/nested/control.mjs', 'tests/helpers/control.mjs', 'src/index.ts', 'package.json'];
   for (const name of files) { const path = join(root, name); mkdirSync(join(path, '..'), { recursive: true }); writeFileSync(path, name); }
   const before = runner.performanceIdentity(root, files);
   assert.deepEqual(before.collectorFiles, files.filter(name => !name.startsWith('src/') && name !== 'package.json').sort());
@@ -127,7 +127,7 @@ test('performance runner: execution-support closure changes collector identity, 
   a.runs[0].product.source.tree = before.extensionHash; b.runs[0].product.source.tree = after.extensionHash;
   assert.equal(compareCollections(a, b)[0].productChange, 'extension');
   assert.equal(compareCollections(a, b)[0].status, 'observed');
-  writeFileSync(join(root, 'tests/fixtures/driver.ts'), 'changed driver');
+  writeFileSync(join(root, 'tests/fixtures/pi-drivers/driver.ts'), 'changed driver');
   b.runs[0].measurement.collectorHash = runner.performanceIdentity(root, files).collectorHash;
   assert.equal(compareCollections(a, b)[0].status, 'not-comparable');
 });
@@ -147,7 +147,7 @@ test('performance runner: driver policies match fresh per-trial terminal caches 
   const root = temporary(t), inputs = readInputs(), caches = [];
   for (let index = 0; index < 2; index++) {
     const env = childEnv(join(root, String(index)), {}, inputs);
-    const module = pathToFileURL(join(inputs.pi.root, 'tests/fixtures/terminal-code-cache.mjs')).href;
+    const module = pathToFileURL(join(inputs.pi.root, 'tests/fixtures/terminal/terminal-code-cache.mjs')).href;
     const script = `import {terminalCodeCache} from ${JSON.stringify(module)}; console.log(JSON.stringify(terminalCodeCache(process.env.HOME)));`;
     mkdirSync(join(env.HOME, 'tmp'));
     const child = spawnSync(inputs.node.path, ['--input-type=module', '-e', script], { env, encoding: 'utf8', timeout: 10000, maxBuffer: 16384 });
@@ -286,9 +286,9 @@ test('performance runner: Windows cache and driver predicates use path semantics
     assert.throws(() => assertCachePaths({ ...cache, node }, root, win32));
   }
   for (const entry of ['sdk', 'cli']) {
-    const target = win32.join(project, 'tests', 'fixtures', `performance-${entry}.mjs`);
+    const target = win32.join(project, 'tests', 'fixtures', 'performance', `performance-${entry}.mjs`);
     assertDriverPath(target, project, entry, win32);
     assertDriverPath(target.replaceAll('\\', '/'), project, entry, win32);
-    assert.throws(() => assertDriverPath(win32.join(project + '-sibling', 'tests', 'fixtures', `performance-${entry}.mjs`), project, entry, win32));
+    assert.throws(() => assertDriverPath(win32.join(project + '-sibling', 'tests', 'fixtures', 'performance', `performance-${entry}.mjs`), project, entry, win32));
   }
 });

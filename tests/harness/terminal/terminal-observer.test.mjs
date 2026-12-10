@@ -8,9 +8,9 @@ import test from 'node:test';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readInputs } from '../../../scripts/test/context.mjs';
-import { planTerminalObserver } from '../../fixtures/terminal-observer-plan.mjs';
-import { installTerminalObserver } from '../../fixtures/terminal-observer.mjs';
-import { PiTerminal, observeNativeReceipts, observeRenderFrames, detachTerminalScreen } from '../../fixtures/terminal-harness.mjs';
+import { planTerminalObserver } from '../../fixtures/terminal/terminal-observer-plan.mjs';
+import { installTerminalObserver } from '../../fixtures/terminal/terminal-observer.mjs';
+import { PiTerminal, observeNativeReceipts, observeRenderFrames, detachTerminalScreen } from '../../fixtures/terminal/terminal-harness.mjs';
 import xterm from '@xterm/headless';
 
 function fixture(t, paint = () => 'NATIVE_FRAME', capture, Editor) {

@@ -1,5 +1,5 @@
 import '../../../fixtures/test-guard.mjs';
-import { installProjection, visitProjection, projectionRanges } from '../../../fixtures/pi-projection.ts';
+import { installProjection, visitProjection, projectionRanges } from '../../../fixtures/syntax/pi-projection.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';

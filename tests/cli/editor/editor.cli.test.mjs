@@ -4,10 +4,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { editorPaint } from '../../fixtures/editor-paint.ts';
-import { PiTerminal, extension, fixtures, artifacts, plain, lines, byName, toolLines, assertFits } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal-cleanup.mjs';
-import { referenceCell, sgrAt, traffic, persisted, compactContent, summaryText, summaryExpected } from '../../fixtures/main-cli-support.mjs';
+import { editorPaint } from '../../fixtures/presentation/editor-paint.ts';
+import { PiTerminal, extension, fixtures, artifacts, plain, lines, byName, toolLines, assertFits } from '../../fixtures/terminal/terminal-harness.mjs';
+import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { referenceCell, sgrAt, traffic, persisted, compactContent, summaryText, summaryExpected } from '../../fixtures/presentation/main-cli-support.mjs';
 
 test('main editor user-card styling preserves real draft input, cursor, menus and lifecycle', {}, async () => {
   const terminals = [];
@@ -49,7 +49,7 @@ test('main editor user-card styling preserves real draft input, cursor, menus an
   };
   try {
     for (const mode of ['fullscreen', 'regular']) {
-      const terminal = new PiTerminal(`editor-${mode}`, { mode, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'editor-driver.ts')] });
+      const terminal = new PiTerminal(`editor-${mode}`, { mode, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(terminal); await terminal.ready();
       const draft = 'EDITOR_FIRST\n  EDITOR_SECOND 界é\n> literal';
       terminal.send('\x1b[200~' + draft + '\x1b[201~'); await terminal.settle();
@@ -206,7 +206,7 @@ test('belowEditor metadata and separate native status preserve physical half-blo
   };
   try {
     for (const mode of ['fullscreen', 'regular']) {
-      const terminal = new PiTerminal(`editor-status-${mode}`, { mode, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'editor-driver.ts')] });
+      const terminal = new PiTerminal(`editor-status-${mode}`, { mode, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(terminal); await terminal.ready();
       let dump = await observe(terminal, 'idle'); await check(dump);
       assert.equal(dump.modelName, 'Offline terminal fixture'); assert.equal(dump.provider, 'tidy-ui-offline');
@@ -280,7 +280,7 @@ test('belowEditor metadata and separate native status preserve physical half-blo
       await runCleanupSteps(() => native.close(), () => terminal.close());
       assert.equal(native.closed && terminal.closed, true, 'completed bridges exit before saved replay starts');
       const replay = new PiTerminal(`editor-status-replay-${mode}`, { mode, session: terminal.session, workspace: terminal.work, agentSettings: { editorPaddingX: 1 },
-        extensions: [join(fixtures, 'editor-driver.ts')] });
+        extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(replay); await replay.ready(); const replayDump = await observe(replay, 'replay'); await check(replayDump);
       const replayTraffic = await replay.capture('replay-traffic');
       assert.deepEqual(replayTraffic.branch, complete.branch, 'presentation adds no persisted/model content');
@@ -291,7 +291,7 @@ test('belowEditor metadata and separate native status preserve physical half-blo
 
 test('belowEditor clipping leaves activity in Pi separate container without changing native Working ownership', {}, async () => {
   const terminal = new PiTerminal('editor-status-height-four', { mode: 'fullscreen', agentSettings: { editorPaddingX: 1 },
-    extraEnv: { TIDY_UI_TEST_MENU_GEOMETRY: '1' }, extensions: [join(fixtures, 'editor-driver.ts')] });
+    extraEnv: { TIDY_UI_TEST_MENU_GEOMETRY: '1' }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
   const observe = async (name, action) => {
     writeFileSync(join(terminal.output, 'editor-request.json'), JSON.stringify({ name, action })); terminal.send('\x1b\x04');
     if (action === 'on' || action === 'off') await terminal.appearance(action === 'on', { alreadyOpen: true });
@@ -345,7 +345,7 @@ test('editor padding settings move the complete input panel live in both termina
   };
   try {
     for (const mode of ['fullscreen', 'regular']) {
-      const terminal = new PiTerminal(`editor-padding-${mode}`, { mode, extensions: [join(fixtures, 'editor-driver.ts')] });
+      const terminal = new PiTerminal(`editor-padding-${mode}`, { mode, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(terminal); await terminal.ready();
       const initial = await observe(terminal, 'initial'); assert.equal(initial.padding, 0, 'native default tested without overrides');
       const identity = initial.identity;
@@ -456,7 +456,7 @@ test('aboveEditor widget separator stays immediately before input and follows ze
   };
   try {
     for (const mode of ['fullscreen', 'regular']) {
-      const terminal = new PiTerminal(`editor-widget-gap-${mode}`, { mode, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'editor-driver.ts')] });
+      const terminal = new PiTerminal(`editor-widget-gap-${mode}`, { mode, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(terminal); await terminal.ready();
       const draft = 'WIDGET_INPUT_界é\n  SECOND_WIDGET_LINE';
       terminal.send('\x1b[200~' + draft + '\x1b[201~'); await terminal.settle();
@@ -521,7 +521,7 @@ test('aboveEditor widget separator stays immediately before input and follows ze
       assert.deepEqual(traffic(terminal, 2), traffic(native, 2));
       await runCleanupSteps(() => native.close(), () => terminal.close());
       const replay = new PiTerminal(`editor-widget-gap-replay-${mode}`, { mode, session: live.session, workspace: terminal.work,
-        agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'editor-driver.ts')] });
+        agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(replay); await replay.ready();
       dump = await observe(replay, 'replay-absent'); noGap(dump);
       replay.send('WIDGET_INPUT_REPLAY'); await replay.settle(); dump = await change(replay, 'replay-visible', 'widget-visible'); await gap(dump, 'UPPER_WIDGET_A');
@@ -538,7 +538,7 @@ test('aboveEditor widget separator stays immediately before input and follows ze
 
 test('foreign editor extension retains native input, widgets, mouse and replay in both load orders', { timeout: 240000 }, async () => {
   const terminals = [], coverage = [], workspace = mkdtempSync(join(tmpdir(), 'tidy-ui-foreign-work-'));
-  const ownerExtension = join(fixtures, 'foreign-editor.ts');
+  const ownerExtension = join(fixtures, 'pi-drivers/foreign-editor.ts');
   const observe = async (terminal, name, action = 'snapshot') => {
     writeFileSync(join(terminal.output, 'foreign-request.json'), JSON.stringify({ name, action }));
     terminal.send('\x1b\x04');

@@ -16,7 +16,7 @@ import { CARD_ROLES } from '../../../../src/appearance/card-roles.ts';
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
 import { resolveTheme } from '../../../../src/themes/selection.ts';
 import { sampleOwnedPalette } from '../../../../src/themes/owned-palette.ts';
-import { semanticDescriptor } from '../../../fixtures/semantic-provider.ts';
+import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
 import { reflow } from '../../../../src/rendering/measured-rows.ts';
 import { paintFlat } from '../../../../src/rendering/flat-paint.ts';
 import { stripVTControlCharacters } from 'node:util';
@@ -24,7 +24,7 @@ import { RETENTION_LIMITS } from '../../../../src/highlighting/storage/retention
 import { SyntaxClient } from '../../../../src/application/syntax-client.ts';
 import type { ProviderTransport } from '../../../../src/occipital/provider.ts';
 import type { TransportEnd } from '../../../../src/occipital/transport-end.ts';
-import { awaitFixture } from '../../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';
 import { type Frame, type Owner, fileInput, withFileCall, withBashCall, bash, written, edited, fixture, settle, inspect, weakFilePayloads, cardState, command, style, themeReady, disposeCardFixtures } from './support/card-fixture.ts';
 
 afterEach(disposeCardFixtures);

@@ -1,8 +1,8 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { preparedCardReady, preparedHistoryPaintOriginCount, preparedHistoryReady, waitForPerformanceReady } from '../../fixtures/performance-readiness.mjs';
-import { createWriteCaptureGate } from '../../fixtures/syntax-local-work.ts';
+import { preparedCardReady, preparedHistoryPaintOriginCount, preparedHistoryReady, waitForPerformanceReady } from '../../fixtures/performance/performance-readiness.mjs';
+import { createWriteCaptureGate } from '../../fixtures/syntax/syntax-local-work.ts';
 
 function fixture() {
   const owner = { toolCallId: 'one' }, status = { exact: true, protective: false };

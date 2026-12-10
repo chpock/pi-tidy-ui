@@ -13,7 +13,7 @@ import { createSemanticRuleDefinition } from '../../../../src/syntax/semantic-ru
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
 import { readInputs, validateNative } from '../../../../scripts/test/context.mjs';
-import { awaitFixture } from '../../../fixtures/await-fixture.ts';
+import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';
 
 type Check = { text: string; occurrence?: number; binding: string | null; attributes?: number; clear?: number };
 type Case = { id: string; language: string; source: string; checks: Check[] };
