@@ -503,7 +503,7 @@ test('each platform compiles once and its event-selected consumers can start wit
   assert.doesNotMatch(producer,/Same-commit clean consumer|setup-node[\s\S]*26\.7\.0|packaging-fixtures/);
   assert.match(workflowStep(producer,'Prepare enforced Linux network isolation'),/^        if: startsWith\(matrix.target, 'linux-'\)$/m);
   assert.doesNotMatch(consumer,/rust-toolchain|Resolve fixed Rust|build-only MSVC|apt-get|rust-harness/,'consumers execute delivered bytes, not a second compiler setup');
-  assert.match(workflowStep(producer,'All native-build controls before source stamping'),/scripts\/test\/native-harness.mjs --inputs/);
+  assert.match(workflowStep(producer,'All native-build controls before source stamping'),/scripts\/test\/native-build\/native-harness.mjs --inputs/);
   const staging=workflowStep(producer,'Version smoke, pinned-source notices, hashes and native package staging');
   assert.match(staging,/stageCI\(\{[^\n]*targets: ?\[target\]/);
   assert.match(staging,/console\.log\(JSON\.stringify\(\{target,version:staged.version,commit:inputs.source.commit,nativeTree:inputs.source.nativeTree,/);
@@ -632,17 +632,17 @@ if(args.includes(process.env.FAIL_SUITE)) process.exit(17);
   const ancestry=shellStep(workflowStep(buildWorkflow,'All native-build controls before source stamping'));
   for(const TARGET of ['linux-x64-gnu','darwin-x64','windows-arm64-msvc'])for(const fail of [false,true]){
     await rm(log,{force:true});
-    const result=spawnSync(toolPath('bash'),['-e','-o','pipefail','-c',ancestry],{cwd:root,env:childEnv(join(root,'ancestry-env'),{PATH:bin+':'+inputs.tools.bin,RUNNER_TEMP:root,TARGET,FAIL_SUITE:fail?'scripts/test/native-harness.mjs':''},inputs),encoding:'utf8'});
+    const result=spawnSync(toolPath('bash'),['-e','-o','pipefail','-c',ancestry],{cwd:root,env:childEnv(join(root,'ancestry-env'),{PATH:bin+':'+inputs.tools.bin,RUNNER_TEMP:root,TARGET,FAIL_SUITE:fail?'scripts/test/native-build/native-harness.mjs':''},inputs),encoding:'utf8'});
     assert.equal(result.status,fail?17:0,result.stderr);
     const calls=(await readFile(log,'utf8')).trim().split('\n').map(JSON.parse);assert.equal(calls.length,1);
-    assert.equal(calls[0][0],'scripts/test/native-harness.mjs');assert.equal(calls[0][calls[0].indexOf('--inputs')+1],join(root,'native-build-inputs/inputs.json'));
+    assert.equal(calls[0][0],'scripts/test/native-build/native-harness.mjs');assert.equal(calls[0][calls[0].indexOf('--inputs')+1],join(root,'native-build-inputs/inputs.json'));
     assert.equal(calls[0].includes('--network-isolated'),TARGET.startsWith('linux-'));
   }
   await rm(log,{force:true}); await writeFile(join(root,'runtime-tools.json'),'{}');
   execFileSync(toolPath('bash'),['-e','-o','pipefail','-c',shellStep(workflowStep(buildWorkflow,'Prepare neutral native source snapshot'))],{
     cwd:root,env:childEnv(join(root,'native-environment'),{PATH:bin+':'+inputs.tools.bin,RUNNER_TEMP:root,RUST_ROOT:join(root,'pinned-rust'),CARGO_HOME:join(root,'owned-cargo')},inputs),stdio:'pipe',
   });
-  const nativeCalls = (await readFile(log,'utf8')).trim().split('\n').map(row=>JSON.parse(row)).filter(args=>args[0]==='scripts/test/prepare-native.mjs');
+  const nativeCalls = (await readFile(log,'utf8')).trim().split('\n').map(row=>JSON.parse(row)).filter(args=>args[0]==='scripts/test/native-build/prepare-native.mjs');
   assert.equal(nativeCalls.length,1); assert.equal(nativeCalls[0].includes('--tools'),true);
   assert.equal(nativeCalls[0].includes('--run-root'),false,'consumer storage policy must not relocate native compilation');
 });
@@ -920,12 +920,12 @@ test('actual version gate rejects npm-incompatible native tags before any produc
 test('actual producer staging logs admitted file fields when stageCI resolves without a return value',async t=>{
   const inputs=readInputs(),root=await mkdtemp(join(process.env.TIDY_TEST_ROOT,'staging-summary-'));t.after(()=>rm(root,{recursive:true,force:true}));
   const temporary=join(root,'runner'),descriptor=join(temporary,'native-build-inputs');
-  for(const path of [descriptor,join(root,'scripts/test'),join(root,'scripts/release')])await mkdir(path,{recursive:true});
+  for(const path of [descriptor,join(root,'scripts/test/native-build'),join(root,'scripts/release')])await mkdir(path,{recursive:true});
   const native={kind:'native-build',node:inputs.node,tools:inputs.tools,runRoot:join(root,'native-run'),preparation:descriptor,
     source:{commit:'b'.repeat(40),nativeTree:'a'.repeat(64)},rust:{root:join(root,'inert-rust'),rustc:join(root,'inert-rust/bin/rustc'),environment:{}}};
   await writeFile(join(descriptor,'inputs.json'),JSON.stringify(native));
   await writeFile(join(root,'scripts/test/context.mjs'),`export {childEnv,rustLoaderEnvironment} from ${JSON.stringify(pathToFileURL(join(repo,'scripts/test/context.mjs')).href)};`);
-  await writeFile(join(root,'scripts/test/prepare-native.mjs'),`import {readFileSync} from 'node:fs';export const readNativeInputs=path=>JSON.parse(readFileSync(path));`);
+  await writeFile(join(root,'scripts/test/native-build/prepare-native.mjs'),`import {readFileSync} from 'node:fs';export const readNativeInputs=path=>JSON.parse(readFileSync(path));`);
   const staged={version:'0.2.0',artifacts:[{target:'linux-x64-gnu',maxBytes:123,sha256:'c'.repeat(64),url:'https://not-a-log-field.invalid/private'}]};
   const workflow=await readFile(join(repo,'.github/workflows/occipital.yml'),'utf8'),script=shellStep(workflowStep(workflow,'Version smoke, pinned-source notices, hashes and native package staging'));
   for(const fail of [false,true]){

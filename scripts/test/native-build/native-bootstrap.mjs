@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { lstatSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { delimiter, join, sep } from 'node:path';
-import { childEnv, rustLoaderEnvironment } from './context.mjs';
+import { childEnv, rustLoaderEnvironment } from '../context.mjs';
 import { readNativeInputs } from './prepare-native.mjs';
-import { snapshotIdentity, sourceIdentity } from './prepare.mjs';
+import { snapshotIdentity, sourceIdentity } from '../prepare.mjs';
 
 export function ownedNativePath(project, relative, directory = false) {
   const root = realpathSync(project);
@@ -24,8 +24,8 @@ export function ownedNativePath(project, relative, directory = false) {
 export function admitNativeTests(path, environmentRoot, runtime = false) {
   const inputs = readNativeInputs(path);
   ownedNativePath(inputs.project, 'tests/native-build', true);
-  ownedNativePath(inputs.project, 'scripts/test/native-bootstrap.mjs');
-  ownedNativePath(inputs.project, 'scripts/test/native-guard.mjs');
+  ownedNativePath(inputs.project, 'scripts/test/native-build/native-bootstrap.mjs');
+  ownedNativePath(inputs.project, 'scripts/test/native-build/native-guard.mjs');
   const env = childEnv(environmentRoot, {}, inputs);
   if (runtime && (realpathSync(process.execPath) !== realpathSync(inputs.node.path) || process.version !== inputs.node.version)) {
     throw new Error('Native test Node runtime differs from prepared runtime');

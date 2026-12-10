@@ -172,7 +172,7 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
       env.TIDY_TEST_RESOURCE_DIR = resourceDirectory;
       env.TIDY_TEST_RESOURCE_FILES = JSON.stringify(selected);
     }
-    if (selected.some(file => file.startsWith('native-build/'))) throw new Error('Native-build controls require scripts/test/native-harness.mjs, not the Pi runner');
+    if (selected.some(file => file.startsWith('native-build/'))) throw new Error('Native-build controls require scripts/test/native-build/native-harness.mjs, not the Pi runner');
     Object.assign(env, validateRequirements(inputs, selection.requirements));
     if (selection.requirements.includes('native')) report.native = { commit: inputs.native.commit, nativeTree: inputs.native.nativeTree, sha256: inputs.native.sha256 };
     let command = inputs.node.path;

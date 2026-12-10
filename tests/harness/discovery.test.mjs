@@ -111,7 +111,7 @@ test('generic runner rejects native-build metadata selections before spawning a 
   childProcess.spawn = () => { spawned++; throw new Error('Unexpected Pi child'); }; syncBuiltinESMExports();
   try {
     for (const options of [{ suite: 'rust-harness' }, { files: files[0] }]) {
-      await assert.rejects(execute({ inputs: inputs.inputsPath, output, ...options }), /Native-build controls require scripts\/test\/native-harness\.mjs/);
+      await assert.rejects(execute({ inputs: inputs.inputsPath, output, ...options }), /Native-build controls require scripts\/test\/native-build\/native-harness\.mjs/);
       const report = JSON.parse(readFileSync(output, 'utf8'));
       assert.equal(report.status, 'setup-failed'); assert.deepEqual(report.cases, []);
       assert.ok(report.selected.every(file => file.startsWith('native-build/')));

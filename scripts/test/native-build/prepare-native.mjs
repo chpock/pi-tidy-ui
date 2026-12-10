@@ -3,10 +3,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { childEnv, rustLoaderEnvironment } from './context.mjs';
-import { materializeSource, materializeTools, sourceIdentity, systemTools, validateNeutralRunRoot } from './prepare.mjs';
+import { childEnv, rustLoaderEnvironment } from '../context.mjs';
+import { materializeSource, materializeTools, sourceIdentity, systemTools, validateNeutralRunRoot } from '../prepare.mjs';
 
-const project = resolve(import.meta.dirname, '../..');
+const project = resolve(import.meta.dirname, '../../..');
 const optionNames = ['root', 'output', 'node', 'tools', 'rust-root', 'rust-environment', 'run-root'];
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 const inside = (root, path) => path === root || path.startsWith(root + sep);

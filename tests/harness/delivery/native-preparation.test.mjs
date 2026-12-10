@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
 import { snapshotIdentity, sourceIdentity, validateNeutralRunRoot } from '../../../scripts/test/prepare.mjs';
-import { prepareNative, readNativeInputs } from '../../../scripts/test/prepare-native.mjs';
+import { prepareNative, readNativeInputs } from '../../../scripts/test/native-build/prepare-native.mjs';
 
 const json = path => JSON.parse(fs.readFileSync(path, 'utf8'));
 const save = (path, value) => fs.writeFileSync(path, JSON.stringify(value));
@@ -221,7 +221,7 @@ test('native preparation accepts only the explicit Windows build environment all
 });
 
 test('native preparation CLI rejects Pi/install flags without invoking npm or accepting a source snapshot', t => {
-  const f = fixture(t), script = fileURLToPath(new URL('../../../scripts/test/prepare-native.mjs', import.meta.url));
+  const f = fixture(t), script = fileURLToPath(new URL('../../../scripts/test/native-build/prepare-native.mjs', import.meta.url));
   const result = childProcess.spawnSync(process.execPath, [script, '--root', f.checkout, '--output', f.output,
     '--node', process.execPath, '--tools', f.toolsPath, '--rust-root', f.rust, '--run-root', f.runParent, '--pi-version', '1.0.0'],
   { env: childEnv(join(f.root, 'cli-environment'), {}, readInputs()), encoding: 'utf8' });
@@ -229,7 +229,7 @@ test('native preparation CLI rejects Pi/install flags without invoking npm or ac
 });
 
 test('native preparation CLI writes a native-only descriptor using explicit source/tool/runtime arguments', t => {
-  const f = fixture(t), script = fileURLToPath(new URL('../../../scripts/test/prepare-native.mjs', import.meta.url));
+  const f = fixture(t), script = fileURLToPath(new URL('../../../scripts/test/native-build/prepare-native.mjs', import.meta.url));
   const observer = join(f.root, 'unit-compiler-observer.mjs');
   fs.writeFileSync(observer, `
     import cp from 'node:child_process'; import {syncBuiltinESMExports} from 'node:module';

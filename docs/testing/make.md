@@ -36,7 +36,7 @@ bounded file pool.
 - **`make test-rust INPUTS=...`**: Offline workspace tests and doctests
 
 - **`make test-rust-harness INPUTS=...`**: Native-build discovery including real Cargo
-  ancestry/isolation; requires the separate `prepare-native.mjs` descriptor
+  ancestry/isolation; requires the [separate native-build descriptor](inputs.md#pi-free-native-build-inputs)
 
 - **`make test-native INPUTS=...`**: Real same-source helper controls
 

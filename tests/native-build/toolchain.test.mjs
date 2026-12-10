@@ -1,11 +1,11 @@
-import '../../scripts/test/native-guard.mjs';
+import '../../scripts/test/native-build/native-guard.mjs';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {copyFileSync,existsSync,mkdirSync,mkdtempSync,rmSync,statSync,writeFileSync} from 'node:fs';
 import {isAbsolute,join,delimiter} from 'node:path';
 import test from 'node:test';
 import {childEnv,rustLoaderEnvironment} from '../../scripts/test/context.mjs';
-import {readNativeInputs} from '../../scripts/test/prepare-native.mjs';
+import {readNativeInputs} from '../../scripts/test/native-build/prepare-native.mjs';
 
 test('native toolchain: owned macOS SDK discovery and real LLVM stripping work without ambient overrides', t => {
   const inputs=readNativeInputs(process.env.TIDY_NATIVE_TEST_INPUTS);

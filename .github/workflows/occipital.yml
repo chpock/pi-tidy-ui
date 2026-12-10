@@ -115,7 +115,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           node --input-type=module <<'JS'
-          import {summarizeNativeCache} from './scripts/test/native-diagnostics.mjs';
+          import {summarizeNativeCache} from './scripts/test/native-build/native-diagnostics.mjs';
           console.log('Native cache summary: '+JSON.stringify(summarizeNativeCache(process.env.CARGO_HOME,process.env.CARGO_TARGET_DIR)));
           JS
       - name: Prepare explicit build-only MSVC context
@@ -167,7 +167,7 @@ jobs:
         run: |
           tools_args=()
           if [[ -f "$RUNNER_TEMP/runtime-tools.json" ]]; then tools_args=(--tools "$RUNNER_TEMP/runtime-tools.json" --rust-environment "$RUNNER_TEMP/native-environment/msvc.json"); fi
-          node scripts/test/prepare-native.mjs --rust-root "$RUST_ROOT" \
+          node scripts/test/native-build/prepare-native.mjs --rust-root "$RUST_ROOT" \
             "${tools_args[@]}" --output "$RUNNER_TEMP/native-build-inputs"
           # shellcheck disable=SC2016
           node --input-type=module -e 'import {readFileSync,appendFileSync} from "node:fs"; import {join} from "node:path"; const inputs=JSON.parse(readFileSync(join(process.env.RUNNER_TEMP,"native-build-inputs/inputs.json"))); appendFileSync(process.env.GITHUB_ENV,`NATIVE_SOURCE=${inputs.project}\n`);'
@@ -177,13 +177,13 @@ jobs:
         run: |
           args=()
           if [[ "$TARGET" == linux-* ]]; then args+=(--network-isolated); fi
-          node scripts/test/native-harness.mjs --inputs "$RUNNER_TEMP/native-build-inputs/inputs.json" "${args[@]}"
+          node scripts/test/native-build/native-harness.mjs --inputs "$RUNNER_TEMP/native-build-inputs/inputs.json" "${args[@]}"
       - name: Fetch locked native dependencies with owned config
         run: |
           node --input-type=module <<'JS'
           import {spawnSync} from 'node:child_process';
           import {childEnv,rustLoaderEnvironment} from './scripts/test/context.mjs';
-          import {readNativeInputs} from './scripts/test/prepare-native.mjs';
+          import {readNativeInputs} from './scripts/test/native-build/prepare-native.mjs';
           import {readFileSync, existsSync} from 'node:fs';
           import {join, delimiter} from 'node:path';
           const root = process.env.RUST_ROOT, home = process.env.CARGO_HOME, state = join(process.env.RUNNER_TEMP,'native-environment');
@@ -238,7 +238,7 @@ jobs:
           time node --input-type=module <<'JS'
           import {spawnSync} from 'node:child_process';
           import {childEnv,rustLoaderEnvironment} from './scripts/test/context.mjs';
-          import {readNativeInputs} from './scripts/test/prepare-native.mjs';
+          import {readNativeInputs} from './scripts/test/native-build/prepare-native.mjs';
           import {readFileSync, existsSync} from 'node:fs';
           import {join, delimiter} from 'node:path';
           const root = process.env.RUST_ROOT, state = join(process.env.RUNNER_TEMP,'native-environment');
@@ -246,7 +246,7 @@ jobs:
           const msvc = join(state,'msvc.json'), build = existsSync(msvc) ? JSON.parse(readFileSync(msvc)) : {};
           const env = childEnv(join(inputs.runRoot,'native-runtime'), {...build, ...rustLoaderEnvironment(root), PATH:[join(root,'bin'),build.PATH,inputs.tools.path ?? inputs.tools.bin].filter(Boolean).join(delimiter), CARGO_HOME:process.env.CARGO_HOME, CARGO_TARGET_DIR:process.env.CARGO_TARGET_DIR, CARGO_NET_OFFLINE:'true', RUSTC:join(root,'bin',process.platform==='win32'?'rustc.exe':'rustc'), RUSTUP_AUTO_INSTALL:'0', RUSTUP_TOOLCHAIN:root}, inputs);
           const cargo = join(root,'bin',process.platform==='win32'?'cargo.exe':'cargo'), target = process.env.RUST_TARGET;
-          const {runNativeCommand} = await import('./scripts/test/native-diagnostics.mjs');
+          const {runNativeCommand} = await import('./scripts/test/native-build/native-diagnostics.mjs');
           for (const args of [['fmt','--all','--check'], ['test','--workspace','--locked','--offline','--target',target], ['clippy','--workspace','--all-targets','--locked','--offline','--target',target,'--','-D','warnings'], ['build','--release','--locked','--offline','-p','occipital','--target',target]]) {
             const result = process.platform === 'darwin'
               ? await runNativeCommand(cargo,args,{cwd:process.env.NATIVE_SOURCE,env,phase:args[0]})
@@ -264,7 +264,7 @@ jobs:
           import {readFileSync} from 'node:fs';
           import {join, delimiter} from 'node:path';
           import {childEnv,rustLoaderEnvironment} from './scripts/test/context.mjs';
-          import {readNativeInputs} from './scripts/test/prepare-native.mjs';
+          import {readNativeInputs} from './scripts/test/native-build/prepare-native.mjs';
           import {stageCI} from './scripts/release/native-ci.mjs';
           const inputs = readNativeInputs(join(process.env.RUNNER_TEMP,'native-build-inputs/inputs.json'));
           const root = process.env.NATIVE_SOURCE, target = process.env.TARGET;
@@ -289,8 +289,8 @@ jobs:
           import {spawnSync} from 'node:child_process';
           import {join,delimiter} from 'node:path';
           import {childEnv,rustLoaderEnvironment} from './scripts/test/context.mjs';
-          import {readNativeInputs} from './scripts/test/prepare-native.mjs';
-          import {summarizeNativeCache} from './scripts/test/native-diagnostics.mjs';
+          import {readNativeInputs} from './scripts/test/native-build/prepare-native.mjs';
+          import {summarizeNativeCache} from './scripts/test/native-build/native-diagnostics.mjs';
           const inputs=readNativeInputs(join(process.env.RUNNER_TEMP,'native-build-inputs/inputs.json'));
           const home=process.env.CARGO_HOME,target=process.env.CARGO_TARGET_DIR,root=inputs.rust.root;
           const env=childEnv(join(inputs.runRoot,'cache-cleanup'),{...rustLoaderEnvironment(root),
@@ -309,7 +309,7 @@ jobs:
           import {readFileSync} from 'node:fs';
           import {join} from 'node:path';
           import {childEnv,rustLoaderEnvironment} from './scripts/test/context.mjs';
-          import {readNativeInputs} from './scripts/test/prepare-native.mjs';
+          import {readNativeInputs} from './scripts/test/native-build/prepare-native.mjs';
           import {sourceIdentity} from './scripts/test/prepare.mjs';
           const inputs = readNativeInputs(join(process.env.RUNNER_TEMP,'native-build-inputs/inputs.json'));
           const source = sourceIdentity(inputs.source.root,inputs.tools,childEnv(join(inputs.runRoot,'identity'),{},inputs));

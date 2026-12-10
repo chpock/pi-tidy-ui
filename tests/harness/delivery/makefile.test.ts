@@ -92,7 +92,7 @@ test('Makefile selected suites require explicit prepared inputs, never a colocat
   const result = f.run(['check', 'test', 'test-gc', 'test-native', 'test-syntax', 'test-terminal', 'test-release', 'test-installed', 'test-rust', 'test-rust-harness', 'check-native']);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual((await f.entries()).map(e => e.args), ['check', 'unit', 'unit', 'native', 'syntax-terminal', 'terminal', 'native-release', 'consumer', 'rust', 'rust-harness', 'rust-check'].map(suite => suite === 'rust-harness'
-    ? ['scripts/test/native-harness.mjs', '--inputs', f.env.INPUTS]
+    ? ['scripts/test/native-build/native-harness.mjs', '--inputs', f.env.INPUTS]
     : ['scripts/test/run.mjs', '--inputs', f.env.INPUTS, '--suite', suite]));
 });
 

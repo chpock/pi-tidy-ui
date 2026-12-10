@@ -70,7 +70,7 @@ help:
 	  'test-feature' 'Types + product baseline + FEATURES and actual CLI; optional JOBS file bound; refresh source' \
 	  'test-product' 'Common product SDK/logic/GC without native/shared/profile inputs' \
 	  'test-rust' 'Prepared offline workspace tests and doctests' \
-	  'test-rust-harness' 'All native-build controls; INPUTS must be from prepare-native.mjs' \
+	  'test-rust-harness' 'All native-build controls; INPUTS must be from scripts/test/native-build/prepare-native.mjs' \
 	  'test-native' 'Required same-source native helper controls' \
 	  'test-syntax' 'Physical syntax CLI with required prepared real shared host' \
 	  'test-terminal' 'Full physical CLI/replay with locked integration inputs' \
@@ -137,7 +137,7 @@ test-rust: inputs-check
 	$(RUN) --suite rust
 
 test-rust-harness: inputs-check
-	"$(NODE)" scripts/test/native-harness.mjs --inputs "$(INPUTS)"
+	"$(NODE)" scripts/test/native-build/native-harness.mjs --inputs "$(INPUTS)"
 
 test-native: inputs-check
 	$(RUN_FILES) --suite native

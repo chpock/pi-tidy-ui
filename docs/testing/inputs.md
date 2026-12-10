@@ -159,10 +159,12 @@ bottleneck, so higher concurrency is not assumed to improve these workloads.
 ## Pi-free native-build inputs
 
 Native-build controls use a **separate Pi-free descriptor**, not `prepare.mjs`'s general Pi
-inputs:
+inputs.
+Preparation, the runner, its bootstrap and producer-side Cargo diagnostics live in
+`scripts/test/native-build/`.
 
 ```sh
-node scripts/test/prepare-native.mjs --rust-root /absolute/path/to/rust-1.99.0 \
+node scripts/test/native-build/prepare-native.mjs --rust-root /absolute/path/to/rust-1.99.0 \
   --output /absolute/path/to/native-build-inputs
 npm run test:rust-harness -- --inputs /absolute/path/to/native-build-inputs/inputs.json
 ```

@@ -8,19 +8,19 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { childEnv, readInputs } from '../../scripts/test/context.mjs';
-import { discoverNativeTests, executeNative } from '../../scripts/test/native-harness.mjs';
-import { prepareNative } from '../../scripts/test/prepare-native.mjs';
+import { discoverNativeTests, executeNative } from '../../scripts/test/native-build/native-harness.mjs';
+import { prepareNative } from '../../scripts/test/native-build/prepare-native.mjs';
 import { snapshotIdentity } from '../../scripts/test/prepare.mjs';
 
 const posix = { skip: process.platform === 'win32' };
-const guard = "import '../../scripts/test/native-guard.mjs';\n";
+const guard = "import '../../scripts/test/native-build/native-guard.mjs';\n";
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'native-runner-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const checkout = join(root, 'checkout'), original = readInputs();
   const put = (name, bytes) => { const path = join(checkout, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, bytes); };
-  for (const name of ['context', 'prepare', 'npm-metadata', 'prepare-native', 'native-harness', 'native-bootstrap', 'native-guard', 'run', 'catalog', 'progress', 'progress-reporter', 'resources', 'resource-worker']) {
+  for (const name of ['context', 'prepare', 'npm-metadata', 'native-build/prepare-native', 'native-build/native-harness', 'native-build/native-bootstrap', 'native-build/native-guard', 'run', 'catalog', 'progress', 'progress-reporter', 'resources', 'resource-worker']) {
     put(`scripts/test/${name}.mjs`, readFileSync(new URL(`../../scripts/test/${name}.mjs`, import.meta.url)));
   }
   put('tests/native-build/rust-harness.test.mjs', readFileSync(new URL('../native-build/rust-harness.test.mjs', import.meta.url)));
@@ -88,11 +88,11 @@ test('native runner autoexecutes added nested mjs and ts tests with no registry 
   writeFileSync(f.calls, '');
   const marker = join(f.root, 'additional-tests');
   for (const extension of ['mjs', 'ts']) {
-    f.put(`tests/native-build/nested/additional.test.${extension}`, "import '../../../scripts/test/native-guard.mjs';\n" + `
+    f.put(`tests/native-build/nested/additional.test.${extension}`, "import '../../../scripts/test/native-build/native-guard.mjs';\n" + `
 import assert from 'node:assert/strict';
 import {appendFileSync} from 'node:fs';
 import {test} from 'node:test';
-import {readNativeInputs} from '../../../scripts/test/prepare-native.mjs';
+import {readNativeInputs} from '../../../scripts/test/native-build/prepare-native.mjs';
 test('new ${extension} test automatically executes', () => {
   const inputs = readNativeInputs(process.env.TIDY_NATIVE_TEST_INPUTS);
   assert.equal(inputs.kind, 'native-build');
@@ -127,7 +127,7 @@ test('native assertion failure fails runner CLI and prevents a following produce
   const f = fixture(t), marker = join(f.root, 'producer-stamp');
   f.put('tests/native-build/failure.test.mjs', guard + "import {test} from 'node:test'; test('deliberate native failure', () => { throw new Error('deliberate failure'); });\n");
   const prepared = f.prepare();
-  const result = spawnSync(prepared.inputs.node.path, [join(prepared.inputs.project, 'scripts/test/native-harness.mjs'), '--inputs', prepared.path, '--output', prepared.output], {
+  const result = spawnSync(prepared.inputs.node.path, [join(prepared.inputs.project, 'scripts/test/native-build/native-harness.mjs'), '--inputs', prepared.path, '--output', prepared.output], {
     env: childEnv(join(f.root, 'producer-environment'), {}, prepared.inputs), encoding: 'utf8', timeout: 60000,
   });
   if (result.status === 0) writeFileSync(marker, 'stamped');
@@ -177,7 +177,7 @@ test('native admission rejects descriptor, runtime, source, snapshot and ancesto
 test('native-build test guard rejects direct execution without native bootstrap', t => {
   const original = readInputs(), root = mkdtempSync(join(tmpdir(), 'native-guard-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL('../../scripts/test/native-guard.mjs', import.meta.url))], {
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL('../../scripts/test/native-build/native-guard.mjs', import.meta.url))], {
     env: childEnv(root, {}, original), encoding: 'utf8', timeout: 10000,
   });
   assert.notEqual(result.status, 0);
@@ -236,7 +236,7 @@ test('interruptible real Node worker', async () => new Promise(() => {
   setInterval(() => {}, 1000);
   console.log('NATIVE_INTERRUPT_READY');
 }));\n`);
-  const prepared = f.prepare(), runner = spawn(prepared.inputs.node.path, [join(prepared.inputs.project, 'scripts/test/native-harness.mjs'), '--inputs', prepared.path, '--output', prepared.output], {
+  const prepared = f.prepare(), runner = spawn(prepared.inputs.node.path, [join(prepared.inputs.project, 'scripts/test/native-build/native-harness.mjs'), '--inputs', prepared.path, '--output', prepared.output], {
     env: childEnv(join(f.root, 'producer-environment'), {}, prepared.inputs), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
   });
   const closed = once(runner, 'close');
@@ -258,7 +258,7 @@ test('interruptible real Node worker', async () => new Promise(() => {
 });
 
 test('native Windows termination-command failure stays contained and cannot finish cleanup before child exit', { ...posix, timeout: 15000 }, async t => {
-  const { waitForNativeChild } = await import('../../scripts/test/native-harness.mjs');
+  const { waitForNativeChild } = await import('../../scripts/test/native-build/native-harness.mjs');
   assert.equal(typeof waitForNativeChild, 'function', 'native lifecycle must expose its controlled termination seam');
   const root = mkdtempSync(join(tmpdir(), 'native-termination-'));
   const original = readInputs(), signals = new EventEmitter(), attempts = [];
@@ -293,7 +293,7 @@ test('native Windows termination-command failure stays contained and cannot fini
 });
 
 test('native termination tolerates a target only after its actual exit is confirmed', posix, async t => {
-  const { waitForNativeChild } = await import('../../scripts/test/native-harness.mjs');
+  const { waitForNativeChild } = await import('../../scripts/test/native-build/native-harness.mjs');
   assert.equal(typeof waitForNativeChild, 'function', 'native lifecycle must expose its controlled termination seam');
   const root = mkdtempSync(join(tmpdir(), 'native-exited-'));
   const original = readInputs(), signals = new EventEmitter();
@@ -324,7 +324,7 @@ test('native discovery canonicalizes a runtime ancestor alias without permitting
 });
 
 test('native child spawn failure waits for close before releasing the owned lifecycle', { ...posix, timeout: 10000 }, async t => {
-  const { waitForNativeChild } = await import('../../scripts/test/native-harness.mjs');
+  const { waitForNativeChild } = await import('../../scripts/test/native-build/native-harness.mjs');
   assert.equal(typeof waitForNativeChild, 'function');
   const root = mkdtempSync(join(tmpdir(), 'native-spawn-failure-')), signals = new EventEmitter();
   let closed = false;

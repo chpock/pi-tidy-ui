@@ -6,13 +6,13 @@ import {tmpdir} from 'node:os';
 import {basename,delimiter,dirname,join,resolve,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import {childEnv,rustLoaderEnvironment,toolPath} from './context.mjs';
-import {materializeSource} from './prepare.mjs';
+import {childEnv,rustLoaderEnvironment,toolPath} from '../context.mjs';
+import {materializeSource} from '../prepare.mjs';
 import {admitNativeTests,ownedNativePath} from './native-bootstrap.mjs';
 import {readNativeInputs} from './prepare-native.mjs';
-import {isolatedCommand} from './run.mjs';
-import {appendProgress,progressPaths,readProgressEvents,resetProgressFile,summarizeTestEvents,writeReport} from './progress.mjs';
-import {readWorkerResources,resourceIntervalMs,scopeResources,summarizeWorkerResources} from './resources.mjs';
+import {isolatedCommand} from '../run.mjs';
+import {appendProgress,progressPaths,readProgressEvents,resetProgressFile,summarizeTestEvents,writeReport} from '../progress.mjs';
+import {readWorkerResources,resourceIntervalMs,scopeResources,summarizeWorkerResources} from '../resources.mjs';
 
 export function checkCargoAncestry(inputs) {
   assert.ok(inputs.rust,'Cargo ancestry requires an explicitly prepared pinned Cargo/rustc');
@@ -107,7 +107,7 @@ export async function waitForNativeChild(child, { env, windowsTaskkill, signalSo
 
 export async function executeNative({ inputs: path, 'network-isolated': networkIsolated = false, output } = {}) {
   process.umask(0o077);
-  const inputPath = resolve(path ?? join(import.meta.dirname, '../../.test-artifacts/native-build/inputs.json'));
+  const inputPath = resolve(path ?? join(import.meta.dirname, '../../../.test-artifacts/native-build/inputs.json'));
   const reportPath = output ? resolve(output) : join(dirname(inputPath), 'runs', 'native-build-' + randomUUID(), 'report.json');
   const artifacts = progressPaths(reportPath), started = performance.now(), startedAt = new Date().toISOString();
   const report = { schema: 1, suite: 'native-build', jobs: 1, selected: [], cases: [], counts: {}, steps: [],
@@ -138,7 +138,7 @@ export async function executeNative({ inputs: path, 'network-isolated': networkI
       TIDY_TEST_RESOURCE_DIR: resourceDirectory, TIDY_TEST_RESOURCE_FILES: JSON.stringify(report.selected) }, inputs);
     let command = inputs.node.path;
     let args = ['--import', pathToFileURL(join(inputs.project, 'scripts/test/resource-worker.mjs')).href,
-      '--import', pathToFileURL(join(inputs.project, 'scripts/test/native-bootstrap.mjs')).href,
+      '--import', pathToFileURL(join(inputs.project, 'scripts/test/native-build/native-bootstrap.mjs')).href,
       '--test', '--test-reporter=tap', '--test-reporter-destination=stdout',
       `--test-reporter=${pathToFileURL(join(inputs.project, 'scripts/test/progress-reporter.mjs')).href}`,
       `--test-reporter-destination=${artifacts.tests}`, '--test-concurrency=1', ...report.selected.map(file => join(inputs.project, 'tests', file))];
