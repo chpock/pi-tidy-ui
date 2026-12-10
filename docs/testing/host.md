@@ -113,6 +113,29 @@ styled tool row with a separate pure-Pi replay of the same saved session, theme,
 expanded state; a live, differently themed or collapsed capture is not an equivalent native
 reference.
 
+## Syntax host SDK suites
+
+These tests call `installTidyUi` with real Pi SDK components and a controlled highlighting peer.
+
+- `syntax-host-presentation.test.ts` checks what the host displays and reuses: file reveal, palette
+  changes, retained rows, geometry, and native or custom rendering.
+- `syntax-host-work.test.ts` checks when a host component can start, finish or release highlighting
+  work. It also covers component ownership, renderer transfer, diagnostic events and journal records.
+  The Bash failure-label check stays here with the Bash lifecycle cases because the label depends on
+  the tool call phase.
+
+Group cases by the contract they protect. The presentation suite checks that prior Bash colors
+remain visible while a new reply is pending. The work suite checks that the diagnostic event
+identifies those colors as historical, not as proof of a current parse.
+
+The former `syntax-host.test.ts` selector is no longer valid. Select both suites for its full
+coverage:
+
+```sh
+node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
+  --suite groups --files syntax-host-presentation.test.ts,syntax-host-work.test.ts
+```
+
 ## Lifecycle and compatibility
 
 - **Lifecycle/compatibility**: Existing/future/history components; hidden/image/native safeguards;

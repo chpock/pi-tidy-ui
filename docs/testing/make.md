@@ -106,9 +106,11 @@ make check INPUTS=/absolute/path/to/prepared/inputs.json
 make test-focus INPUTS=/absolute/path/to/prepared/inputs.json \
   TEST_FILES='product/tool-adapters/aft/bash/result-service.sdk.test.ts' TEST_PATTERN='^bash timeout'
 make test-focus INPUTS=/absolute/path/to/prepared/inputs.json \
-  TEST_FILES='syntax-work.test.ts,syntax-host.test.ts'
+  TEST_FILES='syntax-work.test.ts,syntax-host-presentation.test.ts,syntax-host-work.test.ts'
 make test-release INPUTS=/absolute/path/to/prepared/inputs.json
 ```
+
+See [syntax host SDK suites](host.md#syntax-host-sdk-suites) for the two host test scopes.
 
 `tests/harness/delivery/makefile.test.ts` executes the actual Makefile and GNU wrapper in
 disposable trees with inert executors. It covers arguments, phase order, failure propagation, ABI

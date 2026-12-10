@@ -41,8 +41,10 @@ npm run test:native -- --inputs /absolute/path/to/prepared/inputs.json
 npm run test:syntax-terminal -- --inputs /absolute/path/to/prepared/inputs.json
 npm run test:installed-native -- --inputs /absolute/path/to/prepared/inputs.json
 node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite unit --files syntax-work.test.ts,syntax-host.test.ts,syntax-runtime.test.ts
+  --suite unit --files syntax-work.test.ts,syntax-host-presentation.test.ts,syntax-host-work.test.ts,syntax-runtime.test.ts
 ```
+
+See [syntax host SDK suites](host.md#syntax-host-sdk-suites) for the two host test scopes.
 
 `syntax-terminal` selects all native and shared CLI entries, plus other CLI entries under a
 `syntax` directory. This includes the native performance-frame controls. Identical stock `syntax-cards`
