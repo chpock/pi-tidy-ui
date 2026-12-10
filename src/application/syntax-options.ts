@@ -1,8 +1,8 @@
 import { getAgentDir, type ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { notify } from '../notifications.ts';
+import { notify } from '../host/notifications.ts';
 import { createNativeAcquisition } from '../occipital/acquisition.ts';
 import { NATIVE_RELEASE, type NativeReleaseDeclaration } from '../occipital/release.ts';
-import type { DiagnosticSink } from '../diagnostics.ts';
+import type { DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import type { SyntaxRuntimeOptions } from './syntax-runtime.ts';
 
 /** Native filesystem/network work starts only after eligible presentation attachment. */

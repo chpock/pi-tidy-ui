@@ -623,7 +623,7 @@ test('syntax diagnostics are observational even if their sink throws', async () 
 
 for (const code of ['busy', 'invalid_header', 'PRIVATE_NATIVE_CODE'])
   test(`logging review P2: native rejection preserves safe ${code} without exposing arbitrary code/message`, async () => {
-    const records: { explanation: string; fields?: import('../../../../src/diagnostics.ts').DiagnosticFields }[] = [];
+    const records: { explanation: string; fields?: import('../../../../src/diagnostics/diagnostics.ts').DiagnosticFields }[] = [];
     const f = fixture(true, { diagnostic: (_level, _area, explanation, fields) => records.push({ explanation, fields }) });
     const d = demand('PRIVATE_SOURCE_TEXT'); requestSyntax(f.client, d, highlight); f.sources.flush();
     assert.equal(f.host.calls.length, 1);

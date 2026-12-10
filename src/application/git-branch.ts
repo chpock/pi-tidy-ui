@@ -1,4 +1,4 @@
-import { diagnose, diagnosticError, type DiagnosticSink } from './diagnostics.ts';
+import { diagnose, diagnosticError, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import { execFile } from "node:child_process";
 import { watch, type FSWatcher } from "node:fs";
 import { basename, join, resolve } from "node:path";

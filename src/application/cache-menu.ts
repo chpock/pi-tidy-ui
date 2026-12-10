@@ -1,4 +1,4 @@
-import type { LayoutKind } from '../render-cache.ts';
+import type { LayoutKind } from '../presentation/cache/render-cache.ts';
 import type { CacheMenuPage, CacheMenuSnapshot, TidyMenuPage } from './menu-contract.ts';
 
 export function isCacheMenuPage(page: TidyMenuPage): page is CacheMenuPage {

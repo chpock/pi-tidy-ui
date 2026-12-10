@@ -1,4 +1,4 @@
-import { diagnose, diagnosticError, reportRuntime, type DiagnosticFields, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, diagnosticError, reportRuntime, type DiagnosticFields, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import type { ReplySize } from './wire/data-json.ts';
 import { decodeSemanticDescription as decodeDescription, SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION,
   type SemanticDataRequest, type SemanticDescription as Description, type SemanticTransportRequest } from './wire/semantic-protocol.ts';

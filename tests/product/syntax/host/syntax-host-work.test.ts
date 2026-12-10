@@ -16,8 +16,8 @@ import { bashCardFixture as renderBashCard } from '../../../fixtures/presentatio
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { TextJournal } from '../../../../src/debug-log.ts';
-import type { DiagnosticFields, DiagnosticSink } from '../../../../src/diagnostics.ts';
+import { TextJournal } from '../../../../src/diagnostics/debug-log.ts';
+import type { DiagnosticFields, DiagnosticSink } from '../../../../src/diagnostics/diagnostics.ts';
 import { ToolExecutionComponent, nativeToolRender, themes, description, fixture, settled, plain, counts, sourceCounts, written, answer, roundTwoStyleReply, disposeHostFixtures } from './support/host-fixture.ts';
 
 afterEach(disposeHostFixtures);

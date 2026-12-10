@@ -6,7 +6,7 @@ import { Container } from "@earendil-works/pi-tui";
 import { ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
 import { UserMessageComponent } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/user-message.js";
 import { initTheme, theme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import { RenderCache } from "../../../src/render-cache.ts";
+import { RenderCache } from "../../../src/presentation/cache/render-cache.ts";
 import { installTidyUi } from "../../../src/index.ts";
 
 initTheme("dark", false);

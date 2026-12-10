@@ -1,4 +1,4 @@
-import { diagnose, reportRuntime, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, reportRuntime, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import type { TerminalColorMode } from '@earendil-works/pi-tui';
 import type { GeometryFunding } from '../resources/data-budget.ts';
 import type { ThemeDescription } from '../themes/selection.ts';

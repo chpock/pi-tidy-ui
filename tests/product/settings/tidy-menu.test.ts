@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { stripVTControlCharacters as plain } from 'node:util';
 import { getKeybindings, visibleWidth } from '@earendil-works/pi-tui';
-import { TidyMenu } from '../../../src/tidy-menu.ts';
+import { TidyMenu } from '../../../src/menu/tidy-menu.ts';
 import { themeLabels } from '../../../src/application/menu-model.ts';
 import type { TidyMenuOwner, TidyMenuSnapshot, TidyMenuAction } from '../../../src/application/menu-contract.ts';
 import { DataBudget } from '../../../src/resources/data-budget.ts';

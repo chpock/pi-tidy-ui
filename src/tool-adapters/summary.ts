@@ -1,4 +1,4 @@
-import { describeArgs } from '../summary-args.ts';
+import { describeArgs } from '../rendering/text/summary-args.ts';
 import { captureToolCall, createToolReader } from './registry.ts';
 
 export function describeToolArgs(name: string, args: Record<string, unknown>, cwd?: string): string {

@@ -1,5 +1,5 @@
 import { visibleWidth } from '@earendil-works/pi-tui';
-import { wrapFlags, wrapUnits } from '../text-wrap.ts';
+import { wrapFlags, wrapUnits } from './text/text-wrap.ts';
 import { DataBudget, type DataCharge, type DataGrantFactory, type DataCleanupReceipt } from '../resources/data-budget.ts';
 
 export const GlyphFlag = Object.freeze({ Whitespace: 1, Tab: 2, Newline: 4 } as const);

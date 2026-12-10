@@ -1,4 +1,4 @@
-import { LAYOUT_KINDS, MEMORY_FIELDS, RenderCache, type CacheStats, type LayoutKind, type LayoutMemory } from '../render-cache.ts';
+import { LAYOUT_KINDS, MEMORY_FIELDS, RenderCache, type CacheStats, type LayoutKind, type LayoutMemory } from './render-cache.ts';
 
 export interface PresentationCacheStats extends CacheStats {
   ordinary: CacheStats;

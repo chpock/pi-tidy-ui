@@ -1,7 +1,7 @@
 import { Container, Markdown } from '@earendil-works/pi-tui';
 import type { UserMessageComponent } from '@earendil-works/pi-coding-agent';
 import type { NativeUserRender, UserPresentationLayout } from '../../presentation/user-presenter.ts';
-import type { CardTheme } from '../../card-theme.ts';
+import type { CardTheme } from '../../rendering/frame/card-theme.ts';
 
 export type UserRows = ReturnType<UserMessageComponent['render']>;
 type UserRender = NativeUserRender<object, UserRows>;

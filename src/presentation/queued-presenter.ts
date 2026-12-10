@@ -1,8 +1,8 @@
-import { prepareQueuedCard, projectQueuedCards, type QueuedCard } from '../queued-card.ts';
-import type { CardTheme } from '../card-theme.ts';
-import { diagnose, type DiagnosticSink } from '../diagnostics.ts';
+import { prepareQueuedCard, projectQueuedCards, type QueuedCard } from '../rendering/messages/queued-card.ts';
+import type { CardTheme } from '../rendering/frame/card-theme.ts';
+import { diagnose, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import type { PresentationConstructionObserver } from './tool-sessions.ts';
-import type { CacheEntry, RenderCache } from '../render-cache.ts';
+import type { CacheEntry, RenderCache } from './cache/render-cache.ts';
 
 export interface QueuedMessage<Owner extends object> {
   node: Owner;

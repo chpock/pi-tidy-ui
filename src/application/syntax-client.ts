@@ -1,4 +1,4 @@
-import { diagnose, type DiagnosticFields, type DiagnosticSink, type RuntimeEvent } from '../diagnostics.ts';
+import { diagnose, type DiagnosticFields, type DiagnosticSink, type RuntimeEvent } from '../diagnostics/diagnostics.ts';
 import { copyThemePreference, sameThemePreference, type ThemePreference } from '../appearance/theme-preference.ts';
 import { SourceExecution, type SourceExecutionOptions } from '../highlighting/source-execution.ts';
 import type { CardSourcePort, SourceLifecyclePort, SourcePumpPort, SourceStatisticsPort, SourceWorkPort } from '../highlighting/source-ports.ts';

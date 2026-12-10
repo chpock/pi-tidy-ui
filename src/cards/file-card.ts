@@ -1,7 +1,7 @@
 import { isAbsolute, relative } from 'node:path';
-import { displayPath } from './display-path.ts';
-import type { FileView } from './cards/file-model.ts';
-import { cleanFileDisplayText as clean } from './cards/file-display.ts';
+import { displayPath } from '../rendering/text/display-path.ts';
+import type { FileView } from './file-model.ts';
+import { cleanFileDisplayText as clean } from './file-display.ts';
 
 function headingPath(path: string, cwd: string | undefined): string {
   const local = cwd && isAbsolute(cwd) && isAbsolute(path) ? relative(cwd, path) : path;

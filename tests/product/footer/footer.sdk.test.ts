@@ -8,12 +8,12 @@ import { join, parse, sep } from "node:path";
 import xterm from "@xterm/headless";
 import { visibleWidth } from "@earendil-works/pi-tui";
 import { awaitFixture } from "../../fixtures/contracts/await-fixture.ts";
-import { renderEditorStatus, directoryStatus } from "../../../src/editor-status.ts";
+import { renderEditorStatus, directoryStatus } from "../../../src/host/widgets/editor-status.ts";
 import { InteractiveMode } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/interactive-mode.js";
 import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { stripVTControlCharacters } from "node:util";
 import { menuPage, setAppearance } from "../../helpers/menu-driver.ts";
-import type { JournalOptions } from "../../../src/debug-log.ts";
+import type { JournalOptions } from "../../../src/diagnostics/debug-log.ts";
 import { FooterSession } from "../../../src/application/footer-session.ts";
 import { Container, CustomEditor, Text, editorSetup, fixtureSettings, fixtureSyntaxOptions, plain, tidyUi, type ExtensionAPI, type ExtensionContext } from "../../fixtures/contracts/sdk-contract-support.ts";
 
@@ -85,7 +85,7 @@ test("editor directory retains its last name before a long branch and recovers o
 });
 
 test("Git branch source validates real repository kinds without environment redirection", async () => {
-  const { GitBranchSource } = await import("../../../src/git-branch.ts");
+  const { GitBranchSource } = await import("../../../src/application/git-branch.ts");
   const base = mkdtempSync(join(tmpdir(), "tidy-ui-git-"));
   const git = (cwd: string, ...args: string[]) => {
     const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
@@ -113,7 +113,7 @@ test("Git branch source validates real repository kinds without environment redi
 });
 
 test("Git branch source observes atomic HEAD changes with zero warm-frame queries", async () => {
-  const { GitBranchSource, gitDiagnostics } = await import("../../../src/git-branch.ts");
+  const { GitBranchSource, gitDiagnostics } = await import("../../../src/application/git-branch.ts");
   const cwd = mkdtempSync(join(tmpdir(), "tidy-ui-git-watch-"));
   let resolve: (() => void) | undefined;
   const source = new GitBranchSource(() => resolve?.());
@@ -174,7 +174,7 @@ test("directory column quotas preserve Idle and release missing-block allocation
 });
 
 test("Git branch source ignores late cancelled replies and releases jobs/watches", async () => {
-  const { GitBranchSource, gitDiagnostics } = await import("../../../src/git-branch.ts");
+  const { GitBranchSource, gitDiagnostics } = await import("../../../src/application/git-branch.ts");
   let release: ((value: { ok: boolean; output: string }) => void) | undefined;
   let started: (() => void) | undefined;
   const waiting = new Promise<void>(done => { started = done; });
@@ -195,7 +195,7 @@ test("Git branch source ignores late cancelled replies and releases jobs/watches
 });
 
 test("Git branch source recovers repository creation and supports available reftable watches", async t => {
-  const { GitBranchSource } = await import("../../../src/git-branch.ts");
+  const { GitBranchSource } = await import("../../../src/application/git-branch.ts");
   const cwd = mkdtempSync(join(tmpdir(), "tidy-ui-git-new-"));
   let listener: (() => void) | undefined;
   const source = new GitBranchSource(() => listener?.());
@@ -220,7 +220,7 @@ test("Git branch source recovers repository creation and supports available reft
 });
 
 test("Git rediscovery rearms watches after same-path metadata directory replacement", async () => {
-  const { GitBranchSource } = await import("../../../src/git-branch.ts");
+  const { GitBranchSource } = await import("../../../src/application/git-branch.ts");
   const base = mkdtempSync(join(tmpdir(), "tidy-ui-git-replaced-")), cwd = join(base, "current"), other = join(base, "other");
   mkdirSync(cwd); mkdirSync(other);
   const git = (path: string, ...args: string[]) => assert.equal(spawnSync("git", ["-C", path, ...args]).status, 0);
@@ -246,9 +246,9 @@ test("Git rediscovery rearms watches after same-path metadata directory replacem
 });
 
 test("Git failures omit branch without blocking cwd or retaining resources", async () => {
-  const { GitBranchSource, gitDiagnostics } = await import("../../../src/git-branch.ts");
+  const { GitBranchSource, gitDiagnostics } = await import("../../../src/application/git-branch.ts");
   const cwd = mkdtempSync(join(tmpdir(), "tidy-ui-git-error-"));
-  const records: { explanation: string; fields?: import('../../../src/diagnostics.ts').DiagnosticFields }[] = [];
+  const records: { explanation: string; fields?: import('../../../src/diagnostics/diagnostics.ts').DiagnosticFields }[] = [];
   const before = gitDiagnostics(), source = new GitBranchSource(() => {}, { env: { ...process.env, PATH: "/git-not-present" },
     diagnostic: (_level, _area, explanation, fields) => records.push({ explanation, fields }) });
   try {
@@ -262,7 +262,7 @@ test("Git failures omit branch without blocking cwd or retaining resources", asy
 });
 
 test("Git rediscovery reads HEAD after installing current metadata watches", async () => {
-  const { GitBranchSource } = await import("../../../src/git-branch.ts");
+  const { GitBranchSource } = await import("../../../src/application/git-branch.ts");
   const cwd = mkdtempSync(join(tmpdir(), "tidy-ui-git-rearm-race-"));
   assert.equal(spawnSync("git", ["-C", cwd, "init", "-b", "before-rearm"]).status, 0);
   let armed = false, mutations = 0;
@@ -283,7 +283,7 @@ test("Git rediscovery reads HEAD after installing current metadata watches", asy
 });
 
 test("Git repository environment isolation removes case-variant redirect keys", async () => {
-  const { GitBranchSource } = await import("../../../src/git-branch.ts");
+  const { GitBranchSource } = await import("../../../src/application/git-branch.ts");
   const source = new GitBranchSource(() => {}, { env: { Path: "/git", git_dir: "elsewhere", Git_Work_Tree: "wrong" },
     execute: async (_cwd, args, env) => {
       if (args.includes("--local-env-vars")) return { ok: true, output: "GIT_DIR\nGIT_WORK_TREE\n" };
@@ -419,7 +419,7 @@ test("footer warm frames avoid session scans and context reads across status wid
 });
 
 test("footer session title follows native resume fallback through first message rename clear and raw branches", async () => {
-  const { footerDiagnostics } = await import("../../../src/footer.ts");
+  const { footerDiagnostics } = await import("../../../src/host/widgets/footer.ts");
   const f = await footerSetup();
   try {
     f.statuses.clear();
@@ -457,7 +457,7 @@ test("footer session title follows native resume fallback through first message 
 });
 
 test("footer session names refresh independently of usage and retain warm layouts", async () => {
-  const { footerDiagnostics } = await import("../../../src/footer.ts");
+  const { footerDiagnostics } = await import("../../../src/host/widgets/footer.ts");
   const f = await footerSetup();
   try {
     const baseline = f.render(), before = f.counts();
@@ -560,7 +560,7 @@ test("footer owns public slot until disposed and never erases a later foreign fo
 });
 
 test("footer context precision normalizes k and M carries with magnitude-dependent trailing zeros", async () => {
-  const { contextTokens } = await import("../../../src/footer.ts");
+  const { contextTokens } = await import("../../../src/host/widgets/footer.ts");
   for (const [count, expected] of [[0, "0k"], [104500, "105k"], [999499, "999k"], [999500, "1.00M"],
     [1000000, "1.00M"], [1200000, "1.20M"], [1500000, "1.50M"], [9996000, "10.0M"],
     [10000000, "10.0M"], [12400000, "12.4M"], [99960000, "100M"], [100000000, "100M"], [123000000, "123M"], [1234000000, "1234M"]] as const) {
@@ -570,7 +570,7 @@ test("footer context precision normalizes k and M carries with magnitude-depende
 
 test("footer cumulative accounting matches actual native SDK including side tool summaries and abandoned history", async () => {
   const f = await footerSetup();
-  const { footerUsage } = await import("../../../src/footer.ts");
+  const { footerUsage } = await import("../../../src/host/widgets/footer.ts");
   try {
     const usage = { input: 7, output: 8, cacheRead: 9, cacheWrite: 10, totalTokens: 34,
       cost: { input: 0.5, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.5 } };
@@ -586,7 +586,7 @@ test("footer cumulative accounting matches actual native SDK including side tool
 });
 
 test("footer physical glyph colors CH displayed thresholds and raw native context warning thresholds", async () => {
-  const { renderFooter } = await import("../../../src/footer.ts");
+  const { renderFooter } = await import("../../../src/host/widgets/footer.ts");
   const terminal = new xterm.Terminal({ cols: 180, rows: 4, allowProposedApi: true });
   const write = async (row: string) => { terminal.reset(); await new Promise<void>(resolve => terminal.write(row, resolve)); };
   const fg = (x: number) => { const c = terminal.buffer.active.getLine(0)!.getCell(x)!; return [c.getFgColorMode(), c.getFgColor()]; };
@@ -616,7 +616,7 @@ test("footer physical glyph colors CH displayed thresholds and raw native contex
 });
 
 test("footer preserves producer ANSI isolates attributes and links and never splits whole statuses", async () => {
-  const { renderFooter } = await import("../../../src/footer.ts"); initTheme("dark");
+  const { renderFooter } = await import("../../../src/host/widgets/footer.ts"); initTheme("dark");
   const data = { usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, cacheHitHistory: [] }, auto: false, subscription: false };
   const terminal = new xterm.Terminal({ cols: 80, rows: 3, allowProposedApi: true });
   try {
@@ -661,7 +661,7 @@ test("footer missing context and unknown reports retain dots instead of invented
 
 test("footer cache history retains ten distinct model reports even at the same percentage", async () => {
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
-  const { footerUsage, renderFooter } = await import("../../../src/footer.ts");
+  const { footerUsage, renderFooter } = await import("../../../src/host/widgets/footer.ts");
   const manager = SessionManager.inMemory("/footer-history");
   const usage = { input: 900, output: 5, cacheRead: 100, cacheWrite: 0, totalTokens: 1005,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
@@ -678,7 +678,7 @@ test("footer cache history retains ten distinct model reports even at the same p
 
 test("footer history orders evicts validates and counts reported errors without mixing side usage", async () => {
   const { SessionManager } = await import("@earendil-works/pi-coding-agent");
-  const { footerUsage } = await import("../../../src/footer.ts");
+  const { footerUsage } = await import("../../../src/host/widgets/footer.ts");
   const manager = SessionManager.inMemory("/footer-history");
   const usage = (rate: number) => ({ input: 100 - rate, output: 0, cacheRead: rate, cacheWrite: 0, totalTokens: 100,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } });
@@ -701,7 +701,7 @@ test("footer history orders evicts validates and counts reported errors without 
 });
 
 test("footer fields are source flags defaulting false with retained independent native formatting", async () => {
-  const { FOOTER_FIELDS, renderFooter } = await import("../../../src/footer.ts");
+  const { FOOTER_FIELDS, renderFooter } = await import("../../../src/host/widgets/footer.ts");
   assert.deepEqual(FOOTER_FIELDS, { tokenTotals: false, cacheTotals: false, cost: false });
   const data = { usage: { input: 11e6, output: 1.5e6, cacheRead: 243e6, cacheWrite: 12, cost: 61.761,
     cacheHitRate: 95, cacheHitHistory: [95] }, auto: true, subscription: true };
@@ -715,7 +715,7 @@ test("footer fields are source flags defaulting false with retained independent 
 });
 
 test("footer cost flag retains native OAuth subscription rules without hidden auth reads", async () => {
-  const { FOOTER_FIELDS } = await import("../../../src/footer.ts");
+  const { FOOTER_FIELDS } = await import("../../../src/host/widgets/footer.ts");
   FOOTER_FIELDS.cost = true;
   let f: Awaited<ReturnType<typeof footerSetup>> | undefined;
   try {
@@ -728,7 +728,7 @@ test("footer cost flag retains native OAuth subscription rules without hidden au
 });
 
 test("footer empty cold unknown and auto-off states are distinct and fit exactly one statistics row", async () => {
-  const { footerUsage, renderFooter } = await import("../../../src/footer.ts");
+  const { footerUsage, renderFooter } = await import("../../../src/host/widgets/footer.ts");
   const empty = { usage: footerUsage([]), context: { tokens: 104000, contextWindow: 272000, percent: 38.1 }, auto: true, subscription: false };
   const text = stripVTControlCharacters(renderFooter(100, empty, [], nativeTheme)[0]!);
   assert.equal(text, "[··········] CH— • 104k/272k (38.1%)");
@@ -752,7 +752,7 @@ test("footer empty cold unknown and auto-off states are distinct and fit exactly
 });
 
 test("footer auto-off annotation unknown marks and bracket colors remain semantic in both themes", async () => {
-  const { footerUsage, renderFooter } = await import("../../../src/footer.ts");
+  const { footerUsage, renderFooter } = await import("../../../src/host/widgets/footer.ts");
   const terminal = new xterm.Terminal({ cols: 120, rows: 2, allowProposedApi: true });
   const write = async (row: string) => { terminal.reset(); await new Promise<void>(resolve => terminal.write(row, resolve)); };
   try {
@@ -881,7 +881,7 @@ test("footer deferred startup handles native reload box without stealing a later
 });
 
 test('Git diagnostics: expected absent reftable is quiet while refresh and watch rebinding remain intact', async () => {
-  const { GitBranchSource, gitDiagnostics } = await import('../../../src/git-branch.ts');
+  const { GitBranchSource, gitDiagnostics } = await import('../../../src/application/git-branch.ts');
   const before = gitDiagnostics();
   const cwd = mkdtempSync(join(tmpdir(), 'tidy-ui-git-diagnostics-')), records: { explanation: string; fields: unknown }[] = [];
   const source = new GitBranchSource(() => {}, { diagnostic: (_level, _area, explanation, fields) => records.push({ explanation, fields }) });
@@ -967,7 +967,7 @@ test('footer reinstall retains the saved name but reacquires exactly one per-vie
 });
 
 test('footer clear-saved-layouts action releases rows without reacquiring usage or title snapshots', async () => {
-  const { footerDiagnostics } = await import('../../../src/footer.ts');
+  const { footerDiagnostics } = await import('../../../src/host/widgets/footer.ts');
   const f = await footerSetup();
   try {
     f.manager.appendMessage({ role: 'user', content: 'CLEAR_LAYOUT_TITLE', timestamp: 2 });
@@ -989,7 +989,7 @@ test('footer clear-saved-layouts action releases rows without reacquiring usage 
 });
 
 test('retained footer views keep their installation journal while lifecycle logs follow the current journal', async (t) => {
-  const { SessionLogging } = await import('../../../src/session-logging.ts');
+  const { SessionLogging } = await import('../../../src/diagnostics/session-logging.ts');
   type Writer = InstanceType<typeof SessionLogging>;
   const status = SessionLogging.prototype.status, writers = new Map<string, Writer>();
   const deliveries: { session: string; area: string; message: string }[] = [];

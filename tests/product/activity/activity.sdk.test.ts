@@ -11,7 +11,7 @@ test("one execution-only spinner clock changes prefixes without rebuilding cache
   const intervals = t.mock.method(globalThis, "setTimeout"), clears = t.mock.method(globalThis, "clearTimeout");
   const first = new Tool("read", { path: "a.txt", query: "x".repeat(90) }), second = new Tool("custom", { drop: "1,2,3,4" });
   first.result = second.result = undefined; first.executionStarted = second.executionStarted = false;
-  const records: { area: string; explanation: string; fields?: import('../../../src/diagnostics.ts').DiagnosticFields }[] = [];
+  const records: { area: string; explanation: string; fields?: import('../../../src/diagnostics/diagnostics.ts').DiagnosticFields }[] = [];
   const { root, controller } = setup([first, second], { diagnostic: (_level, area, explanation, fields) => records.push({ area, explanation, fields }) });
   try {
     assert.ok(root.render(30).every((row) => !row.includes("…")));

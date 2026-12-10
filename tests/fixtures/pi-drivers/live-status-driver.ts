@@ -1,6 +1,6 @@
 import { watch } from 'node:fs';
 import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
-import { RuntimeHealth } from '../../../src/runtime-health.ts';
+import { RuntimeHealth } from '../../../src/diagnostics/runtime-health.ts';
 import { debugLoggingDiagnostics } from '../../../src/application/diagnostic-session.ts';
 import { createEventRecorder } from '../terminal/terminal-output.ts';
 import presentationDriver from './presentation-driver.ts';

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { footerUsage, renderFooter } from "../../../src/footer.ts";
+import { footerUsage, renderFooter } from "../../../src/host/widgets/footer.ts";
 
 const theme = { fg: (_role: string, text: string) => text };
 const data = { usage: footerUsage([]), auto: true, subscription: false };

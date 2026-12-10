@@ -1,7 +1,7 @@
 import { CURSOR_MARKER, sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
-import { cardGeometry, frameRows, type CardGeometry } from "./card-frame.ts";
-import type { CardTheme } from "./card-theme.ts";
+import { cardGeometry, frameRows, type CardGeometry } from "../../rendering/frame/card-frame.ts";
+import type { CardTheme } from "../../rendering/frame/card-theme.ts";
 
 // Internal row sentinels returned only during native projection, never painted.
 // Native Editor text/menu rows occupy at least one column and cannot equal these.

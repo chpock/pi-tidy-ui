@@ -5,7 +5,7 @@ import { menuRows, menuAction, menuThemeChoice, menuSnapshot, menuDetails, menuP
 import type { TidyMenuSnapshot, TidyMenuPage, TidyMenuCommandIntent } from '../../../src/application/menu-contract.ts';
 import type { SyntaxMenuSnapshot } from '../../../src/application/syntax-menu.ts';
 import { cacheMenuDetails } from '../../../src/application/cache-menu.ts';
-import { layoutMemory } from '../../../src/render-cache.ts';
+import { layoutMemory } from '../../../src/presentation/cache/render-cache.ts';
 import { cacheMenuSample } from '../../fixtures/presentation/cache/cache-menu-sample.ts';
 import { observedCacheLayouts, observedCacheActivity } from '../../fixtures/presentation/cache/cache-menu-observation.ts';
 

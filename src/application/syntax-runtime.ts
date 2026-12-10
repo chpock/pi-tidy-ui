@@ -1,4 +1,4 @@
-import { diagnose, reportRuntime } from '../diagnostics.ts';
+import { diagnose, reportRuntime } from '../diagnostics/diagnostics.ts';
 import type { PiFallbackPort } from '../highlighting/pi-fallback.ts';
 import { SyntaxClient, type SyntaxClientOptions } from './syntax-client.ts';
 import type { ThemePreference } from '../appearance/theme-preference.ts';

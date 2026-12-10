@@ -6,7 +6,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import xterm from '@xterm/headless';
 import { DataBudget } from '../../../../src/resources/data-budget.ts';
 import { compileStyleAnsi, type AnsiStyle } from '../../../../src/appearance/style-ansi.ts';
-import { terminalRows } from '../../../../src/plain-text.ts';
+import { terminalRows } from '../../../../src/rendering/text/plain-text.ts';
 
 const widthKey = Symbol.for('test.flat-paint.width');
 const hooks = globalThis as typeof globalThis & { [widthKey]?: () => void };
@@ -247,7 +247,7 @@ test('flat paint: geometry indexed borrow invalidates immediately and clears esc
 
 
 test('flat paint: prompt-free output uses the same painter and never reads command prompt styling', async () => {
-  const { terminalRows } = await import('../../../../src/plain-text.ts');
+  const { terminalRows } = await import('../../../../src/rendering/text/plain-text.ts');
   const forbidden: AnsiStyle = { get open(): string { return assert.fail('output read prompt opener'); }, get close(): string { return assert.fail('output read prompt closer'); } };
   for (const text of ['', '\tX', '界é\tend', 'abc def ghi', '\u093e\u093e\u093eX']) for (let width = 1; width <= 6; width++) {
     const budget = new DataBudget(100_000), measured = measure(text, budget)!, layout = reflow(measured, { mode: 'bash', width, prompt: false })!;

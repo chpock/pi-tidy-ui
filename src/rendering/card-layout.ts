@@ -1,4 +1,4 @@
-import { cardGeometry, frameMeasuredRow, type CardGeometry } from '../card-frame.ts';
+import { cardGeometry, frameMeasuredRow, type CardGeometry } from './frame/card-frame.ts';
 import { buildBashScene } from './bash-scene.ts';
 import { buildFileScene } from './file-scene.ts';
 import type { Cell, Entry, RegionKind, Scene, SceneConstruction } from './scene-model.ts';

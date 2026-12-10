@@ -1,4 +1,4 @@
-import { diagnose, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import { SPINNER_INTERVAL_MS } from './tool-view-presenter.ts';
 import type { ToolFieldAccessors } from './tool-producers.ts';
 

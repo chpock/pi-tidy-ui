@@ -1,6 +1,6 @@
-import type { CardTheme } from '../card-theme.ts';
+import type { CardTheme } from '../rendering/frame/card-theme.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
-import type { RenderCache } from '../render-cache.ts';
+import type { RenderCache } from './cache/render-cache.ts';
 import type { FileCardInput } from '../cards/file-model.ts';
 import type { FileDetails } from './file-details.ts';
 import type { ToolProducerPresenter } from './tool-producers.ts';

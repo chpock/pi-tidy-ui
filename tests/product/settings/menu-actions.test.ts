@@ -1,7 +1,7 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { DiagnosticSink } from '../../../src/diagnostics.ts';
+import type { DiagnosticSink } from '../../../src/diagnostics/diagnostics.ts';
 import type { ThemePreference } from '../../../src/appearance/theme-preference.ts';
 import type { ApplicationPreferences } from '../../../src/application/preferences.ts';
 import { RETIRED_SETTINGS_ACTION, type SyntaxMenuOutcome } from '../../../src/application/syntax-menu.ts';

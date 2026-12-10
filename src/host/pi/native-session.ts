@@ -4,9 +4,9 @@ import { ToolComponents, nativeTool, type ToolComponentPorts } from './tool-comp
 import { UserComponents, type UserComponentPorts } from './user-components.ts';
 import { NativeEditor, type NativeEditorOptions, type NativeTui } from './native-editor.ts';
 import type { QueuedMessage, QueuedProjection } from '../../presentation/queued-presenter.ts';
-import type { DiagnosticFields } from '../../diagnostics.ts';
-import type { EditorStatusInfo } from '../../editor-status.ts';
-import type { CardTheme } from '../../card-theme.ts';
+import type { DiagnosticFields } from '../../diagnostics/diagnostics.ts';
+import type { EditorStatusInfo } from '../widgets/editor-status.ts';
+import type { CardTheme } from '../../rendering/frame/card-theme.ts';
 
 interface SessionPorts {
   tool: Omit<ToolComponentPorts, 'fail'> & {

@@ -1,4 +1,4 @@
-import { diagnose, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import { createRequire } from 'node:module';
 import { open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager, type SessionEntry } from "@earendil-works/pi-coding-agent";
-import { footerFirstMessage } from "../../../src/footer.ts";
+import { footerFirstMessage } from "../../../src/host/widgets/footer.ts";
 
 const user = (content: string | ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[], id: string): SessionEntry => ({
   type: "message", id, parentId: null, timestamp: "2026-01-01T00:00:00.000Z", message: { role: "user", content, timestamp: 1 },

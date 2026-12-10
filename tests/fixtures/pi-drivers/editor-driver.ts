@@ -7,7 +7,7 @@ import { writeDiagnosticJson } from '../terminal/terminal-output.ts';
 import { join } from "node:path";
 import { homedir } from "node:os";
 import tidyUi from "./presentation-driver.ts";
-import { gitDiagnostics } from "../../../src/git-branch.ts";
+import { gitDiagnostics } from "../../../src/application/git-branch.ts";
 
 const originalEditorRender = CustomEditor.prototype.render;
 const identities = new WeakMap<object, number>();

@@ -1,12 +1,12 @@
-import { argumentParts, summaryName } from '../summary-args.ts';
-import type { CardTheme } from '../card-theme.ts';
-import { toolCardPaint } from '../card-theme.ts';
-import { cardGeometry, frameRows } from '../card-frame.ts';
+import { argumentParts, summaryName } from '../rendering/text/summary-args.ts';
+import type { CardTheme } from '../rendering/frame/card-theme.ts';
+import { toolCardPaint } from '../rendering/frame/card-theme.ts';
+import { cardGeometry, frameRows } from '../rendering/frame/card-frame.ts';
 import type { FileDetailView, FileDetails } from './file-details.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
-import type { LayoutKind, RenderCache } from '../render-cache.ts';
+import type { LayoutKind, RenderCache } from './cache/render-cache.ts';
 import type { ToolPresentationLayout, ToolPresentationSessions } from './tool-sessions.ts';
-import { wrapText } from '../text-wrap.ts';
+import { wrapText } from '../rendering/text/text-wrap.ts';
 import type { FileCardInput, FileLimitNotice } from '../cards/file-model.ts';
 import type { ToolProducerPresenter } from './tool-producers.ts';
 

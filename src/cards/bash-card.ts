@@ -1,6 +1,6 @@
-import { blockText } from './plain-text.ts';
-import { displayPath } from './display-path.ts';
-import type { BashService, BashServiceInput } from './rendering/card-values.ts';
+import { blockText } from '../rendering/text/plain-text.ts';
+import { displayPath } from '../rendering/text/display-path.ts';
+import type { BashService, BashServiceInput } from '../rendering/card-values.ts';
 
 /** Normalize the frame labels and freeze adapter-owned rows; no producer format is decoded here. */
 export function prepareBashService(input: BashServiceInput, directory?: string): BashService {

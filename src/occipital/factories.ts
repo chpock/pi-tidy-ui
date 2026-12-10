@@ -1,4 +1,4 @@
-import { diagnose, diagnosticError, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, diagnosticError, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import { acquireNative, type NativeRelease } from './native.ts';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';

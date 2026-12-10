@@ -1,5 +1,5 @@
 import type { TerminalColorMode } from '@earendil-works/pi-tui';
-import { diagnose, type DiagnosticFields, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, type DiagnosticFields, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import type { PreviewRegions } from '../cards/file-preparation.ts';
 import { cardSourceKey as sourceKey } from '../cards/preparation.ts';
 import type { FilePreparationFacts, PreparedFileCard } from '../cards/file-model.ts';

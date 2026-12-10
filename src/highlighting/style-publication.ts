@@ -8,7 +8,7 @@ import { CARD_ROLES, type CardRole } from '../appearance/card-roles.ts';
 import type { SemanticCaptureGroup, SemanticCaptureGroupView, SemanticCaptureView } from './storage/semantic-capture.ts';
 import { decodeSemanticStyleReply, type SemanticDescription as Description } from '../occipital/wire/semantic-protocol.ts';
 import type { CaptureSelection, ReadyDisplayUpdate } from './storage/ready-display-publication.ts';
-import { diagnosticError, reportRuntime, unexpectedDiagnostic, type DiagnosticFields, type DiagnosticLevel, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnosticError, reportRuntime, unexpectedDiagnostic, type DiagnosticFields, type DiagnosticLevel, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import { RemoteFault } from '../occipital/wire/protocol.ts';
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
 import type { DisplayExpressionReader, DisplayRangeReader, GroupDisplayBasis, GroupDisplayMember, SourceDisplayBasis } from './source-ports.ts';

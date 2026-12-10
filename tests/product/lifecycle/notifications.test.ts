@@ -1,7 +1,7 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { notify } from '../../../src/notifications.ts';
+import { notify } from '../../../src/host/notifications.ts';
 
 for (const level of ['error', 'warning', 'info'] as const) test(`notifications: ${level} keeps the body, level and native receiver`, () => {
   const messages: { message: string; level?: string }[] = [];

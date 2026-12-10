@@ -1,5 +1,5 @@
-import type { DiagnosticLevel, DiagnosticSink } from '../diagnostics.ts';
-import { reportRuntime } from '../diagnostics.ts';
+import type { DiagnosticLevel, DiagnosticSink } from '../diagnostics/diagnostics.ts';
+import { reportRuntime } from '../diagnostics/diagnostics.ts';
 import type { ConcreteStyle } from '../appearance/style-materialization.ts';
 import type { DataBudget, DataCharge, DataGrant } from '../resources/data-budget.ts';
 import { HIGHLIGHT_LIMITS } from './limits.ts';

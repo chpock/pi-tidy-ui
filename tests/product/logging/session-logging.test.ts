@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
-import { SessionLogging } from '../../../src/session-logging.ts';
+import { SessionLogging } from '../../../src/diagnostics/session-logging.ts';
 
 async function fixture(t: test.TestContext) {
   const root = await fs.mkdtemp(join(tmpdir(), 'tidy-log-run-'));

@@ -6,12 +6,12 @@ import { setImmediate as turn, setTimeout as delay } from 'node:timers/promises'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { RuntimeHealth } from '../../../../src/runtime-health.ts';
-import { reportRuntime } from '../../../../src/diagnostics.ts';
+import { RuntimeHealth } from '../../../../src/diagnostics/runtime-health.ts';
+import { reportRuntime } from '../../../../src/diagnostics/diagnostics.ts';
 import { SyntaxClient } from '../../../../src/application/syntax-client.ts';
 import { SyntaxRuntime } from '../../../../src/application/syntax-runtime.ts';
 import { ApplicationPreferences } from '../../../../src/application/preferences.ts';
-import { ExtensionSettings, SETTINGS_FILE_MAX_BYTES, type SettingsLoadResult, type SettingsSaveResult } from '../../../../src/settings.ts';
+import { ExtensionSettings, SETTINGS_FILE_MAX_BYTES, type SettingsLoadResult, type SettingsSaveResult } from '../../../../src/application/settings.ts';
 import type { ThemePreference, ThemeVariant } from '../../../../src/appearance/theme-preference.ts';
 import { type ProviderTransport } from '../../../../src/occipital/provider.ts';
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';

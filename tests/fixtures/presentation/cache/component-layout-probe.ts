@@ -6,7 +6,7 @@ import { ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
 import { renderLayoutFrame } from "../../../../node_modules/@earendil-works/pi-tui/dist/layout.js";
 import { initTheme, theme } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { installTidyUi } from "../../../../src/index.ts";
-import { RenderCache } from "../../../../src/render-cache.ts";
+import { RenderCache } from "../../../../src/presentation/cache/render-cache.ts";
 
 initTheme("dark", false);
 assert.equal(typeof globalThis.gc, "function", "run with --expose-gc");

@@ -1,7 +1,7 @@
 import '../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { wrapText, wrapUnits, WrapFlag } from '../../../src/text-wrap.ts';
+import { wrapText, wrapUnits, WrapFlag } from '../../../src/rendering/text/text-wrap.ts';
 
 test('shared wrapping: fitting fragments move whole, oversized fragments fill the current row', () => {
   assert.deepEqual(wrapText('← Edited abcdefghijklmnop', 19), ['← Edited', 'abcdefghijklmnop']);

@@ -7,7 +7,7 @@ import { PiTerminal, artifacts, plain, lines, toolLines, assertFits, deferredNat
 import { replayBlockStart, compareEditReplayColors } from '../../../fixtures/presentation/edit-replay-comparator.mjs';
 import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
 import { Terminal, compactContent, persisted, referenceCell, sgrAt } from '../../../fixtures/presentation/main-cli-support.mjs';
-import { cardGeometry } from '../../../../src/card-frame.ts';
+import { cardGeometry } from '../../../../src/rendering/frame/card-frame.ts';
 import { compileStyleAnsi } from '../../../../src/appearance/style-ansi.ts';
 
 const rgb = value => [value >>> 16, value >>> 8 & 255, value & 255];

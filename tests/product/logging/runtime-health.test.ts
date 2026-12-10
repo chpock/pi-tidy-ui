@@ -2,8 +2,8 @@ import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
-import { RuntimeHealth } from '../../../src/runtime-health.ts';
-import { diagnose, reportRuntime, unexpectedDiagnostic } from '../../../src/diagnostics.ts';
+import { RuntimeHealth } from '../../../src/diagnostics/runtime-health.ts';
+import { diagnose, reportRuntime, unexpectedDiagnostic } from '../../../src/diagnostics/diagnostics.ts';
 
 function fixture() {
   const notifications: string[] = [], records: string[] = [];

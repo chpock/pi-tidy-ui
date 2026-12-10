@@ -2,7 +2,7 @@ import "../../fixtures/test-guard.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseColor, TuiAltScreen, TuiMainScreen, type Terminal } from "@earendil-works/pi-tui";
-import type { CardTheme } from "../../../src/card-theme.ts";
+import type { CardTheme } from "../../../src/rendering/frame/card-theme.ts";
 import { setAppearance } from "../../helpers/menu-driver.ts";
 import { Container, Root, Text, Tool, bashTool, color, extensionHarness, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../fixtures/contracts/sdk-contract-support.ts";
 

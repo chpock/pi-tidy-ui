@@ -1,8 +1,8 @@
-import { diagnose, diagnosticError, reportRuntime, type DiagnosticSink } from './diagnostics.ts';
+import { diagnose, diagnosticError, reportRuntime, type DiagnosticSink } from '../../diagnostics/diagnostics.ts';
 import { readFileSync, writeSync } from "node:fs";
 import { colorToHex, mixColors, parseColor, rgbColor, type TerminalColors as ReportedColors } from "@earendil-works/pi-tui";
 import type { ThemeBg, ThemeColor } from "@earendil-works/pi-coding-agent";
-import type { CardTheme } from "./card-theme.ts";
+import type { CardTheme } from "../../rendering/frame/card-theme.ts";
 
 export interface DefaultColors { foreground?: string; background?: string }
 const defaultsKey = Symbol.for('pi-tidy-ui.terminal-defaults');

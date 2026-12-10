@@ -1,10 +1,10 @@
 # Editor and below-input presentation
 
-The native editor remains the editing engine. Toolview projects its rendered rows and adds a separately owned metadata widget; it does not transfer the draft into another editor. [Host integration](host-integration.md) owns attachment, descriptors and lifecycle; [frame geometry](card-frame-spec.md) supplies the common dimensions. `src/host/pi/native-editor.ts` jointly owns native editor geometry/placement and guarded status/upper-widget observations, invoked by `NativeSession`'s single Container/Spacer dispatcher. The pure `editor-card.ts` and `editor-status.ts` functions do not own hooks or native components.
+The native editor remains the editing engine. Toolview projects its rendered rows and adds a separately owned metadata widget; it does not transfer the draft into another editor. [Host integration](host-integration.md) owns attachment, descriptors and lifecycle; [frame geometry](card-frame-spec.md) supplies the common dimensions. `src/host/pi/native-editor.ts` jointly owns native editor geometry/placement and guarded status/upper-widget observations, invoked by `NativeSession`'s single Container/Spacer dispatcher. The editor card and status functions in `src/host/widgets/` do not own hooks or native components.
 
 ## Projection execution
 
-`renderEditorCard` in `src/editor-card.ts` receives a callback into the **existing** native editor, not the draft string. Its execution is:
+`renderEditorCard` in `src/host/widgets/editor-card.ts` receives a callback into the **existing** native editor, not the draft string. Its execution is:
 
 1. Compute exterior margins and the content width from actual width/native Editor padding. Invalid or impossible geometry delegates before requesting an oversized native layout.
 2. Request a paired native width: content width plus twice nonzero native padding, or one native cursor-reservation column when padding is zero. Native wrapping/navigation therefore use the intended content width.
@@ -16,7 +16,7 @@ The native editor remains the editing engine. Toolview projects its rendered row
 
 For width **100** and padding **1**, content width is **95**, native render width **97**, and slice budget **96**. That extra cell is the existing internal right padding, not either exterior margin. The native editor still owns the draft, paste maps, cursor and undo history; the projection owns only the current geometric result. Replacing the editor and copying text could not preserve that full native state.
 
-`editor-status.ts` then fits plain metadata/directory graphemes to the last valid geometry before coloring them. Its allocation and staged shortening rules below are independent of Git I/O, native activity and footer accounting. Width changes start from original values rather than shortening a previous shortened result.
+`src/host/widgets/editor-status.ts` then fits plain metadata/directory graphemes to the last valid geometry before coloring them. Its allocation and staged shortening rules below are independent of Git I/O, native activity and footer accounting. Width changes start from original values rather than shortening a previous shortened result.
 
 ## Main input editor
 

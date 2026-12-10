@@ -1,6 +1,6 @@
-import { diagnose, diagnosticError, reportRuntime, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, diagnosticError, reportRuntime, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import { copyThemePreference, sameThemePreference, type ThemePreference } from '../appearance/theme-preference.ts';
-import { themePatch, type ExtensionSettings, type LocalPreferences, type SettingsLoadResult, type Switches } from '../settings.ts';
+import { themePatch, type ExtensionSettings, type LocalPreferences, type SettingsLoadResult, type Switches } from './settings.ts';
 import { RETIRED_SETTINGS_ACTION as retired, type SyntaxMenuOutcome } from './syntax-menu.ts';
 
 export type PreferenceStore = Pick<ExtensionSettings, 'load' | 'update'> & Partial<Pick<ExtensionSettings, 'watch'>>;

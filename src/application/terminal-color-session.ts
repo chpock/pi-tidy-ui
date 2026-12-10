@@ -1,9 +1,9 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { diagnose, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import { terminalAppearanceTracking } from '../host/pi/native-bindings.ts';
-import { notify } from '../notifications.ts';
-import { TerminalColors, processTerminalDefaults, type ColorTheme, type DefaultColors } from '../terminal-colors.ts';
-import { bindTerminalLifecycle, type TerminalLifecycle } from '../terminal-lifecycle.ts';
+import { notify } from '../host/notifications.ts';
+import { TerminalColors, processTerminalDefaults, type ColorTheme, type DefaultColors } from '../host/terminal/terminal-colors.ts';
+import { bindTerminalLifecycle, type TerminalLifecycle } from '../host/terminal/terminal-lifecycle.ts';
 
 interface TerminalColorFacts {
   context(): ExtensionContext | undefined;

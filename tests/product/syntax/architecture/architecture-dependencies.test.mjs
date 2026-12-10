@@ -22,7 +22,7 @@ const publicationTypeDependencies = new Set([
 const publicationRuntimeDependencies = new Set([
   ...sourceDecisionModules, 'src/highlighting/controller-styles.ts', 'src/highlighting/card-publication.ts',
   'src/highlighting/style-preparation.ts', 'src/appearance/card-roles.ts', 'src/occipital/wire/semantic-protocol.ts',
-  'src/diagnostics.ts', 'src/occipital/wire/protocol.ts', 'src/occipital/limits.ts',
+  'src/diagnostics/diagnostics.ts', 'src/occipital/wire/protocol.ts', 'src/occipital/limits.ts',
   'src/highlighting/limits.ts', 'src/highlighting/controller-limits.ts',
 ]);
 const highlightingModules = [
@@ -48,24 +48,40 @@ const highlightingModules = [
   'src/highlighting/storage/ready-presentation.ts',
   'src/highlighting/storage/ready-display-publication.ts',
 ];
+const cardLabels = new Set(['src/cards/bash-card.ts', 'src/cards/file-card.ts']);
 const cardModules = ['src/cards/file-model.ts', 'src/cards/file-sources.ts', 'src/cards/file-display.ts', 'src/cards/display-input.ts',
   'src/cards/file-preview-mode.ts', 'src/cards/file-input.ts', 'src/cards/shebang-language.ts',
-  'src/cards/preparation.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts'];
+  'src/cards/preparation.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts', ...cardLabels];
+const frameThemePath = 'src/rendering/frame/card-theme.ts';
+const frameThemeTypes = new Map([
+  ['@earendil-works/pi-coding-agent', { types: ['ThemeBg', 'ThemeColor', 'ThemeStyle', 'ThemeToken'] }],
+  ['@earendil-works/pi-tui', { types: ['Color'] }],
+  ['src/rendering/frame/card-frame.ts', { types: ['CardPaint'] }],
+]);
+const displayRenderingModules = new Set([
+  'src/rendering/frame/card-frame.ts', frameThemePath,
+  'src/rendering/text/display-path.ts', 'src/rendering/text/plain-text.ts', 'src/rendering/text/summary-args.ts', 'src/rendering/text/text-wrap.ts',
+  'src/rendering/messages/queued-card.ts', 'src/rendering/messages/user-card.ts', 'src/rendering/messages/user-reminders.ts',
+]);
+const renderCachePath = 'src/presentation/cache/render-cache.ts';
+const cacheOwnerPath = 'src/presentation/cache/cache-owner.ts';
 const renderingModules = ['src/rendering/card-values.ts', 'src/rendering/card-styles.ts',
   'src/rendering/measured-rows.ts', 'src/rendering/flat-paint.ts', 'src/rendering/card-layout.ts',
   'src/rendering/scene-model.ts', 'src/rendering/bash-scene.ts', 'src/rendering/file-scene.ts', 'src/rendering/file-geometry.ts'];
 const presentationModules = [
-  'src/presentation/cache-owner.ts', 'src/presentation/card-preparation.ts', 'src/presentation/file-details.ts', 'src/presentation/tool-call-state.ts',
+  cacheOwnerPath, renderCachePath, 'src/presentation/card-preparation.ts', 'src/presentation/file-details.ts', 'src/presentation/tool-call-state.ts',
   'src/presentation/file-detail-presenter.ts', 'src/presentation/prepared-layout-presenter.ts',
   'src/presentation/queued-presenter.ts', 'src/presentation/routing/tool-intents.ts', 'src/presentation/routing/tool-policy.ts',
   'src/presentation/tool-producers.ts', 'src/presentation/routing/tool-routing-presenter.ts', 'src/presentation/tool-sessions.ts', 'src/presentation/tool-summary-presenter.ts',
   'src/presentation/tool-preparation.ts', 'src/presentation/tool-view-presenter.ts',
   'src/presentation/user-presenter.ts', 'src/presentation/spinner.ts',
 ];
+const applicationServiceModules = new Set(['src/application/settings.ts', 'src/application/git-branch.ts']);
 const governedModules = new Set([
   ...presentationModules,
   ...cardModules,
   ...renderingModules,
+  ...displayRenderingModules,
   'src/appearance/card-roles.ts',
   'src/appearance/semantic-regions.ts',
   'src/appearance/terminal-ink.ts',
@@ -76,6 +92,7 @@ const governedModules = new Set([
   'src/resources/data-budget.ts',
   ...highlightingModules,
   ...applicationModules,
+  ...applicationServiceModules,
 ]);
 const pureModules = new Set([
   ...sourceDecisionModules,
@@ -102,11 +119,11 @@ const piTuiDisplayBindings = new Set([
 ]);
 const genericStyleTypesPath = 'src/occipital/wire/style-types.ts';
 const presentationAndPayloadFiles = new Set([
-  'src/bash-card.ts', 'src/card-frame.ts', 'src/card-theme.ts',
-  'src/display-path.ts', 'src/editor-card.ts', 'src/editor-status.ts', 'src/file-card.ts',
-  'src/footer.ts', 'src/index.ts', 'src/notifications.ts',
-  'src/plain-text.ts', 'src/queued-card.ts', 'src/render-cache.ts', 'src/summary-args.ts',
-  'src/tidy-menu.ts', 'src/user-card.ts',
+  'src/cards/bash-card.ts', 'src/rendering/frame/card-frame.ts', 'src/rendering/frame/card-theme.ts',
+  'src/rendering/text/display-path.ts', 'src/host/widgets/editor-card.ts', 'src/host/widgets/editor-status.ts', 'src/cards/file-card.ts',
+  'src/host/widgets/footer.ts', 'src/index.ts', 'src/host/notifications.ts',
+  'src/rendering/text/plain-text.ts', 'src/rendering/messages/queued-card.ts', 'src/presentation/cache/render-cache.ts', 'src/rendering/text/summary-args.ts',
+  'src/menu/tidy-menu.ts', 'src/rendering/messages/user-card.ts',
 ]);
 
 
@@ -121,6 +138,7 @@ function collectProductionEdges(files) {
     const source = parseSource(path);
     assertPublicationModule(path, source);
     if (path === 'src/syntax/card-read.ts') assertNamedCapabilityImports(path, source, paidReadTypes, 'paid card reader');
+    if (path === frameThemePath) assertFrameThemeImports(source);
     if (isPresentationModule(path)) {
       for (const reference of moduleReferences(source)) assertPresentationReference(path, reference);
       assertPresentationImports(path, source);
@@ -156,7 +174,7 @@ function assertNativeDependency(edge) {
     || target.startsWith('src/syntax/') || target.startsWith('src/appearance/')
     || target.startsWith('src/themes/') || target.startsWith('src/tool-adapters/')
     || target.startsWith('src/cards/') || target.startsWith('src/rendering/') || isPresentationModule(target)
-    || target === 'src/settings.ts' || presentationAndPayloadFiles.has(target)) {
+    || target === 'src/application/settings.ts' || presentationAndPayloadFiles.has(target)) {
     throw new Error(`native module imports application, highlighting or presentation ownership: ${edgeKey(edge)}`);
   }
 }
@@ -176,7 +194,7 @@ function assertHighlightingDependency(edge) {
   const target = edge.target;
   if (target.startsWith('src/application/') || target.startsWith('src/syntax/') || target.startsWith('src/themes/')
     || target.startsWith('src/tool-adapters/') || target.startsWith('src/cards/') || target.startsWith('src/rendering/')
-    || isPresentationModule(target) || target === 'src/settings.ts' || presentationAndPayloadFiles.has(target)) {
+    || isPresentationModule(target) || target === 'src/application/settings.ts' || presentationAndPayloadFiles.has(target)) {
     throw new Error(`highlighting module imports application or presentation ownership: ${edgeKey(edge)}`);
   }
 }
@@ -242,8 +260,12 @@ function assertStorageDependency(edge) {
 
 function assertCardDependency(edge) {
   if (!edge.source.startsWith('src/cards/')) return;
-  const allowed = ['src/cards/', 'src/rendering/', 'src/resources/'].some(prefix => edge.target.startsWith(prefix))
-    || edge.target === 'src/highlighting/source-ports.ts';
+  const labelText = edge.source === 'src/cards/bash-card.ts'
+    && ['src/rendering/text/display-path.ts', 'src/rendering/text/plain-text.ts'].includes(edge.target)
+    || edge.source === 'src/cards/file-card.ts' && edge.target === 'src/rendering/text/display-path.ts';
+  const allowed = edge.target.startsWith('src/cards/') && !cardLabels.has(edge.target)
+    || isSceneRenderingModule(edge.target) || edge.target.startsWith('src/resources/')
+    || edge.target === 'src/highlighting/source-ports.ts' || labelText;
   if (!allowed) throw new Error(`card preparation imports outside its lower-level capabilities: ${edgeKey(edge)}`);
 }
 
@@ -254,23 +276,32 @@ function assertCardReference(path, reference) {
   }
 }
 
-function isRenderingModule(path) {
-  return path.startsWith('src/rendering/');
+function isSceneRenderingModule(path) {
+  return path.startsWith('src/rendering/') && !displayRenderingModules.has(path);
 }
 
 function assertRenderingDependency(edge) {
-  if (!isRenderingModule(edge.source)) return;
+  if (!isSceneRenderingModule(edge.source)) return;
   const models = ['src/appearance/card-roles.ts', 'src/appearance/style-materialization.ts', 'src/appearance/style-ansi.ts'];
-  const geometryPrimitive = edge.source === 'src/rendering/card-layout.ts' && edge.target === 'src/card-frame.ts'
-    || edge.source === 'src/rendering/scene-model.ts' && edge.target === 'src/card-frame.ts' && edge.kind === 'type-only'
-    || edge.source === 'src/rendering/measured-rows.ts' && edge.target === 'src/text-wrap.ts';
-  const allowed = edge.target.startsWith('src/rendering/') || edge.target.startsWith('src/resources/')
+  const geometryPrimitive = edge.source === 'src/rendering/card-layout.ts' && edge.target === 'src/rendering/frame/card-frame.ts'
+    || edge.source === 'src/rendering/scene-model.ts' && edge.target === 'src/rendering/frame/card-frame.ts' && edge.kind === 'type-only'
+    || edge.source === 'src/rendering/measured-rows.ts' && edge.target === 'src/rendering/text/text-wrap.ts';
+  const allowed = isSceneRenderingModule(edge.target) || edge.target.startsWith('src/resources/')
     || models.includes(edge.target) || geometryPrimitive;
   if (!allowed) throw new Error(`rendering imports card, source-work or host ownership: ${edgeKey(edge)}`);
 }
 
+function assertFrameThemeImports(source) {
+  assertNamedCapabilityImports(frameThemePath, source, frameThemeTypes, 'shared frame theme');
+  for (const statement of source.statements) {
+    if (!ts.isImportDeclaration(statement)) continue;
+    assert.ok(statement.importClause?.isTypeOnly, 'shared frame theme requires whole-declaration type imports');
+  }
+}
+
 function assertRenderingReference(path, reference) {
-  if (!isRenderingModule(path)) return;
+  if (!path.startsWith('src/rendering/')) return;
+  if (path === frameThemePath && reference.kind === 'type-only' && reference.specifier === '@earendil-works/pi-coding-agent') return;
   if (reference.specifier === '@earendil-works/pi-coding-agent'
     || reference.specifier.startsWith('@earendil-works/pi-coding-agent/')) {
     throw new Error(`rendering imports the Pi host SDK: ${path} -> ${reference.specifier} [${reference.kind}]`);
@@ -413,7 +444,7 @@ function assertApplicationHostImports(path, source) {
 function assertEntryPresentationOwnership(path, source) {
   if (path !== entryPath) return;
   const implementations = new Set([
-    'src/render-cache.ts', 'src/rendering/card-layout.ts', 'src/user-card.ts', 'src/queued-card.ts',
+    'src/presentation/cache/render-cache.ts', 'src/rendering/card-layout.ts', 'src/rendering/messages/user-card.ts', 'src/rendering/messages/queued-card.ts',
   ]);
   for (const reference of moduleReferences(source)) {
     if (reference.kind === 'type-only' || !reference.specifier.startsWith('.')) continue;
@@ -462,29 +493,29 @@ function assertEntryMeasuredRowsCapability(path, source) {
 
 function assertPresentationDependency(edge) {
   if (!isPresentationModule(edge.source)) return;
-  const cacheKernel = edge.target === 'src/render-cache.ts' &&
-    (edge.source === 'src/presentation/cache-owner.ts' || edge.kind === 'type-only' &&
+  const cacheKernel = edge.target === renderCachePath &&
+    (edge.source === cacheOwnerPath || edge.kind === 'type-only' &&
       ['src/presentation/tool-sessions.ts', 'src/presentation/user-presenter.ts', 'src/presentation/queued-presenter.ts',
         'src/presentation/file-detail-presenter.ts', 'src/presentation/prepared-layout-presenter.ts',
         'src/presentation/tool-summary-presenter.ts'].includes(edge.source));
-  const productRowBuilder = edge.source === 'src/presentation/user-presenter.ts' && edge.target === 'src/user-card.ts'
-    || edge.source === 'src/presentation/queued-presenter.ts' && edge.target === 'src/queued-card.ts';
+  const productRowBuilder = edge.source === 'src/presentation/user-presenter.ts' && edge.target === 'src/rendering/messages/user-card.ts'
+    || edge.source === 'src/presentation/queued-presenter.ts' && edge.target === 'src/rendering/messages/queued-card.ts';
   const displayThemeType = ['src/presentation/user-presenter.ts', 'src/presentation/queued-presenter.ts',
     'src/presentation/tool-summary-presenter.ts', 'src/presentation/file-detail-presenter.ts',
     'src/presentation/tool-view-presenter.ts'].includes(edge.source)
-    && edge.target === 'src/card-theme.ts' && edge.kind === 'type-only';
+    && edge.target === 'src/rendering/frame/card-theme.ts' && edge.kind === 'type-only';
   const summaryPresentationDependencies = edge.source === 'src/presentation/tool-summary-presenter.ts'
-    && ['src/summary-args.ts', 'src/text-wrap.ts'].includes(edge.target);
+    && ['src/rendering/text/summary-args.ts', 'src/rendering/text/text-wrap.ts'].includes(edge.target);
   const summaryFramePresentation = edge.source === 'src/presentation/tool-summary-presenter.ts'
-    && ['src/card-frame.ts', 'src/card-theme.ts'].includes(edge.target)
-    || edge.source === 'src/presentation/tool-view-presenter.ts' && edge.target === 'src/card-frame.ts';
+    && ['src/rendering/frame/card-frame.ts', 'src/rendering/frame/card-theme.ts'].includes(edge.target)
+    || edge.source === 'src/presentation/tool-view-presenter.ts' && edge.target === 'src/rendering/frame/card-frame.ts';
   const diagnosticSink = ['src/presentation/user-presenter.ts', 'src/presentation/queued-presenter.ts', 'src/presentation/spinner.ts'].includes(edge.source)
-    && edge.target === 'src/diagnostics.ts';
+    && edge.target === 'src/diagnostics/diagnostics.ts';
   const producerInterpretation = edge.source === 'src/presentation/tool-producers.ts'
     && ['src/tool-adapters/registry.ts', 'src/tool-adapters/contracts.ts'].includes(edge.target);
   const presentationAdapterContracts = ['src/presentation/tool-call-state.ts', 'src/presentation/routing/tool-policy.ts', 'src/presentation/tool-sessions.ts'].includes(edge.source)
     && edge.target === 'src/tool-adapters/contracts.ts' && edge.kind === 'type-only';
-  const allowed = isPresentationModule(edge.target) || edge.target.startsWith('src/rendering/')
+  const allowed = isPresentationModule(edge.target) && edge.target !== renderCachePath || isSceneRenderingModule(edge.target)
     || edge.target.startsWith('src/resources/') || edge.target.startsWith('src/appearance/')
     || presentationCardModules.has(edge.target) || cacheKernel || productRowBuilder || displayThemeType || diagnosticSink
     || producerInterpretation || presentationAdapterContracts || summaryPresentationDependencies || summaryFramePresentation
@@ -496,17 +527,18 @@ function assertPresentationDependency(edge) {
 const piHostShapeDependencies = new Set([
   'src/presentation/tool-view-presenter.ts', 'src/presentation/tool-producers.ts',
   'src/presentation/user-presenter.ts', 'src/presentation/queued-presenter.ts',
-  'src/card-theme.ts', 'src/diagnostics.ts', 'src/syntax/work.ts',
+  'src/rendering/frame/card-theme.ts', 'src/diagnostics/diagnostics.ts', 'src/syntax/work.ts',
 ]);
 
 function assertPiHostDependency(edge) {
+  const applicationBinding = edge.source.startsWith('src/application/') && !applicationServiceModules.has(edge.source);
   if (edge.target.startsWith('src/host/pi/') && !edge.source.startsWith('src/host/pi/')
-    && edge.source !== entryPath && !edge.source.startsWith('src/application/')) {
+    && edge.source !== entryPath && !applicationBinding) {
     throw new Error(`lower layer back-imports native host ownership: ${edgeKey(edge)}`);
   }
   if (!edge.source.startsWith('src/host/pi/')) return;
-  const allowed = edge.target.startsWith('src/host/pi/') || edge.target === 'src/editor-card.ts'
-    || edge.target === 'src/editor-status.ts' || edge.kind === 'type-only' && piHostShapeDependencies.has(edge.target);
+  const allowed = edge.target.startsWith('src/host/pi/') || edge.target === 'src/host/widgets/editor-card.ts'
+    || edge.target === 'src/host/widgets/editor-status.ts' || edge.kind === 'type-only' && piHostShapeDependencies.has(edge.target);
   if (!allowed) throw new Error(`native host binding imports application or presentation implementation: ${edgeKey(edge)}`);
 }
 
@@ -519,7 +551,7 @@ const paidReadTypes = new Map([
 ]);
 const cardLeaves = new Map([
   ['src/syntax/card-display.ts', {
-    values: new Set(['src/file-card.ts', 'src/card-frame.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts',
+    values: new Set(['src/cards/file-card.ts', 'src/rendering/frame/card-frame.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts',
       'src/cards/file-display.ts', 'src/rendering/measured-rows.ts', 'src/highlighting/limits.ts', 'src/syntax/card-coverage.ts']),
     types: new Set(['src/cards/file-model.ts', 'src/cards/preparation.ts', 'src/cards/display-input.ts', 'src/rendering/card-values.ts', 'src/resources/data-budget.ts']),
   }],
@@ -610,7 +642,7 @@ function assertMigratedContracts() {
   const preference = declarationExportNames(parseSource('src/appearance/theme-preference.ts'));
   const styles = declarationExportNames(parseSource(genericStyleTypesPath));
   const codec = declarationExportNames(parseSource('src/occipital/wire/semantic-codec.ts'));
-  const settings = declarationExportNames(parseSource('src/settings.ts'));
+  const settings = declarationExportNames(parseSource('src/application/settings.ts'));
   const sourceExecution = declarationExportNames(parseSource('src/highlighting/source-execution.ts'));
   const budget = declarationExportNames(parseSource('src/resources/data-budget.ts'));
 
@@ -627,7 +659,7 @@ function assertMigratedContracts() {
   assert.ok(!codecReexports.includes('*') && !codecReexports.some(name => movedRoleNames.has(name) || movedStyleTypeNames.has(name)),
     'semantic-codec.ts must not forward the moved role or style types');
   for (const name of movedPreferenceNames) assert.ok(!settings.has(name), `settings.ts must not forward or own moved ${name}`);
-  const settingsReexports = reexportedSourceNames('src/settings.ts', 'src/appearance/theme-preference.ts');
+  const settingsReexports = reexportedSourceNames('src/application/settings.ts', 'src/appearance/theme-preference.ts');
   assert.ok(!settingsReexports.has('*') && ![...settingsReexports].some(name => movedPreferenceNames.has(name)),
     'settings.ts must not forward the pure preference model');
   assert.ok(codec.has('ContextBounds'), 'ContextBounds remains with the context decoder API');
@@ -680,8 +712,8 @@ test('extension entry composes presenters without owning latest layouts or const
 
 test('entry presentation ownership guard resolves aliases, mixed imports and runtime load routes', () => {
   assert.doesNotThrow(() => assertEntryPresentationOwnership(entryPath,
-    parseSource(entryPath, "import type { CacheStats } from './render-cache.ts';")));
-  for (const specifier of ['./render-cache.ts', './rendering/card-layout.ts', './user-card.ts', './queued-card.ts']) {
+    parseSource(entryPath, "import type { CacheStats } from './presentation/cache/render-cache.ts';")));
+  for (const specifier of ['./presentation/cache/render-cache.ts', './rendering/card-layout.ts', './rendering/messages/user-card.ts', './rendering/messages/queued-card.ts']) {
     const forbidden = [
       `import { implementation as alias } from '${specifier}';`,
       `import { type Model, implementation } from '${specifier}';`,
@@ -736,11 +768,11 @@ test('presentation dependencies stay within display capabilities and do not flow
   ];
   for (const [target, kind] of allowed) assert.doesNotThrow(() => assertPresentationDependency({ source: presentation, target, kind }));
   const preparedLayout = 'src/presentation/prepared-layout-presenter.ts';
-  assert.doesNotThrow(() => assertPresentationDependency({ source: preparedLayout, target: 'src/render-cache.ts', kind: 'type-only' }));
-  assert.throws(() => assertPresentationDependency({ source: preparedLayout, target: 'src/render-cache.ts', kind: 'value' }));
+  assert.doesNotThrow(() => assertPresentationDependency({ source: preparedLayout, target: 'src/presentation/cache/render-cache.ts', kind: 'type-only' }));
+  assert.throws(() => assertPresentationDependency({ source: preparedLayout, target: 'src/presentation/cache/render-cache.ts', kind: 'value' }));
   const summaryPresenter = 'src/presentation/tool-summary-presenter.ts';
-  assert.doesNotThrow(() => assertPresentationDependency({ source: summaryPresenter, target: 'src/render-cache.ts', kind: 'type-only' }));
-  assert.throws(() => assertPresentationDependency({ source: summaryPresenter, target: 'src/render-cache.ts', kind: 'value' }));
+  assert.doesNotThrow(() => assertPresentationDependency({ source: summaryPresenter, target: 'src/presentation/cache/render-cache.ts', kind: 'type-only' }));
+  assert.throws(() => assertPresentationDependency({ source: summaryPresenter, target: 'src/presentation/cache/render-cache.ts', kind: 'value' }));
   const sessions = 'src/presentation/tool-sessions.ts';
   assert.doesNotThrow(() => assertPresentationDependency({ source: sessions, target: 'src/tool-adapters/contracts.ts', kind: 'type-only' }));
   assert.throws(() => assertPresentationDependency({ source: sessions, target: 'src/tool-adapters/contracts.ts', kind: 'value' }));
@@ -764,6 +796,8 @@ test('presentation dependencies stay within display capabilities and do not flow
   assert.doesNotThrow(() => assertPresentationImports(presentation, importTypeMode));
 
   const forbiddenRoutes = [
+    "import { renderUserCard } from '../rendering/messages/user-card.ts';",
+    "import { toolCardPaint } from '../rendering/frame/card-theme.ts';",
     "import type { SyntaxRuntime as Runtime } from '../application/syntax-runtime.ts';",
     "import * as provider from '../occipital/provider.ts';",
     "type Limits = import('../highlighting/limits.ts').Limits;",
@@ -817,8 +851,8 @@ test('presentation follows literal require edges rather than hiding higher-level
 
 test('logical file models belong to cards without legacy type forwarding or host SDK imports', () => {
   const path = 'src/cards/file-model.ts', model = declarationExportNames(parseSource(path));
-  const legacy = declarationExportNames(parseSource('src/file-card.ts'));
-  const forwarded = reexportedSourceNames('src/file-card.ts', path);
+  const legacy = declarationExportNames(parseSource('src/cards/file-card.ts'));
+  const forwarded = reexportedSourceNames('src/cards/file-card.ts', path);
   for (const name of ['FileCardInput', 'FileSource', 'PreparedFileCard']) {
     assert.ok(model.has(name), `cards owns logical file ${name}`);
     assert.ok(!legacy.has(name) && !forwarded.has(name) && !forwarded.has('*'), `file-card must not forward logical ${name}`);
@@ -900,11 +934,11 @@ test('dependency parser and architecture rules reject synthetic boundary violati
     { specifier: './dynamic-template.ts', kind: 'value', syntax: 'dynamic-import' },
   ]);
 
-  const aliasedSettings = parseSource('src/settings.ts', `
+  const aliasedSettings = parseSource('src/application/settings.ts', `
     export type { LocalChoice as PublicChoice };
-    import type { ThemePreference as LocalChoice } from './appearance/theme-preference.ts';
+    import type { ThemePreference as LocalChoice } from '../appearance/theme-preference.ts';
   `);
-  assert.deepEqual([...reexportedSourceNames('src/settings.ts', 'src/appearance/theme-preference.ts', aliasedSettings)], ['ThemePreference']);
+  assert.deepEqual([...reexportedSourceNames('src/application/settings.ts', 'src/appearance/theme-preference.ts', aliasedSettings)], ['ThemePreference']);
   const aliasedCodec = parseSource('src/occipital/wire/semantic-codec.ts', `
     import type { StyleExpression as LocalExpression } from './style-types.ts';
     export type { LocalExpression as PublicExpression };
@@ -948,7 +982,7 @@ test('dependency parser and architecture rules reject synthetic boundary violati
 
   for (const target of ['src/application/syntax-client.ts', 'src/highlighting/source-execution.ts',
     'src/syntax/cards.ts', 'src/appearance/card-roles.ts', 'src/themes/catalog.ts',
-    'src/settings.ts', 'src/notifications.ts']) {
+    'src/application/settings.ts', 'src/host/notifications.ts']) {
     for (const kind of ['type-only', 'value']) assert.throws(() => assertNativeDependency({
       source: 'src/occipital/new-native.ts', target, kind,
     }), /native module imports application, highlighting or presentation ownership/);
@@ -1019,7 +1053,7 @@ test('chronological registry rejects domain ownership through type and value dep
 test('card preparation uses narrow lower-level capabilities, never application or host ownership', () => {
   for (const kind of ['type-only', 'value', 'mixed']) {
     for (const target of ['src/application/syntax-client.ts', 'src/host/pi/tool.ts', 'src/presentation/tool.ts',
-      'src/settings.ts', 'src/highlighting/source-execution.ts']) {
+      'src/application/settings.ts', 'src/highlighting/source-execution.ts']) {
       assert.throws(() => assertEdgePolicy({ source: 'src/cards/new-owner.ts', target, kind }), /card preparation imports/);
     }
     for (const target of ['src/cards/file-model.ts', 'src/cards/file-sources.ts', 'src/rendering/prepared-card.ts']) {
@@ -1078,10 +1112,10 @@ test('rendering accepts concrete style and numeric data, never preparation or so
         'src/syntax/work.ts', 'src/highlighting/source-ports.ts', 'src/highlighting/source-execution.ts',
         'src/highlighting/storage/semantic-retention.ts', 'src/occipital/wire/style-types.ts', 'src/occipital/provider.ts',
         'src/tool-adapters/contracts.ts', 'src/application/syntax-client.ts', 'src/host/pi/tool.ts',
-        'src/presentation/tool.ts', 'src/themes/selection.ts', 'src/appearance/theme-preference.ts', 'src/text-wrap.ts', 'src/unclassified-owner.ts', ...presentationAndPayloadFiles]) {
-        if (source === 'src/rendering/card-layout.ts' && target === 'src/card-frame.ts'
-          || source === 'src/rendering/scene-model.ts' && target === 'src/card-frame.ts' && kind === 'type-only'
-          || source === 'src/rendering/measured-rows.ts' && target === 'src/text-wrap.ts') continue;
+        'src/presentation/tool.ts', 'src/themes/selection.ts', 'src/appearance/theme-preference.ts', 'src/rendering/text/text-wrap.ts', 'src/unclassified-owner.ts', ...presentationAndPayloadFiles]) {
+        if (source === 'src/rendering/card-layout.ts' && target === 'src/rendering/frame/card-frame.ts'
+          || source === 'src/rendering/scene-model.ts' && target === 'src/rendering/frame/card-frame.ts' && kind === 'type-only'
+          || source === 'src/rendering/measured-rows.ts' && target === 'src/rendering/text/text-wrap.ts') continue;
         assert.throws(() => assertEdgePolicy({ source, target, kind }), /rendering imports/);
       }
       for (const target of ['src/rendering/card-values.ts', 'src/rendering/card-styles.ts', 'src/resources/data-budget.ts',
@@ -1095,11 +1129,26 @@ test('rendering accepts concrete style and numeric data, never preparation or so
     }
   }
   for (const kind of ['type-only', 'value', 'mixed']) {
-    assert.doesNotThrow(() => assertEdgePolicy({ source: 'src/rendering/card-layout.ts', target: 'src/card-frame.ts', kind }));
-    assert.doesNotThrow(() => assertEdgePolicy({ source: 'src/rendering/measured-rows.ts', target: 'src/text-wrap.ts', kind }));
+    assert.doesNotThrow(() => assertEdgePolicy({ source: 'src/rendering/card-layout.ts', target: 'src/rendering/frame/card-frame.ts', kind }));
+    assert.doesNotThrow(() => assertEdgePolicy({ source: 'src/rendering/measured-rows.ts', target: 'src/rendering/text/text-wrap.ts', kind }));
   }
-  assert.doesNotThrow(() => assertEdgePolicy({ source: 'src/rendering/scene-model.ts', target: 'src/card-frame.ts', kind: 'type-only' }));
+  assert.doesNotThrow(() => assertEdgePolicy({ source: 'src/rendering/scene-model.ts', target: 'src/rendering/frame/card-frame.ts', kind: 'type-only' }));
   assert.throws(() => assertKnownGovernedModule('src/rendering/unclassified.ts'), /unclassified governed source module/);
+});
+
+test('shared frame theme borrows only erased theme, ink and paint types', () => {
+  assert.doesNotThrow(() => assertFrameThemeImports(parseSource(frameThemePath, `
+    import type { ThemeBg, ThemeColor, ThemeStyle, ThemeToken as Token } from '@earendil-works/pi-coding-agent';
+    import type { Color } from '@earendil-works/pi-tui';
+    import type { CardPaint } from './card-frame.ts';
+  `)));
+  for (const snippet of [
+    "import type { CustomEditor } from '@earendil-works/pi-coding-agent';",
+    "import { VERSION } from '@earendil-works/pi-coding-agent';",
+    "import { type ThemeColor } from '@earendil-works/pi-coding-agent';",
+    "import type * as Pi from '@earendil-works/pi-coding-agent';",
+    "type Editor = import('@earendil-works/pi-coding-agent').CustomEditor;",
+  ]) assert.throws(() => assertFrameThemeImports(parseSource(frameThemePath, snippet)), /shared frame theme/u);
 });
 
 test('card construction, palette selection and paid reader keep independent capabilities', () => {
@@ -1138,7 +1187,7 @@ test('render-facing card declarations belong to rendering, not preparation or lo
   const path = 'src/rendering/card-values.ts';
   const moved = new Map([
     ['src/syntax/cards.ts', ['PreparedRegion', 'PreparedBashRegions', 'FileRowDescriptor', 'PreparedCard', 'ReadyCardPaint']],
-    ['src/bash-card.ts', ['BashService', 'BashServiceInput']],
+    ['src/cards/bash-card.ts', ['BashService', 'BashServiceInput']],
     ['src/rendering/flat-paint.ts', ['FlatRangeReader']],
   ]);
   for (const [legacyPath, names] of moved) {
@@ -1182,9 +1231,9 @@ test('rendering rejects syntax implementation dependencies even through opaque t
 });
 
 test('saved file decoding and bounded logical preparation belong to cards, not heading or spacing helpers', () => {
-  const legacy = new Set(['src/file-card.ts', 'src/syntax/shebang-language.ts']);
+  const legacy = new Set(['src/cards/file-card.ts', 'src/syntax/shebang-language.ts']);
   assert.equal(existsSync(resolve(projectRoot, 'src/syntax/shebang-language.ts')), false, 'superseded shebang seam must not forward');
-  assert.equal(reexportedSourceNames('src/file-card.ts', 'src/cards/file-input.ts').size, 0, 'heading/spacing helper must not forward logical preparation');
+  assert.equal(reexportedSourceNames('src/cards/file-card.ts', 'src/cards/file-input.ts').size, 0, 'heading/spacing helper must not forward logical preparation');
   const sources = productionFiles().filter(path => sourceExtensions.has(extname(path))
     && (path.startsWith('src/cards/') || legacy.has(path)))
     .map(path => ({ path, names: declarationExportNames(parseSource(path)) }));
@@ -1259,7 +1308,7 @@ test('Pi native binding leaves application, source and presentation implementati
   const source = 'src/host/pi/new-binding.ts';
   for (const target of ['src/application/syntax-runtime.ts', 'src/highlighting/source-execution.ts',
     'src/resources/data-budget.ts', 'src/cards/preparation.ts', 'src/presentation/tool-view-presenter.ts',
-    'src/presentation/user-presenter.ts', 'src/render-cache.ts']) {
+    'src/presentation/user-presenter.ts', 'src/presentation/cache/render-cache.ts']) {
     assert.throws(() => assertEdgePolicy({ source, target, kind: 'value', syntax: 'import' }),
       /native host binding imports application or presentation implementation/u, target);
   }
@@ -1269,10 +1318,10 @@ test('Pi native binding leaves application, source and presentation implementati
   }
   for (const target of ['src/presentation/tool-view-presenter.ts', 'src/presentation/tool-producers.ts',
     'src/presentation/user-presenter.ts', 'src/presentation/queued-presenter.ts',
-    'src/card-theme.ts', 'src/diagnostics.ts', 'src/syntax/work.ts']) {
+    'src/rendering/frame/card-theme.ts', 'src/diagnostics/diagnostics.ts', 'src/syntax/work.ts']) {
     assert.doesNotThrow(() => assertEdgePolicy({ source, target, kind: 'type-only', syntax: 'import' }), target);
   }
-  for (const target of ['src/host/pi/other-binding.ts', 'src/editor-card.ts', 'src/editor-status.ts']) {
+  for (const target of ['src/host/pi/other-binding.ts', 'src/host/widgets/editor-card.ts', 'src/host/widgets/editor-status.ts']) {
     assert.doesNotThrow(() => assertEdgePolicy({ source, target, kind: 'value', syntax: 'import' }), target);
   }
 });
@@ -1298,7 +1347,8 @@ test('lower layers cannot back-import native host bindings for values or types',
   for (const source of ['src/highlighting/source-execution.ts', 'src/occipital/client.ts',
     'src/resources/data-budget.ts', 'src/appearance/style-ansi.ts', 'src/cards/file-model.ts',
     'src/rendering/card-layout.ts', 'src/presentation/tool-view-presenter.ts',
-    'src/syntax/cards.ts', 'src/themes/selection.ts', 'src/tool-adapters/pi/file.ts']) {
+    'src/syntax/cards.ts', 'src/themes/selection.ts', 'src/tool-adapters/pi/file.ts',
+    ...applicationServiceModules]) {
     for (const kind of ['type-only', 'value', 'mixed']) assert.throws(() => assertEdgePolicy({
       source, target: 'src/host/pi/native-bindings.ts', kind, syntax: 'import',
     }), /host/u, `${source} [${kind}]`);

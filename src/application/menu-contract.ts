@@ -1,10 +1,10 @@
 import type { ThemePreference } from '../appearance/theme-preference.ts';
-import type { Switches } from '../settings.ts';
+import type { Switches } from './settings.ts';
 import type { SyntaxMenuOutcome, SyntaxMenuSnapshot } from './syntax-menu.ts';
-import type { RuntimeHealthSnapshot } from '../runtime-health.ts';
-import type { SessionLogging } from '../session-logging.ts';
-import type { LayoutMemory } from '../render-cache.ts';
-import type { PresentationCacheStats } from '../presentation/cache-owner.ts';
+import type { RuntimeHealthSnapshot } from '../diagnostics/runtime-health.ts';
+import type { SessionLogging } from '../diagnostics/session-logging.ts';
+import type { LayoutMemory } from '../presentation/cache/render-cache.ts';
+import type { PresentationCacheStats } from '../presentation/cache/cache-owner.ts';
 
 export type TidyMenuMaintenanceKind = 'reapplyAppearance' | 'reapplyColors' | 'clearCache' | 'retryLogging' | 'snapshotLogs';
 export type TidyMenuAction = { kind: 'switch'; key: keyof Switches; value: boolean }

@@ -1,5 +1,5 @@
-import { readableDiagnosticText as safe } from '../debug-log.ts';
-import { displayPath } from '../display-path.ts';
+import { readableDiagnosticText as safe } from '../diagnostics/debug-log.ts';
+import { displayPath } from '../rendering/text/display-path.ts';
 import type { ThemePreference, ThemeVariant } from '../appearance/theme-preference.ts';
 import { SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION } from '../occipital/wire/semantic-protocol.ts';
 import { THEME_FAMILIES, themeFamilyEntry } from '../themes/catalogue.ts';

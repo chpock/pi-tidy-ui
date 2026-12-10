@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import xterm from "@xterm/headless";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import type { CardTheme } from "../../../../src/card-theme.ts";
+import type { CardTheme } from "../../../../src/rendering/frame/card-theme.ts";
 import { hostCells, hasHostInk } from '../../../fixtures/terminal/host-cells.ts';
 import { cardInputTheme } from '../../../fixtures/contracts/sdk-contract-support.ts';
 import { getThemeByName } from '../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';

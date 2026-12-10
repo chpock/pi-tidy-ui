@@ -11,7 +11,7 @@ import type { Close, CloseJob, CloseOperation, Job, PresentationRecord, SourceJo
 
 
 export type { StyleSelection } from './controller-styles.ts';
-import { type DiagnosticFields, type DiagnosticLevel, type DiagnosticSink, diagnose, diagnosticError, reportRuntime, unexpectedDiagnostic } from '../diagnostics.ts';
+import { type DiagnosticFields, type DiagnosticLevel, type DiagnosticSink, diagnose, diagnosticError, reportRuntime, unexpectedDiagnostic } from '../diagnostics/diagnostics.ts';
 import { RemoteFault } from '../occipital/wire/protocol.ts';
 import { decodeSemanticClosed as decodeClosed, decodeSemanticSourceReply, SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION, type SemanticDescription as Description, type SemanticDataRequest } from '../occipital/wire/semantic-protocol.ts';
 import type { SemanticExpectation as ExpectedSource, SemanticChunk } from '../occipital/wire/semantic-source.ts';

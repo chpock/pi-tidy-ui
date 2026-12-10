@@ -1,4 +1,4 @@
-import { blockText } from '../../plain-text.ts';
+import { blockText } from '../../rendering/text/plain-text.ts';
 import type { ToolCallSnapshot } from '../contracts.ts';
 import { resultDetails } from '../shared/result-details.ts';
 

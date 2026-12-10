@@ -2,7 +2,7 @@ import '../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import xterm from '@xterm/headless';
-import { cardGeometry, frameRows, frameMeasuredRow } from '../../../src/card-frame.ts';
+import { cardGeometry, frameRows, frameMeasuredRow } from '../../../src/rendering/frame/card-frame.ts';
 
 test('prepared frame: shares fixed shell geometry and preserves complete child attributes and clears', async () => {
   const g = cardGeometry(16), panel = (s: string) => '\x1b[48;5;17m' + s + '\x1b[49m', border = (s: string) => '\x1b[38;5;8m' + s + '\x1b[39m';

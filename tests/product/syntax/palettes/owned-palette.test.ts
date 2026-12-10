@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
 import { colorToRgb, rgbColor, type TerminalColorMode } from '@earendil-works/pi-tui';
 import type { LiteralInk } from '../../../../src/occipital/wire/style-types.ts';
-import type { DiagnosticSink } from '../../../../src/diagnostics.ts';
+import type { DiagnosticSink } from '../../../../src/diagnostics/diagnostics.ts';
 import { SEMANTIC_REGIONS } from '../../../../src/appearance/semantic-regions.ts';
 import { outputInk } from '../../../../src/appearance/terminal-ink.ts';
 import { CARD_ROLES } from '../../../../src/appearance/card-roles.ts';
@@ -20,7 +20,7 @@ import { palettePreference } from '../../../fixtures/syntax/palettes/palette-pre
 import { PaletteInputOwner } from '../../../../src/syntax/pi-input-owner.ts';
 import { DataBudget } from '../../../../src/resources/data-budget.ts';
 import { getThemeByName } from '../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
-import { RuntimeHealth } from '../../../../src/runtime-health.ts';
+import { RuntimeHealth } from '../../../../src/diagnostics/runtime-health.ts';
 
 function paletteFile(id = 'gruvbox-dark'): any {
   return JSON.parse(readFileSync(new URL(`../../../../src/themes/palettes/${id}.json`, import.meta.url), 'utf8'));

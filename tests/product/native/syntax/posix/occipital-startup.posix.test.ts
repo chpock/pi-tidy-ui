@@ -8,7 +8,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { createLocalOwnedFactory, createOwnedFactory } from '../../../../../src/occipital/factories.ts';
 import { SyntaxClient } from '../../../../../src/application/syntax-client.ts';
 import { SyntaxRuntime } from '../../../../../src/application/syntax-runtime.ts';
-import { RuntimeHealth } from '../../../../../src/runtime-health.ts';
+import { RuntimeHealth } from '../../../../../src/diagnostics/runtime-health.ts';
 import type { ProviderOptions } from '../../../../../src/occipital/provider.ts';
 import type { StdioTransport } from '../../../../../src/occipital/stdio.ts';
 import { semanticDescriptor } from '../../../../fixtures/native/semantic-provider.ts';

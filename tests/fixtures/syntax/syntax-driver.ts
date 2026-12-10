@@ -13,7 +13,7 @@ import type { SharedTransport } from '../../../src/occipital/shared.ts';
 import type { ProviderClock } from '../../../src/occipital/provider.ts';
 import { SyntaxClient } from '../../../src/application/syntax-client.ts';
 import { SyntaxRuntime } from '../../../src/application/syntax-runtime.ts';
-import { ExtensionSettings } from '../../../src/settings.ts';
+import { ExtensionSettings } from '../../../src/application/settings.ts';
 import { matchesKey } from '@earendil-works/pi-tui';
 import { observeSyntaxLocalWork, observeSyntaxCards, observePiPaletteWork } from './syntax-local-work.ts';
 import { syntaxSuspendProbe } from './syntax-suspend-probe.ts';

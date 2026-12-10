@@ -11,7 +11,7 @@ import { Container, visibleWidth } from "@earendil-works/pi-tui";
 import { ToolExecutionComponent as NativeToolExecution, createWriteToolDefinition, createWriteTool, highlightCode, getLanguageFromPath } from "@earendil-works/pi-coding-agent";
 import { describeArgs } from "../../../../src/index.ts";
 import { fileCardFixture as renderFileCard, preparedCard } from "../../../fixtures/presentation/prepared-card.ts";
-import { cardGeometry } from "../../../../src/card-frame.ts";
+import { cardGeometry } from "../../../../src/rendering/frame/card-frame.ts";
 import { measureFileCard } from '../../../fixtures/presentation/file-card-reference.ts';
 import { prepareFileCard } from '../../../../src/cards/file-input.ts';
 import { fileToolReaderFixture, prepareFileToolCall } from '../../../fixtures/tool-adapters/reader-fixture.ts';

@@ -6,7 +6,7 @@ import { CardSources, type CardPreparation, type CardSourceHost, type SyntaxCard
 import type { CardDisplayInput } from '../../../../../src/cards/display-input.ts';
 import type { PreparedCard, ReadyCardPaint } from '../../../../../src/rendering/card-values.ts';
 import { DataCharge } from '../../../../../src/resources/data-budget.ts';
-import type { DiagnosticSink } from '../../../../../src/diagnostics.ts';
+import type { DiagnosticSink } from '../../../../../src/diagnostics/diagnostics.ts';
 import { SourceExecution, type SourceExecutionOptions, type SourceWorkGroup } from '../../../../../src/highlighting/source-execution.ts';
 import { decodeSemanticDescription } from '../../../../../src/occipital/wire/semantic-protocol.ts';
 import { fingerprintRules } from '../../../../../src/occipital/wire/style-rules.ts';

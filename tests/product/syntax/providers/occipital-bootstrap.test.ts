@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createSyntaxOptions } from '../../../../src/application/syntax-options.ts';
 import { nativePackageName, nativeTarget } from '../../../../src/occipital/acquisition.ts';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { RuntimeHealth } from '../../../../src/runtime-health.ts';
+import { RuntimeHealth } from '../../../../src/diagnostics/runtime-health.ts';
 import { setImmediate as turn } from 'node:timers/promises';
 import { NATIVE_RELEASE, type NativeReleaseDeclaration } from '../../../../src/occipital/release.ts';
 

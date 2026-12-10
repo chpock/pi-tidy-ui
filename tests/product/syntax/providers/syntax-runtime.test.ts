@@ -10,7 +10,7 @@ import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.t
 import { CARD_ROLES, type CardRole } from '../../../../src/appearance/card-roles.ts';
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
 import { SourceExecution } from '../../../../src/highlighting/source-execution.ts';
-import { themePatch, type SettingsLoadResult, type SettingsSaveResult, type SyntaxTheme } from '../../../../src/settings.ts';
+import { themePatch, type SettingsLoadResult, type SettingsSaveResult, type SyntaxTheme } from '../../../../src/application/settings.ts';
 import type { ThemePreference } from '../../../../src/appearance/theme-preference.ts';
 
 function deferred<T>() {

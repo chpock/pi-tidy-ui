@@ -9,7 +9,7 @@ import { CardSources, type CardPreparation } from '../../../../src/syntax/cards.
 import type { CardDisplayInput } from '../../../../src/cards/display-input.ts';
 import type { PreparedCard, ReadyCardPaint } from '../../../../src/rendering/card-values.ts';
 import { DataCharge } from '../../../../src/resources/data-budget.ts';
-import type { DiagnosticSink } from '../../../../src/diagnostics.ts';
+import type { DiagnosticSink } from '../../../../src/diagnostics/diagnostics.ts';
 import { SourceExecution, type SourceWorkGroup } from '../../../../src/highlighting/source-execution.ts';
 import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
 import { CARD_ROLES } from '../../../../src/appearance/card-roles.ts';

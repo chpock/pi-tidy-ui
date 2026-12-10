@@ -101,19 +101,24 @@ The adapter contracts implement these reader types and add the saved-call operat
 
 Shared request declarations are not duplicated or forwarded by the preparation implementation. The
 remaining allowlist applies equally to type-only, value and mixed imports; all other internal
-families and legacy root helpers are prohibited. Synthetic negative edges cover syntax scheduling,
-presentation/payload helpers, producer implementations, theme selection, all Occipital imports and
-private highlighting coordinators, registry and storage.
+families are prohibited. Card preparation does not import the Bash service and file heading formatters just because they
+share `src/cards/`. Synthetic negative edges cover syntax
+scheduling, presentation/payload helpers, producer implementations, theme selection, all Occipital
+imports and private highlighting coordinators, registry and storage.
 
-The Pi coding-agent SDK is prohibited while generic `pi-tui` utilities remain eligible. Native,
-highlighting, registry and resource owners cannot back-import card or rendering implementations.
-Rendering and the shared scene consumer accept only rendering values, numeric resources and
-concrete appearance models, never card/source-work/host owners.
+Card preparation and scene rendering cannot import the Pi coding-agent SDK.
+Generic `pi-tui` utilities remain eligible.
+The shared `src/rendering/frame/card-theme.ts` interface can borrow only the four named Pi theme
+types, never editor or component shapes or runtime values.
+Native, highlighting, registry and resource owners cannot back-import card or rendering implementations.
+Scene rendering accepts only rendering values, numeric resources and concrete appearance models,
+never card/source-work/host owners.
 
 The render-value leaf references the renderer-owned measurement type without importing its
-runtime. Exact lower-primitive edges allow the scene owner to use `card-frame.ts`, its scene-model
-leaf to reference only that frame's type, and measured reflow to use `text-wrap.ts`; no other
-rendering module inherits those exceptions.
+runtime. The scene owner can use `rendering/frame/card-frame.ts`, its scene-model leaf can reference
+only that frame's type, and measured reflow can use `rendering/text/text-wrap.ts`.
+Sharing `src/rendering/` does not give other scene modules access to those primitives or to the
+message row builders.
 
 The entry/presentation architecture guard additionally keeps measured file-detail projection out
 of the extension entry. Its measured-row exception permits only an import named `reflow`, intended

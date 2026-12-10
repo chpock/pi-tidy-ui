@@ -7,8 +7,8 @@ import { setImmediate as turn } from 'node:timers/promises';
 import test, { type TestContext } from 'node:test';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { SessionDiagnostics, debugLoggingDiagnostics } from '../../../src/application/diagnostic-session.ts';
-import { diagnose, reportRuntime, type DiagnosticSink } from '../../../src/diagnostics.ts';
-import { SessionLogging } from '../../../src/session-logging.ts';
+import { diagnose, reportRuntime, type DiagnosticSink } from '../../../src/diagnostics/diagnostics.ts';
+import { SessionLogging } from '../../../src/diagnostics/session-logging.ts';
 
 function context(session = 'diagnostic-session') {
   const notices: { message: string; level: string }[] = [];

@@ -1,10 +1,10 @@
 import { CustomEditor } from '@earendil-works/pi-coding-agent';
 import { Container, Editor, Spacer, type Component, type TuiMouseEvent } from '@earendil-works/pi-tui';
 import { stripVTControlCharacters } from 'node:util';
-import { EDITOR_TOP, EDITOR_BOTTOM, renderEditorCard, type EditorGeometry } from '../../editor-card.ts';
-import { renderEditorStatus, type EditorStatusInfo } from '../../editor-status.ts';
-import type { CardTheme } from '../../card-theme.ts';
-import type { DiagnosticFields } from '../../diagnostics.ts';
+import { EDITOR_TOP, EDITOR_BOTTOM, renderEditorCard, type EditorGeometry } from '../widgets/editor-card.ts';
+import { renderEditorStatus, type EditorStatusInfo } from '../widgets/editor-status.ts';
+import type { CardTheme } from '../../rendering/frame/card-theme.ts';
+import type { DiagnosticFields } from '../../diagnostics/diagnostics.ts';
 
 export type NativeTui = Component & {
   requestRender(): void;

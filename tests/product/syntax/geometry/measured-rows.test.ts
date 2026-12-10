@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { setImmediate as turn } from 'node:timers/promises';
 import { DataBudget } from '../../../../src/resources/data-budget.ts';
-import { wrapText } from '../../../../src/text-wrap.ts';
+import { wrapText } from '../../../../src/rendering/text/text-wrap.ts';
 import { cleanFileBodyText, cleanFileDisplayText, fileDisplayUnits } from '../../../../src/cards/file-display.ts';
 import { visibleWidth as piWidth } from '@earendil-works/pi-tui';
 
@@ -353,7 +353,7 @@ test('measured rows: actual UTF8 traversal is positive on tabs/newlines and forb
 
 
 test('measured rows: prompt-free Bash body preserves the existing terminal-row policy without synthetic source bytes', async () => {
-  const { terminalRows } = await import('../../../../src/plain-text.ts');
+  const { terminalRows } = await import('../../../../src/rendering/text/plain-text.ts');
   for (const text of ['', '\tX', 'abc\td', 'abc def ghi', '  a   ', '界é👩‍💻🙂', '\u093e\u093e\u093eX']) {
     const budget = new DataBudget(100_000), measured = measure(text, budget)!;
     const original: number[][] = []; measured.visitGlyphs(0, measured.glyphCount, (...glyph) => original.push(glyph));

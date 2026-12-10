@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { TextJournal } from "../../../../src/debug-log.ts";
+import { TextJournal } from "../../../../src/diagnostics/debug-log.ts";
 import { stripVTControlCharacters } from "node:util";
 import { Container, ScrollView, Spacer, Text, colorToHex } from "@earendil-works/pi-tui";
 import { renderLayoutFrame } from "../../../../node_modules/@earendil-works/pi-tui/dist/layout.js";
@@ -14,7 +14,7 @@ import { initTheme, theme } from "../../../../node_modules/@earendil-works/pi-co
 import tidyUi, { installTidyUi } from "../../../../src/index.ts";
 import type { SyntaxRuntimeOptions } from "../../../../src/application/syntax-runtime.ts";
 import { terminalAppearanceTracking } from "../../../../src/host/pi/native-bindings.ts";
-import { TerminalColors, terminalColorExit } from "../../../../src/terminal-colors.ts";
+import { TerminalColors, terminalColorExit } from "../../../../src/host/terminal/terminal-colors.ts";
 import { InteractiveMode } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/interactive-mode.js";
 import { menuPage, setAppearance } from "../../../helpers/menu-driver.ts";
 import { CustomEditor, Theme, getSelectListTheme, SessionManager, type ExtensionAPI, type ExtensionContext, type ToolRendererResolver } from "@earendil-works/pi-coding-agent";

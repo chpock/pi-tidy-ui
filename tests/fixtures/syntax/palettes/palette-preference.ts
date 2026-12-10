@@ -1,4 +1,4 @@
-import { themePreferenceFromSettings } from '../../../../src/settings.ts';
+import { themePreferenceFromSettings } from '../../../../src/application/settings.ts';
 import type { ThemePreference } from '../../../../src/appearance/theme-preference.ts';
 
 /** Explicit concrete-asset fixtures retain their variant; saved settings do not infer it. */

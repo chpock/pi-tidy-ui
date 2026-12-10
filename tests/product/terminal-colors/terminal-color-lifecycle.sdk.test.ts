@@ -2,8 +2,8 @@ import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TuiAltScreen, TuiMainScreen, type Terminal } from '@earendil-works/pi-tui';
-import { bindTerminalLifecycle } from '../../../src/terminal-lifecycle.ts';
-import { TerminalColors } from '../../../src/terminal-colors.ts';
+import { bindTerminalLifecycle } from '../../../src/host/terminal/terminal-lifecycle.ts';
+import { TerminalColors } from '../../../src/host/terminal/terminal-colors.ts';
 
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 function fixture() {

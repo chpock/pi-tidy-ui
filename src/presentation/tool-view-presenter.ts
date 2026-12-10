@@ -1,7 +1,7 @@
-import { cardGeometry, insidePanel } from '../card-frame.ts';
+import { cardGeometry, insidePanel } from '../rendering/frame/card-frame.ts';
 import { reflow } from '../rendering/measured-rows.ts';
 import type { TerminalColorMode, TuiMouseEvent, TuiMouseEventResult } from '@earendil-works/pi-tui';
-import type { CardTheme } from '../card-theme.ts';
+import type { CardTheme } from '../rendering/frame/card-theme.ts';
 import type { GeometryFunding } from '../resources/data-budget.ts';
 import type { CardPreparationPort } from './card-preparation.ts';
 import type { ToolCallStates } from './tool-call-state.ts';

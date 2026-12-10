@@ -2,10 +2,10 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { homedir } from "node:os";
 import { sep, win32 } from "node:path";
 import type { ThemeColor } from "@earendil-works/pi-coding-agent";
-import { cardGeometry, frameRows, type CardGeometry } from "./card-frame.ts";
-import type { CardTheme } from "./card-theme.ts";
-import { sanitize } from "./summary-args.ts";
-import { displayPath } from "./display-path.ts";
+import { cardGeometry, frameRows, type CardGeometry } from "../../rendering/frame/card-frame.ts";
+import type { CardTheme } from "../../rendering/frame/card-theme.ts";
+import { sanitize } from "../../rendering/text/summary-args.ts";
+import { displayPath } from "../../rendering/text/display-path.ts";
 
 export interface EditorStatusInfo {
   model: string;

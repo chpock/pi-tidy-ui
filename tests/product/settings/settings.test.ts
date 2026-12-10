@@ -7,7 +7,7 @@ import nativeFs from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { ExtensionSettings, SETTINGS_FILE_MAX_BYTES, type SyntaxTheme, type SettingsLoadResult } from "../../../src/settings.ts";
+import { ExtensionSettings, SETTINGS_FILE_MAX_BYTES, type SyntaxTheme, type SettingsLoadResult } from "../../../src/application/settings.ts";
 import { THEME_CATALOGUE } from "../../../src/themes/catalogue.ts";
 
 const pi: SyntaxTheme = { kind: "pi" };
@@ -404,7 +404,7 @@ test("settings: independent processes publish complete files in actual rename or
   const script = `
     import fs from 'node:fs/promises';
     import { once } from 'node:events';
-    import { ExtensionSettings } from ${JSON.stringify(new URL("../../../src/settings.ts", import.meta.url).href)};
+    import { ExtensionSettings } from ${JSON.stringify(new URL("../../../src/application/settings.ts", import.meta.url).href)};
     const realRename = fs.rename;
     fs.rename = async (...args) => {
       process.send({prepared: JSON.parse(await fs.readFile(args[0], 'utf8'))});
@@ -466,7 +466,7 @@ for (const mode of ["default", "absolute", "tilde"] as const) {
     const run = (save: boolean) => {
       const script = `
         import { getAgentDir } from '@earendil-works/pi-coding-agent';
-        import { ExtensionSettings } from ${JSON.stringify(new URL("../../../src/settings.ts", import.meta.url).href)};
+        import { ExtensionSettings } from ${JSON.stringify(new URL("../../../src/application/settings.ts", import.meta.url).href)};
         const store = new ExtensionSettings();
         const before = await store.load();
         const saved = ${save} ? await store.update({syntaxTheme:{kind:'theme',id:'process-theme'}}) : null;
@@ -724,13 +724,13 @@ test('settings watch: creating a directory between the missing-child check and a
 });
 
 test('settings policy: process-local values survive module reload but not a new process', async t => {
-  const original = await import('../../../src/settings.ts');
+  const original = await import('../../../src/application/settings.ts');
   const get = Reflect.get(original, 'processPreferences'); assert.equal(typeof get, 'function');
   const state = get(); const before = { ...state }; t.after(() => Object.assign(state, before));
   state.appearanceEnabled = false; state.loggingEnabled = false;
-  const reloaded = await import(new URL('../../../src/settings.ts?reload-policy', import.meta.url).href);
+  const reloaded = await import(new URL('../../../src/application/settings.ts?reload-policy', import.meta.url).href);
   assert.deepEqual(Reflect.get(reloaded, 'processPreferences')(), { appearanceEnabled: false, loggingEnabled: false });
-  const script = `import { processPreferences } from ${JSON.stringify(new URL('../../../src/settings.ts', import.meta.url).href)}; console.log(JSON.stringify(processPreferences()));`;
+  const script = `import { processPreferences } from ${JSON.stringify(new URL('../../../src/application/settings.ts', import.meta.url).href)}; console.log(JSON.stringify(processPreferences()));`;
   const next = spawnSync(process.execPath, ['--input-type=module', '--eval', script], { env: { ...process.env }, encoding: 'utf8' });
   assert.equal(next.status, 0, next.stderr);
   assert.deepEqual(JSON.parse(next.stdout), { appearanceEnabled: true, loggingEnabled: true });

@@ -4,7 +4,7 @@ import { existsSync, readFileSync, watch, writeFileSync } from "node:fs";
 import { writeDiagnosticJson } from '../terminal/terminal-output.ts';
 import { stripVTControlCharacters } from "node:util";
 import { join } from "node:path";
-import { footerDiagnostics } from "../../../src/footer.ts";
+import { footerDiagnostics } from "../../../src/host/widgets/footer.ts";
 import tidyUi from "./presentation-driver.ts";
 
 export default function footerDriver(pi: ExtensionAPI) {

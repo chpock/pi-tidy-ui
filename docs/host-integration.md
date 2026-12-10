@@ -73,7 +73,8 @@ The native slot observer does not forward arbitrary public UI operations or reta
 
 The application terminal-color binding installs a zero-row public observer widget. Actual construction, not the extension factory, selects the current diagnostic sink and injected/process defaults store. The binding supplies actual terminal write/query functions and binds the terminal instance's public start/stop lifecycle to both colors and syntax. [Terminal-default eligibility](terminal-colors-spec.md#eligibility-and-automatic-themes) includes a narrowly scoped guarded renderer-state read; it is not permission for general private renderer interception.
 
-Footer/color installation uses its explicit public context, whereas later semantic/color callbacks and restore/removal borrow composition's current context. Footer view records retain their installation's journal sink; deferred/release decisions borrow the current journal. Color removal clears the current view before detaching hooks and disposing it, so retired widget visits and queued forced redraws cannot act as a successor. Algorithms remain in `footer.ts`/`terminal-colors.ts`, and current native slot/tracking facts remain in `host/pi`.
+Footer/color installation uses its explicit public context, whereas later semantic/color callbacks and restore/removal borrow composition's current context. Footer view records retain their installation's journal sink; deferred/release decisions borrow the current journal. Color removal clears the current view before detaching hooks and disposing it, so retired widget visits and queued forced redraws cannot act as a successor. Footer and terminal color operations remain in `src/host/widgets/` and `src/host/terminal/`.
+Current native slot and tracking facts remain in `src/host/pi/`.
 
 The stable TUI reference is retained across Pi's regular/fullscreen renderer replacement. This avoids receiver-capture probes, raw-input observation, private viewport-input wrapping or an input-hook migration protocol.
 
@@ -204,7 +205,7 @@ The process-only appearance flag gates terminal matching as well: an enabled ter
 
 ## Directory metadata service
 
-`GitBranchSource` in `src/git-branch.ts` owns one asynchronous branch snapshot, not editor/footer state. The below-editor renderer gives it the eligible `cwd` and reads a result only for that same directory. Directory abbreviation/coloring is pure `editor-status.ts` work.
+`GitBranchSource` in `src/application/git-branch.ts` owns one asynchronous branch snapshot, not editor/footer state. The below-editor renderer gives it the eligible `cwd` and reads a result only for that same directory. `src/host/widgets/editor-status.ts` abbreviates and colors the displayed directory without doing Git I/O.
 
 The refresh algorithm is:
 

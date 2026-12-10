@@ -2,7 +2,7 @@ import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { THEME_CATALOGUE, themeEntry, themeFamilyId } from '../../../../src/themes/catalogue.ts';
-import { themePreferenceFromSettings } from '../../../../src/settings.ts';
+import { themePreferenceFromSettings } from '../../../../src/application/settings.ts';
 import { resolveTheme } from '../../../../src/themes/selection.ts';
 
 const families = [...new Set(THEME_CATALOGUE.map(({ id }) => id.replace(/-(?:dark|light)$/u, '')))];

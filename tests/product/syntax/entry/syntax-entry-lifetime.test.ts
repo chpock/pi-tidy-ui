@@ -5,9 +5,9 @@ import { afterEach, test } from 'node:test';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SessionLogging } from '../../../../src/session-logging.ts';
-import { RuntimeHealth } from '../../../../src/runtime-health.ts';
-import { diagnose, reportRuntime, type DiagnosticSink } from '../../../../src/diagnostics.ts';
+import { SessionLogging } from '../../../../src/diagnostics/session-logging.ts';
+import { RuntimeHealth } from '../../../../src/diagnostics/runtime-health.ts';
+import { diagnose, reportRuntime, type DiagnosticSink } from '../../../../src/diagnostics/diagnostics.ts';
 import { ApplicationPreferences } from '../../../../src/application/preferences.ts';
 import { setImmediate as turn, setTimeout as sleep } from 'node:timers/promises';
 import { Container, Text, TuiMainScreen, getCapabilities, setCapabilities, type Terminal } from '@earendil-works/pi-tui';
@@ -19,10 +19,10 @@ import { CardSources } from '../../../../src/syntax/cards.ts';
 import type { CardDisplayInput } from '../../../../src/cards/display-input.ts';
 import { SyntaxRuntime } from '../../../../src/application/syntax-runtime.ts';
 import { withMenu } from '../../../helpers/menu-driver.ts';
-import { ExtensionSettings, themePreferenceFromSettings, type SettingsLoadResult, type SettingsPatch, type SettingsSaveResult } from '../../../../src/settings.ts';
+import { ExtensionSettings, themePreferenceFromSettings, type SettingsLoadResult, type SettingsPatch, type SettingsSaveResult } from '../../../../src/application/settings.ts';
 import { FileDetails } from '../../../../src/presentation/file-details.ts';
 import { PreparedLayoutPresenter } from '../../../../src/presentation/prepared-layout-presenter.ts';
-import { RenderCache } from '../../../../src/render-cache.ts';
+import { RenderCache } from '../../../../src/presentation/cache/render-cache.ts';
 import { ToolProducerPresenter } from '../../../../src/presentation/tool-producers.ts';
 import { DeferredRenderer, type NativeRendererFailureReporter } from '../../../../src/host/pi/lazy-native-renderers.ts';
 import { extensionHarness as sharedExtensionHarness } from '../../../fixtures/contracts/sdk-contract-support.ts';
@@ -1086,7 +1086,7 @@ test('entry terminal stop defers cold and changed card preparation until useful 
 });
 
 test('entry terminal binding keeps syntax suspension active with local colors Off and detaches on shutdown', async () => {
-  const { TerminalColors } = await import('../../../../src/terminal-colors.ts');
+  const { TerminalColors } = await import('../../../../src/host/terminal/terminal-colors.ts');
   const syntaxStop = SyntaxRuntime.prototype.suspend, syntaxStart = SyntaxRuntime.prototype.resume;
   const colorStop = TerminalColors.prototype.suspend, colorStart = TerminalColors.prototype.resume;
   const events: string[] = [], packets: string[] = [];

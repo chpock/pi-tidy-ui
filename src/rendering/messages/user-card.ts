@@ -1,6 +1,6 @@
 import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
-import { cardGeometry, frameRows } from "./card-frame.ts";
-import type { CardTheme } from "./card-theme.ts";
+import { cardGeometry, frameRows } from "../frame/card-frame.ts";
+import type { CardTheme } from "../frame/card-theme.ts";
 import { paintUserReminders } from './user-reminders.ts';
 
 // Pi's user-message renderer places these zones on its two vertical padding rows.

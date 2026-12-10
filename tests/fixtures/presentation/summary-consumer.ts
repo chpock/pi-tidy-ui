@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { RenderCache } from '../../../src/render-cache.ts';
+import { RenderCache } from '../../../src/presentation/cache/render-cache.ts';
 import { toolFields } from '../../../src/host/pi/tool-components.ts';
 import { ToolProducerPresenter } from '../../../src/presentation/tool-producers.ts';
 import { ToolPresentationSessions } from '../../../src/presentation/tool-sessions.ts';

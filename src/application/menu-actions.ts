@@ -1,4 +1,4 @@
-import { diagnose, type DiagnosticSink } from '../diagnostics.ts';
+import { diagnose, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import type { ThemePreference } from '../appearance/theme-preference.ts';
 import type { TidyMenuAction, TidyMenuOwner } from './menu-contract.ts';
 import type { ApplicationPreferences, PreferenceScope, SwitchApplication } from './preferences.ts';

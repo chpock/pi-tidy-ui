@@ -49,7 +49,7 @@ For a framed read, including expanded failures with images, the adapter reuses P
 
 ### Framing APIs and ANSI responsibility
 
-`src/card-frame.ts` exposes two paths with the same geometry but different input contracts:
+`src/rendering/frame/card-frame.ts` exposes two paths with the same geometry but different input contracts:
 
 | API | Caller supplies | Frame responsibility |
 |---|---|---|

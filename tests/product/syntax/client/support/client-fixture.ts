@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as turn } from 'node:timers/promises';
 import { SyntaxClient, type SyntaxClientOptions } from '../../../../../src/application/syntax-client.ts';
 import { ApplicationPreferences, type PreferenceStore } from '../../../../../src/application/preferences.ts';
-import { type SettingsLoadResult, type SettingsPatch, type SettingsSaveResult, type SyntaxTheme } from '../../../../../src/settings.ts';
+import { type SettingsLoadResult, type SettingsPatch, type SettingsSaveResult, type SyntaxTheme } from '../../../../../src/application/settings.ts';
 import type { ThemePreference, ThemeVariant } from '../../../../../src/appearance/theme-preference.ts';
 import { type ProviderClock, type ProviderTransport } from '../../../../../src/occipital/provider.ts';
 import type { TransportEnd } from '../../../../../src/occipital/transport-end.ts';

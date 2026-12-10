@@ -2,7 +2,7 @@ import "../../../../fixtures/test-guard.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
-import type { CardTheme } from "../../../../../src/card-theme.ts";
+import type { CardTheme } from "../../../../../src/rendering/frame/card-theme.ts";
 import { bashBody } from "../../../../helpers/bash-body.ts";
 import { hasHostInk } from "../../../../fixtures/terminal/host-cells.ts";
 import { CardSources } from '../../../../../src/syntax/cards.ts';

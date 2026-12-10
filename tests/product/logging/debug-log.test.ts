@@ -4,7 +4,7 @@ import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
-import { TextJournal, cleanupJournals } from "../../../src/debug-log.ts";
+import { TextJournal, cleanupJournals } from "../../../src/diagnostics/debug-log.ts";
 
 async function fixture(t: test.TestContext) {
   const root = await fs.mkdtemp(join(tmpdir(), "tidy-ui-log-test-"));
@@ -349,7 +349,7 @@ test("debug log: close wait is bounded while an existing write is delayed; no la
 test("debug log: concurrent real processes keep separate bounded detailed files; common rotation is best-effort", async t => {
   const { spawn } = await import("node:child_process");
   const { root } = await fixture(t);
-  const module = new URL("../../../src/debug-log.ts", import.meta.url).href;
+  const module = new URL("../../../src/diagnostics/debug-log.ts", import.meta.url).href;
   await Promise.all(Array.from({ length: 8 }, (_, index) => new Promise<void>((resolve, reject) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", `
       import { TextJournal } from ${JSON.stringify(module)};
@@ -473,7 +473,7 @@ test("debug log capture off/on keeps run identity and files without idle writes"
 test("debug log review: the smallest accepted buffer can write an omission notice without spinning", async t => {
   const { root } = await fixture(t);
   const { execFile } = await import("node:child_process");
-  const module = new URL("../../../src/debug-log.ts", import.meta.url).href;
+  const module = new URL("../../../src/diagnostics/debug-log.ts", import.meta.url).href;
   await new Promise<void>((resolve, reject) => {
     execFile(process.execPath, ["--input-type=module", "-e", `
       import assert from 'node:assert/strict';

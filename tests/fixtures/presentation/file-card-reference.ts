@@ -1,9 +1,9 @@
 import '../test-guard.mjs';
-import { cardGeometry } from '../../../src/card-frame.ts';
-import { wrapText } from '../../../src/text-wrap.ts';
+import { cardGeometry } from '../../../src/rendering/frame/card-frame.ts';
+import { wrapText } from '../../../src/rendering/text/text-wrap.ts';
 import type { FileCardInput } from '../../../src/cards/file-model.ts';
 import { filePresentation } from '../../../src/cards/file-input.ts';
-import { fileHeading } from '../../../src/file-card.ts';
+import { fileHeading } from '../../../src/cards/file-card.ts';
 
 /** Metadata-only height reference; the live adapter consumes an already prepared display. */
 export function measureFileCard(input: FileCardInput, cwd: string | undefined, width: number, outputPad = 1) {

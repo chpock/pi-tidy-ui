@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import xterm from "@xterm/headless";
 import { Editor, CURSOR_MARKER, Spacer, visibleWidth, truncateToWidth, colorToRgb, type Component } from "@earendil-works/pi-tui";
-import { editorGeometry, renderEditorCard } from "../../../src/editor-card.ts";
+import { editorGeometry, renderEditorCard } from "../../../src/host/widgets/editor-card.ts";
 import { editorPaint, editorPlain } from "../../fixtures/presentation/editor-paint.ts";
-import { renderEditorStatus } from "../../../src/editor-status.ts";
+import { renderEditorStatus } from "../../../src/host/widgets/editor-status.ts";
 import { IdleStatus, StatusIndicator } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/status-indicator.js";
 import { InteractiveMode } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/interactive-mode.js";
 import { createChatViewport } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/chat-viewport.js";
@@ -816,7 +816,7 @@ test("editor widget gap excludes absent zero-height and below-only widgets and f
   for (const mode of ["regular", "fullscreen"]) {
     const { root, editor, host, frame } = editorWidgetSetup();
     editor.setText("GAP_INPUT_界é");
-    const records: { explanation: string; fields?: import('../../../src/diagnostics.ts').DiagnosticFields }[] = [];
+    const records: { explanation: string; fields?: import('../../../src/diagnostics/diagnostics.ts').DiagnosticFields }[] = [];
     const controller = installTidyUi(root, () => color, { editorStatus: true,
       diagnostic: (_level, area, explanation, fields) => { if (area === 'editor') records.push({ explanation, fields }); } });
     let content: string[] = [], calls = 0;

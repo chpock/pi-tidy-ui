@@ -1,10 +1,10 @@
 import { VERSION, type ExtensionContext } from '@earendil-works/pi-coding-agent';
 import { createRequire } from 'node:module';
-import type { JournalOptions } from '../debug-log.ts';
-import type { DiagnosticSink } from '../diagnostics.ts';
-import { notify } from '../notifications.ts';
-import { RuntimeHealth } from '../runtime-health.ts';
-import { SessionLogging } from '../session-logging.ts';
+import type { JournalOptions } from '../diagnostics/debug-log.ts';
+import type { DiagnosticSink } from '../diagnostics/diagnostics.ts';
+import { notify } from '../host/notifications.ts';
+import { RuntimeHealth } from '../diagnostics/runtime-health.ts';
+import { SessionLogging } from '../diagnostics/session-logging.ts';
 
 const extensionVersion = (createRequire(import.meta.url)('../../package.json') as { version: string }).version;
 let loggingDebug: WeakRef<SessionLogging> | undefined;

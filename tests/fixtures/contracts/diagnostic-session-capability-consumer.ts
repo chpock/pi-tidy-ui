@@ -1,8 +1,8 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
 import type { SessionDiagnostics } from '../../../src/application/diagnostic-session.ts';
-import type { DiagnosticSink } from '../../../src/diagnostics.ts';
-import type { RuntimeHealthSnapshot } from '../../../src/runtime-health.ts';
-import type { SessionLogging } from '../../../src/session-logging.ts';
+import type { DiagnosticSink } from '../../../src/diagnostics/diagnostics.ts';
+import type { RuntimeHealthSnapshot } from '../../../src/diagnostics/runtime-health.ts';
+import type { SessionLogging } from '../../../src/diagnostics/session-logging.ts';
 
 function consumer(binding: SessionDiagnostics, ctx: ExtensionContext): void {
   const sink: DiagnosticSink | undefined = binding.sink;

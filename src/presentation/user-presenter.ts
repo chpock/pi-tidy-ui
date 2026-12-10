@@ -1,7 +1,7 @@
-import { renderUserCard } from '../user-card.ts';
-import type { CardTheme } from '../card-theme.ts';
-import type { RenderCache, CacheEntry } from '../render-cache.ts';
-import { diagnose, type DiagnosticSink } from '../diagnostics.ts';
+import { renderUserCard } from '../rendering/messages/user-card.ts';
+import type { CardTheme } from '../rendering/frame/card-theme.ts';
+import type { RenderCache, CacheEntry } from './cache/render-cache.ts';
+import { diagnose, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 import type { PresentationConstructionObserver } from './tool-sessions.ts';
 
 export interface UserPresentationLayout<NativeRows extends readonly string[]> {

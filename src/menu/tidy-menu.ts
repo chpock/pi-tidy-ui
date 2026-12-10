@@ -1,13 +1,13 @@
 import type { Theme } from '@earendil-works/pi-coding-agent';
 import { Input, SelectList, getKeybindings, matchesKey, truncateToWidth, visibleWidth, wrapTextWithAnsi,
   type Component, type TuiMouseEvent, type TuiMouseEventResult } from '@earendil-works/pi-tui';
-import { readableDiagnosticText } from './debug-log.ts';
-import { wrapText } from './text-wrap.ts';
-import { cacheClearResult, cacheMenuDetails, isCacheMenuPage } from './application/cache-menu.ts';
-import { copyThemePreference, type ThemePreference, type ThemeVariant } from './appearance/theme-preference.ts';
+import { readableDiagnosticText } from '../diagnostics/debug-log.ts';
+import { wrapText } from '../rendering/text/text-wrap.ts';
+import { cacheClearResult, cacheMenuDetails, isCacheMenuPage } from '../application/cache-menu.ts';
+import { copyThemePreference, type ThemePreference, type ThemeVariant } from '../appearance/theme-preference.ts';
 import { isDeepStrictEqual } from 'node:util';
-import type { CacheMenuSnapshot, TidyMenuAction, TidyMenuSnapshot, TidyMenuOwner, TidyMenuPage as Page, TidyMenuRow as Item, TidyMenuIntent } from './application/menu-contract.ts';
-import { menuRows, menuDetails, menuAction, menuThemeChoice, menuPageTitle, menuNavigation } from './application/menu-model.ts';
+import type { CacheMenuSnapshot, TidyMenuAction, TidyMenuSnapshot, TidyMenuOwner, TidyMenuPage as Page, TidyMenuRow as Item, TidyMenuIntent } from '../application/menu-contract.ts';
+import { menuRows, menuDetails, menuAction, menuThemeChoice, menuPageTitle, menuNavigation } from '../application/menu-model.ts';
 const columnGap = 2;
 const submenuPadding = '  ';
 const diagnosticWidth = 98; // Fits the 96-column cache scope note plus the frame.

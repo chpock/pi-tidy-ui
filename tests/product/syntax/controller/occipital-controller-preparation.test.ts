@@ -9,8 +9,8 @@ import { compactSelection, syntheticSelection } from '../../../fixtures/syntax/p
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
 import { HIGHLIGHT_LIMITS } from '../../../../src/highlighting/limits.ts';
 import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';
-import { RenderCache } from '../../../../src/render-cache.ts';
-import { RuntimeHealth } from '../../../../src/runtime-health.ts';
+import { RenderCache } from '../../../../src/presentation/cache/render-cache.ts';
+import { RuntimeHealth } from '../../../../src/diagnostics/runtime-health.ts';
 import { measure, reflow, type MeasuredRowLayout } from '../../../../src/rendering/measured-rows.ts';
 import { paintFlat, type FlatPaintRows } from '../../../../src/rendering/flat-paint.ts';
 import { DataBudget, type DataCleanupReceipt } from '../../../../src/resources/data-budget.ts';

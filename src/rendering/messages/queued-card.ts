@@ -1,8 +1,8 @@
 import { truncateToWidth } from "@earendil-works/pi-tui";
 import { stripVTControlCharacters } from "node:util";
-import { cardGeometry, frameRows } from "./card-frame.ts";
-import type { CardTheme } from "./card-theme.ts";
-import { blockText, terminalRows } from "./plain-text.ts";
+import { cardGeometry, frameRows } from "../frame/card-frame.ts";
+import type { CardTheme } from "../frame/card-theme.ts";
+import { blockText, terminalRows } from "../text/plain-text.ts";
 
 export interface QueuedCard {
   rows: string[];

@@ -8,8 +8,8 @@ import { stripVTControlCharacters } from "node:util";
 import { InteractiveMode } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/interactive-mode.js";
 import { initTheme, theme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { installTidyUi } from "../../../src/index.ts";
-import { cardGeometry } from "../../../src/card-frame.ts";
-import { prepareQueuedCard } from "../../../src/queued-card.ts";
+import { cardGeometry } from "../../../src/rendering/frame/card-frame.ts";
+import { prepareQueuedCard } from "../../../src/rendering/messages/queued-card.ts";
 
 initTheme("dark", false);
 class Root extends Container {

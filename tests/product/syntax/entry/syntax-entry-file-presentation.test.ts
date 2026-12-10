@@ -8,7 +8,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Container, Image, Spacer, Text, getCapabilities, setCapabilities, type Component } from '@earendil-works/pi-tui';
-import { cardGeometry } from '../../../../src/card-frame.ts';
+import { cardGeometry } from '../../../../src/rendering/frame/card-frame.ts';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { hasHostInk } from '../../../fixtures/terminal/host-cells.ts';
 import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefinition, ToolExecutionComponent, type ToolRenderers } from '@earendil-works/pi-coding-agent';

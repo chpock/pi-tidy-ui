@@ -2,7 +2,7 @@ import type { FileDiagnosticsObservation } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import { FileDetails } from './file-details.ts';
 import type { GeometryFunding } from '../resources/data-budget.ts';
-import type { RenderCache, CacheEntry, LayoutKind } from '../render-cache.ts';
+import type { RenderCache, CacheEntry, LayoutKind } from './cache/render-cache.ts';
 import type { FileToolReader } from '../tool-adapters/contracts.ts';
 import type { TerminalColorMode } from '@earendil-works/pi-tui';
 import type { CardLayout, CardRows } from '../rendering/card-layout.ts';

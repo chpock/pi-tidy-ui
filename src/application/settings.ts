@@ -3,8 +3,8 @@ import fs from "node:fs/promises";
 import nativeFs, { type BigIntStats, type FSWatcher } from "node:fs";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { themeFamilyId } from './themes/catalogue.ts';
-import type { ThemePreference, ThemeVariant } from './appearance/theme-preference.ts';
+import { themeFamilyId } from '../themes/catalogue.ts';
+import type { ThemePreference, ThemeVariant } from '../appearance/theme-preference.ts';
 
 export type SyntaxTheme = { kind: "pi" } | { kind: "theme"; id: string };
 export type ThemeSettingsPatch = { syntaxTheme: SyntaxTheme; syntaxThemeVariant: ThemeVariant };

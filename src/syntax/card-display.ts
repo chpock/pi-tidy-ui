@@ -1,5 +1,5 @@
-import { cardGeometry } from '../card-frame.ts';
-import { fileHeading, readHeading } from '../file-card.ts';
+import { cardGeometry } from '../rendering/frame/card-frame.ts';
+import { fileHeading, readHeading } from '../cards/file-card.ts';
 import { prepareBashRegions, prepareCommand } from '../cards/bash-preparation.ts';
 import { prepareFilePreview, prepareFileRows, prepareFileServices, type PreviewRegion, type PreviewRegions } from '../cards/file-preparation.ts';
 import type { FilePreparationFacts, PreparedFileCard } from '../cards/file-model.ts';

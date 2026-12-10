@@ -1,4 +1,4 @@
-import type { CardGeometry } from '../card-frame.ts';
+import type { CardGeometry } from './frame/card-frame.ts';
 import type { CardRole } from '../appearance/card-roles.ts';
 import type { DataCleanupReceipt } from '../resources/data-budget.ts';
 import type { PreparedCard } from './card-values.ts';

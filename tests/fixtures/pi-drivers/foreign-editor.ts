@@ -4,7 +4,7 @@ import { CustomEditor, type ExtensionAPI, type ExtensionContext } from "@earendi
 import { matchesKey, truncateToWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { gitDiagnostics } from "../../../src/git-branch.ts";
+import { gitDiagnostics } from "../../../src/application/git-branch.ts";
 import { writeDiagnosticJson } from '../terminal/terminal-output.ts';
 
 export default function foreignEditorExtension(pi: ExtensionAPI) {

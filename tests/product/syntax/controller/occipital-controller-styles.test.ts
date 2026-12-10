@@ -15,7 +15,7 @@ import { DataBudget, type DataGrant } from '../../../../src/resources/data-budge
 import type { ConcreteStyle } from '../../../../src/appearance/style-materialization.ts';
 import type { SemanticRetentionPool } from '../../../../src/highlighting/storage/semantic-retention.ts';
 import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.ts';
-import type { DiagnosticSink } from '../../../../src/diagnostics.ts';
+import type { DiagnosticSink } from '../../../../src/diagnostics/diagnostics.ts';
 import { ContextArena } from '../../../../src/highlighting/storage/context-arena.ts';
 import { SemanticRanges } from '../../../../src/highlighting/storage/semantic-ranges.ts';
 import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';

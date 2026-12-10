@@ -5,7 +5,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { Spacer, type Component } from '@earendil-works/pi-tui';
 import { UserMessageComponent } from '../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/user-message.js';
 import { initTheme } from '../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
-import type { DiagnosticSink, RuntimeEvent } from '../../../src/diagnostics.ts';
+import type { DiagnosticSink, RuntimeEvent } from '../../../src/diagnostics/diagnostics.ts';
 import type { ProviderTransport } from '../../../src/occipital/provider.ts';
 import { Container, CustomEditor, Root, Tool, color, editorSetup, extensionHarness, installTidyUi } from '../../fixtures/contracts/sdk-contract-support.ts';
 import { semanticDescriptor } from '../../fixtures/native/semantic-provider.ts';

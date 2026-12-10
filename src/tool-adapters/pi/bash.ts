@@ -1,5 +1,5 @@
-import { blockText } from '../../plain-text.ts';
-import { prepareBashService } from '../../bash-card.ts';
+import { blockText } from '../../rendering/text/plain-text.ts';
+import { prepareBashService } from '../../cards/bash-card.ts';
 import type { BashReaderBehavior } from '../shared/bash-reader.ts';
 import { createBashReader } from '../shared/bash-reader.ts';
 import { commandFooter } from '../shared/command-footer.ts';

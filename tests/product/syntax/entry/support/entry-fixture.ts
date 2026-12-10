@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import type { JournalOptions } from '../../../../../src/debug-log.ts';
+import type { JournalOptions } from '../../../../../src/diagnostics/debug-log.ts';
 import { setImmediate as turn } from 'node:timers/promises';
 import { dirname, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -8,7 +8,7 @@ import { createEditToolDefinition, createReadToolDefinition, createWriteToolDefi
 import tidyUi, { type TidyUiRuntimeOptions } from '../../../../../src/index.ts';
 import { ExpectedOwnedUnavailable } from '../../../../../src/occipital/owned-startup.ts';
 import { menuPage, withMenu, setAppearance, setLogging } from '../../../../helpers/menu-driver.ts';
-import { ExtensionSettings, themePreferenceFromSettings, type SettingsLoadResult, type SettingsPatch, type LocalPreferences } from '../../../../../src/settings.ts';
+import { ExtensionSettings, themePreferenceFromSettings, type SettingsLoadResult, type SettingsPatch, type LocalPreferences } from '../../../../../src/application/settings.ts';
 import { DeferredRenderer } from '../../../../../src/host/pi/lazy-native-renderers.ts';
 
 const dist = dirname(fileURLToPath(import.meta.resolve('@earendil-works/pi-coding-agent')));

@@ -77,7 +77,8 @@ try {
   const retained = controller.cacheStats(); assert.ok(retained.cards.entries > 0 && retained.ordinary.entries > 0);
   controller.clearCache(); assert.equal(controller.cacheStats().entries, 0); frame("clear-cold", 141);
   controller.restore(); assert.equal(controller.cacheStats().retainedBytes, 0);
-  const sourceHashes = Object.fromEntries(["index", "render-cache", "file-card"].map(name => [name,
-    createHash("sha256").update(readFileSync(new URL(`../../../../src/${name}.ts`, import.meta.url))).digest("hex")]));
+  const sourceFiles = { "index": "index.ts", "render-cache": "presentation/cache/render-cache.ts", "file-card": "cards/file-card.ts" };
+  const sourceHashes = Object.fromEntries(Object.entries(sourceFiles).map(([name, path]) => [name,
+    createHash("sha256").update(readFileSync(new URL(`../../../../src/${path}`, import.meta.url))).digest("hex")]));
   console.log(JSON.stringify({ sourceHashes, observations, detachedEditCollected: true, afterRestore: controller.cacheStats() }));
 } finally { controller.restore(); }

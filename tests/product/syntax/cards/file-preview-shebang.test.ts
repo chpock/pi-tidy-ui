@@ -6,7 +6,7 @@ import { cleanFileDisplayText } from '../../../../src/cards/file-display.ts';
 import { prepareFilePreview } from '../../../../src/cards/file-preparation.ts';
 import { fileSources } from '../../../../src/cards/file-sources.ts';
 import { DataBudget } from '../../../../src/resources/data-budget.ts';
-import { cardGeometry } from '../../../../src/card-frame.ts';
+import { cardGeometry } from '../../../../src/rendering/frame/card-frame.ts';
 import { measureFilePrefix } from '../../../../src/rendering/measured-rows.ts';
 import { fileToolReaderFixture } from '../../../fixtures/tool-adapters/reader-fixture.ts';
 

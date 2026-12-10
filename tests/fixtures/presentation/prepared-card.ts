@@ -6,7 +6,7 @@ import { layoutCard } from '../../../src/rendering/card-layout.ts';
 import { preparePaletteInput, type PiInputTheme } from '../../../src/syntax/pi-input.ts';
 import { bashToolReaderFixture, fileToolReaderFixture, type ToolCallFixture } from '../tool-adapters/reader-fixture.ts';
 import { resolveTheme } from '../../../src/themes/selection.ts';
-import type { CardGeometry } from '../../../src/card-frame.ts';
+import type { CardGeometry } from '../../../src/rendering/frame/card-frame.ts';
 
 // Test composition only: exercise the shipping preparer/layout/painter with actual
 // public Pi input. This is not a differential oracle or a replacement renderer.

@@ -1,7 +1,7 @@
 import { layoutCard, type BashPaintProof, type CardLayout, type CardRows } from '../rendering/card-layout.ts';
 import type { PreparedCard, ReadyCardPaint } from '../rendering/card-values.ts';
 import type { GeometryFunding } from '../resources/data-budget.ts';
-import type { CacheEntry, RenderCache } from '../render-cache.ts';
+import type { CacheEntry, RenderCache } from './cache/render-cache.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import type { ToolProducerPresenter } from './tool-producers.ts';
 import type { PreparedLayout, ToolPresentationSessions } from './tool-sessions.ts';

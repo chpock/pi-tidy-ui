@@ -8,10 +8,10 @@ import { spawnSync } from "node:child_process";
 import { parseColor, TuiAltScreen, TuiMainScreen, type Terminal } from "@earendil-works/pi-tui";
 import { terminalAppearanceTracking } from "../../../src/host/pi/native-bindings.ts";
 import { colorToHex, rgbColor } from "@earendil-works/pi-tui";
-import { resolveTerminalDefaults, parseThemeDefaults, TerminalColors, type DefaultColors } from "../../../src/terminal-colors.ts";
+import { resolveTerminalDefaults, parseThemeDefaults, TerminalColors, type DefaultColors } from "../../../src/host/terminal/terminal-colors.ts";
 import { menuPage, setAppearance, setColors } from "../../helpers/menu-driver.ts";
-import { RuntimeHealth } from '../../../src/runtime-health.ts';
-import type { DiagnosticSink } from '../../../src/diagnostics.ts';
+import { RuntimeHealth } from '../../../src/diagnostics/runtime-health.ts';
+import type { DiagnosticSink } from '../../../src/diagnostics/diagnostics.ts';
 import { Tool, extensionHarness } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test("terminal defaults resolve independent explicit values, own vars, zero, BOM and SDK color forms", () => {
@@ -295,7 +295,7 @@ test('terminal defaults handoff releases inherited channels before automatic-mod
 });
 
 test('terminal defaults process cleanup survives absent successor without retaining its observer', () => {
-  const module = new URL('../../../src/terminal-colors.ts', import.meta.url).href;
+  const module = new URL('../../../src/host/terminal/terminal-colors.ts', import.meta.url).href;
   const guard = new URL('../../fixtures/test-guard.mjs', import.meta.url).href;
   const child = spawnSync(process.execPath, ['--expose-gc', '--input-type=module', '-e', `
     await import(${JSON.stringify(guard)});

@@ -1,8 +1,8 @@
 import type { ContextUsage, SessionEntry, ThemeColor } from "@earendil-works/pi-coding-agent";
-import { diagnose, type DiagnosticSink } from './diagnostics.ts';
+import { diagnose, type DiagnosticSink } from '../../diagnostics/diagnostics.ts';
 import { truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
-import { layoutMemory, type LayoutMemory } from "./render-cache.ts";
-import { sanitize } from "./summary-args.ts";
+import { layoutMemory, type LayoutMemory } from "../../presentation/cache/render-cache.ts";
+import { sanitize } from "../../rendering/text/summary-args.ts";
 
 /** Source-only switches; reload after changing them. No runtime setting or command. */
 export const FOOTER_FIELDS = { tokenTotals: false, cacheTotals: false, cost: false };

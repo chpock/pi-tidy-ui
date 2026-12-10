@@ -34,7 +34,7 @@ const widthModule = 'data:text/javascript,' + encodeURIComponent(`import { visib
 const styleModule = 'data:text/javascript,' + encodeURIComponent(`import { compileStyleAnsi as original } from ${JSON.stringify(import.meta.resolve('../../../../src/appearance/style-ansi.ts'))}; export function compileStyleAnsi(...args) { globalThis[Symbol.for('test.card-layout.compile')]?.(); return original(...args); }`);
 const loader = registerHooks({ resolve(specifier, context, next) {
   if (specifier.endsWith('style-ansi.ts') && context.parentURL?.includes('/src/')) return { url: styleModule, shortCircuit: true };
-  if (specifier === '@earendil-works/pi-tui' && (context.parentURL?.endsWith('/src/rendering/measured-rows.ts') || context.parentURL?.endsWith('/src/card-frame.ts') || context.parentURL?.endsWith('/src/text-wrap.ts'))) return { url: widthModule, shortCircuit: true };
+  if (specifier === '@earendil-works/pi-tui' && (context.parentURL?.endsWith('/src/rendering/measured-rows.ts') || context.parentURL?.endsWith('/src/rendering/frame/card-frame.ts') || context.parentURL?.endsWith('/src/rendering/text/text-wrap.ts'))) return { url: widthModule, shortCircuit: true };
   return next(specifier, context);
 } });
 const { measure } = await import('../../../../src/rendering/measured-rows.ts');

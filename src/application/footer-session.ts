@@ -1,6 +1,6 @@
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { diagnose, type DiagnosticSink } from '../diagnostics.ts';
-import { FOOTER_FIELDS, FooterView, footerFirstMessage, footerUsage, type FooterData } from '../footer.ts';
+import { diagnose, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
+import { FOOTER_FIELDS, FooterView, footerFirstMessage, footerUsage, type FooterData } from '../host/widgets/footer.ts';
 import type { NativeFooterSlot } from '../host/pi/native-bindings.ts';
 
 interface FooterFacts {

@@ -11,7 +11,7 @@ import { assertNamedCapabilityImports, declarationExportNames, moduleReferences,
 const entryPath = 'src/index.ts';
 
 function assertSyntaxChoiceImports(path, source) {
-  const supported = new Set(['src/diagnostics.ts', 'src/notifications.ts', ...syntaxApplicationModules]);
+  const supported = new Set(['src/diagnostics/diagnostics.ts', 'src/host/notifications.ts', ...syntaxApplicationModules]);
   const domains = ['src/appearance/', 'src/occipital/', 'src/highlighting/', 'src/resources/', 'src/themes/'];
   const paletteInputs = new Set(['src/syntax/pi-input.ts', 'src/syntax/pi-input-owner.ts']);
   for (const reference of moduleReferences(source)) {
@@ -23,7 +23,7 @@ function assertSyntaxChoiceImports(path, source) {
 }
 
 function assertPreferenceImports(path, source) {
-  const supported = new Set(['src/settings.ts', 'src/diagnostics.ts', 'src/appearance/theme-preference.ts', 'src/application/syntax-menu.ts']);
+  const supported = new Set(['src/application/settings.ts', 'src/diagnostics/diagnostics.ts', 'src/appearance/theme-preference.ts', 'src/application/syntax-menu.ts']);
   for (const reference of moduleReferences(source)) {
     const target = reference.specifier.startsWith('.') ? resolveRelativeImport(path, reference.specifier) : reference.specifier;
     assert.ok(supported.has(target), `preference policy imports an implementation owner instead of decisions: ${path} -> ${reference.specifier}`);
@@ -33,22 +33,22 @@ function assertPreferenceImports(path, source) {
 const menuDataDependencies = new Map([
   ['src/application/menu-contract.ts', new Map([
     ['src/appearance/theme-preference.ts', { types: ['ThemePreference', 'ThemeVariant'] }],
-    ['src/settings.ts', { types: ['Switches'] }],
+    ['src/application/settings.ts', { types: ['Switches'] }],
     ['src/application/syntax-menu.ts', { types: ['SyntaxMenuOutcome', 'SyntaxMenuSnapshot'] }],
-    ['src/runtime-health.ts', { types: ['RuntimeHealthSnapshot'] }],
-    ['src/session-logging.ts', { types: ['SessionLogging'] }],
-    ['src/render-cache.ts', { types: ['LayoutMemory'] }],
-    ['src/presentation/cache-owner.ts', { types: ['PresentationCacheStats'] }],
+    ['src/diagnostics/runtime-health.ts', { types: ['RuntimeHealthSnapshot'] }],
+    ['src/diagnostics/session-logging.ts', { types: ['SessionLogging'] }],
+    ['src/presentation/cache/render-cache.ts', { types: ['LayoutMemory'] }],
+    ['src/presentation/cache/cache-owner.ts', { types: ['PresentationCacheStats'] }],
   ])],
   ['src/application/cache-menu.ts', new Map([
-    ['src/render-cache.ts', { types: ['LayoutKind'] }],
+    ['src/presentation/cache/render-cache.ts', { types: ['LayoutKind'] }],
     ['src/application/menu-contract.ts', { types: ['CacheMenuPage', 'CacheMenuSnapshot', 'TidyMenuPage'] }],
   ])],
   ['src/application/menu-model.ts', new Map([
     ['src/application/menu-contract.ts', { types: ['TidyMenuAction', 'TidyMenuSnapshot', 'TidyMenuPage', 'TidyMenuRow', 'TidyMenuIntent', 'TidyMenuCommandIntent'] }],
     ['src/appearance/theme-preference.ts', { types: ['ThemePreference', 'ThemeVariant'] }],
-    ['src/debug-log.ts', { values: ['readableDiagnosticText'] }],
-    ['src/display-path.ts', { values: ['displayPath'] }],
+    ['src/diagnostics/debug-log.ts', { values: ['readableDiagnosticText'] }],
+    ['src/rendering/text/display-path.ts', { values: ['displayPath'] }],
     ['src/themes/catalogue.ts', { values: ['THEME_FAMILIES', 'themeFamilyEntry'] }],
     ['src/themes/selection.ts', { values: ['resolveTheme'] }],
     ['src/occipital/wire/semantic-protocol.ts', { values: ['SEMANTIC_PROTOCOL_VERSION'] }],
@@ -60,7 +60,7 @@ const menuActionDependencies = new Map([
   ['src/application/preferences.ts', { types: ['ApplicationPreferences', 'PreferenceScope', 'SwitchApplication'] }],
   ['src/application/syntax-menu.ts', { types: ['SyntaxMenuOutcome'], values: ['RETIRED_SETTINGS_ACTION'] }],
   ['src/appearance/theme-preference.ts', { types: ['ThemePreference'] }],
-  ['src/diagnostics.ts', { types: ['DiagnosticSink'], values: ['diagnose'] }],
+  ['src/diagnostics/diagnostics.ts', { types: ['DiagnosticSink'], values: ['diagnose'] }],
 ]);
 
 function assertMenuDataImports(path, source) {
@@ -73,11 +73,11 @@ function assertMenuActionImports(path, source) {
 const diagnosticSessionDependencies = new Map([
   ['@earendil-works/pi-coding-agent', { types: ['ExtensionContext'], values: ['VERSION'] }],
   ['node:module', { values: ['createRequire'] }],
-  ['src/diagnostics.ts', { types: ['DiagnosticSink'] }],
-  ['src/debug-log.ts', { types: ['JournalOptions'] }],
-  ['src/notifications.ts', { values: ['notify'] }],
-  ['src/runtime-health.ts', { values: ['RuntimeHealth'] }],
-  ['src/session-logging.ts', { values: ['SessionLogging'] }],
+  ['src/diagnostics/diagnostics.ts', { types: ['DiagnosticSink'] }],
+  ['src/diagnostics/debug-log.ts', { types: ['JournalOptions'] }],
+  ['src/host/notifications.ts', { values: ['notify'] }],
+  ['src/diagnostics/runtime-health.ts', { values: ['RuntimeHealth'] }],
+  ['src/diagnostics/session-logging.ts', { values: ['SessionLogging'] }],
 ]);
 function assertDiagnosticSessionImports(path, source) {
   assertNamedCapabilityImports(path, source, diagnosticSessionDependencies, 'session diagnostic binding');
@@ -85,16 +85,16 @@ function assertDiagnosticSessionImports(path, source) {
 const presentationBindingDependencies = new Map([
   ['src/application/footer-session.ts', new Map([
     ['@earendil-works/pi-coding-agent', { types: ['ExtensionContext'] }],
-    ['src/diagnostics.ts', { values: ['diagnose'], types: ['DiagnosticSink'] }],
-    ['src/footer.ts', { values: ['FOOTER_FIELDS', 'FooterView', 'footerFirstMessage', 'footerUsage'], types: ['FooterData'] }],
+    ['src/diagnostics/diagnostics.ts', { values: ['diagnose'], types: ['DiagnosticSink'] }],
+    ['src/host/widgets/footer.ts', { values: ['FOOTER_FIELDS', 'FooterView', 'footerFirstMessage', 'footerUsage'], types: ['FooterData'] }],
     ['src/host/pi/native-bindings.ts', { types: ['NativeFooterSlot'] }],
   ])],
   ['src/application/terminal-color-session.ts', new Map([
     ['@earendil-works/pi-coding-agent', { types: ['ExtensionContext'] }],
-    ['src/diagnostics.ts', { values: ['diagnose'], types: ['DiagnosticSink'] }],
-    ['src/notifications.ts', { values: ['notify'] }],
-    ['src/terminal-colors.ts', { values: ['TerminalColors', 'processTerminalDefaults'], types: ['DefaultColors', 'ColorTheme'] }],
-    ['src/terminal-lifecycle.ts', { values: ['bindTerminalLifecycle'], types: ['TerminalLifecycle'] }],
+    ['src/diagnostics/diagnostics.ts', { values: ['diagnose'], types: ['DiagnosticSink'] }],
+    ['src/host/notifications.ts', { values: ['notify'] }],
+    ['src/host/terminal/terminal-colors.ts', { values: ['TerminalColors', 'processTerminalDefaults'], types: ['DefaultColors', 'ColorTheme'] }],
+    ['src/host/terminal/terminal-lifecycle.ts', { values: ['bindTerminalLifecycle'], types: ['TerminalLifecycle'] }],
     ['src/host/pi/native-bindings.ts', { values: ['terminalAppearanceTracking'] }],
   ])],
 ]);
@@ -107,7 +107,7 @@ function assertEntryPresentationBindingOwnership(path, source) {
     const planned = [explicit, `${explicit}.ts`, explicit.replace(/\.js$/u, '.ts')].find(target => presentationBindingModules.includes(target));
     return planned ?? (explicit.endsWith('.ts') ? explicit : resolveRelativeImport(path, specifier));
   };
-  const implementations = new Set(['src/footer.ts', 'src/terminal-colors.ts', 'src/terminal-lifecycle.ts']);
+  const implementations = new Set(['src/host/widgets/footer.ts', 'src/host/terminal/terminal-colors.ts', 'src/host/terminal/terminal-lifecycle.ts']);
   for (const reference of moduleReferences(source)) {
     if (!reference.specifier.startsWith('.')) continue;
     const target = resolveTarget(reference.specifier);
@@ -181,7 +181,7 @@ function assertEntryCurrentnessOwnership(path, source) {
   }
 }
 function assertEntryDiagnosticOwnership(path, source) {
-  const implementations = new Set(['src/runtime-health.ts', 'src/session-logging.ts']);
+  const implementations = new Set(['src/diagnostics/runtime-health.ts', 'src/diagnostics/session-logging.ts']);
   for (const reference of moduleReferences(source)) {
     if (!reference.specifier.startsWith('.')) continue;
     const target = reference.specifier.endsWith('.ts')
@@ -207,12 +207,12 @@ test('syntax composition consumes choices and provider facts without settings pu
 
 test('syntax choice boundary permits domain inputs and rejects persistence and application ownership routes', () => {
   const path = 'src/application/syntax-runtime.ts';
-  for (const specifier of ['../appearance/theme-preference.ts', '../diagnostics.ts', './syntax-client.ts',
+  for (const specifier of ['../appearance/theme-preference.ts', '../diagnostics/diagnostics.ts', './syntax-client.ts',
     '../highlighting/source-ports.ts', '../occipital/provider.ts', '../syntax/pi-input-owner.ts']) {
     assert.doesNotThrow(() => assertSyntaxChoiceImports(path,
       parseSource(path, `import { type Model, implementation as alias } from '${specifier}';`)));
   }
-  for (const specifier of ['../settings.ts', './preferences.ts', '../index.ts', '../tidy-menu.ts', 'node:fs', 'fs/promises',
+  for (const specifier of ['./settings.ts', './preferences.ts', '../index.ts', '../menu/tidy-menu.ts', 'node:fs', 'fs/promises',
     '@earendil-works/pi-coding-agent/dist/bundle/cli.js']) {
     const forbidden = [
       `import { implementation as alias } from '${specifier}';`,
@@ -246,10 +246,10 @@ test('preference authority imports data and persistence without native or applic
 
 test('preference import policy accepts its actual data ports and rejects every native implementation route', () => {
   const path = 'src/application/preferences.ts';
-  for (const specifier of ['../settings.ts', '../diagnostics.ts', '../appearance/theme-preference.ts', './syntax-menu.ts'])
+  for (const specifier of ['./settings.ts', '../diagnostics/diagnostics.ts', '../appearance/theme-preference.ts', './syntax-menu.ts'])
     assert.doesNotThrow(() => assertPreferenceImports(path, parseSource(path, `import { type Model, implementation as alias } from '${specifier}';`)));
   for (const specifier of ['./syntax-client.ts', './syntax-runtime.ts', '../highlighting/source-execution.ts',
-    '../occipital/provider.ts', '../index.ts', '../host/pi/native-session.ts', '../tidy-menu.ts', 'node:fs', '@earendil-works/pi-coding-agent']) {
+    '../occipital/provider.ts', '../index.ts', '../host/pi/native-session.ts', '../menu/tidy-menu.ts', 'node:fs', '@earendil-works/pi-coding-agent']) {
     for (const text of [
       `import { implementation as alias } from '${specifier}';`,
       `import { type Model, implementation } from '${specifier}';`,
@@ -269,7 +269,7 @@ test('preference import policy accepts its actual data ports and rejects every n
 
 
 test('fixed menu contracts have one application data owner without overlay forwarding', () => {
-  const overlayPath = 'src/tidy-menu.ts', contractPath = 'src/application/menu-contract.ts';
+  const overlayPath = 'src/menu/tidy-menu.ts', contractPath = 'src/application/menu-contract.ts';
   const names = ['TidyMenuAction', 'TidyMenuSnapshot', 'CacheMenuSnapshot', 'TidyMenuOwner'];
   const overlay = parseSource(overlayPath);
   for (const name of names) assert.equal(declarationExportNames(overlay).has(name), false,
@@ -292,19 +292,19 @@ test('menu data boundary accepts narrow data and helpers without granting their 
   const contract = 'src/application/menu-contract.ts', model = 'src/application/menu-model.ts', cache = 'src/application/cache-menu.ts';
   for (const text of [
     "import type { ThemePreference as Choice } from '../appearance/theme-preference.ts';",
-    "import type { Switches } from '../settings.ts';",
+    "import type { Switches } from './settings.ts';",
     "type Snapshot = import('./syntax-menu.ts').SyntaxMenuSnapshot;",
-    "import type { LayoutMemory } from '../render-cache.ts';",
-    "import type { PresentationCacheStats } from '../presentation/cache-owner.ts';"
+    "import type { LayoutMemory } from '../presentation/cache/render-cache.ts';",
+    "import type { PresentationCacheStats } from '../presentation/cache/cache-owner.ts';"
   ]) assert.doesNotThrow(() => assertMenuDataImports(contract, parseSource(contract, text)), text);
   for (const text of [
-    "import { readableDiagnosticText as safe } from '../debug-log.ts';",
+    "import { readableDiagnosticText as safe } from '../diagnostics/debug-log.ts';",
     "import { THEME_FAMILIES, themeFamilyEntry as family } from '../themes/catalogue.ts';",
   ]) assert.doesNotThrow(() => assertMenuDataImports(model, parseSource(model, text)), text);
   assert.doesNotThrow(() => assertMenuDataImports(cache, parseSource(cache,
     "import type { CacheMenuSnapshot } from './menu-contract.ts';")));
   for (const path of [contract, model, cache]) {
-    for (const specifier of ['../tidy-menu.ts', '../index.ts', './preferences.ts', './syntax-runtime.ts',
+    for (const specifier of ['../menu/tidy-menu.ts', '../index.ts', './preferences.ts', './syntax-runtime.ts',
       '../host/pi/native-bindings.ts', '../highlighting/source-execution.ts', '@earendil-works/pi-tui']) {
       for (const text of [
         `import { implementation as alias } from '${specifier}';`,
@@ -319,14 +319,14 @@ test('menu data boundary accepts narrow data and helpers without granting their 
     }
   }
   for (const [path, text] of [
-    [contract, "import { ExtensionSettings } from '../settings.ts';"],
-    [contract, "import type { ExtensionSettings } from '../settings.ts';"],
-    [contract, "import { PresentationCacheOwner } from '../presentation/cache-owner.ts';"],
-    [cache, "import { RenderCache } from '../render-cache.ts';"],
-    [cache, "import type { PresentationCacheOwner } from '../presentation/cache-owner.ts';"],
-    [model, "import { readableDiagnosticText, TextJournal } from '../debug-log.ts';"],
-    [model, "import * as journal from '../debug-log.ts';"],
-    [model, "type Logger = typeof import('../debug-log.ts').TextJournal;"],
+    [contract, "import { ExtensionSettings } from './settings.ts';"],
+    [contract, "import type { ExtensionSettings } from './settings.ts';"],
+    [contract, "import { PresentationCacheOwner } from '../presentation/cache/cache-owner.ts';"],
+    [cache, "import { RenderCache } from '../presentation/cache/render-cache.ts';"],
+    [cache, "import type { PresentationCacheOwner } from '../presentation/cache/cache-owner.ts';"],
+    [model, "import { readableDiagnosticText, TextJournal } from '../diagnostics/debug-log.ts';"],
+    [model, "import * as journal from '../diagnostics/debug-log.ts';"],
+    [model, "type Logger = typeof import('../diagnostics/debug-log.ts').TextJournal;"],
   ]) assert.throws(() => assertMenuDataImports(path, parseSource(path, text)), /menu data (imports|requires)/);
 });
 
@@ -341,15 +341,15 @@ test('menu action dependency boundary accepts named policy data but rejects serv
     "import type { CacheMenuSnapshot, TidyMenuAction as Action, TidyMenuOwner } from './menu-contract.ts';",
     "import type { ApplicationPreferences, PreferenceScope, SwitchApplication } from './preferences.ts';",
     "import { RETIRED_SETTINGS_ACTION as closed, type SyntaxMenuOutcome } from './syntax-menu.ts';",
-    "import { diagnose as record, type DiagnosticSink as Sink } from '../diagnostics.ts';",
+    "import { diagnose as record, type DiagnosticSink as Sink } from '../diagnostics/diagnostics.ts';",
     "import type { ThemePreference } from '../appearance/theme-preference.ts';",
     "type Scope = import('./preferences.ts').PreferenceScope;",
   ]) assertMenuActionImports(path, parseSource(path, text));
   for (const text of [
     "import { ApplicationPreferences } from './preferences.ts';",
     "import type { PreferenceStore } from './preferences.ts';",
-    "import { diagnose, reportRuntime } from '../diagnostics.ts';",
-    "import * as diagnostics from '../diagnostics.ts';",
+    "import { diagnose, reportRuntime } from '../diagnostics/diagnostics.ts';",
+    "import * as diagnostics from '../diagnostics/diagnostics.ts';",
     "import type * as preferences from './preferences.ts';",
     "import preferences from './preferences.ts';",
     "import './syntax-menu.ts';",
@@ -359,17 +359,17 @@ test('menu action dependency boundary accepts named policy data but rejects serv
     "const preferences = require('./preferences.ts');",
     "import preferences = require('./preferences.ts');",
     "type Preferences = typeof import('./preferences.ts').ApplicationPreferences;",
-    "type Logger = import('../session-logging.ts').SessionLogging;",
-    "import { SessionLogging as Writer } from '../session-logging.ts';",
-    "import type { SessionLogging } from '../session-logging.ts';",
+    "type Logger = import('../diagnostics/session-logging.ts').SessionLogging;",
+    "import { SessionLogging as Writer } from '../diagnostics/session-logging.ts';",
+    "import type { SessionLogging } from '../diagnostics/session-logging.ts';",
     "import { SyntaxRuntime } from './syntax-runtime.ts';",
-    "import { ExtensionSettings } from '../settings.ts';",
+    "import { ExtensionSettings } from './settings.ts';",
     "import type { SourceExecution } from '../highlighting/source-execution.ts';",
-    "import type { PresentationCacheOwner } from '../presentation/cache-owner.ts';",
-    "import { RenderCache } from '../render-cache.ts';",
+    "import type { PresentationCacheOwner } from '../presentation/cache/cache-owner.ts';",
+    "import { RenderCache } from '../presentation/cache/render-cache.ts';",
     "import { OccipitalProvider } from '../occipital/provider.ts';",
     "import { NativeSession } from '../host/pi/native-session.ts';",
-    "import { TidyMenu } from '../tidy-menu.ts';",
+    "import { TidyMenu } from '../menu/tidy-menu.ts';",
     "import { menuSnapshot } from './menu-model.ts';",
     "import type { ExtensionContext } from '@earendil-works/pi-coding-agent';",
     "import type { Container } from '@earendil-works/pi-tui';",
@@ -391,33 +391,33 @@ test('diagnostic binding import boundary permits explicit observers but rejects 
   for (const text of [
     "import { VERSION, type ExtensionContext } from '@earendil-works/pi-coding-agent';",
     "import { createRequire } from 'node:module';",
-    "import { SessionLogging as Journal } from '../session-logging.ts';",
-    "import { RuntimeHealth } from '../runtime-health.ts';",
-    "import type { DiagnosticSink as Sink } from '../diagnostics.ts';",
+    "import { SessionLogging as Journal } from '../diagnostics/session-logging.ts';",
+    "import { RuntimeHealth } from '../diagnostics/runtime-health.ts';",
+    "import type { DiagnosticSink as Sink } from '../diagnostics/diagnostics.ts';",
     "type Context = import('@earendil-works/pi-coding-agent').ExtensionContext;",
-    "import type { JournalOptions } from '../debug-log.ts';",
-    "import { notify } from '../notifications.ts';",
+    "import type { JournalOptions } from '../diagnostics/debug-log.ts';",
+    "import { notify } from '../host/notifications.ts';",
   ]) assertDiagnosticSessionImports(path, parseSource(path, text));
   for (const text of [
-    "import { diagnose } from '../diagnostics.ts';",
-    "import * as health from '../runtime-health.ts';",
-    "import { RuntimeHealth as Health, type RuntimeIssue } from '../runtime-health.ts';",
-    "type Health = typeof import('../runtime-health.ts').RuntimeHealth;",
-    "import { TextJournal } from '../debug-log.ts';",
-    "import '../session-logging.ts';",
-    "export { SessionLogging } from '../session-logging.ts';",
-    "const health = import('../runtime-health.ts');",
-    "const health = require('../runtime-health.ts');",
-    "import health = require('../runtime-health.ts');",
+    "import { diagnose } from '../diagnostics/diagnostics.ts';",
+    "import * as health from '../diagnostics/runtime-health.ts';",
+    "import { RuntimeHealth as Health, type RuntimeIssue } from '../diagnostics/runtime-health.ts';",
+    "type Health = typeof import('../diagnostics/runtime-health.ts').RuntimeHealth;",
+    "import { TextJournal } from '../diagnostics/debug-log.ts';",
+    "import '../diagnostics/session-logging.ts';",
+    "export { SessionLogging } from '../diagnostics/session-logging.ts';",
+    "const health = import('../diagnostics/runtime-health.ts');",
+    "const health = require('../diagnostics/runtime-health.ts');",
+    "import health = require('../diagnostics/runtime-health.ts');",
     "import { SyntaxRuntime } from './syntax-runtime.ts';",
     "import { ApplicationPreferences } from './preferences.ts';",
-    "import { ExtensionSettings } from '../settings.ts';",
+    "import { ExtensionSettings } from './settings.ts';",
     "import type { TidyMenuOwner } from './menu-contract.ts';",
     "import type { SourceExecution } from '../highlighting/source-execution.ts';",
     "import type { TidyUiController } from '../index.ts';",
     "import { NativeSession } from '../host/pi/native-session.ts';",
-    "import type { FooterView } from '../footer.ts';",
-    "import { TerminalColors } from '../terminal-colors.ts';",
+    "import type { FooterView } from '../host/widgets/footer.ts';",
+    "import { TerminalColors } from '../host/terminal/terminal-colors.ts';",
     "import type { Container } from '@earendil-works/pi-tui';",
     "import { ToolExecutionComponent } from '@earendil-works/pi-coding-agent';",
     "import * as fs from 'node:fs/promises';",
@@ -427,19 +427,19 @@ test('diagnostic binding import boundary permits explicit observers but rejects 
 test('entry diagnostic ownership boundary accepts composition and rejects implementation loads and forwarders', () => {
   for (const text of [
     "import { SessionDiagnostics as Observations } from './application/diagnostic-session.ts';",
-    "import type { RuntimeHealth } from './runtime-health.ts';",
-    "import type { SessionLogging } from './session-logging.ts';",
+    "import type { RuntimeHealth } from './diagnostics/runtime-health.ts';",
+    "import type { SessionLogging } from './diagnostics/session-logging.ts';",
   ]) assertEntryDiagnosticOwnership(entryPath, parseSource(entryPath, text));
   for (const text of [
-    "import { RuntimeHealth as Health } from './runtime-health.ts';",
-    "import { RuntimeHealth } from './runtime-health.js';",
-    "const journal = require('./session-logging');",
-    "import * as logging from './session-logging.ts';",
-    "import { type RuntimeIssue, RuntimeHealth } from './runtime-health.ts';",
-    "export { SessionLogging } from './session-logging.ts';",
-    "const logging = import('./session-logging.ts');",
-    "const logging = require('./session-logging.ts');",
-    "import logging = require('./session-logging.ts');",
+    "import { RuntimeHealth as Health } from './diagnostics/runtime-health.ts';",
+    "import { RuntimeHealth } from './diagnostics/runtime-health.js';",
+    "const journal = require('./diagnostics/session-logging');",
+    "import * as logging from './diagnostics/session-logging.ts';",
+    "import { type RuntimeIssue, RuntimeHealth } from './diagnostics/runtime-health.ts';",
+    "export { SessionLogging } from './diagnostics/session-logging.ts';",
+    "const logging = import('./diagnostics/session-logging.ts');",
+    "const logging = require('./diagnostics/session-logging.ts');",
+    "import logging = require('./diagnostics/session-logging.ts');",
     "export { debugLoggingDiagnostics as status } from './application/diagnostic-session.ts';",
     "export { debugLoggingDiagnostics } from './application/../application/diagnostic-session.ts';",
     "export type { SessionDiagnostics } from './application/diagnostic-session.ts';",
@@ -466,7 +466,7 @@ test('presentation binding capability controls reject owner bags and retain exac
         parseSource(path, `import type { ${name} as Allowed } from '${specifier}';`)));
     }
     for (const specifier of ['./preferences.ts', './syntax-runtime.ts', '../index.ts', '../highlighting/source-execution.ts',
-      '../settings.ts', '../render-cache.ts', '../tidy-menu.ts', './menu-contract.ts', '../host/pi/native-session.ts']) {
+      './settings.ts', '../presentation/cache/render-cache.ts', '../menu/tidy-menu.ts', './menu-contract.ts', '../host/pi/native-session.ts']) {
       for (const snippet of [`import { Owner as alias } from '${specifier}';`, `import type { Owner } from '${specifier}';`,
         `import { type Model, Owner } from '${specifier}';`, `export * from '${specifier}';`,
         `const owner = import('${specifier}');`, `const owner = require('${specifier}');`,
@@ -483,7 +483,7 @@ test('presentation binding capability controls reject owner bags and retain exac
 
 test('entry binding controls cover alternate paths, mixed imports and renamed debug forwarding', () => {
   assert.doesNotThrow(() => assertEntryPresentationBindingOwnership(entryPath,
-    parseSource(entryPath, "import type { DefaultColors } from './terminal-colors.ts';")));
+    parseSource(entryPath, "import type { DefaultColors } from './host/terminal/terminal-colors.ts';")));
   for (const suffix of ['.ts', '.js', '']) {
     for (const [name, file] of [['FooterSession', 'footer-session'], ['TerminalColorSession', 'terminal-color-session']]) {
       const specifier = `./application/../application/${file}${suffix}`;
@@ -497,7 +497,7 @@ test('entry binding controls cover alternate paths, mixed imports and renamed de
       }
     }
   }
-  for (const specifier of ['./footer.ts', './terminal-colors.ts', './terminal-lifecycle.ts']) {
+  for (const specifier of ['./host/widgets/footer.ts', './host/terminal/terminal-colors.ts', './host/terminal/terminal-lifecycle.ts']) {
     for (const snippet of [`import { Implementation as alias } from '${specifier}';`,
       `import { type Model, Implementation } from '${specifier}';`, `export * from '${specifier}';`,
       `const implementation = require('${specifier}');`, `const implementation = import('${specifier}');`]) {
@@ -521,9 +521,9 @@ test('currentness boundary controls reject service and abort authorities without
   const path = currentnessModules[0];
   assert.doesNotThrow(() => assertCurrentnessImports(path, parseSource(path, "import type { PreferenceScope as Scope } from './preferences.ts';")));
   for (const snippet of ["import { ApplicationPreferences } from './preferences.ts';", "import * as Preferences from './preferences.ts';",
-    "import { type PreferenceScope, ApplicationPreferences } from './preferences.ts';", "import { notify } from '../notifications.ts';",
+    "import { type PreferenceScope, ApplicationPreferences } from './preferences.ts';", "import { notify } from '../host/notifications.ts';",
     "import type { ExtensionContext } from '@earendil-works/pi-coding-agent';", "import type { NativeSession } from '../host/pi/native-session.ts';",
-    "import { RuntimeHealth } from '../runtime-health.ts';", "import type { SourceExecution } from '../highlighting/source-execution.ts';",
+    "import { RuntimeHealth } from '../diagnostics/runtime-health.ts';", "import type { SourceExecution } from '../highlighting/source-execution.ts';",
     "export * from './preferences.ts';", "const preferences = require('./preferences.ts');", "const preferences = import('./preferences.ts');",
     "type Owner = import('./preferences.ts').ApplicationPreferences;"]) {
     assert.throws(() => assertCurrentnessImports(path, parseSource(path, snippet)), /application currentness scope/);
