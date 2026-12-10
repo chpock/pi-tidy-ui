@@ -243,7 +243,7 @@ classification/checkpoint and storage protection is still active. Once its job a
 settle, fallback remains eligible when no other execution barrier applies; repeated identical
 visits neither remeasure nor dispatch again.
 
-The cached-Pi control in `tests/product/syntax/syntax-work.test.ts` separately keeps a valid Pi
+The cached-Pi control in `tests/product/syntax/controller/syntax-work.test.ts` separately keeps a valid Pi
 projection while native work is queued and then physically held. It requires explicit
 `fallbackEligible === false` alongside the reused Pi result, positive initial
 capture/classifier/native-dispatch counts, and zero additional capture/classification or

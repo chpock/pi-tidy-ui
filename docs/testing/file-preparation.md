@@ -27,7 +27,7 @@ facade. They verify that the observed method exists and require positive outer-e
 validation before enforcing the original linear bounds; a detached counter cannot turn the
 upper-bound check into a vacuous pass.
 
-The ready-style enumeration control in `tests/product/syntax/occipital-group-presentation.test.ts`
+The ready-style enumeration control in `tests/product/syntax/publication/occipital-group-presentation.test.ts`
 counts actual ordered key-set traversal around a successful published-group visit: one membership
 check precedes styles and one validates the final outer borrow. It complements the existing
 reentrant invalidation and last-holder release checks; unchanged RPC/measurement counters alone
@@ -132,7 +132,7 @@ the live prepared-layout path without introducing another runtime measurement ow
 
 ## Cold preparation and shared deferred work
 
-The presentation-construction control in `tests/product/syntax/syntax-local-observation.test.ts`
+The presentation-construction control in `tests/product/syntax/cards/syntax-local-observation.test.ts`
 uses a locally typed optional observer with the real `installTidyUi` boundary and actual SDK tool
 components. Its primitive `session`, `observation` and `plan` events report only construction of
 new presentation-seam objects, not render calls, existing producer snapshots, RenderCache entries
@@ -144,7 +144,7 @@ release accounted rows while the component remains held; after removal and an ar
 change, superseded rows must not return.
 
 This seam-specific check does not claim zero total allocations.
-`tests/product/syntax/tool-presentation-routing.test.ts` separately checks intent
+`tests/product/syntax/cards/tool-presentation-routing.test.ts` separately checks intent
 priority/zero-width routing, purpose-specific stock-read visibility bypass, foreign self-shell
 visibility, and inactive/native-renderer ownership paths against the real policy and routing
 classes.

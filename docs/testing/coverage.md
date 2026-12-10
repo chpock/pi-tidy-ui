@@ -64,6 +64,16 @@ node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
 
 ## Highlighting and Occipital
 
+Under `tests/product/syntax/`, `cards/` covers card content, preparation and layout.
+`geometry/` covers the underlying measurement, reflow and paint operations.
+`controller/` covers when highlighting runs, `storage/` covers data lifetime and byte limits,
+and `publication/` covers when a complete styled result can replace the previous display.
+Look in `providers/` for helper startup and transports, `client/` for client behavior and recovery,
+`wire/` for message contracts, `pi-fallback/` for classification through Pi, and `palettes/` for
+color and style. `host/` checks the Pi SDK boundary, including how installed renderers use prepared
+cards. `entry/` covers application wiring, and `architecture/` covers dependency rules.
+These folders do not change test groups or prerequisites.
+
 - [Scheduling, storage and publication](syntax-work.md): SOURCE/STYLE work, readiness, fallback,
   cache pressure, limits, deadlines and zero-work assertions.
 - [Provider recovery](syntax-recovery.md): transport loss, reentry, retries, coalescing and suspend.

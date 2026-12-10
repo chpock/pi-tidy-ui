@@ -84,7 +84,7 @@ initialization or responses must retain that transport through the lifecycle, fo
 `t.after(() => transport.close())`: awaiting its notification alone does not retain its owner.
 Abandoned-owner GC controls deliberately omit that ownership.
 
-`tests/product/syntax/shared-fixture-ownership.test.ts` exercises the actual optional-import case
+`tests/product/syntax/providers/shared-fixture-ownership.test.ts` exercises the actual optional-import case
 under mandatory forced GC without changing production timers/callbacks. The prepared
 executable/version and child runtime receipts are authoritative, not an npm/npx wrapper's assumed
 selection.
