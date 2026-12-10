@@ -10,13 +10,66 @@ export interface QueuedCard {
   ellipsis: string[];
 }
 
+type CodeRange = [start: number, end: number];
+
+function* inlineCodeRanges(text: string): Generator<CodeRange> {
+  let opening = -1;
+  for (const { 0: ticks, index } of text.matchAll(/`+/gu)) {
+    if (ticks.length !== 1) continue;
+    if (opening < 0) {
+      let preceding = index;
+      while (preceding > 0 && text[preceding - 1] === "\\") preceding--;
+      if ((index - preceding) % 2 === 0) opening = index;
+    } else {
+      yield [opening + 1, index];
+      opening = -1;
+    }
+  }
+}
+
+function wrapQueuedBody(text: string, width: number) {
+  const rows: string[] = [], code = new Map<number, CodeRange[]>();
+  const ranges = inlineCodeRanges(text);
+  let range = ranges.next(), lineStart = 0;
+  for (const line of text.split("\n")) {
+    const firstRow = rows.length;
+    const wrapped = terminalRows(line, width, Infinity, range.done ? undefined : (row, start, end, sourceStart, sourceEnd) => {
+      const source = lineStart + sourceStart;
+      while (!range.done && source >= range.value[1]) range = ranges.next();
+      if (range.done || source < range.value[0] || lineStart + sourceEnd > range.value[1]) return;
+      const rowIndex = firstRow + row;
+      const spans = code.get(rowIndex);
+      const last = spans?.at(-1);
+      if (last?.[1] === start) last[1] = end;
+      else if (spans) spans.push([start, end]);
+      else code.set(rowIndex, [[start, end]]);
+    });
+    for (const row of wrapped) rows.push(row);
+    lineStart += line.length + 1;
+  }
+  return { rows, code };
+}
+
+function paintQueuedBody(row: string, spans: CodeRange[] | undefined, theme: CardTheme, suffix = ""): string {
+  if (!spans) return theme.fg("userMessageText", row + suffix);
+  let painted = "", offset = 0;
+  for (const [start, end] of spans) {
+    if (start >= row.length) break;
+    if (start > offset) painted += theme.fg("userMessageText", row.slice(offset, start));
+    painted += theme.fg("mdCode", row.slice(start, end));
+    offset = end;
+  }
+  const tail = row.slice(offset) + suffix;
+  return tail ? painted + theme.fg("userMessageText", tail) : painted;
+}
+
 /** One owner's prepared rows; screen height only selects a prefix, never reparses text. */
 export function prepareQueuedCard(text: string, mode: "Steering" | "Follow-up", hint: string,
   width: number, theme: CardTheme, outputPad: number): QueuedCard {
   const geometry = cardGeometry(width, outputPad), available = geometry.contentWidth;
   const paint = { border: (value: string) => theme.fg("customMessageLabel", value),
     panel: (value: string) => theme.bg ? theme.bg("userMessageBg", value) : value };
-  const body = blockText(text).split("\n").flatMap(line => terminalRows(line, available));
+  const { rows: body, code } = wrapQueuedBody(blockText(text), available);
   const label = ` QUEUED · ${mode} `;
   const badge = (value: string) => theme.style && theme.colors?.customMessageLabel && theme.colors.userMessageBg
     ? theme.style(value, { bg: theme.colors.customMessageLabel, fg: theme.colors.userMessageBg })
@@ -41,11 +94,13 @@ export function prepareQueuedCard(text: string, mode: "Steering" | "Follow-up", 
     offset += row.length;
     return styled;
   });
-  const rows = frameRows(geometry, [...body.map(row => theme.fg("userMessageText", row)), "", ...metadata], paint);
-  // At most five possible clipped endings. Prepare paint once, not on every
-  // Working frame or height-only resize; these rows share the owner's lifetime.
-  const ellipsis = body.slice(0, Math.min(5, body.length - 1)).map(row =>
-    frameRows(geometry, [theme.fg("userMessageText", stripVTControlCharacters(truncateToWidth(row + "…", available, "…")))], paint)[1]!);
+  const rows = frameRows(geometry, [...body.map((row, i) => paintQueuedBody(row, code.get(i), theme)), "", ...metadata], paint);
+  // Clip the same plain prefix as before, and paint the synthetic ellipsis separately from the code.
+  const ellipsis = body.slice(0, Math.min(5, body.length - 1)).map((row, i) => {
+    const clipped = stripVTControlCharacters(truncateToWidth(row + "…", available, "…"));
+    const ending = paintQueuedBody(clipped.slice(0, -1), code.get(i), theme, clipped.slice(-1));
+    return frameRows(geometry, [ending], paint)[1]!;
+  });
   return { rows, bodyRows: body.length, ellipsis };
 }
 

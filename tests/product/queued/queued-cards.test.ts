@@ -293,6 +293,51 @@ test("queued clipped rows always use the one-column ellipsis, including full Uni
   }
 });
 
+test("queued inline code keeps its foreground across grapheme wrap, expanded tabs and clipping", async () => {
+  const width = 10, x = cardGeometry(width, 0).contentX;
+  const card = prepareQueuedCard("AB `界é🧑‍💻X\tZ` B", "Steering", "", width, theme, 0);
+  const rows = [...card.rows.slice(1, 4), card.ellipsis[0]!, card.ellipsis[1]!];
+  assert.deepEqual(plain(rows).map(row => row.slice(x)), ["AB `界é", "🧑‍💻X", " Z` B", "AB `界…", "🧑‍💻X   …"]);
+  const terminal = new xterm.Terminal({ cols: width, rows: rows.length + 1, allowProposedApi: true });
+  try {
+    const sample = theme.fg("mdCode", "C") + theme.fg("userMessageText", "N");
+    await new Promise<void>(done => terminal.write([...rows, sample].join("\r\n"), done));
+    const cell = (y: number, col: number) => terminal.buffer.active.getLine(y)!.getCell(col)!;
+    const code = cell(rows.length, 0), normal = cell(rows.length, 1);
+    for (const [y, columns, expected] of [
+      [0, [4, 6], code], [0, [0, 3], normal], [1, [0, 2, 3, 6], code],
+      [2, [0, 1], code], [2, [2, 3, 4], normal], [3, [4], code], [3, [6], normal],
+      [4, [0, 2, 5], code], [4, [6], normal],
+    ] as const) {
+      for (const col of columns) {
+        const actual = cell(y, x + col);
+        assert.equal(actual.getFgColor(), expected.getFgColor(), `row ${y}, body column ${col}`);
+        assert.equal(actual.getFgColorMode(), expected.getFgColorMode());
+        assert.equal(actual.getBgColor(), cell(y, x - 1).getBgColor());
+        assert.equal(actual.getBgColorMode(), cell(y, x - 1).getBgColorMode());
+      }
+    }
+  } finally { terminal.dispose(); }
+});
+
+test("queued inline code leaves escaped openers, unmatched backticks and other markup literal", () => {
+  const text = "**bold** \\`escape `one` + ``literal`` + `two` + `open";
+  const row = prepareQueuedCard(text, "Steering", "", 100, theme, 1).rows[1]!;
+  const x = cardGeometry(100, 1).contentX;
+  assert.equal(plain([row])[0]!.slice(x), text);
+  for (const word of ["one", "two"]) assert.ok(row.includes(theme.fg("mdCode", word)), word);
+  for (const word of ["bold", "escape", "literal", "open"]) assert.ok(!row.includes(theme.fg("mdCode", word)), word);
+});
+
+test("queued inline code does not color a grapheme containing a delimiter", () => {
+  // U+0600 joins the following backtick into the same grapheme.
+  const text = "`X\u0600` after";
+  const row = prepareQueuedCard(text, "Steering", "", 100, theme, 1).rows[1]!;
+  assert.equal(plain([row])[0]!.slice(cardGeometry(100, 1).contentX), text);
+  assert.ok(row.includes(theme.fg("mdCode", "X")));
+  assert.ok(row.includes(theme.fg("userMessageText", "\u0600` after")));
+});
+
 test("queued projection restores methods on render failure, preserves later owners and leaves immutable items native", () => {
   for (const reason of ["throw", "later-owner", "immutable"] as const) {
     const { root, pending } = fixture(["MESSAGE"]);

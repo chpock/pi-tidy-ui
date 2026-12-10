@@ -11,7 +11,9 @@ import { Terminal } from '../../fixtures/presentation/main-cli-support.mjs';
 for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adaptive height, native dequeue/delivery and replay (${mode})`,
   { timeout: 180000 }, async () => {
     const terminals = [];
-    const messages = [Array.from({ length: 8 }, (_, i) => `QUEUE_FIRST_${i + 1}`).join('\n'),
+    const inline = 'INLINE_PENDING';
+    const messages = [Array.from({ length: 8 }, (_, i) => `QUEUE_FIRST_${i + 1}` +
+      (i === 4 ? ' `' + inline : i === 5 ? ' CONTINUED` ORDINARY_TAIL' : '')).join('\n'),
       Array.from({ length: 8 }, (_, i) => `QUEUE_SECOND_${i + 1}`).join('\n'), 'QUEUE_FOLLOW_1\nQUEUE_FOLLOW_2'];
     const observe = async (terminal, name, action = 'snapshot') => {
       writeFileSync(join(terminal.output, 'queued-request.json'), JSON.stringify({ name, action }));
@@ -97,12 +99,29 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       assert.ok(suffix >= 0); const row = expected[suffix], opening = row.indexOf('('), closing = row.lastIndexOf(')');
       const reference = new Terminal({ cols: 4, rows: 1, allowProposedApi: true });
       try {
-        for (const [role, columns] of [['dim', [opening, closing]], ['muted', [opening + 1]]]) {
+        const checkFg = async (role, y, columns) => {
           reference.reset(); await new Promise(done => reference.write(dump.styles[role], done));
           const color = reference.buffer.active.getLine(0).getCell(0);
           for (const column of columns) {
-            const cell = dump.cells[first + suffix][column];
-            assert.equal(cell.fg, color.getFgColor()); assert.equal(cell.fgMode, color.getFgColorMode());
+            const cell = dump.cells[first + y][column];
+            assert.equal(cell.fg, color.getFgColor(), `${role} at row ${y}, column ${column}`);
+            assert.equal(cell.fgMode, color.getFgColorMode());
+          }
+        };
+        await checkFg('dim', suffix, [opening, closing]);
+        await checkFg('muted', suffix, [opening + 1]);
+        const body = expected.findIndex(row => row.includes(inline));
+        if (body >= 0) {
+          const start = expected[body].indexOf(inline);
+          const end = start + inline.length, clipped = expected[body][end] === '…';
+          assert.equal(expected[body][start - 1], '`');
+          await checkFg('mdCode', body, [start, end - 1]);
+          await checkFg('text', body, clipped ? [start - 1, end] : [start - 1]);
+          if (!clipped) {
+            const close = expected[body + 1].indexOf('`');
+            assert.ok(close >= 0);
+            await checkFg('mdCode', body + 1, [close - 1]);
+            await checkFg('text', body + 1, [close, close + 2]);
           }
         }
       } finally { reference.dispose(); }
@@ -123,7 +142,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       dump = await observe(terminal, 'warm'); assert.equal(dump.stats.builds, cold, 'Working frames do not rebuild queued layouts');
       await terminal.resize(100, 90); dump = await observe(terminal, 'budget-thirty');
       assert.equal(dump.rows.length, 30); assert.deepEqual(visibleBodies(dump).map(body => body.length), [5, 8, 2]);
-      assert.equal(visibleBodies(dump)[0].at(-1), 'QUEUE_FIRST_5…'); await physical(dump);
+      assert.equal(visibleBodies(dump)[0].at(-1), 'QUEUE_FIRST_5 `' + inline + '…'); await physical(dump);
       assert.equal(dump.stats.builds, cold, 'height-only change does not rebuild card text');
       await terminal.resize(100, 60); dump = await observe(terminal, 'budget-twenty');
       assert.equal(dump.rows.length, 20); assert.deepEqual(visibleBodies(dump).map(body => body.length), [1, 2, 2]); await physical(dump);

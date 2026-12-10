@@ -21,7 +21,7 @@ Pi arguments / result / saved metadata / native rendered rows
   |                                                       |
   +-- native user/editor rows ----------------------> geometric projection
   |
-  +-- queued plain text ----------------------------> prepared full/ending rows
+  +-- queued text + inline-code color --------------> prepared full/ending rows
                                                           |
                                                component-owned latest rows
                                                           |

@@ -44,7 +44,8 @@ export default function queuedDriver(pi: ExtensionAPI) {
         before, after: state(), pending: ctx.hasPendingMessages(), session: ctx.sessionManager.getSessionFile(),
         stats,
         styles: { border: ctx.ui.theme.fg("customMessageLabel", "X"), panel: ctx.ui.theme.bg("userMessageBg", "X"),
-          text: ctx.ui.theme.fg("userMessageText", "X"), dim: ctx.ui.theme.fg("dim", "X"), muted: ctx.ui.theme.fg("muted", "X") },
+          text: ctx.ui.theme.fg("userMessageText", "X"), mdCode: ctx.ui.theme.fg("mdCode", "X"),
+          dim: ctx.ui.theme.fg("dim", "X"), muted: ctx.ui.theme.fg("muted", "X") },
       }, 2);
       tui.requestRender();
     },

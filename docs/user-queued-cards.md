@@ -56,7 +56,17 @@ User cards add no mouse handler, input interception, clock or stateful pointer p
 
 Unsent Steering and Follow-up messages stay in Pi's existing pending area **above the editor**, not in transcript history. Each message has a separate user-colored card in Pi's native order, including messages queued during compaction. Once Pi consumes an item its preview disappears; ordinary history presentation begins only when Pi actually submits it. Native delivery modes, edit-all behavior, queue data and session/model contents are unchanged. Cards add no click action, input interception, timer, scrolling surface or separate queue.
 
-- Use shared Output-padding geometry, `customMessageLabel` stripe, `userMessageBg` panel and `userMessageText` plain text, not Markdown. Preserve logical newlines/indentation and wrap by terminal columns/graphemes. Expand tabs and remove terminal/bidi controls for display only, using the same plain-text primitives as Bash. A glyph wider than the tiny available content width becomes a display replacement character; raw queued text stays intact.
+- Use shared Output-padding geometry, a `customMessageLabel` stripe, a `userMessageBg` panel and `userMessageText` by default.
+  Preserve logical newlines and indentation, and wrap by terminal columns without splitting graphemes.
+  Expand tabs and remove terminal/bidi controls for display only.
+  Replace a grapheme wider than the available content width with a display replacement character.
+- The preview keeps the characters literal, without rendering Markdown.
+  Color the contents of paired single backticks with Pi's `mdCode` foreground.
+  Keep each delimiting backtick and any characters joined with it in the same grapheme visible in `userMessageText`.
+  Consecutive runs of two or more backticks are not delimiters, and a backtick preceded by an odd number of backslashes cannot open a span.
+  Pair against the complete display text, including across logical newlines.
+  Wrapping and height clipping preserve the color of the visible prefix even when the closing backtick is hidden.
+  A clipping ellipsis uses `userMessageText`.
 - Separate cards by one outside empty row; retain Pi's existing leading empty row. Each card has top/bottom panel padding, message text, one empty internal separator, then metadata.
 - Metadata begins `QUEUED · Steering` or `QUEUED · Follow-up`. The label is a badge with one empty cell on each side; both padding cells share its background and count toward metadata wrapping. The entire badge has background equal to the user-card stripe color and foreground equal to the panel color. Only the last card appends ` (<native key> to edit all queued messages)`, without a separate arrow/hint row. Parentheses use `dim`, their contents `muted`, matching existing metadata. Read the shortcut from Pi's current hint rather than hardcoding Alt+Up. It edits **all** queued messages, regardless of which card carries it.
 - Metadata wraps at narrow widths; it is never removed by the vertical text budget. Its wrapped rows count as decoration. Width zero returns no queue rows.

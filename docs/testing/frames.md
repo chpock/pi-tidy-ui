@@ -75,7 +75,9 @@ arguments/results/session bytes and replay without executing tools. See
   OSC 133 zones; physical geometry/colors; native selection and copied text; no user expansion;
   off/on/reload and replay
 
-- **Queued cards**: Full plain-text cards in the native pending slot, not history;
+- **Queued cards**: Literal previews in the native pending slot, not history;
+  Pi's inline-code foreground on the visible span across grapheme wrapping and height clipping,
+  with unchanged delimiter and ellipsis colors;
   native/compaction ordering, complete metadata and remapped edit-all hint only in the last card;
   `max(10,floor(height/3))` whole-block budget including decoration, first-to-last 5→1 sweeps,
   early stopping, in-row ellipsis and overflow without dropping cards; tiny/Unicode/control widths

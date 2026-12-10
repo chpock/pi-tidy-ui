@@ -28,6 +28,8 @@ been reconstructed.
   Quoted examples and the surrounding Markdown keep their original colors.
 - Keep pi-tidy-ui active when a custom tool component reports a non-string
   working directory. Display its paths without using that directory as a base.
+- Use Pi's inline-code color in queued messages, even when clipping hides the
+  closing backtick. Keep the delimiters visible and the height limit unchanged.
 
 ## [0.3.2] - 2026-11-29
 
