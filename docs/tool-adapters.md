@@ -32,7 +32,7 @@ Producer tests follow the same ownership while retaining their execution categor
 
 - `tests/product/tool-adapters/<producer>/<feature>/` — format and producer-specific SDK behavior;
 - `tests/cli/native/tool-adapters/<producer>/<feature>/` — real CLI scenarios requiring the prepared native helper;
-- `tests/cli/tool-adapters/<producer>/<feature>/` — producer CLI scenarios without that prerequisite;
+- `tests/cli/tool-presentation/tool-adapters/<producer>/<feature>/` — producer CLI scenarios without that prerequisite;
 - `tests/fixtures/tool-adapters/<producer>/` — saved examples and producer-specific drivers.
 
 Shared geometry, syntax authority, retention and lifecycle tests remain in their common scopes. A shared rendering test may use a representative producer result without owning that producer's decoding rules. Preserve feature segments such as `syntax` and `bash`, and keep execution prerequisites at their existing category positions; the [test catalogue](testing/selection.md#test-selection-and-cadence) discovers files structurally rather than registering each producer file individually.

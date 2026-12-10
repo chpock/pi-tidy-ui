@@ -1,18 +1,18 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { createReadTool, SessionManager } from '@earendil-works/pi-coding-agent';
-import { PiTerminal, plain } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { referenceCell } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, plain } from '../../../fixtures/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
+import { referenceCell } from '../../../fixtures/main-cli-support.mjs';
 
 const readWarning = '[read output truncated]';
 const readSizeLimit = '[read output truncated: output size limit reached]';
 const readFirstLineLimit = '[read output truncated: first requested line exceeds the size limit]';
 const writeWarning = '[diff unavailable]';
-const aft = JSON.parse(readFileSync(new URL('../../fixtures/tool-adapters/aft/read-result.json', import.meta.url), 'utf8'));
+const aft = JSON.parse(readFileSync(new URL('../../../fixtures/tool-adapters/aft/read-result.json', import.meta.url), 'utf8'));
 const text = dump => dump.screen.map(plain).join('\n');
 async function assertWarningInk(dump, badge, occurrences) {
   const expected = await referenceCell(dump.frameStyles.warningBorder);

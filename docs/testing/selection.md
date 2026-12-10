@@ -142,7 +142,7 @@ GC and diagnostic instrumentations are test-only; none run in the extension.
 
 Producer-specific format and SDK tests live under
 `tests/product/tool-adapters/<producer>/<feature>/`; saved examples and drivers live under
-`tests/fixtures/tool-adapters/<producer>/`. Real producer CLI cases use `tests/cli/tool-adapters/`
+`tests/fixtures/tool-adapters/<producer>/`. Real producer CLI cases use `tests/cli/tool-presentation/tool-adapters/`
 or `tests/cli/native/tool-adapters/` according to their native prerequisite.
 
 Retain feature components such as `syntax` and `bash` below the producer directory; discovery

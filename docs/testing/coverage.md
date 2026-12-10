@@ -21,6 +21,11 @@ published-package consumers establish different things; none silently substitute
 
 ## Tool cards
 
+The ordinary physical Pi tests for Bash, Edit, Write, compact summaries and producer-specific
+presentation live under `tests/cli/tool-presentation/`.
+Select their existing feature groups with `--layer cli`, or use a unique test basename.
+Tests that need native or shared highlighting keep their separate prerequisite directories.
+
 The dedicated Bash, Edit and Write SDK suites live under `tests/product/tool-cards/`.
 Their `bash`, `edit` and `write` feature groups are unchanged.
 To run just these suites, select their basenames:

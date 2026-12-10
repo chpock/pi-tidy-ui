@@ -1,12 +1,12 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { PiTerminal } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
+import { PiTerminal } from '../../../fixtures/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
 
-const captured = JSON.parse(readFileSync(new URL('../../fixtures/tool-adapters/aft/read-result.json', import.meta.url), 'utf8'));
+const captured = JSON.parse(readFileSync(new URL('../../../fixtures/tool-adapters/aft/read-result.json', import.meta.url), 'utf8'));
 const stockReads = [
   { args: { path: 'no-newline.txt' }, text: 'NO_FINAL_NEWLINE', last: '1 NO_FINAL_NEWLINE' },
   { args: { path: 'terminated.txt' }, text: 'ONE_FINAL_NEWLINE\n', last: '1 ONE_FINAL_NEWLINE' },

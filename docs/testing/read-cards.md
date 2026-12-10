@@ -34,7 +34,7 @@ For byte-capped reads, oversized first lines and complete AFT ranges marked trun
   `tests/fixtures/tool-adapters/aft/read-result.json` records an actual installed AFT 0.63.5
   ranged response from a controlled Markdown input (only its transient request ID omitted); its
   final display LF ends the last row without adding a row.
-  `tests/cli/summaries/read-line-ending.cli.test.mjs` checks the physical bottom edge for stock
+  `tests/cli/tool-presentation/summaries/read-line-ending.cli.test.mjs` checks the physical bottom edge for stock
   `read` and that captured AFT response, including ten real empty lines, one frame padding row,
   and byte-identical replay without tool traffic in both terminal modes.
 

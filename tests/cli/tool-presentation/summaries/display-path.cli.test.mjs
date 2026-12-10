@@ -1,11 +1,11 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, byName, lines, toolLines, assertFits } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { persisted } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, byName, lines, toolLines, assertFits } from '../../../fixtures/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
+import { persisted } from '../../../fixtures/main-cli-support.mjs';
 
 for (const mode of ['fullscreen', 'regular']) test(`display paths CLI: ${mode} root-reaching read/write/edit, compact parameters and replay`,
   { timeout: 120000 }, async () => {

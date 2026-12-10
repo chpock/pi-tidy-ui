@@ -1,16 +1,16 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, plain } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { referenceCell } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, plain } from '../../../fixtures/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
+import { referenceCell } from '../../../fixtures/main-cli-support.mjs';
 
 for (const mode of ['regular', 'fullscreen']) test(`real CLI: capture waits for real applied edit preparation (${mode})`, { timeout: 45000 }, async () => {
   const terminal = new PiTerminal(`edit-preparation-${mode}`, { mode,
-    extensions: [fileURLToPath(new URL('../../fixtures/edit-preparation-control.ts', import.meta.url))],
+    extensions: [fileURLToPath(new URL('../../../fixtures/edit-preparation-control.ts', import.meta.url))],
     extraEnv: { TIDY_UI_TEST_EDIT_CARDS: '1' } });
   let outcome, onStage;
   try {

@@ -1,14 +1,14 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, artifacts, plain, lines, toolLines, assertFits, deferredNativePreparation } from '../../fixtures/terminal-harness.mjs';
-import { replayBlockStart, compareEditReplayColors } from '../../fixtures/edit-replay-comparator.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { Terminal, compactContent, persisted, referenceCell, sgrAt } from '../../fixtures/main-cli-support.mjs';
-import { cardGeometry } from '../../../src/card-frame.ts';
-import { compileStyleAnsi } from '../../../src/appearance/style-ansi.ts';
+import { PiTerminal, artifacts, plain, lines, toolLines, assertFits, deferredNativePreparation } from '../../../fixtures/terminal-harness.mjs';
+import { replayBlockStart, compareEditReplayColors } from '../../../fixtures/edit-replay-comparator.mjs';
+import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
+import { Terminal, compactContent, persisted, referenceCell, sgrAt } from '../../../fixtures/main-cli-support.mjs';
+import { cardGeometry } from '../../../../src/card-frame.ts';
+import { compileStyleAnsi } from '../../../../src/appearance/style-ansi.ts';
 
 const rgb = value => [value >>> 16, value >>> 8 & 255, value & 255];
 const hex = value => '#' + value.toString(16).padStart(6, '0');
@@ -33,7 +33,7 @@ test('real CLI: OpenCode-style edit syntax, numbered unified/split format, error
       const terminal = new PiTerminal(name, { extraEnv: { TIDY_UI_TEST_EDIT_CARDS: '1', TIDY_UI_TEST_NATIVE_PREPARATION: '1', TIDY_UI_TEST_SYNTAX_CARDS: '1' }, ...options });
       terminals.push(terminal);
       mkdirSync(join(terminal.agent, 'themes'), { recursive: true });
-      writeFileSync(join(terminal.agent, 'themes/gruvbox-dark-hard.json'), readFileSync(new URL('../../fixtures/gruvbox-dark-hard.json', import.meta.url)));
+      writeFileSync(join(terminal.agent, 'themes/gruvbox-dark-hard.json'), readFileSync(new URL('../../../fixtures/gruvbox-dark-hard.json', import.meta.url)));
       await terminal.ready(); await terminal.resize(100, 160); return terminal;
     };
     const preparedCapture = (terminal, name) => terminal.capture(name, { prepared: { tool: 'edit', count: 5 } });

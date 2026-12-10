@@ -82,9 +82,9 @@ test('fixed tool/consumer entries cannot be replaced by file selection or an unk
   for(const suite of ['check','rust','rust-check','rust-allocator','consumer','published-consumer'])assert.throws(()=>resolveSelection(root,{suite,files:'product/footer/footer.sdk.test.ts'}),/fixed entry/);
   assert.deepEqual(resolveSelection(root,{suite:'rust'}).requirements,['rust']);
   assert.throws(()=>resolveSelection(root,{suite:'groups',files:'product/footer/footer.sdk.test.ts',groups:''}),/not both/);
-  assert.ok(featurePlan(['edit'],{baseline:false}).cli.includes('cli/summaries/edit/argument-previews.cli.test.mjs'));
+  assert.ok(featurePlan(['edit'],{baseline:false}).cli.includes('cli/tool-presentation/summaries/edit/argument-previews.cli.test.mjs'));
   const summary=featurePlan(['summaries','edit'],{baseline:false}).cli;
-  assert.equal(summary.filter(file=>file==='cli/summaries/edit/argument-previews.cli.test.mjs').length,1,'coupled boundaries share a single physical test owner');
+  assert.equal(summary.filter(file=>file==='cli/tool-presentation/summaries/edit/argument-previews.cli.test.mjs').length,1,'coupled boundaries share a single physical test owner');
 });
 
 const suspendEntries = ['owned', 'shared'].flatMap(kind => ['fullscreen', 'regular'].map(mode => ({

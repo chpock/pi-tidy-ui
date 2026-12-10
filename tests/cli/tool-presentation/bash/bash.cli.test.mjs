@@ -1,12 +1,12 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import test from 'node:test';
-import { PiTerminal, artifacts, fixtures, plain, lines, byName, assertFits, until } from '../../fixtures/terminal-harness.mjs';
-import { closeTerminals } from '../../fixtures/terminal-cleanup.mjs';
-import { allBashCards, bashArguments, persisted, bashCard, bashScreenStyle, mouseAt, panelCells, moveAt, panelAt, bashPointerChecks, traffic, compactContent, bashGeometry, actualCommandCells, referenceCell, hardRows } from '../../fixtures/main-cli-support.mjs';
+import { PiTerminal, artifacts, fixtures, plain, lines, byName, assertFits, until } from '../../../fixtures/terminal-harness.mjs';
+import { closeTerminals } from '../../../fixtures/terminal-cleanup.mjs';
+import { allBashCards, bashArguments, persisted, bashCard, bashScreenStyle, mouseAt, panelCells, moveAt, panelAt, bashPointerChecks, traffic, compactContent, bashGeometry, actualCommandCells, referenceCell, hardRows } from '../../../fixtures/main-cli-support.mjs';
 
 const joinedCardText = (tool) => tool.lines.map((row) => plain(row).replace(/^\s*┃\s?/u, '').trim()).join('');
 
