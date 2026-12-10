@@ -21,6 +21,15 @@ published-package consumers establish different things; none silently substitute
 
 ## Tool cards
 
+The dedicated Bash, Edit and Write SDK suites live under `tests/product/tool-cards/`.
+Their `bash`, `edit` and `write` feature groups are unchanged.
+To run just these suites, select their basenames:
+
+```sh
+node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
+  --suite product --files bash.sdk.test.ts,output-notice.sdk.test.ts,edit.sdk.test.ts,write.sdk.test.ts
+```
+
 - [Compact summaries, display paths and shared frames](frames.md): choose for argument formatting,
   output padding, grapheme wrapping, user Markdown and queued-message presentation.
 - [Bash](bash.md): command/result rendering, live vs. saved paint, partial/final output, held replies.

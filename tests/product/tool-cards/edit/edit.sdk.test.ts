@@ -1,25 +1,25 @@
-import "../../fixtures/test-guard.mjs";
+import "../../../fixtures/test-guard.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { withFileContext } from '../../fixtures/source-policy-variant.ts';
+import { withFileContext } from '../../../fixtures/source-policy-variant.ts';
 import xterm from "@xterm/headless";
 import { visibleWidth, parseColor, colorToRgb, rgbColor, colorToOklch, Container } from "@earendil-works/pi-tui";
 import { ToolExecutionComponent as NativeToolExecution, createEditToolDefinition, highlightCode, getLanguageFromPath, type ToolRenderers } from "@earendil-works/pi-coding-agent";
-import { fileCardFixture as renderFileCard, preparedCard } from "../../fixtures/prepared-card.ts";
-import type { PiInputTheme } from "../../../src/syntax/pi-input.ts";
-import { CardSources } from "../../../src/syntax/cards.ts";
-import { samplePiCardPalette } from "../../../src/syntax/pi-palette.ts";
-import { compileStyleAnsi } from "../../../src/appearance/style-ansi.ts";
-import { cardGeometry } from "../../../src/card-frame.ts";
-import { measureFileCard } from '../../fixtures/file-card-reference.ts';
-import { prepareFileCard } from '../../../src/cards/file-input.ts';
-import { projectContext } from '../../../src/cards/file-display.ts';
-import { fileToolReaderFixture, prepareFileToolCall, type ToolCallFixture } from '../../fixtures/tool-adapters/reader-fixture.ts';
-import { generateDiffString, generateUnifiedPatch } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/edit-diff.js";
-import type { CardTheme } from "../../../src/card-theme.ts";
-import { Theme, initTheme, loadThemeFromPath, setThemeInstance, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import { Root, Text, Tool, editDiff, installTidyUi, mouse, plain, setup, spinnerFrames, type TuiMouseEvent } from "../../fixtures/sdk-contract-support.ts";
-import { createLazyNativeRendererResolver } from "../../../src/host/pi/lazy-native-renderers.ts";
+import { fileCardFixture as renderFileCard, preparedCard } from "../../../fixtures/prepared-card.ts";
+import type { PiInputTheme } from "../../../../src/syntax/pi-input.ts";
+import { CardSources } from "../../../../src/syntax/cards.ts";
+import { samplePiCardPalette } from "../../../../src/syntax/pi-palette.ts";
+import { compileStyleAnsi } from "../../../../src/appearance/style-ansi.ts";
+import { cardGeometry } from "../../../../src/card-frame.ts";
+import { measureFileCard } from '../../../fixtures/file-card-reference.ts';
+import { prepareFileCard } from '../../../../src/cards/file-input.ts';
+import { projectContext } from '../../../../src/cards/file-display.ts';
+import { fileToolReaderFixture, prepareFileToolCall, type ToolCallFixture } from '../../../fixtures/tool-adapters/reader-fixture.ts';
+import { generateDiffString, generateUnifiedPatch } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/edit-diff.js";
+import type { CardTheme } from "../../../../src/card-theme.ts";
+import { Theme, initTheme, loadThemeFromPath, setThemeInstance, theme as nativeTheme } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+import { Root, Text, Tool, editDiff, installTidyUi, mouse, plain, setup, spinnerFrames, type TuiMouseEvent } from "../../../fixtures/sdk-contract-support.ts";
+import { createLazyNativeRendererResolver } from "../../../../src/host/pi/lazy-native-renderers.ts";
 
 initTheme('dark', false);
 
@@ -1076,7 +1076,7 @@ test('edit adaptive palette: builtin dark/light preserve code and gutter contras
 });
 
 test('edit adaptive palette: Gruvbox keeps neutral additions and the authored muted deletion hue', async () => {
-  setThemeInstance(loadThemeFromPath(new URL('../../fixtures/gruvbox-dark-hard.json', import.meta.url).pathname));
+  setThemeInstance(loadThemeFromPath(new URL('../../../fixtures/gruvbox-dark-hard.json', import.meta.url).pathname));
   try {
     const [removed, added] = await paletteCells();
     const lab = (rgb: { r: number; g: number; b: number }) => colorToOklch(rgbColor(rgb.r, rgb.g, rgb.b));

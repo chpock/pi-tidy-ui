@@ -1,24 +1,24 @@
-import "../../fixtures/test-guard.mjs";
+import "../../../fixtures/test-guard.mjs";
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { writeFileSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { withFileContext } from '../../fixtures/source-policy-variant.ts';
+import { withFileContext } from '../../../fixtures/source-policy-variant.ts';
 import xterm from "@xterm/headless";
 import { Container, visibleWidth } from "@earendil-works/pi-tui";
 import { ToolExecutionComponent as NativeToolExecution, createWriteToolDefinition, createWriteTool, highlightCode, getLanguageFromPath } from "@earendil-works/pi-coding-agent";
-import { describeArgs } from "../../../src/index.ts";
-import { fileCardFixture as renderFileCard, preparedCard } from "../../fixtures/prepared-card.ts";
-import { cardGeometry } from "../../../src/card-frame.ts";
-import { measureFileCard } from '../../fixtures/file-card-reference.ts';
-import { prepareFileCard } from '../../../src/cards/file-input.ts';
-import { fileToolReaderFixture, prepareFileToolCall } from '../../fixtures/tool-adapters/reader-fixture.ts';
-import { generateDiffString, generateUnifiedPatch } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/edit-diff.js";
-import { initTheme, theme as nativeTheme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
-import { Root, Tool, color, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../fixtures/sdk-contract-support.ts";
-import { createLazyNativeRendererResolver } from "../../../src/host/pi/lazy-native-renderers.ts";
+import { describeArgs } from "../../../../src/index.ts";
+import { fileCardFixture as renderFileCard, preparedCard } from "../../../fixtures/prepared-card.ts";
+import { cardGeometry } from "../../../../src/card-frame.ts";
+import { measureFileCard } from '../../../fixtures/file-card-reference.ts';
+import { prepareFileCard } from '../../../../src/cards/file-input.ts';
+import { fileToolReaderFixture, prepareFileToolCall } from '../../../fixtures/tool-adapters/reader-fixture.ts';
+import { generateDiffString, generateUnifiedPatch } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/edit-diff.js";
+import { initTheme, theme as nativeTheme } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
+import { Root, Tool, color, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../../fixtures/sdk-contract-support.ts";
+import { createLazyNativeRendererResolver } from "../../../../src/host/pi/lazy-native-renderers.ts";
 
 initTheme('dark', false);
 

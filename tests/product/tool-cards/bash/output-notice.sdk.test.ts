@@ -1,8 +1,8 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { bashBody } from '../../helpers/bash-body.ts';
-import { bashTool, setup } from '../../fixtures/sdk-contract-support.ts';
+import { bashBody } from '../../../helpers/bash-body.ts';
+import { bashTool, setup } from '../../../fixtures/sdk-contract-support.ts';
 
 const pathStatus = 'Full output: /tmp/pi-bash-output.log';
 const errorStatus = 'Could not save the full output: fixture write failed';
