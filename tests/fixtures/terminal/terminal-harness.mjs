@@ -163,7 +163,7 @@ export class PiTerminal {
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64'));
     }
     writeFileSync(join(this.agent, 'settings.json'), JSON.stringify({
-      theme: 'dark', quietStartup: true, ...this.profile?.settings, ...agentSettings,
+      theme: 'dark', quietStartup: true, radiusIntroShown: true, ...this.profile?.settings, ...agentSettings,
       enableAnalytics: false, enableInstallTelemetry: false,
     }));
     if (keybindings) writeFileSync(join(this.agent, 'keybindings.json'), JSON.stringify(keybindings));

@@ -4,10 +4,13 @@
 
 ## CLI isolation and evidence
 
-Each Pi process starts with a fresh temporary HOME, agent directory and settings;
-workspace/session sharing is explicit for same-data execution and replay controls. It loads the
-offline driver and exercises actual built-in tools, not replacements presented as native
-execution. Representative metadata fixtures are separate explicit opt-ins.
+Each Pi process starts with a fresh temporary HOME, agent directory and settings.
+By default the test settings mark the Radius intro as seen (`radiusIntroShown: true`)
+so Pi 1.9.1 sends the first fullscreen input to the editor.
+
+Workspace/session sharing is explicit for same-data execution and replay controls.
+The offline driver exercises actual built-in tools, not replacements presented as native execution.
+Representative metadata fixtures are separate explicit opt-ins.
 
 Native, pi-tidy-ui, off/on, reload and replay controls use the same supplied data and owned
 workspaces. Child processes use isolated settings and do not inherit model credentials. The
