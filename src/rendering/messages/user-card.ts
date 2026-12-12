@@ -1,7 +1,7 @@
 import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import { cardGeometry, frameRows } from "../frame/card-frame.ts";
 import type { CardTheme } from "../frame/card-theme.ts";
-import { paintUserReminders } from './user-reminders.ts';
+import { paintUserReminders, reminderForeground } from './user-reminders.ts';
 
 // Pi's user-message renderer places these zones on its two vertical padding rows.
 const ZONE_START = "\x1b]133;A\x07";
@@ -27,9 +27,8 @@ export function renderUserCard<Owner extends object, NativeRows extends readonly
     return { rows: renderNative.call(owner, width) };
   const body = content.map((row) => sliceByColumn(row, padding, Math.max(0, visibleWidth(row) - 2 * padding)));
   if (body.some((row) => visibleWidth(row) > geometry.contentWidth)) return { rows: renderNative.call(owner, width) };
-  if (reminder) paintUserReminders(body, reminder.source, geometry.contentWidth, () => reminder.ownedForeground()
-    // Pi emits the foreground opener before any optional faint attribute.
-    ?? /^\x1b\[(?:3[0-79]|9[0-7]|38;[\d;]+)m/u.exec(theme.fg('muted', '\0'))?.[0] ?? '', reminder.transformed);
+  if (reminder) paintUserReminders(body, reminder.source, geometry.contentWidth,
+    () => reminderForeground(theme, reminder.ownedForeground()), reminder.transformed);
   const rows = frameRows(geometry, body, {
     border: (text) => theme.fg("customMessageLabel", text),
     panel: (text) => theme.bg ? theme.bg("userMessageBg", text) : text,

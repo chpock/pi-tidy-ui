@@ -8,8 +8,11 @@ import { stripVTControlCharacters } from "node:util";
 import { InteractiveMode } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/interactive-mode.js";
 import { initTheme, theme } from "../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { installTidyUi } from "../../../src/index.ts";
+import { hasHostInk, hostCells } from "../../fixtures/terminal/host-cells.ts";
 import { cardGeometry } from "../../../src/rendering/frame/card-frame.ts";
 import { prepareQueuedCard } from "../../../src/rendering/messages/queued-card.ts";
+import { QueuedPresenter } from "../../../src/presentation/queued-presenter.ts";
+import { RenderCache } from "../../../src/presentation/cache/render-cache.ts";
 
 initTheme("dark", false);
 class Root extends Container {
@@ -291,6 +294,105 @@ test("queued clipped rows always use the one-column ellipsis, including full Uni
       assert.ok(visibleWidth(row) <= width);
     }
   }
+});
+
+const open = "<system-reminder>", close = "</system-reminder>";
+
+test("queued reminders distinguish a hidden closing tag from a missing one on identical Follow-up previews", async () => {
+  const prefix = [open, "[BACKGROUND BASH COMPLETED]", "- task bash-test (exit 1)", "    `FAIL`", "    OUTPUT", "    MORE"];
+  const follow = [[...prefix, close, "AFTER `code`"].join("\n")];
+  const { root, pending, host } = fixture([], follow, 30);
+  const controller = installTidyUi(root, () => theme);
+  try {
+    const clipped = pending.render(100), cold = controller.cacheStats().builds;
+    assert.deepEqual(bodies(clipped), [[...prefix.slice(0, 4), "    OUTPUT…"]]);
+    assert.ok(await hasHostInk(clipped, theme, "muted", prefix.slice(0, 5).join("")));
+    assert.ok(await hasHostInk(clipped, theme, "userMessageText", "…"));
+    root.terminal.rows = 120;
+    const full = pending.render(100);
+    assert.ok(await hasHostInk(full, theme, "muted", "MORE" + close));
+    assert.ok(await hasHostInk(full, theme, "userMessageText", "AFTER `"));
+    assert.ok(await hasHostInk(full, theme, "mdCode", "code"));
+    root.terminal.rows = 30;
+    assert.deepEqual(pending.render(100), clipped);
+    assert.equal(controller.cacheStats().builds, cold, "changing only height reuses the prepared colors");
+
+    const narrow = pending.render(12);
+    assert.equal(content(narrow, 12)[1], "<syste…");
+    assert.ok(await hasHostInk(narrow, theme, "muted", "<syste"));
+    assert.ok(await hasHostInk(narrow, theme, "userMessageText", "…"));
+
+    follow[0] = prefix.join("\n"); host.updatePendingMessagesDisplay();
+    const incomplete = pending.render(100);
+    assert.deepEqual(bodies(incomplete), bodies(clipped));
+    assert.ok(await hasHostInk(incomplete, theme, "userMessageText", open));
+    assert.ok(await hasHostInk(incomplete, theme, "mdCode", "FAIL"));
+    assert.ok(await hasHostInk(incomplete, theme, "userMessageText", "OUTPUT…"));
+  } finally { controller.restore(); }
+});
+
+test("queued reminders keep literal wrapped text and ignore examples and nested blocks", async () => {
+  const block = (text: string) => [open, text, close].join("\n");
+  const text = ["```text", block("EXAMPLE"), "```", "", block("\t界`code`"), block("NEXT"), "",
+    block(block("NESTED")), "", "<!--", block("COMMENT"), "-->", "", "  " + open, "INDENTED", close].join("\r\n");
+  const width = 12, x = cardGeometry(width, 1).contentX;
+  const card = prepareQueuedCard("\x1b[31m\u200b" + text, "Steering", "", width, theme, 1);
+  const body = card.rows.slice(1, 1 + card.bodyRows);
+  const cells = (await hostCells(body)).flatMap(row => row.slice(x).filter(cell => cell.text.trim()));
+  const literal = cells.map(cell => cell.text).join("");
+  assert.equal(literal, text.replace(/\s/gu, ""));
+  const notice = (block("界`code`") + block("NEXT")).replace(/\n/gu, "");
+  const start = literal.indexOf(notice); assert.ok(start >= 0);
+  const [normal, muted] = (await hostCells([theme.fg("userMessageText", "N") + theme.fg("muted", "M")]))[0]!;
+  for (const [i, cell] of cells.entries()) {
+    const expected = i >= start && i < start + notice.length ? muted! : normal!;
+    assert.deepEqual([cell.fgMode, cell.fg], [expected.fgMode, expected.fg], `character ${i}`);
+  }
+});
+
+test("queued reminders ignore a tab-indented Pi fence without changing the literal tab stops", async () => {
+  const source = ["Intro", "", "\t~~~text", open, "", "EXAMPLE", "", close, "\t~~~", "", open, "NOTICE", close].join("\n");
+  const { root, pending, host, draft } = fixture([source], [], 120);
+  const controller = installTidyUi(root, () => theme);
+  try {
+    const rows = pending.render(100);
+    assert.ok(content(rows).includes("        ~~~text"));
+    assert.ok(await hasHostInk(rows, theme, "userMessageText", open + "EXAMPLE" + close));
+    assert.ok(await hasHostInk(rows, theme, "muted", open + "NOTICE" + close));
+    host.restoreQueuedMessagesToEditor();
+    assert.equal(draft(), source);
+  } finally { controller.restore(); }
+});
+
+test("queued reminders keep tab-indented command output literal inside the notification", async () => {
+  const source = [open, "\t~~~text", "\toutput", close].join("\n");
+  const { root, pending } = fixture([source], [], 120);
+  const controller = installTidyUi(root, () => theme);
+  try {
+    const rows = pending.render(100);
+    assert.ok(await hasHostInk(rows, theme, "muted", open + "~~~textoutput" + close));
+    assert.ok(content(rows).includes("        output"));
+  } finally { controller.restore(); }
+});
+
+test("queued reminder color changes rebuild only the notification, not plain text or examples", () => {
+  const cache = new RenderCache();
+  let ink: string | undefined;
+  const presenter = new QueuedPresenter(cache, undefined, undefined, () => ink);
+  const block = [open, "NOTICE", close].join("\n");
+  const messages = [block, "plain", "```\n" + block + "\n```", open].map(raw =>
+    ({ node: {}, raw, mode: "Steering" as const, prefix: 0 }));
+  const render = () => {
+    presenter.project(messages, 100, 30, theme, 1, "", []);
+    return cache.stats().builds;
+  };
+  const cold = render();
+  assert.equal(cold, messages.length);
+  ink = "\x1b[32m";
+  assert.equal(render(), cold + 1);
+  assert.equal(render(), cold + 1);
+  ink = undefined;
+  assert.equal(render(), cold + 2);
 });
 
 test("queued inline code keeps its foreground across grapheme wrap, expanded tabs and clipping", async () => {

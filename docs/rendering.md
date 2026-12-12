@@ -21,7 +21,7 @@ Pi arguments / result / saved metadata / native rendered rows
   |                                                       |
   +-- native user/editor rows ----------------------> geometric projection
   |
-  +-- queued text + inline-code color --------------> prepared full/ending rows
+  +-- queued text + inline-code/reminder colors ----> prepared full/ending rows
                                                           |
                                                component-owned latest rows
                                                           |
@@ -120,7 +120,10 @@ There are two related retention paths, not one monolithic cache key.
 
 A component's weak-keyed state owns its latest layout entry. All compact summaries use the `summary` layout key, including summaries of tools with a dedicated card. File-detail layouts use `read`, `edit` or `write`. The key also includes width, Output padding, theme/callback identity, argument/result identity, expansion/partial state, directory and file-view mode. A tool name without a dedicated card does not acquire a layout-accounting category. Existing host update/invalidation methods also release layouts, covering mutation inside an otherwise identical argument/result object.
 
-User rows additionally depend on native text, padding, Markdown-child identity/theme/transformers and paint callbacks. Queued preparation depends on text, width, Output padding, paint and the last-card hint; screen height only selects already-prepared rows. The editor does not participate in these retained-row caches.
+User rows additionally depend on native text, padding, Markdown-child identity/theme/transformers and paint callbacks. Queued preparation depends on text, width, Output padding, paint and the last-card hint; screen height only selects already-prepared rows.
+Both message types recognize AFT notifications in the full source text and track the reminder foreground only when used.
+User cards also verify the boundaries against Pi's rendered Markdown.
+The editor does not participate in these retained-row caches.
 
 ### Prepared Bash/read/edit/write scenes
 

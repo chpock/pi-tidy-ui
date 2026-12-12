@@ -17,13 +17,17 @@ export interface QueuedProjection<Owner extends object> {
 }
 
 export class QueuedPresenter<Owner extends object> {
-  private layouts = new WeakMap<Owner, { signature: unknown[]; entry: CacheEntry<QueuedCard> }>();
+  private layouts = new WeakMap<Owner, { signature: unknown[]; reminder?: { owned?: string }; entry: CacheEntry<QueuedCard> }>();
 
   private readonly cache: RenderCache;
   private readonly diagnostic: DiagnosticSink | undefined;
   private readonly constructionObserver: PresentationConstructionObserver | undefined;
 
-  constructor(cache: RenderCache, diagnostic?: DiagnosticSink, constructionObserver?: PresentationConstructionObserver) {
+  private readonly ownedReminder: () => string | undefined;
+
+  constructor(cache: RenderCache, diagnostic?: DiagnosticSink, constructionObserver?: PresentationConstructionObserver,
+    ownedReminder = (): string | undefined => undefined) {
+    this.ownedReminder = ownedReminder;
     this.cache = cache;
     this.diagnostic = diagnostic;
     this.constructionObserver = constructionObserver;
@@ -44,13 +48,18 @@ export class QueuedPresenter<Owner extends object> {
       const editHint = position === messages.length - 1 ? hint : '';
       const signature = [width, padding, theme, theme.fg, theme.bg, theme.style, theme.colors, raw, editHint];
       const state = this.layouts.get(node);
-      if (state && signature.every((value, key) => value === state.signature[key])) {
+      if (state && signature.every((value, key) => value === state.signature[key])
+        && (!state.reminder || state.reminder.owned === this.ownedReminder())) {
         const retained = this.cache.get(state.entry); if (retained) return retained;
       } else { this.forget(node); this.cache.get(undefined); }
-      const card = prepareQueuedCard(raw.slice(prefix), mode, editHint, width, theme, padding);
+      let reminder: { owned?: string } | undefined;
+      const card = prepareQueuedCard(raw.slice(prefix), mode, editHint, width, theme, padding, () => {
+        reminder = { owned: this.ownedReminder() };
+        return reminder.owned;
+      });
       diagnose(this.diagnostic, 'DEBUG', 'cache', 'Queued-message layout built; native text is not logged',
         { mode, width, padding, rows: card.rows.length });
-      this.layouts.set(node, { signature, entry: this.cache.put(card, [...card.rows, ...card.ellipsis], 'queued') });
+      this.layouts.set(node, { signature, reminder, entry: this.cache.put(card, [...card.rows, ...card.ellipsis], 'queued') });
       this.constructionObserver?.('plan');
       return card;
     });

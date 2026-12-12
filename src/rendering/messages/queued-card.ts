@@ -3,6 +3,7 @@ import { stripVTControlCharacters } from "node:util";
 import { cardGeometry, frameRows } from "../frame/card-frame.ts";
 import type { CardTheme } from "../frame/card-theme.ts";
 import { blockText, terminalRows } from "../text/plain-text.ts";
+import { reminderForeground, reminderLines } from "./user-reminders.ts";
 
 export interface QueuedCard {
   rows: string[];
@@ -28,12 +29,14 @@ function* inlineCodeRanges(text: string): Generator<CodeRange> {
 }
 
 function wrapQueuedBody(text: string, width: number) {
-  const rows: string[] = [], code = new Map<number, CodeRange[]>();
-  const ranges = inlineCodeRanges(text);
+  const rows: string[] = [], code = new Map<number, CodeRange[]>(), reminderRows = new Set<number>();
+  const ranges = inlineCodeRanges(text), reminders = reminderLines(text);
   let range = ranges.next(), lineStart = 0;
   for (const line of text.split("\n")) {
+    // Both delimiters occupy whole lines, so every wrapped fragment has the same color.
+    const inReminder = reminders.next().value;
     const firstRow = rows.length;
-    const wrapped = terminalRows(line, width, Infinity, range.done ? undefined : (row, start, end, sourceStart, sourceEnd) => {
+    const wrapped = terminalRows(line, width, Infinity, inReminder || range.done ? undefined : (row, start, end, sourceStart, sourceEnd) => {
       const source = lineStart + sourceStart;
       while (!range.done && source >= range.value[1]) range = ranges.next();
       if (range.done || source < range.value[0] || lineStart + sourceEnd > range.value[1]) return;
@@ -44,10 +47,13 @@ function wrapQueuedBody(text: string, width: number) {
       else if (spans) spans.push([start, end]);
       else code.set(rowIndex, [[start, end]]);
     });
-    for (const row of wrapped) rows.push(row);
+    for (const row of wrapped) {
+      if (inReminder) reminderRows.add(rows.length);
+      rows.push(row);
+    }
     lineStart += line.length + 1;
   }
-  return { rows, code };
+  return { rows, code, reminderRows };
 }
 
 function paintQueuedBody(row: string, spans: CodeRange[] | undefined, theme: CardTheme, suffix = ""): string {
@@ -65,11 +71,16 @@ function paintQueuedBody(row: string, spans: CodeRange[] | undefined, theme: Car
 
 /** One owner's prepared rows; screen height only selects a prefix, never reparses text. */
 export function prepareQueuedCard(text: string, mode: "Steering" | "Follow-up", hint: string,
-  width: number, theme: CardTheme, outputPad: number): QueuedCard {
+  width: number, theme: CardTheme, outputPad: number, ownedReminder?: () => string | undefined): QueuedCard {
   const geometry = cardGeometry(width, outputPad), available = geometry.contentWidth;
   const paint = { border: (value: string) => theme.fg("customMessageLabel", value),
     panel: (value: string) => theme.bg ? theme.bg("userMessageBg", value) : value };
-  const { rows: body, code } = wrapQueuedBody(blockText(text), available);
+  const { rows: body, code, reminderRows } = wrapQueuedBody(blockText(text), available);
+  const ink = reminderRows.size ? reminderForeground(theme, ownedReminder?.()) : undefined;
+  function paintRow(row: string, i: number, suffix = "") {
+    if (ink && reminderRows.has(i)) return ink + row + "\x1b[39m" + (suffix ? theme.fg("userMessageText", suffix) : "");
+    return paintQueuedBody(row, code.get(i), theme, suffix);
+  }
   const label = ` QUEUED · ${mode} `;
   const badge = (value: string) => theme.style && theme.colors?.customMessageLabel && theme.colors.userMessageBg
     ? theme.style(value, { bg: theme.colors.customMessageLabel, fg: theme.colors.userMessageBg })
@@ -94,11 +105,11 @@ export function prepareQueuedCard(text: string, mode: "Steering" | "Follow-up", 
     offset += row.length;
     return styled;
   });
-  const rows = frameRows(geometry, [...body.map((row, i) => paintQueuedBody(row, code.get(i), theme)), "", ...metadata], paint);
-  // Clip the same plain prefix as before, and paint the synthetic ellipsis separately from the code.
+  const rows = frameRows(geometry, [...body.map((row, i) => paintRow(row, i)), "", ...metadata], paint);
+  // The synthetic ellipsis belongs to neither an inline code span nor a reminder.
   const ellipsis = body.slice(0, Math.min(5, body.length - 1)).map((row, i) => {
     const clipped = stripVTControlCharacters(truncateToWidth(row + "…", available, "…"));
-    const ending = paintQueuedBody(clipped.slice(0, -1), code.get(i), theme, clipped.slice(-1));
+    const ending = paintRow(clipped.slice(0, -1), i, clipped.slice(-1));
     return frameRows(geometry, [ending], paint)[1]!;
   });
   return { rows, bodyRows: body.length, ellipsis };

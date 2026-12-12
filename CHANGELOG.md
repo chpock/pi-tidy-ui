@@ -29,9 +29,10 @@ been reconstructed.
   successful calls as errors. Read summaries show only the warning label;
   expanded cards and no-text notices include a short reason in the warning.
   Fully returned Read ranges show no warning.
-- Use the Bash reminder text color for AFT notifications in user messages,
-  including complete output previews with no truncation notice.
-  Quoted examples and the surrounding Markdown keep their original colors.
+- Use the Bash reminder text color for AFT notifications in queued and submitted
+  messages, including complete output previews with no truncation notice.
+  Queued previews keep this color even when the closing tag is out of view.
+  Quoted examples and surrounding text keep their original colors.
 - Keep pi-tidy-ui active when a custom tool component reports a non-string
   working directory. Display its paths without using that directory as a base.
 - Use Pi's inline-code color in queued messages, even when clipping hides the

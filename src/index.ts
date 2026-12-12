@@ -199,7 +199,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
       expanded: toolFields.expanded(node), hidden: nativeTool.hidden(node), partial: toolFields.partial(node), complete: toolFields.argsComplete(node) });
   }
   const userPresenter = new UserPresenter<object, UserRows>(cache, options.diagnostic, options.presentationConstructionObserver, userReminderForeground);
-  const queuedPresenter = new QueuedPresenter<object>(cache, options.diagnostic, options.presentationConstructionObserver);
+  const queuedPresenter = new QueuedPresenter<object>(cache, options.diagnostic, options.presentationConstructionObserver, userReminderForeground);
   const clearCache = () => {
     fileDetails.clear(); const cleared = cacheOwner.clear(); toolSessions.clearLayouts(); userPresenter.clear(); queuedPresenter.clear();
     diagnose(options.diagnostic, 'INFO', 'cache', 'Presentation layouts cleared; native/source caches are unchanged');
@@ -260,7 +260,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     }
     return lease;
   }
-  // A user-only transcript can be the first consumer of an owned palette. Share
+  // A queued or submitted message can be the first consumer of an owned palette. Share
   // the ordinary palette loader outside render; retain one color, not its table.
   function userReminderForeground(): string | undefined {
     userReminderShown = true;

@@ -4,17 +4,19 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import test from 'node:test';
-import { PiTerminal, fixtures, plain, assertFits } from '../../fixtures/terminal/terminal-harness.mjs';
+import { PiTerminal, fixtures, plain, assertFits, until } from '../../fixtures/terminal/terminal-harness.mjs';
 import { runCleanupSteps } from '../../fixtures/terminal/terminal-cleanup.mjs';
-import { Terminal } from '../../fixtures/presentation/main-cli-support.mjs';
+import { referenceCell, Terminal } from '../../fixtures/presentation/main-cli-support.mjs';
 
 for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adaptive height, native dequeue/delivery and replay (${mode})`,
   { timeout: 180000 }, async () => {
     const terminals = [];
     const inline = 'INLINE_PENDING';
+    const notice = ['<system-reminder>', '[BACKGROUND BASH COMPLETED]', '- task bash-test (exit 1)',
+      '    FAIL: `build`', '    line two', '    line three', '</system-reminder>'];
     const messages = [Array.from({ length: 8 }, (_, i) => `QUEUE_FIRST_${i + 1}` +
       (i === 4 ? ' `' + inline : i === 5 ? ' CONTINUED` ORDINARY_TAIL' : '')).join('\n'),
-      Array.from({ length: 8 }, (_, i) => `QUEUE_SECOND_${i + 1}`).join('\n'), 'QUEUE_FOLLOW_1\nQUEUE_FOLLOW_2'];
+      [...notice, 'QUEUE_SECOND_TAIL'].join('\n'), 'QUEUE_FOLLOW_1\nQUEUE_FOLLOW_2'];
     const observe = async (terminal, name, action = 'snapshot') => {
       writeFileSync(join(terminal.output, 'queued-request.json'), JSON.stringify({ name, action }));
       terminal.send('\x1b[121;7u');
@@ -34,6 +36,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
     const start = async (name, native = false, options = {}) => {
       const terminal = new PiTerminal(`queued-${name}-${mode}`, { mode, ...options,
         agentSettings: { steeringMode: 'one-at-a-time', followUpMode: 'one-at-a-time' },
+        tidyUiSettings: { syntaxTheme: { kind: 'pi' } },
         extraEnv: { TIDY_UI_TEST_QUEUED_CARDS: '1', ...(native ? { TIDY_UI_TEST_QUEUE_NATIVE: '1' } : {}) },
         extensions: [join(fixtures, 'pi-drivers/queued-driver.ts')] });
       terminal.queuedNative = native;
@@ -110,6 +113,18 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
         };
         await checkFg('dim', suffix, [opening, closing]);
         await checkFg('muted', suffix, [opening + 1]);
+        const start = expected.findIndex(row => row.includes(notice[0]));
+        assert.ok(start >= 0);
+        const second = visibleBodies(dump)[1];
+        for (const [i, line] of second.entries()) {
+          const clipped = line.endsWith('…'), value = clipped ? line.slice(0, -1) : line;
+          const x = expected[start + i].indexOf(value);
+          assert.ok(x >= 0);
+          const columns = Array.from({ length: value.length }, (_, col) => x + col);
+          await checkFg(i < notice.length ? 'muted' : 'text', start + i, columns);
+          if (i < notice.length) assert.ok(columns.every(col => !dump.cells[first + start + i][col].dim));
+          if (clipped) await checkFg('text', start + i, [x + value.length]);
+        }
         const body = expected.findIndex(row => row.includes(inline));
         if (body >= 0) {
           const start = expected[body].indexOf(inline);
@@ -145,7 +160,23 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       assert.equal(visibleBodies(dump)[0].at(-1), 'QUEUE_FIRST_5 `' + inline + '…'); await physical(dump);
       assert.equal(dump.stats.builds, cold, 'height-only change does not rebuild card text');
       await terminal.resize(100, 60); dump = await observe(terminal, 'budget-twenty');
-      assert.equal(dump.rows.length, 20); assert.deepEqual(visibleBodies(dump).map(body => body.length), [1, 2, 2]); await physical(dump);
+      assert.equal(dump.rows.length, 20); assert.deepEqual(visibleBodies(dump).map(body => body.length), [1, 2, 2]);
+      assert.deepEqual(visibleBodies(dump)[1], [notice[0], notice[1] + '…']); await physical(dump);
+      assert.equal(dump.stats.builds, cold);
+      const config = join(terminal.agent, 'extensions/pi-tidy-ui/config.json');
+      const settings = JSON.parse(readFileSync(config, 'utf8'));
+      const github = JSON.parse(readFileSync(new URL('../../../src/themes/palettes/github-dark.json', import.meta.url))).roles.reminder.foreground;
+      const muted = await referenceCell(dump.styles.muted), owned = Number.parseInt(github.slice(1), 16);
+      assert.notEqual(owned, muted.fg);
+      for (const [syntaxTheme, fg] of [[{ kind: 'theme', id: 'github' }, owned], [{ kind: 'pi' }, muted.fg]]) {
+        writeFileSync(config, JSON.stringify({ ...settings, syntaxTheme, syntaxThemeVariant: 'dark' }));
+        await until(() => {
+          const rows = terminal.screen(), y = rows.findIndex(line => line.includes(notice[1] + '…'));
+          const buffer = terminal.term.buffer.active;
+          const cell = y >= 0 && buffer.getLine(buffer.viewportY + y)?.getCell(rows[y].indexOf(notice[1]));
+          return cell && cell.getFgColor() === fg && cell.getFgColorMode() === muted.fgMode;
+        }, 'clipped queued notification follows the selected palette');
+      }
       await terminal.resize(100, 30); dump = await observe(terminal, 'minimum-overflow');
       assert.equal(dump.rows.length, 18); assert.deepEqual(visibleBodies(dump).map(body => body.length), [1, 1, 1]); await physical(dump);
       await terminal.resize(100, 12); dump = await observe(terminal, 'host-clipping');
@@ -168,6 +199,14 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       writeFileSync(join(terminal.output, 'queued-release'), 'go'); await terminal.event('agent_end');
       dump = await observe(terminal, 'delivered', 'snapshot'); assert.equal(dump.pending, false); assert.deepEqual(dump.rows, []);
       assert.equal(dump.stats.byKind.queued.entries, 0);
+      const checkSubmitted = async shot => {
+        const y = shot.screen.findIndex(row => row.includes(notice[1]));
+        assert.ok(y >= 0);
+        const cell = shot.cells[y][shot.screen[y].indexOf(notice[1])];
+        const reference = await referenceCell(shot.styles.muted);
+        assert.deepEqual([cell.fgMode, cell.fg], [reference.fgMode, reference.fg]);
+      };
+      await checkSubmitted(dump);
       assert.deepEqual(saved(terminal).filter(message => message.role === 'user').map(text), ['run queued-cards', ...messages]);
       const traffic = contexts(terminal), stored = saved(terminal);
       await terminal.command('/reload'); await terminal.event('start', 2);
@@ -186,6 +225,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       assert.equal(native.closed, true, 'completed native delivery is reaped before replay');
       const replay = await start('replay', false, { session: terminal.session, workspace: terminal.work });
       const replayDump = await observe(replay, 'replay', 'snapshot'); assert.deepEqual(replayDump.rows, []); assert.equal(replayDump.pending, false);
+      await checkSubmitted(replayDump);
       assert.equal(replay.events().filter(event => event.type === 'queued_context').length, 0);
       assert.deepEqual(saved(replay), stored, 'replay adds neither queue rows nor model requests');
       await replay.close();

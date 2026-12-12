@@ -77,7 +77,11 @@ arguments/results/session bytes and replay without executing tools. See
 
 - **Queued cards**: Literal previews in the native pending slot, not history;
   Pi's inline-code foreground on the visible span across grapheme wrapping and height clipping,
-  with unchanged delimiter and ellipsis colors;
+  with unchanged backtick colors outside reminders;
+  the reminder foreground on complete AFT blocks, including backticks and both tags, even when only part of the opening tag fits;
+  compare identical previews with a missing versus hidden closing tag;
+  distinguish a tab-indented fence around an example from the same text printed inside a notification;
+  check the ordinary ellipsis color and selective layout reuse when the reminder foreground changes;
   native/compaction ordering, complete metadata and remapped edit-all hint only in the last card;
   `max(10,floor(height/3))` whole-block budget including decoration, first-to-last 5→1 sweeps,
   early stopping, in-row ellipsis and overflow without dropping cards; tiny/Unicode/control widths

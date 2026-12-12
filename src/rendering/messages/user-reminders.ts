@@ -1,4 +1,5 @@
 import { Marked, stripTerminalSequences, wrapTextWithAnsi, type Token } from '@earendil-works/pi-tui';
+import type { CardTheme } from '../frame/card-theme.ts';
 
 const open = '<system-reminder>', close = '</system-reminder>';
 type Tag = typeof open | typeof close;
@@ -98,6 +99,58 @@ function sourceMarkers(source: string, { recover = false, splitRaw = true } = {}
   return markers;
 }
 
+const hasBothTags = (source: string) => source.includes(open) && source.includes(close);
+const piTab = '   ';
+const markdownTabs = (text: string) => text.replace(/\t/gu, piTab);
+
+function messageMarkers(source: string) {
+  const markers = sourceMarkers(source, { recover: true });
+  if (markers.some(m => m.kind === 'reminder' && m.tag === open)) return markers;
+}
+
+/** Keep marker indices so native Markdown can use its verified row correspondence. */
+function* reminderPairs(markers: Marker[]): Generator<[first: number, last: number]> {
+  let first = 0, depth = 0, nested = false;
+  for (const [i, marker] of markers.entries()) {
+    if (marker.kind === 'example' || marker.kind === 'codespan') continue;
+    if (marker.tag === open) {
+      if (depth++ === 0) { first = i; nested = false; } else nested = true;
+    } else if (depth > 0 && --depth === 0 && !nested) yield [first, i];
+  }
+}
+
+/** Pi expands tabs before parsing. Splitting a raw notification at its opener
+ * must not turn tab-indented output into a new Markdown fence. */
+function queuedMarkerSource(text: string): string {
+  if (!text.includes('\t')) return text;
+  const expanded = markdownTabs(text);
+  const notices = lexBlocks(expanded, false).filter(({ block }) => block.type === 'html' && block.raw.startsWith(open + '\n'));
+  if (!notices.length) return expanded;
+  let next = 0, shift = 0;
+  return text.replace(/\t/gu, (_, offset: number) => {
+    const position = offset + shift;
+    shift += piTab.length - 1;
+    while (next < notices.length && position >= notices[next]!.start + notices[next]!.block.raw.length) next++;
+    return next < notices.length && position >= notices[next]!.start ? '\t' : piTab;
+  });
+}
+
+/** Literal previews use terminal tab stops, so transfer the decision by line. */
+export function* reminderLines(text: string): Generator<boolean> {
+  if (!hasBothTags(text)) return;
+  const source = queuedMarkerSource(text), markers = messageMarkers(source);
+  if (!markers) return;
+  let start = 0;
+  for (const [first, last] of reminderPairs(markers)) {
+    while (start <= markers[last]!.offset) {
+      yield start >= markers[first]!.offset;
+      const newline = source.indexOf('\n', start);
+      if (newline < 0) return;
+      start = newline + 1;
+    }
+  }
+}
+
 /** Only a delimiter split at exactly the available width can continue on the next row. */
 function visibleTags(rows: string[], width: number): VisibleTag[] {
   const tags: VisibleTag[] = [];
@@ -119,8 +172,7 @@ function ambiguousTransformedContinuation(source: string, expected: Marker[], wi
   if (!continued.size) return false;
   for (const { 0: line } of source.matchAll(/^.*<\/?system-reminder>.*$/gmu)) {
     if (delimiter(line)) continue;
-    // Pi's Markdown expands tabs before wrapping.
-    const wrapped = wrapTextWithAnsi(line.replace(/\t/gu, '   '), width).map(row => stripTerminalSequences(row).trimEnd());
+    const wrapped = wrapTextWithAnsi(markdownTabs(line), width).map(row => stripTerminalSequences(row).trimEnd());
     if (visibleTags(wrapped, width).some(m => continued.has(m.tag))) return true;
   }
   return false;
@@ -163,10 +215,15 @@ function recolor(row: string, ink: string) {
   return ink + row.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|(?:\x1b\[[\d;:]*m)+/gu, sequence => sequence.startsWith('\x1b[') ? sequence + ink : sequence) + '\x1b[39m';
 }
 
+export function reminderForeground(theme: CardTheme, owned: string | undefined): string {
+  // Pi emits the foreground opener before any optional faint attribute.
+  return owned ?? /^\x1b\[(?:3[0-79]|9[0-7]|38;[\d;]+)m/u.exec(theme.fg('muted', '\0'))?.[0] ?? '';
+}
+
 export function paintUserReminders(body: string[], source: string, width: number, foreground: () => string, transformed: boolean): void {
-  if (!source.includes(open) || !source.includes(close)) return;
-  const markers = sourceMarkers(source, { recover: true });
-  if (!markers.some(m => m.kind === 'reminder' && m.tag === open)) return;
+  if (!hasBothTags(source)) return;
+  const markers = messageMarkers(source);
+  if (!markers) return;
   // Splitting HTML for boundary recognition must not predict whether native Pi
   // removes backticks. Check their original Markdown context only when present.
   const code = markers.some(m => m.kind === 'codespan')
@@ -178,15 +235,10 @@ export function paintUserReminders(body: string[], source: string, width: number
   if (!tags.length || (transformed && ambiguousTransformedContinuation(source, expected, width))) return;
   if (transformed || markers.some(m => m.kind === 'example') || tags.length !== expected.length) tags = excludeExamples(rows, tags, expected);
   if (tags.length !== expected.length || tags.some((m, i) => m.tag !== expected[i]!.tag)) return;
-  let first = 0, depth = 0, nested = false, ink: string | undefined;
-  for (const [i, marker] of tags.entries()) {
-    if (expected[i]!.kind === 'codespan') continue;
-    if (marker.tag === open) {
-      if (depth++ === 0) { first = marker.first; nested = false; } else nested = true;
-    } else if (depth > 0 && --depth === 0 && !nested) {
-      ink ??= foreground();
-      if (!ink) return;
-      for (let i = first; i < marker.end; i++) body[i] = recolor(body[i]!, ink);
-    }
+  let ink: string | undefined;
+  for (const [first, last] of reminderPairs(expected)) {
+    ink ??= foreground();
+    if (!ink) return;
+    for (let i = tags[first]!.first; i < tags[last]!.end; i++) body[i] = recolor(body[i]!, ink);
   }
 }
