@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import { displayPath } from "./display-path.ts";
+import { cleanPathLabel, displayPath } from "./display-path.ts";
 
 export const VALUE_TEXT_LIMIT = 256;
 export const SUMMARY_TEXT_LIMIT = 1024;
@@ -52,9 +52,9 @@ function prefix(text: string, limit: number): { text: string; truncated: boolean
   }
   return { text: parts.join(""), truncated: false };
 }
-function cleanPrefix(text: string, limit: number, cwd?: string) {
+function cleanPrefix(text: string, limit: number, cwd?: string, pathValue = false) {
   const value = prefix(text, Math.max(0, Math.min(VALUE_TEXT_LIMIT, limit)));
-  return { text: sanitize(value.truncated ? value.text : displayPath(value.text, cwd)), truncated: value.truncated };
+  return { text: pathValue && !value.truncated ? cleanPathLabel(displayPath(value.text, cwd)) : sanitize(value.text), truncated: value.truncated };
 }
 function plainPrefix(value: { text: string; truncated: boolean }, limit: number): string {
   const clipped = prefix(value.text, limit);
@@ -81,10 +81,10 @@ function quotedPrefix(value: { text: string; truncated: boolean }, limit: number
   }
   return '"' + parts.map(part => part.text).join("") + (truncated ? "…" : "") + '"';
 }
-const quoted = (text: string, limit: number, cwd?: string) => quotedPrefix(cleanPrefix(text, limit, cwd), limit);
+const quoted = (text: string, limit: number, cwd?: string, pathValue = false) => quotedPrefix(cleanPrefix(text, limit, cwd, pathValue), limit);
 const location = (value: unknown): value is string => typeof value === "string" && value.length > 0;
-function objectText(text: string, limit: number, cwd?: string): string {
-  const value = cleanPrefix(text, limit, cwd);
+function objectText(text: string, limit: number, cwd?: string, pathValue = false): string {
+  const value = cleanPrefix(text, limit, cwd, pathValue);
   return !value.text || /[\s"\\\[\],]/u.test(value.text) ? quotedPrefix(value, limit) : plainPrefix(value, limit);
 }
 export function summaryName(name: string): string {
@@ -99,7 +99,7 @@ function* keys(value: object): Generator<string> {
   else for (const key in value) if (Object.hasOwn(value, key)) yield key;
 }
 function jsonPreview(value: unknown, limit: number, parents: Set<object>, cwd?: string, pathValue = false): string {
-  if (typeof value === "string") return quoted(value, limit, pathValue ? cwd : undefined);
+  if (typeof value === "string") return quoted(value, limit, cwd, pathValue);
   if (value === null || typeof value !== "object") {
     const text = JSON.stringify(value) ?? '"[unavailable]"';
     return size(text) <= limit ? text : "…";
@@ -145,11 +145,11 @@ export function argumentParts(name: string, args: Record<string, unknown>, cwd?:
   if (typeof args.pattern === "string") {
     pattern = valueText(args.pattern, Math.min(VALUE_TEXT_LIMIT, remaining)); remaining -= size(pattern); used.add("pattern");
     if (location(args.path)) {
-      object = objectText(args.path, Math.min(VALUE_TEXT_LIMIT, remaining - 4), cwd); remaining -= 4 + size(object); used.add("path");
+      object = objectText(args.path, Math.min(VALUE_TEXT_LIMIT, remaining - 4), cwd, true); remaining -= 4 + size(object); used.add("path");
     }
   } else {
     const key = OBJECT_KEYS.find(key => location(args[key]));
-    if (key) { object = objectText(args[key] as string, Math.min(VALUE_TEXT_LIMIT, remaining), PATH_FIELDS.has(key) ? cwd : undefined); remaining -= size(object); used.add(key); }
+    if (key) { object = objectText(args[key] as string, Math.min(VALUE_TEXT_LIMIT, remaining), cwd, PATH_FIELDS.has(key)); remaining -= size(object); used.add(key); }
   }
   if (pattern !== undefined || object !== undefined) remaining--; // space before a parameter block
   const rank = (key: string) => ranks.get(key) ?? unknownRank;

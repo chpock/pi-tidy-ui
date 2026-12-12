@@ -274,11 +274,11 @@ for (const mode of ['regular', 'fullscreen']) test(`diagnostic pages share a wid
             const rows = live.tidyRows(), first = rows.findIndex(row => row.startsWith('Journal:'));
             const next = rows.findIndex(row => row.startsWith('Session index:'));
             assert.ok(first >= 0 && next > first + 1, 'the actual journal path spans multiple rows');
-            assert.match(rows[first], /^Journal: \/\S/u, 'the long path starts on the same row as Journal:');
+            assert.match(rows[first], /^Journal: ~\/\S/u, 'the home-relative name starts on the same row as Journal:');
             return rows[first].slice('Journal: '.length) + rows.slice(first + 1, next).join('');
           };
           const journal = journalPath();
-          assert.ok(existsSync(journal), 'the displayed path is the complete path of an actual journal');
+          assert.ok(existsSync(join(live.temp, journal.slice(2))), 'expanding the complete displayed name locates the actual journal');
           await live.resize(72, 40);
           assert.equal(journalPath(), journal, 'resizing rewraps the same path without dropping characters');
           await live.resize(120, 40);

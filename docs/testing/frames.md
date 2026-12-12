@@ -17,16 +17,14 @@
   fields. Unicode caps preserve whole graphemes/escapes. These counters do not claim that Pi's
   native argument processing or root key enumeration becomes bounded.
 
-The `summaries` group also owns `display-path.test.ts` and `display-path.cli.test.mjs`. Pure/SDK
-controls distinguish root-reaching paths from nearby relatives, drive/UNC roots from POSIX
-filenames, complete values from truncated prefixes, path fields/arrays from source/URL/pattern
-text, missing cwd, render-cwd changes and warm layout reuse.
+The `summaries` group also owns `posix/display-path.test.ts`, `display-path-portable.test.ts` and `display-path.cli.test.mjs`.
+Pure and SDK controls cover cwd-relative labels, component-bounded home abbreviation, parent depth and terminal-width limits, Windows drive and share roots, and POSIX backslashes.
+They distinguish complete values from truncated prefixes and path fields or arrays from source, URL and pattern text.
+They also verify missing cwd, render-cwd changes and warm layout reuse.
 
-The real CLI runs stock read/write/edit traffic in both terminal modes with root-reaching supplied
-paths, checks physical compact and expanded names, narrow wrapping, unchanged
-arguments/results/files/session bytes, zero replay execution and exact Appearance-Off native
-replay. This display-only change needs no Occipital or shared-service input; the common feature
-baseline and affected summary/file integrations remain required.
+The real CLI runs stock read/write/edit traffic in both terminal modes with absolute and relative arguments and a common isolated home for live and replay controls.
+It checks physical compact and expanded labels, narrow wrapping, unchanged arguments/results/files/session bytes, zero replay execution and exact Appearance-Off native replay.
+This display-only change needs no Occipital or shared-service input; the common feature baseline and affected summary/file integrations remain required.
 
 ## Output padding and frame geometry
 

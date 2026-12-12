@@ -1,14 +1,15 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { fileHeading, readHeading } from '../../../src/cards/file-card.ts';
-import { displayPath } from '../../../src/rendering/text/display-path.ts';
-import { describeArgs } from '../../../src/rendering/text/summary-args.ts';
-import { Tool, plain, setup } from '../../fixtures/contracts/sdk-contract-support.ts';
+import { fileHeading, readHeading } from '../../../../src/cards/file-card.ts';
+import { displayPath } from '../../../../src/rendering/text/display-path.ts';
+import { describeArgs } from '../../../../src/rendering/text/summary-args.ts';
+import { Tool, plain, setup } from '../../../fixtures/contracts/sdk-contract-support.ts';
 
 const cwd = '/w/projects/pi-toolview';
 
-test('file headings: paths reaching root use the absolute name, not a parent ladder', () => {
+test('file headings: local paths stay relative, and outside paths obey the shared shortening rule', () => {
   for (const path of ['/home/kot/recovery.md', '../../../home/kot/recovery.md', '../../../../home/kot/recovery.md']) {
     assert.equal(fileHeading(path, cwd, 'Edited'), '← Edited /home/kot/recovery.md');
     assert.equal(fileHeading(path, cwd, 'Created'), '← Created /home/kot/recovery.md');
@@ -16,7 +17,7 @@ test('file headings: paths reaching root use the absolute name, not a parent lad
   }
   assert.equal(fileHeading('/w/projects/pi-toolview/src/app.ts', cwd, 'Edited'), '← Edited src/app.ts');
   assert.equal(fileHeading('../neighbor/app.ts', cwd, 'Edited'), '← Edited ../neighbor/app.ts');
-  assert.equal(readHeading('../../shared/app.ts', cwd), '→ Read ../../shared/app.ts');
+  assert.equal(readHeading('../../shared/app.ts', cwd), '→ Read /w/shared/app.ts');
   assert.equal(readHeading('../../../home/kot/recovery.md', undefined), '→ Read ../../../home/kot/recovery.md');
 });
 
@@ -58,59 +59,31 @@ test('compact summaries: path arrays and nested path fields normalize without re
 });
 
 test('compact summaries: a changed render cwd invalidates the displayed path, warm frames reuse it', () => {
-  const tool = new Tool('read', { path: '../../../home/kot/recovery.md' });
+  const tool = new Tool('read', { path: '/w/projects/pi-toolview/recovery.md' });
   let directory = cwd;
   tool.getRenderContext = () => ({ cwd: directory });
   const { controller } = setup([tool]);
   try {
     const first = tool.render(120).map(plain);
-    assert.ok(first.join('').includes('read /home/kot/recovery.md'));
+    assert.ok(first.join('').includes('read recovery.md'));
     const builds = controller.cacheStats().builds;
     assert.deepEqual(tool.render(120).map(plain), first);
     assert.equal(controller.cacheStats().builds, builds);
-    directory = '/w/projects/pi-toolview/deeper';
-    assert.ok(tool.render(120).map(plain).join('').includes('read ../../../home/kot/recovery.md'));
+    directory = '/tmp/unrelated';
+    assert.ok(tool.render(120).map(plain).join('').includes('read /w/projects/pi-toolview/recovery.md'));
   } finally { controller.restore(); }
 });
 
-for (const name of ['grep', 'write']) test(`tool paths: a foreign non-string directory is absent for ${name}`, () => {
-  const path = '../../repo', absolute = JSON.stringify('C:\\repo');
-  const foreignTool = (id: string, directory: unknown) => {
-    const tool = new Tool(name, name === 'grep' ? { pattern: 'needle', path } : { path });
-    Object.assign(tool, { toolCallId: id, getRenderContext: () => ({ cwd: directory }) });
-    if (name === 'write') {
-      tool.updateResult(undefined, true);
-      tool.setExpanded(true);
-    }
-    return tool;
-  };
-  const missing = foreignTool('missing', undefined);
-  const malformed = foreignTool('malformed', 42);
-  const valid = foreignTool('valid', 'C:/work/project');
-  const { controller } = setup([missing, malformed, valid]);
-  const body = (tool: Tool) => tool.render(120).map(plain).filter(Boolean).join('\n');
-  try {
-    assert.equal(controller.active, true);
-    const absent = body(missing), actual = body(malformed);
-    assert.equal(controller.active, true, 'an unusable path base must not disable presentation');
-    assert.ok(absent.includes(path));
-    if (name === 'write') assert.match(absent, /Waiting for file content\./u);
-    assert.equal(actual, absent);
-    const neighbor = body(valid);
-    assert.ok(neighbor.includes(absolute) && !neighbor.includes(path), neighbor);
-    assert.equal(malformed.args.path, path);
-    assert.equal(valid.args.path, path);
-  } finally { controller.restore(); }
-});
-
-test('display paths: normalize root-reaching walks but preserve nearby and unknown locations', () => {
+test('display paths: normalize full inputs but keep unknown locations unchanged', () => {
   for (const path of ['../../../tmp/a.ts', '../../../../tmp/a.ts', './../../../tmp/a.ts', 'child/../../../../tmp/a.ts', '..//..//..//tmp/a.ts'])
     assert.equal(displayPath(path, cwd), '/tmp/a.ts');
   assert.equal(displayPath('../../..', cwd), '/');
-  assert.equal(displayPath('../tmp/a.ts', '/'), '/tmp/a.ts');
+  assert.equal(displayPath('../tmp/a.ts', '/'), 'tmp/a.ts');
   assert.equal(displayPath('a.ts', '/'), 'a.ts');
   assert.equal(displayPath('../../../tmp/../etc/a.ts', cwd), '/etc/a.ts');
-  for (const path of ['', 'a.ts', '../a.ts', '../../a.ts', '/tmp/a.ts', '~/../../../a.ts', '..file/a.ts'])
+  assert.equal(displayPath('../a.ts', cwd), '../a.ts');
+  assert.equal(displayPath('../../a.ts', cwd), '/w/a.ts');
+  for (const path of ['', 'a.ts', '/tmp/a.ts', '~/../../../a.ts', '..file/a.ts'])
     assert.equal(displayPath(path, cwd), path);
   for (const directory of [undefined, '', 'project']) {
     assert.equal(displayPath('../../../tmp/a.ts', directory), '../../../tmp/a.ts');
@@ -118,22 +91,50 @@ test('display paths: normalize root-reaching walks but preserve nearby and unkno
   }
 });
 
-test('display paths: Windows drive and UNC roots use their own separators and depth', () => {
-  const directory = 'C:\\work\\project';
-  assert.equal(displayPath('..\\..\\Users\\kot\\a.ts', directory), 'C:\\Users\\kot\\a.ts');
-  assert.equal(displayPath('..\\..\\..\\Users\\kot\\a.ts', directory), 'C:\\Users\\kot\\a.ts');
-  assert.equal(displayPath('../../Users/kot/a.ts', directory), 'C:\\Users\\kot\\a.ts');
-  assert.equal(displayPath('../../Users/kot/a.ts', 'C:/work/project'), 'C:\\Users\\kot\\a.ts');
-  assert.equal(displayPath('..\\..\\file.ts', '\\\\server\\share/project'), '\\\\server\\share\\file.ts');
-  assert.equal(displayPath('..\\file.ts', '\\\\server\\share'), '\\\\server\\share\\file.ts');
-  assert.equal(displayPath('..\\sibling\\a.ts', directory), '..\\sibling\\a.ts');
-  assert.equal(displayPath('D:..\\..\\a.ts', directory), 'D:..\\..\\a.ts');
-  assert.equal(displayPath('D:\\source\\a.ts', directory), 'D:\\source\\a.ts');
-  assert.equal(displayPath('..\\a.ts', 'C:\\'), 'C:\\a.ts');
-  assert.equal(displayPath('a.ts', 'C:\\'), 'a.ts');
-  assert.equal(displayPath('..\\..\\file.ts', '\\\\server\\share\\project'), '\\\\server\\share\\file.ts');
-  assert.equal(displayPath('..\\file.ts', '\\\\server\\share\\parent\\project'), '..\\file.ts');
+test('display paths: use home only for whole directory components, after cwd relativization', () => {
+  const directory = '/home/fixture/project';
+  const home = '/home/fixture/';
+  assert.equal(displayPath('/home/fixture/project/src/a.ts', directory, home), 'src/a.ts');
+  assert.equal(displayPath('/home/fixture/project', directory, home), '.');
+  assert.equal(displayPath('../notes/a.txt', directory, home), '~/notes/a.txt');
+  assert.equal(displayPath('/home/fixture', directory, home), '~');
+  assert.equal(displayPath('/home/fixture-other/a.txt', directory, home), '/home/fixture-other/a.txt');
+  assert.equal(displayPath('/etc/passwd', directory, '/'), '/etc/passwd');
+  assert.equal(displayPath('/project/~/note', '/project', home), './~/note');
+  assert.equal(displayPath('issue://42', directory, home), 'issue://42');
+});
+
+test('display paths: POSIX dot segments and literal leading tildes remain filesystem names', () => {
+  assert.equal(displayPath('//./work/project/a.ts', '/work/project'), 'a.ts');
+  for (const path of ['~$draft.txt', '/work/project/~$draft.txt'])
+    assert.equal(displayPath(path, '/work/project'), '~$draft.txt');
   assert.equal(displayPath('..\\..\\file.ts', cwd), '..\\..\\file.ts', 'backslashes remain filename characters on POSIX');
+});
+
+test('display paths: climbs must be nearby, shorter in terminal cells and no deeper than three', () => {
+  const label = (path: string, directory: string) => displayPath(path, directory, '');
+  assert.equal(label('/var/log/a.log', '/var/lib'), '../log/a.log');
+  assert.equal(label('/var/log/a.log', '/var/lib/pi/cache'), '/var/log/a.log');
+  assert.equal(label('/very-long-shared-directory/file', '/very-long-shared-directory/a/b/c'), '../../../file');
+  assert.equal(label('../../../../file', '/very-long-shared-directory/a/b/c/d'), '/very-long-shared-directory/file');
+  assert.equal(label('/界/a', '/界/b'), '../a');
+  assert.equal(label('/ab/a', '/ab/b'), '../a');
+  assert.equal(label('/a/a', '/a/b'), '/a/a');
+});
+
+test('file labels: parent-relative form must be shorter after display cleanup', () => {
+  const path = '/a      b/file', directory = '/a      b/x/y/z';
+  assert.equal(readHeading(path, directory), '→ Read /a b/file');
+  assert.equal(describeArgs('read', { path }, directory), '"/a b/file"');
+});
+
+test('display paths: preserve a trailing separator on directory labels', () => {
+  const home = '/var/home';
+  const dir = '/var/lib';
+  assert.equal(displayPath('/var/lib/folder/', dir, home), 'folder/');
+  assert.equal(displayPath('/var/home/folder/', dir, home), '~/folder/');
+  assert.equal(displayPath('/var/log/folder/', dir, home), '../log/folder/');
+  assert.equal(displayPath('/etc/folder/', dir, home), '/etc/folder/');
 });
 
 test('compact summaries: truncated path prefixes are never resolved as if complete', () => {
@@ -145,7 +146,6 @@ test('compact summaries: truncated path prefixes are never resolved as if comple
   assert.equal(describeArgs('custom', { scope: ['../../../tmp/a.ts'] }, cwd), '[scope=["/tmp/a.ts"]]');
   assert.equal(describeArgs('custom', { url: '../../../tmp/a.ts' }, cwd), '../../../tmp/a.ts');
   assert.equal(describeArgs('custom', { command: '../../../bin/sh' }, cwd), '[command="../../../bin/sh"]');
-  assert.equal(describeArgs('read', { path: '..\\..\\Users\\kot\\a.ts' }, 'C:/work/project'), JSON.stringify('C:\\Users\\kot\\a.ts'));
 });
 
 test('compact summaries: named file locations and path collections share normalization', () => {
@@ -153,4 +153,15 @@ test('compact summaries: named file locations and path collections share normali
     assert.equal(describeArgs('custom', { [key]: '../../../tmp/a.ts' }, cwd), `[${key}="/tmp/a.ts"]`);
   for (const key of ['paths', 'targets', 'scope', 'files', 'outputPaths'])
     assert.equal(describeArgs('custom', { [key]: ['../../../tmp/a.ts', '../a.ts'] }, cwd), `[${key}=["/tmp/a.ts","../a.ts"]]`);
+});
+
+test('display paths: the native POSIX home is not reused for UNC labels', () => {
+  const module = new URL('../../../../src/rendering/text/display-path.ts', import.meta.url).href;
+  const script = `import { displayPath } from ${JSON.stringify(module)}; process.stdout.write(displayPath(process.argv[1]));`;
+  const path = '\\\\server\\share\\alice\\notes.txt';
+  const child = spawnSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', script, path], {
+    env: { ...process.env, HOME: '//server/share/alice' }, encoding: 'utf8', timeout: 10_000,
+  });
+  assert.equal(child.status, 0, child.stderr);
+  assert.equal(child.stdout, path);
 });

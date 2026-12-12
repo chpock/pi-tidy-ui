@@ -8,7 +8,10 @@ Before final success, use the ordinary compact presentation: `write <path>` when
 
 Only a final non-error result enters the successful write-source presenter. Pending and failed calls stay compact until the owner deliberately expands its detail view. Expanded pending content is bounded; expanded final-error details use all saved error-result text, without submitted file content, in the [shared file-error panel](read-card-spec.md#expanded-file-errors) only after ordinary construction funding and successful funded measurement, otherwise they show a bounded unavailable-details message. Rendering, predecessor spacing, mouse and animation teardown share these state conditions. Images and intentional native hiding remain authoritative. `--tidy-ui-card write` restores native rendering; `--tidy-ui-compact write` takes precedence and keeps every state compact. Unknown self-shell renderers retain actual-width native visibility checks; the stock-edit visibility exception is not extended to write by name or schema.
 
-Card paths follow the shared nullish selection `path ?? file_path ?? filePath`, then require a nonempty primitive string; an empty or wrong-type earlier non-nullish alias does not fall through. Display absolute paths relative to the native component `cwd`, except that root-reaching parent ladders use the resolved absolute name under the [shared path-display rule](tool-summary-spec.md#filesystem-path-display). The exact compact shortcut uses only `path`, as for edit. Missing usable card paths or unavailable required source delegate to native.
+Card paths follow the shared nullish selection `path ?? file_path ?? filePath`, then require a nonempty primitive string; an empty or wrong-type earlier non-nullish alias does not fall through.
+Card titles and compact summaries use the [shared path-display rule](tool-summary-spec.md#filesystem-path-display) with the native component's `cwd`.
+The exact compact shortcut uses only `path`, as for edit.
+Missing usable card paths or unavailable required source delegate to native.
 
 The first live card can keep its compact summary for up to 150 ms while highlighting is pending. A click that changes the view can keep the previous rows for the same interval. See [ready file reveal](syntax/prepared-cards.md#revealing-a-ready-file-card).
 

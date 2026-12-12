@@ -37,6 +37,8 @@ been reconstructed.
   working directory. Display its paths without using that directory as a base.
 - Use Pi's inline-code color in queued messages, even when clipping hides the
   closing backtick. Keep the delimiters visible and the height limit unchanged.
+- Show file paths consistently in compact tool summaries and card titles.
+  Use working-directory-relative names or `~/` when appropriate without changing tool arguments or output.
 
 ## [0.3.2] - 2026-11-29
 

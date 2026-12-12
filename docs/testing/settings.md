@@ -231,9 +231,9 @@ when the arrow is hidden.
 
 Measure the centered diagnostic frame and verify that widening and returning to the root restore
 the respective preferred widths. Run/session IDs fit on one row at the preferred diagnostic width.
-The short cache scope note also fits at 72 columns. In **Diagnostic logs**, verify that an actual
-oversized path starts on the `Journal:` row and remains complete across rows at the preferred
-width and at 72 columns.
+The short cache scope note also fits at 72 columns.
+In **Diagnostic logs**, verify that an oversized home-relative path starts on the `Journal:` row and remains complete across rows at the preferred width and at 72 columns.
+Expanding `~` against the test home must locate the actual journal.
 
 Open **Display cache** and **Layout cache activity** directly from **Status & troubleshooting** in
 both terminal modes. Verify both links stay visible at the height that fits the list without group

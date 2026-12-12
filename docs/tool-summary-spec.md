@@ -16,13 +16,32 @@ Primary strings are unquoted unless empty or containing whitespace, double quote
 
 ### Filesystem path display
 
-All Toolview-owned path labels pass through `src/rendering/text/display-path.ts`: compact locations/parameters, read/write/edit headings, Bash directory labels, editor directories and diagnostic log locations. With an explicit absolute render `cwd`, a relative path whose normalized leading `..` segments reach or exceed the filesystem root is displayed as the resolved absolute path. For example, `../../../home/kot/file.md` from `/w/projects/pi-toolview` becomes `/home/kot/file.md`; `../neighbor/file.md` stays relative. Redundant `./`, separators and interior `name/..` pairs participate in that lexical check. Windows drive and UNC share roots use Windows path semantics; POSIX backslashes remain ordinary filename characters. There are no filesystem reads, symlink resolution or implicit `process.cwd()` fallback. Missing/non-absolute cwd and home-prefixed paths remain unchanged.
+Compact path fields and owned file titles use the same [path formatter](../src/rendering/text/display-path.ts), including during preparation, failure or output limitation.
+With a known absolute render `cwd`, interpret complete absolute and relative filesystem values on the same basis and select the label in this order:
+
+1. For the working directory itself or one of its descendants, show a relative path (`.` for the directory itself).
+2. Otherwise, for the native home directory or one of its descendants, show `~` or `~` followed by the platform separator and the rest of the path.
+3. Otherwise, show the absolute path.
+   Use a parent-relative path instead only when both paths have the same filesystem root and first directory, the label needs at most three `..` components, and it is strictly shorter in terminal columns after display cleanup.
+   Equal widths keep the absolute path.
+
+For example, from `/home/kot/.pi` with home `/home/kot`, both `/home/kot/.local/a.md` and `../.local/a.md` display as `~/.local/a.md`, while `/home/kot/.pi/a.md` displays as `a.md`.
+Compare complete directory components; `/home/kot-other` is not a descendant of `/home/kot`.
+Windows drive and UNC share roots use Windows path semantics; POSIX backslashes remain ordinary filename characters.
+The path formatter captures `os.homedir()` once when the extension loads.
+An unavailable, incompatible or root-valued home disables home abbreviation; the native home is never interpreted using another platform's path syntax.
+Relative values without a usable base, `~` aliases, URI-like locations, Windows shell drive aliases (such as `/mnt/d/…`) and Windows device paths are not expanded.
+Absolute paths can still use the home abbreviation when no working directory is supplied.
+Keep a trailing separator on named directory labels; the special labels `.` and `~` already denote directories.
+Normalization is lexical; the formatter does not resolve symlinks, consult `process.cwd()` or read the target from disk.
 
 The host binding passes the current renderer context's working directory to presentation only when it is a string.
 Any other value is treated as absent when displaying paths.
 This does not change the directory used to execute the tool.
 
-File headings first make absolute arguments relative to their native cwd, then apply this rule: project-local names stay compact, while names reached through the root no longer acquire a parent ladder. Compact summaries otherwise preserve already-absolute arguments. Bash/editor/log labels already have absolute or home-abbreviated paths and keep their existing presentation. Native renderers, source bodies, commands, patterns, URLs and saved arguments/results are not rewritten.
+Diagnostic log file labels can use the home abbreviation without a tool working directory.
+The editor's context-directory label and the Bash execution-directory heading keep their existing path display.
+Native renderers, source bodies, commands, patterns, URLs and saved arguments/results are not rewritten.
 
 Compact formatting recognizes these exact path-field names, including object members and string elements of their arrays: `path`, `paths`, `file_path`, `filePath`, `target`, `targets`, `scope`, `files`, `destination`, `cwd`, `workdir`, `dir`, `toPath`, `handoffPath`, `sessionDir`, `outputPaths`. Object children are recognized by their own key, not by inheriting a container's name. Free-form string values never become paths merely because they contain `../`. Normalization precedes sanitation/JSON quoting and only runs when the existing bounded raw-prefix read contains the complete value; a truncated prefix retains its original abbreviation rather than resolving a partial filename as complete. Existing value/total budgets remain unchanged. Both compact and detail-summary layout identities include the render cwd, so warm rows are reused only for the same path base.
 
