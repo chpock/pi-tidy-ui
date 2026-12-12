@@ -7,6 +7,8 @@ been reconstructed.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
 ### Breaking changes
 
 - Remove the `enabledChanged` option from `SyntaxRuntimeOptions`.
@@ -25,9 +27,10 @@ been reconstructed.
   cards. Keep actual blank lines and the card's bottom padding.
 - Show a stable warning card when a successful Edit result omits its diff and
   reports truncation, without offering to expand an unavailable diff.
-- Warn about missing Write diffs and incomplete Read output without marking
-  successful calls as errors. Read summaries show only the warning label;
-  expanded cards and no-text notices include a short reason in the warning.
+- Warn when a successful Write reports a truncated diff or when Read output
+  is incomplete, without marking the calls as errors.
+  Read summaries show only the warning label.
+  Expanded cards and no-text notices include a short reason.
   Fully returned Read ranges show no warning.
 - Use the Bash reminder text color for AFT notifications in queued and submitted
   messages, including complete output previews with no truncation notice.
