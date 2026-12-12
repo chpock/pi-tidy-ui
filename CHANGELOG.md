@@ -13,6 +13,12 @@ been reconstructed.
   Omit it from custom SDK options; the extension entry already ignored caller-supplied callbacks.
   Pi's settings and highlighting behavior are unchanged.
 
+### Changed
+
+- Use Pi's own `codemode` card by default to show recent nested calls and
+  a preview of the script's output or error.
+  Use `--tidy-ui-compact codemode` to restore compact summaries for text-only calls.
+
 ### Fixed
 
 - Do not show an extra blank row after the final newline in expanded Read

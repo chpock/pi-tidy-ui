@@ -80,7 +80,9 @@ Pending and failed edit/write calls stay compact by default. Proposed arguments 
 
 ### Quiet exploration, details on demand
 
-Reads, searches and other text-only tools become compact summaries centered on their action, target and useful arguments. Most fit on one line; long paths or arguments wrap rather than being forced into an unreadable sliver. Consecutive short calls do not each need a large card and blank separator.
+Reads, searches and most other text-only tools become compact summaries centered on their action, target and useful arguments.
+Most fit on one line; long paths or arguments wrap rather than being forced into an unreadable sliver.
+Consecutive short calls do not each need a large card and blank separator.
 
 Expand a **read** to see the text the tool actually returned in a syntax-colored, numbered card, without diff styling. It stays compact until you open it and does not consume one of the ten automatic write/edit slots. The file is not read again: saved offsets, omitted text and continuation notices remain the tool's responsibility. Closing the card releases its prepared full view while keeping the saved result. Compatible third-party tools named `read` use this presenter too; `--tidy-ui-card read` keeps their original card instead.
 
@@ -216,7 +218,13 @@ Confirmed code-theme families and variants, terminal-color and native-highlighti
   pi --tidy-ui-compact bash
   ```
 
-The compact override wins if a tool appears in both lists. PowerShell keeps its original renderer by default; it is not treated as a Bash script.
+The compact override wins if a tool appears in both lists.
+PowerShell keeps its original renderer by default; it is not treated as a Bash script.
+
+`codemode` keeps Pi's own card by default.
+It shows recent nested calls and a preview of the script's output or error.
+Use `pi --tidy-ui-compact codemode` to collapse text-only calls to a summary.
+Results with images keep Pi's card.
 
 ## Compatibility and boundaries
 

@@ -146,6 +146,27 @@ test("generic descriptions retain useful fields and bound bulky payload previews
   assert.equal(describeArgs("read", {}), "");
 });
 
+test("codemode keeps native progress and results unless explicitly made compact", () => {
+  const args = { code: "return await tools.probe({});" };
+  const tool = new Tool("codemode", args), other = new Tool("codemode_extra", args);
+  const { controller, original } = setup([tool, other]);
+  try {
+    assert.deepEqual(tool.render(80), original.call(tool, 80));
+    tool.updateResult({ content: [] }, true);
+    assert.deepEqual(tool.render(80), original.call(tool, 80));
+    tool.updateResult({ content: [{ type: "text", text: "probe failed" }], isError: true });
+    assert.deepEqual(tool.render(80), original.call(tool, 80));
+    assert.match(other.render(80).at(-1)!, /^ ⚙ codemode_extra /);
+  } finally { controller.restore(); }
+
+  const compact = setup([tool], { compact: ["codemode"] });
+  try {
+    assert.match(plain(tool.render(80).at(-1)!), /^ ⚙ codemode \[code=/);
+    tool.setExpanded(true);
+    assert.deepEqual(tool.render(80), original.call(tool, 80));
+  } finally { compact.controller.restore(); }
+});
+
 test("policy overrides are exact names and compact wins", () => {
   const tools = [new Tool("read"), new Tool("custom"), new Tool("bash"), new Tool("custom_extra")];
   const { controller } = setup(tools, { cards: ["custom", "bash"], compact: ["bash"] });

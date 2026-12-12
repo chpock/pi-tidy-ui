@@ -116,7 +116,7 @@ function localCardNotice(owner: WeakRef<TidyUiController>) {
   return (keys: readonly string[], groups?: readonly number[]) => owner.deref()?.syntaxSourceChanged(keys, groups);
 }
 type PreparedCardController = TidyUiController & { refreshPreparedPalette(node: object, token: object): void };
-const DEFAULT_CARDS = ["bash", "powershell", "write", "edit"];
+const DEFAULT_CARDS = ["bash", "powershell", "write", "edit", "codemode"];
 /** Composes source and presentation owners against one native installation. */
 export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: InternalTidyUiOptions = {}): TidyUiController {
   const cacheOwner = new PresentationCacheOwner();
