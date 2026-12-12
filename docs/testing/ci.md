@@ -98,16 +98,37 @@ planned physical compatibility profiles.
 Required failure, cancellation or skip cannot turn green; a later commit's success is not evidence
 for the earlier source.
 
-Only nightly acquisition of the pinned Subconscious host uses
-[bounded transient-download retries](../releases.md#workflow-relationship); neither ordinary
-acquisition nor product-test assertions are retried. Persistent acquisition or
-integrity/extraction failure remains an explicit preparation failure, not a Pi incompatibility
-verdict or completed compatibility coverage.
+For the pinned Subconscious host, only nightly downloads use
+[bounded transient-download retries](../releases.md#workflow-relationship).
+Ordinary downloads of that host and product-test assertions are not retried.
+Persistent acquisition or integrity/extraction failure remains an explicit preparation failure,
+not a Pi incompatibility verdict or completed compatibility coverage.
 
 Workflow-unit fixtures execute the actual Bash preparation step against inert command boundaries:
 they check the nightly policy passed to curl, unchanged asset/integrity/extraction inputs, and
 propagation of transport, checksum and extraction failures. Those fixtures do not establish remote
 availability or re-test curl's own retry implementation.
+
+## Linux network isolation
+
+The prepared checks and Linux native producers share
+[one bubblewrap setup step](https://github.com/chpock/pi-tidy-ui/blob/main/scripts/test/prepare-linux-isolation.sh).
+Both `apt-get update` and `apt-get install` use only the runner's `/etc/apt/sources.list.d/ubuntu.sources`.
+This keeps the configured Ubuntu mirrors and signature checks without contacting unrelated package feeds.
+A missing or empty source file fails setup.
+The step neither rewrites the source configuration nor cleans up other repositories' indexes.
+
+If a mirror is unreachable, APT can warn and keep an old index instead of returning an error.
+`--error-on=any` makes that attempt fail so the step retries the refresh.
+The step runs `apt-get update` at most three times, waiting 5 seconds before the second attempt and 15 before the third.
+These are command attempts, not a limit on APT's own HTTP requests.
+Only a successful update permits the single `bubblewrap` installation attempt.
+If the first namespace probe fails, the step loads the AppArmor profile for `bwrap`.
+The final probe must succeed before execution can proceed.
+
+Workflow tests run both setup commands with inert substitutes for privileged operations and waits.
+They check the source selection, retry sequence, early exit on success and propagation of setup failures.
+They do not run APT or establish mirror availability or kernel support on a hosted runner.
 
 ## Producers, artifacts and caches
 

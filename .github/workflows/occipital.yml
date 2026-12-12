@@ -149,20 +149,7 @@ jobs:
           JS
       - name: Prepare enforced Linux network isolation
         if: startsWith(matrix.target, 'linux-')
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap
-          if ! /usr/bin/bwrap --unshare-user --unshare-net --ro-bind / / -- /usr/bin/true; then
-            sudo tee /etc/apparmor.d/tidy-test-bwrap >/dev/null <<'PROFILE'
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile tidy-test-bwrap /usr/bin/bwrap flags=(unconfined) {
-            userns,
-          }
-          PROFILE
-            sudo apparmor_parser -r /etc/apparmor.d/tidy-test-bwrap
-          fi
-          /usr/bin/bwrap --unshare-user --unshare-net --ro-bind / / -- /usr/bin/true
+        run: bash scripts/test/prepare-linux-isolation.sh
       - name: Prepare neutral native source snapshot
         run: |
           tools_args=()

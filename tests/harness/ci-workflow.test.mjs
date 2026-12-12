@@ -240,6 +240,91 @@ test('actual metadata changelog command admits independent pending work and reje
   }
 });
 
+function linuxIsolation(t, workflow, {failUpdates = 0, installStatus = 0, probeStatus = 0, missingSources = false} = {}) {
+  const root = fixture(t), inputs = readInputs(), trace = join(root, 'trace');
+  const source = readFileSync(join(repo, '.github/workflows', workflow), 'utf8');
+  const body = step(source, 'Prepare enforced Linux network isolation').split('        run: ')[1];
+  const script = body.replace(/^\|\n/, '').replace(/^          /gm, '');
+  const stubs = join(root, 'commands.bash');
+  writeFileSync(trace, '');
+  writeFileSync(stubs, `
+    updates=0
+    record() { local IFS='|'; printf '%s\\n' "$*" >> "$TRACE"; }
+    test() {
+      if [[ $* == '-s /etc/apt/sources.list.d/ubuntu.sources' ]]; then [[ $MISSING == false ]]; else builtin test "$@"; fi
+    }
+    sleep() { record sleep "$@"; }
+    sudo() {
+      record "$@"
+      case "$1" in
+        apt-get)
+          if [[ " $* " == *' update '* ]]; then
+            (( ++updates > FAIL_UPDATES )) || return 100
+          else
+            return "$INSTALL_STATUS"
+          fi ;;
+        tee|apparmor_parser) return 0 ;;
+        *) return 99 ;;
+      esac
+    }
+    function /usr/bin/bwrap { record bwrap "$@"; return "$PROBE_STATUS"; }
+  `);
+  const result = spawnSync(inputs.tools.bash, ['-e', '-o', 'pipefail', '-c', script], {
+    // A socket on stdin can make Bash read .bashrc instead of the inert commands in BASH_ENV.
+    cwd: repo, encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'],
+    env: childEnv(root, {BASH_ENV: stubs, TRACE: trace, FAIL_UPDATES: failUpdates, MISSING: missingSources,
+      INSTALL_STATUS: installStatus, PROBE_STATUS: probeStatus}, inputs),
+  });
+  assert.equal(result.error, undefined);
+  const calls = readFileSync(trace, 'utf8').trimEnd().split('\n').filter(Boolean).map(line => line.split('|'));
+  const operations = calls.map(([command, ...args]) => {
+    if (command === 'sleep') return `sleep ${args.join(' ')}`;
+    if (command === 'apt-get') return args.includes('update') ? 'update' : 'install';
+    return command;
+  });
+  return {result, calls, operations};
+}
+
+for (const workflow of ['ci-checks.yml', 'occipital.yml']) {
+  test(`${workflow}: Linux isolation only uses Ubuntu for both index refresh and bubblewrap installation`, t => {
+    const {result, calls, operations} = linuxIsolation(t, workflow);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(operations, ['update', 'install', 'bwrap', 'bwrap']);
+    for (const args of calls.slice(0, 2)) {
+      assert.ok(args.includes('Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources'));
+      assert.ok(args.includes('Dir::Etc::sourceparts=/dev/null'));
+      assert.ok(!args.includes('--allow-unauthenticated'));
+    }
+    assert.ok(calls[0].includes('--error-on=any'), 'a failed index must not silently fall back to stale data');
+    assert.ok(calls[0].includes('--no-list-cleanup'), 'a scoped refresh must preserve unrelated indexes');
+    assert.ok(calls[1].includes('install') && calls[1].includes('bubblewrap'));
+    for (const probe of calls.slice(2)) assert.ok(probe.includes('--unshare-user') && probe.includes('--unshare-net'));
+    const missing = linuxIsolation(t, workflow, {missingSources: true});
+    assert.notEqual(missing.result.status, 0);
+    assert.deepEqual(missing.operations, [], 'never fall back to the full runner source list');
+  });
+
+  test(`${workflow}: Linux isolation retries only failed updates and stops after three attempts`, t => {
+    for (const failUpdates of [1, 2, 3]) {
+      const {result, calls, operations} = linuxIsolation(t, workflow, {failUpdates});
+      const exhausted = failUpdates === 3;
+      assert.equal(result.status, exhausted ? 100 : 0, result.stderr);
+      assert.deepEqual(operations, ['update', 'sleep 5', 'update', ...(failUpdates > 1 ? ['sleep 15', 'update'] : []),
+        ...(exhausted ? [] : ['install', 'bwrap', 'bwrap'])]);
+      for (const args of calls.filter(args => args.includes('update'))) assert.deepEqual(args, calls[0]);
+    }
+  });
+
+  test(`${workflow}: Linux isolation propagates install and final namespace failures without retrying APT`, t => {
+    const install = linuxIsolation(t, workflow, {installStatus: 42});
+    assert.equal(install.result.status, 42);
+    assert.deepEqual(install.operations, ['update', 'install']);
+    const probe = linuxIsolation(t, workflow, {probeStatus: 17});
+    assert.equal(probe.result.status, 17);
+    assert.deepEqual(probe.operations, ['update', 'install', 'bwrap', 'tee', 'apparmor_parser', 'bwrap']);
+  });
+}
+
 function sharedHostPreparation(t, nightly, {curlStatus = 0, checksumStatus = 0, unzipStatus = 0} = {}) {
   const root = fixture(t), inputs = readInputs();
   const source = readFileSync(join(repo, '.github/workflows/ci-checks.yml'), 'utf8');

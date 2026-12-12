@@ -92,20 +92,7 @@ jobs:
         if: steps.selection.outputs.native == 'true'
         run: chmod +x .test-artifacts/ci-native/packages/linux-x64-gnu/occipital
       - name: Prepare enforced Linux network isolation
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap
-          if ! /usr/bin/bwrap --unshare-user --unshare-net --ro-bind / / -- /usr/bin/true; then
-            sudo tee /etc/apparmor.d/tidy-test-bwrap >/dev/null <<'PROFILE'
-          abi <abi/4.0>,
-          include <tunables/global>
-          profile tidy-test-bwrap /usr/bin/bwrap flags=(unconfined) {
-            userns,
-          }
-          PROFILE
-            sudo apparmor_parser -r /etc/apparmor.d/tidy-test-bwrap
-          fi
-          /usr/bin/bwrap --unshare-user --unshare-net --ro-bind / / -- /usr/bin/true
+        run: bash scripts/test/prepare-linux-isolation.sh
       - name: Prepare fixed isolated Subconscious host prerequisite
         if: steps.selection.outputs.shared == 'true'
         env:
