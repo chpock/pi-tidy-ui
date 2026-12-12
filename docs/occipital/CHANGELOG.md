@@ -6,6 +6,15 @@ Release notes before the published 0.2.0 baseline have not been reconstructed.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-12
+
+### Changed
+
+- Reuse the initial routing check for each request in both stdio and shared mode.
+  Full request validation still runs before execution.
+- Look up the lease record directly when advancing or finishing a stream.
+  The `syntax-highlight/v4` protocol and Rust request decoder paths are unchanged.
+
 ## [0.4.0] - 2026-11-26
 
 ### Breaking changes
