@@ -7,6 +7,11 @@ been reconstructed.
 
 ## [Unreleased]
 
+### Fixed
+
+- Record why an owned Occipital launch failed before it got a process ID.
+  Detailed logs include the launch phase and a safe error code without recording the executable path, arguments or environment.
+
 ## [0.4.0] - 2026-12-12
 
 ### Breaking changes

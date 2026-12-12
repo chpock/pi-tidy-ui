@@ -219,11 +219,18 @@ test('broken input pipe retires and stderr is drained without exposing its priva
 });
 
 test('missing spawn and idempotent close remove owned listeners/timers and reject only at termination', async t => {
-  const missing = new StdioTransport({ command: '/nonexistent/occipital', requestDeadlineMs: 1000, terminateGraceMs: 20 });
+  const diagnostics: unknown[] = [];
+  const missing = new StdioTransport({ command: '/nonexistent/occipital', args: ['private-argument'],
+    requestDeadlineMs: 1000, terminateGraceMs: 20, diagnostic: (_level, _area, _message, fields) => diagnostics.push(fields) });
   t.after(() => missing.close());
   await assert.rejects(missing.request(control('a')), /stdio/);
   await missing.close(); empty(missing);
+  const failureEvidence = { phase: 'error', code: 'ENOENT' };
+  assert.equal(missing.stats().pid, undefined);
+  assert.deepEqual(missing.stats().spawnFailure, failureEvidence);
+  assert.deepEqual(diagnostics, [failureEvidence]);
   const p = peer('ignore-term', 3000, 80); t.after(() => p.close());
+  assert.equal(p.stats().spawnFailure, undefined);
   const pid = body(await p.request(control('ready'))).pid as number;
   const abort = new AbortController();
   const a = p.request(data('held'), { signal: abort.signal });

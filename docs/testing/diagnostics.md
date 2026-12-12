@@ -77,6 +77,12 @@ offline Pi live/replay controls cover capture Off, writer-independent owner-spec
 coalesced error notifications, recovered versus owner-removed disposition, stale callbacks and
 exact tool/model/session preservation.
 
+The owned-helper launch checks exercise async `ENOENT` without a PID and a real Linux `ETXTBSY` exception with the prepared helper opened for writing.
+They check the same safe phase/code in the transport snapshot and diagnostic sink, no retained child on failure, and a valid descriptor and actual process reaping after the writer closes.
+A disposable Linux process with its own descriptor limit checks async `EMFILE` cleanup when Node creates no pipes.
+The [physical reload control](cli.md#cli-isolation-and-evidence) checks that a later successful run cannot hide an earlier failure in the CI assertion.
+[The journal contract](../debug-logging-spec.md#runtime-health-is-not-log-writer-health) explains the distinction between a launch diagnostic and a runtime-health incident.
+
 Active-logger warm frames add zero records or I/O. Before no-work assertions, prove capture is
 active and drain startup/pending records. Exercise two runs of the same saved session, late
 old-owner callbacks, explicit retry and logging Off; useful mixed native/Pi/plain decisions

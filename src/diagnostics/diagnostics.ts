@@ -31,6 +31,8 @@ export function diagnose(sink: DiagnosticSink | undefined, level: DiagnosticLeve
 }
 
 const codes = new Set(["ENOENT", "EIO", "ENOSPC", "EACCES", "EPERM", "EEXIST", "EBUSY", "EMFILE", "ENFILE", "ENOTDIR", "EINVAL", "EROFS", "ELOOP", "EISDIR", "ETIMEDOUT", "ECONNREFUSED", "ECONNRESET", "EPIPE", "ABORT_ERR", "ESRCH",
+  "ETXTBSY", "EAGAIN", "ENOMEM", "ENOEXEC", "E2BIG", "ENAMETOOLONG", "ENOSYS", "ELIBBAD", "EFAULT",
+  "ERR_INVALID_ARG_VALUE",
   "invalid_header", "provider_changed", "invalid_descriptor", "invalid_source", "invalid_close",
   "busy", "restart_required", "scope_gone",
   "invalid_request", "invalid_scope", "invalid_session", "invalid_hint", "unknown_syntax", "cancelled", "worker_gone", "queue_expired",

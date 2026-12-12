@@ -1,8 +1,9 @@
 // Copied with the source into a real-version fixture package; only controlled helper bytes are seeded.
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { createEventRecorder } from '../terminal/terminal-output.ts';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { copyFile, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import tidyUi from '../../../src/index.ts';
@@ -33,6 +34,9 @@ export default function syntaxDriver(pi: ExtensionAPI) {
     mkdirSync(preferences, { recursive: true }); writeFileSync(join(preferences, 'config.json'), process.env.TIDY_UI_TEST_SYNTAX_CONFIG);
   }
   const record = createEventRecorder(output);
+  const driverRun = randomUUID();
+  const busyLaunch = process.env.TIDY_UI_TEST_SYNTAX_BUSY_LAUNCH === '1' ? join(output, 'syntax-busy-next-launch') : undefined;
+  let sessionStart: string | null = null;
   const restoreNativePreparation = process.env.TIDY_UI_TEST_NATIVE_PREPARATION === '1' ? observeDeferredNativePreparation(record) : undefined;
   const suspendProbe = process.env.TIDY_UI_TEST_SUSPEND_PROBE === '1' ? syntaxSuspendProbe(output, record) : undefined;
   const localWork = observeSyntaxLocalWork();
@@ -103,7 +107,8 @@ export default function syntaxDriver(pi: ExtensionAPI) {
       source: current?.sourceStatistics.stats(), transports: transports.map(t => t.stats()), sharedTransports: sharedTransports.map(t => t.stats()) };
   };
   const uiNotices = new Map<ExtensionContext['ui'], ExtensionContext['ui']['notify']>();
-  pi.on('session_start', (_event, ctx) => {
+  pi.on('session_start', (event, ctx) => {
+    sessionStart = event.reason;
     if (process.env.TIDY_UI_TEST_THEME_PREVIEW === '1') {
       ctx.ui.setWidget('syntax-preview-probe', tui => {
         stopPreviewProbe?.();
@@ -152,15 +157,26 @@ export default function syntaxDriver(pi: ExtensionAPI) {
         });
       },
       async acquireOwned(signal: AbortSignal) {
-        counts.acquisitions++;
+        const attempt = ++counts.acquisitions, session = sessionStart;
         if (process.env.TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE === '1') {
           record({ type: 'syntax_acquire_gate' });
           while (!existsSync(join(output, 'syntax-acquire-go'))) await pause(20, undefined, { signal });
         }
         // Only test-controlled bytes are seeded; the real bootstrap then verifies them.
         const cache = join(getAgentDir(), 'extensions', 'pi-tidy-ui', 'occipital', release.version, artifact.target);
-        await mkdir(cache, { recursive: true }); await copyFile(binary, join(cache, 'occipital'));
-        const transport = await acquire(signal) as StdioTransport;
+        const command = join(cache, 'occipital');
+        await mkdir(cache, { recursive: true }); await copyFile(binary, command);
+        let transport: StdioTransport;
+        if (busyLaunch && existsSync(busyLaunch)) {
+          unlinkSync(busyLaunch);
+          const writer = await open(command, 'r+');
+          try { transport = await acquire(signal) as StdioTransport; }
+          finally { await writer.close(); }
+        } else transport = await acquire(signal) as StdioTransport;
+        if (transport.stats().pid === undefined) transport.afterCleanup(() => {
+          const failure = transport.stats().spawnFailure;
+          if (failure) appendFileSync(join(output, 'syntax-spawn-failures.jsonl'), JSON.stringify({ driverRun, session, attempt, ...failure }) + '\n');
+        });
         suspendProbe?.install(transport, 'owned');
         const request = transport.request.bind(transport), close = transport.close.bind(transport);
         transport.close = () => { const settled = close(); closes.push(settled); return settled; };

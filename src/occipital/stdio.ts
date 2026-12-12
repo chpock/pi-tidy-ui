@@ -5,6 +5,7 @@ import { SEMANTIC_PROTOCOL_VERSION, SEMANTIC_OPERATIONS, type SemanticTransportR
 import { OCCIPITAL_LIMITS } from './limits.ts';
 import { RequestFailure } from './request-failure.ts';
 import type { TransportEnd } from './transport-end.ts';
+import { diagnose, diagnosticError, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
 
 const DATA_BYTES = OCCIPITAL_LIMITS.dataWireBytes;
 const CONTROL_REQUEST_BYTES = 4096;
@@ -28,6 +29,7 @@ export interface StdioOptions {
   cwd?: string;
   requestDeadlineMs: number;
   terminateGraceMs: number;
+  diagnostic?: DiagnosticSink;
   /** Optional narrower transport allowance; never expands the production family. */
   dataBytes?: number;
 }
@@ -40,10 +42,12 @@ export interface StdioRequestOptions {
   /** Published-provider metadata only: expire the waiter, not the process. */
   waitOnly?: boolean;
 }
+type StdioSpawnFailure = Readonly<{ phase: 'throw' | 'error'; code: string }>;
 export interface StdioStats {
   childState: 'running' | 'retiring' | 'exited';
   pid: number | undefined;
   spawnCount: number;
+  spawnFailure?: StdioSpawnFailure;
   unsettledData: number;
   unsettledControl: number;
   /** Request/reply/cancel credit plus any settled writer; not JS heap/RSS. */
@@ -190,6 +194,7 @@ export class StdioTransport {
   private graceMs: number;
   private pid: number | undefined;
   private spawns = 0;
+  private spawnFailure?: StdioSpawnFailure;
 
   private readonly dataBytes: number;
   private readonly retainedLimit: number;
@@ -203,19 +208,25 @@ export class StdioTransport {
     this.graceMs = finiteDuration(options.terminateGraceMs, 'terminate grace');
     this.closed = new Promise(resolve => { this.resolveClosed = resolve; });
     this.ended = new Promise(resolve => { this.resolveEnded = resolve; });
+    const { diagnostic } = options;
     try {
       this.child = spawn(options.command, [...(options.args ?? [])], {
         cwd: options.cwd, env: options.env, stdio: ['pipe', 'pipe', 'pipe'], shell: false,
       });
       this.spawns = 1;
       this.pid = this.child.pid;
-      this.listen(this.child, 'error', () => this.retire(new StdioError('stdio spawn/process failure'), 'lost'));
+      this.listen(this.child, 'error', error => {
+        if (this.pid === undefined) this.recordSpawnFailure(diagnostic, 'error', error);
+        this.retire(new StdioError('stdio spawn/process failure'), 'lost');
+      });
       this.listen(this.child, 'spawn', () => {
         // close may precede the asynchronous spawn notification.
         if (this.state === 'retiring') this.child?.kill('SIGTERM');
       });
       this.listen(this.child, 'exit', () => this.exited());
       this.listen(this.child, 'close', () => this.cleanup());
+      // Node can report an async spawn error without creating the requested pipes.
+      if (this.pid === undefined) return;
       this.listen(this.child.stdin, 'error', () => this.retire(new StdioError('stdio input pipe failure'), 'lost'));
       this.listen(this.child.stdout, 'error', () => this.retire(new StdioError('stdio output pipe failure'), 'lost'));
       this.listen(this.child.stderr, 'error', () => this.retire(new StdioError('stdio stderr pipe failure'), 'lost'));
@@ -225,11 +236,18 @@ export class StdioTransport {
         // Drain, never save or emit raw diagnostics. Counter itself is bounded.
         this.stderrCount = Math.min(Number.MAX_SAFE_INTEGER, this.stderrCount + chunk.length);
       });
-    } catch {
+    } catch (error) {
+      if (!this.child) this.recordSpawnFailure(diagnostic, 'throw', error);
       this.reason = new StdioError('stdio spawn failure');
       this.end('lost');
       this.cleanup();
     }
+  }
+
+  private recordSpawnFailure(diagnostic: DiagnosticSink | undefined, phase: StdioSpawnFailure['phase'], error: unknown): void {
+    if (this.spawnFailure) return;
+    this.spawnFailure = Object.freeze({ phase, code: diagnosticError(error) });
+    diagnose(diagnostic, 'ERROR', 'occipital', 'Owned helper spawn failed before PID assignment', this.spawnFailure);
   }
 
   request(request: SemanticTransportRequest, options: StdioRequestOptions = {}): Promise<unknown> {
@@ -309,6 +327,7 @@ export class StdioTransport {
     if (this.writing?.bytes && !this.pending.has(this.writing.ticket)) bytes += this.writing.bytes.length;
     return {
       childState: this.state, pid: this.pid, spawnCount: this.spawns,
+      ...(this.spawnFailure && { spawnFailure: this.spawnFailure }),
       unsettledData: data, unsettledControl: control, retainedBytes: bytes,
       queuedFrames: this.outgoing.length + (this.writing ? 1 : 0),
       backpressureEvents: this.backpressure, stderrBytes: this.stderrCount,

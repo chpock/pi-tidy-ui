@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { PiTerminal } from '../terminal/terminal-harness.mjs';
-import { closeTerminals } from '../terminal/terminal-cleanup.mjs';
+import { closeTerminals, runCleanupSteps } from '../terminal/terminal-cleanup.mjs';
 import { createSyntaxStockReferences } from './syntax-stock-reference.mjs';
 import { readPendingJson, nativeReady, themePhaseReady, semanticStyle, semanticPhaseReady } from './syntax-observation.mjs';
 import { PI_REGION_ROLES } from '../../../src/syntax/pi-adapter.ts';
@@ -109,14 +109,30 @@ const persisted = dump => dump.branch.filter(e => e.type === 'message').flatMap(
   return [];
 });
 
+export function ownedSpawnFailures(terminal) {
+  try { return readFileSync(join(terminal.output, 'syntax-spawn-failures.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)); }
+  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+}
+
+export function ownedSpawnFailureSummary(terminal) {
+  const failures = ownedSpawnFailures(terminal);
+  if (failures.length) return `Occipital launch failed before PID assignment (${failures.length} attempt(s); first: ${JSON.stringify(failures[0])})`;
+}
+
 async function finish(terminal) {
-  await terminal.close();
-  const snapshot = JSON.parse(readFileSync(`${terminal.output}/syntax-shutdown.json`, 'utf8'));
-  for (const transport of snapshot.transports) {
-    assert.equal(transport.childState, 'exited'); assert.equal(transport.retainedBytes, 0); assert.equal(transport.liveTimers, 0);
-    assert.throws(() => process.kill(transport.pid, 0), { code: 'ESRCH' });
-  }
-  assert.equal(snapshot.source?.globalUnsettledJobs ?? 0, 0);
+  let closed = false, launchFailure;
+  await runCleanupSteps(async () => { await terminal.close(); closed = true; }, () => {
+    launchFailure = ownedSpawnFailureSummary(terminal);
+    if (!closed) return;
+    const snapshot = JSON.parse(readFileSync(`${terminal.output}/syntax-shutdown.json`, 'utf8'));
+    for (const transport of snapshot.transports) {
+      assert.equal(transport.childState, 'exited'); assert.equal(transport.retainedBytes, 0); assert.equal(transport.liveTimers, 0);
+      if (transport.pid === undefined && launchFailure) continue;
+      assert.ok(Number.isSafeInteger(transport.pid) && transport.pid > 1, 'Owned transport has no valid PID and no recorded launch error');
+      assert.throws(() => process.kill(transport.pid, 0), { code: 'ESRCH' });
+    }
+    assert.equal(snapshot.source?.globalUnsettledJobs ?? 0, 0);
+  }, () => { if (launchFailure) assert.fail(launchFailure); });
 }
 
 async function intermediateStats(terminal, name, condition) {

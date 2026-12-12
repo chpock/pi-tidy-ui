@@ -7,16 +7,23 @@ import { PiTerminal } from "../../../../fixtures/terminal/terminal-harness.mjs";
 import { runCleanupSteps } from "../../../../fixtures/terminal/terminal-cleanup.mjs";
 import { assertSyntaxStockReference } from "../../../../fixtures/syntax/syntax-stock-reference.mjs";
 import { nativeReady } from "../../../../fixtures/syntax/syntax-observation.mjs";
-import { prepareSyntaxNative, scenario, stockReference, traffic, persisted, sourceColors, captureThenRenderDiagnostics, assertRestoredFilePreview, loggingIdle, loggingPrivacy, loggerWork, loggingFrame, work, settledStats, body, syntaxReady, finish } from "../../../../fixtures/syntax/syntax-cli-support.mjs";
+import { prepareSyntaxNative, scenario, stockReference, traffic, persisted, sourceColors, captureThenRenderDiagnostics, assertRestoredFilePreview, loggingIdle, loggingPrivacy, loggerWork, loggingFrame, work, settledStats, body, syntaxReady, finish, ownedSpawnFailures, ownedSpawnFailureSummary } from "../../../../fixtures/syntax/syntax-cli-support.mjs";
 
 const { loggingFixture, descriptor } = await prepareSyntaxNative();
 
 for (const mode of ['regular', 'fullscreen']) for (const native of [true])
   test(`occipital CLI: logging ${mode} ${native ? 'native' : 'fallback'} truthful decisions, unchanged frames, reload and replay`,
-    { timeout: 120000 }, async () => {
+    { timeout: 120000 }, async t => {
       const terminal = new PiTerminal(`logging-${mode}-${native ? 'native' : 'fallback'}`, { mode, extensions: [loggingFixture],
         extraEnv: { ...descriptor, TIDY_UI_TEST_LOGGING_NATIVE: native ? '1' : '0', TIDY_UI_TEST_LOGGING_CANCEL: '1', TIDY_UI_TEST_SYNTAX_CARDS: '1' } });
       let replay;
+      t.after(() => {
+        for (const candidate of [terminal, replay]) {
+          if (!candidate) continue;
+          const failure = ownedSpawnFailureSummary(candidate);
+          if (failure) t.diagnostic(`${candidate === replay ? 'Replay' : 'Live'}: ${failure}`);
+        }
+      });
       try {
         const shown = await scenario(terminal, native), reference = await stockReference(mode);
         assertSyntaxStockReference(reference, { traffic: traffic(terminal), persisted: persisted(shown) });
@@ -91,3 +98,28 @@ for (const mode of ['regular', 'fullscreen']) for (const native of [true])
         await runCleanupSteps(() => terminal.close(), () => replay?.close(), () => replay?.dispose(), () => terminal.dispose());
       }
     });
+
+test('occipital CLI: a later successful reload does not hide the earlier Linux spawn error', { timeout: 60000 }, async () => {
+  const terminal = new PiTerminal('logging-spawn-error-reload', { mode: 'regular', extensions: [loggingFixture],
+    extraEnv: { ...descriptor, TIDY_UI_TEST_LOGGING_NATIVE: '1', TIDY_UI_TEST_SYNTAX_BUSY_LAUNCH: '1' } });
+  try {
+    await terminal.ready(); await syntaxReady(terminal);
+    writeFileSync(join(terminal.output, 'syntax-busy-next-launch'), 'go');
+    await terminal.command('/reload');
+    await terminal.captureSettled('failed-spawn', { screen: false });
+    const failures = ownedSpawnFailures(terminal);
+    assert.equal(failures.length, 1);
+    const { driverRun, session, attempt, phase, code } = failures[0];
+    assert.match(driverRun, /^[\da-f-]{36}$/u);
+    assert.deepEqual({ session, attempt, phase, code }, { session: 'reload', attempt: 1, phase: 'throw', code: 'ETXTBSY' });
+    await terminal.command('/reload'); await syntaxReady(terminal);
+    await assert.rejects(finish(terminal), { message: /^Occipital launch failed before PID assignment.*ETXTBSY/u });
+    const closeError = new Error('test terminal close failed');
+    await assert.rejects(finish({ output: terminal.output, close: () => { throw closeError; } }), error => {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.errors[0], closeError);
+      assert.match(error.errors[1].message, /^Occipital launch failed before PID assignment.*ETXTBSY/u);
+      return true;
+    });
+  } finally { await runCleanupSteps(() => terminal.close(), () => terminal.dispose()); }
+});

@@ -142,11 +142,12 @@ function ownedFactory(options: OwnedLaunchOptions, acquire: (signal: AbortSignal
       try {
         transport = new StdioTransport({ command, args: ['--stdio'],
           requestDeadlineMs: options.requestDeadlineMs, terminateGraceMs: options.terminateGraceMs,
-          env: options.env, cwd: options.cwd });
+          env: options.env, cwd: options.cwd, diagnostic: options.diagnostic });
       } catch (error) { slot.release(); throw error; }
       transport.afterCleanup(slot.release);
       // Constructor is synchronous; transfer drops the acquisition abort listener.
-      diagnose(options.diagnostic, 'INFO', 'occipital', 'Owned stdio transport created; broker compatibility check still pending');
+      if (transport.stats().pid !== undefined)
+        diagnose(options.diagnostic, 'INFO', 'occipital', 'Owned stdio transport created; broker compatibility check still pending');
       return transport;
     } catch (error) { diagnose(options.diagnostic, 'WARN', 'occipital', 'Owned acquisition or launch attempt did not complete', { cancelled: budget.signal.aborted, code: diagnosticError(error) }); throw error instanceof ExpectedOwnedUnavailable ? new ExpectedOwnedUnavailable() : unavailable(); }
     finally { budget.dispose(); }

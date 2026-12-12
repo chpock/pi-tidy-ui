@@ -17,6 +17,13 @@ workspaces. Child processes use isolated settings and do not inherit model crede
 integration-profile helper reads only locked prepared packages, never the user's installed
 inventory; tests do not modify user settings, publish packages or change user installations.
 
+An owned Occipital spawn without a PID has a separate append-only test receipt.
+It carries a fixture-run ID, the Pi session start reason, the acquisition ordinal and the safe spawn phase/code; a successful reload does not overwrite earlier failures.
+The syntax shutdown check surfaces that receipt independently of process reaping and still requires `ESRCH` for a recorded PID.
+The native logging scenario also reports the safe receipt if it fails before reaching its shutdown check.
+On Linux, a physical reload control deliberately holds an isolated helper copy open for writing and checks `ETXTBSY` across a subsequent successful reload.
+[Diagnostics checks](diagnostics.md) cover both Node spawn error paths.
+
 The selected CLI receives a test-only in-memory observer through Node's synchronous load hook. Its
 plan follows the actual CLI import graph, identifies the native interactive class and hashes its
 original module; incompatible shapes or source changes fail explicitly. Command and frame receipts
