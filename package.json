@@ -36,6 +36,7 @@
     "docs/testing/inputs.md",
     "docs/testing/containment.md",
     "docs/testing/selection.md",
+    "docs/testing/pi-compatibility.md",
     "docs/testing/make.md",
     "docs/testing/harness.md",
     "docs/testing/cli.md",

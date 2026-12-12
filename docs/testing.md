@@ -44,6 +44,8 @@ or fixtures. Links to checkout-only sources on GitHub show `main`, not necessari
 
 - **Choose files, groups or acceptance gates:** [selection, cadence and test layers](testing/selection.md).
 
+- **Review Pi compatibility:** [compare releases, trace API and internal changes, and check gaps in nightly coverage](testing/pi-compatibility.md).
+
 <a name="cli-isolation-and-evidence"></a>
 <a name="strict-control-comparisons"></a>
 

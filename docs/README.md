@@ -84,6 +84,7 @@ The protocol reference ships with this manual. Its six current conformance JSON 
 
 | Question | Reading route |
 |---|---|
+| How does a new Pi release affect pi-tidy-ui? | [Pi compatibility review](testing/pi-compatibility.md) → [host hooks](host-integration.md#what-is-hooked-and-what-remains-native) → [CI coverage](testing/ci.md) |
 | Why is this component native, hidden or custom? | [Host dispatch](host-integration.md#presentation-dispatch) → [native visibility](host-integration.md#native-visibility) → the relevant presenter |
 | Where does support for another extension's tool belong? | [Producer adapters](tool-adapters.md) → [shared preparation](syntax/prepared-cards.md) → [test selection](testing/selection.md#test-selection-and-cadence) |
 | What is shown from saved write/edit data, and when is it only a preview? | [Host dispatch](host-integration.md#presentation-dispatch) → [edit view selection](edit-card-spec.md#metadata-and-scope) or [write view selection](write-card-spec.md#saved-source-and-classification) → [prepared-file identity](syntax/prepared-cards.md) |
