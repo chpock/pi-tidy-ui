@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { enabledTargets, platforms } from '../release/platforms.mjs';
 import { parseVersion } from '../../src/occipital/version.ts';
 import { readNpmMetadata } from './npm-metadata.mjs';
+import { AFT_NODE, loadAftBaseline, requireAdapterRecord } from '../../tests/integration/aft-inputs.mjs';
 
 const packageManifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
 export const MINIMUM_PI = packageManifest.devDependencies['@earendil-works/pi-coding-agent'];
@@ -10,6 +11,7 @@ export const CLI_SHARDS = 4;
 
 const packageName = '@earendil-works/pi-coding-agent';
 const metadataURL = 'https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest';
+const aftLatestURL = 'https://registry.npmjs.org/@cortexkit%2Faft-pi/latest';
 const profilesFor = pis => NODE_VERSIONS.flatMap(node => pis.map(pi => ({node,pi})));
 const defaultFetchLatest = (url, options) => fetch(url, options);
 const optionNames = new Set(['eventName','ref','sha','windowsArm64','fetchLatest']);
@@ -73,6 +75,17 @@ export async function buildCIPlan(options) {
     latest = metadata.version;
     resolvedAt = new Date().toISOString();
   }
+  let aftContracts = null;
+  if (!daemon) {
+    const {pi, aft} = loadAftBaseline();
+    if (nightly) {
+      const metadata = await readNpmMetadata(aftLatestURL, 'AFT latest metadata', {fetcher:fetchLatest, redirect:'error'});
+      requireAdapterRecord(metadata, metadata?.version, 'AFT latest metadata');
+      aftContracts = {mode:'compatibility',node:AFT_NODE,pi:latest,aft:metadata.version};
+    } else {
+      aftContracts = {mode:'baseline',node:AFT_NODE,pi,aft};
+    }
+  }
   const profiles = daemon ? [] : profilesFor(nightly ? [latest] : [...new Set([MINIMUM_PI,latest])]);
   const native = nativePlan(kind,windowsArm64);
   const cliProfiles = profiles.flatMap(profile => kind === 'ordinary' && (profile.node !== NODE_VERSIONS[0] || profile.pi !== latest)
@@ -81,13 +94,13 @@ export async function buildCIPlan(options) {
   return {
     kind,sourceRef:sha,piSelection:{minimum:MINIMUM_PI,latest,resolvedAt},
     profiles,sdkSuite:daemon ? null : nightly ? 'compatibility' : 'unit',
-    cliProfiles,
+    cliProfiles,aftContracts,
     native,delivery:!nightly,deliveryProfiles:nightly ? [] : profilesFor([MINIMUM_PI]),
     daemonRegressionProfiles:daemon ? profilesFor([MINIMUM_PI]) : [],
     release:daemon || extension,publishedConsumer:extension,preparedPack:extension,daemonRelease:daemon,daemonNpm:daemon,extensionRelease:extension,
     requiredBranches:{
       nativeHost:true,nativeRemaining:native.remaining.length > 0,nativeHostConsumers:native.hostConsumers.length > 0,
-      sdk:!daemon,cli:!daemon,delivery:!nightly,daemonRegressions:daemon,publishedConsumer:extension,preparedPack:extension,daemonRelease:daemon,daemonNpm:daemon,extensionRelease:extension,
+      sdk:!daemon,cli:!daemon,aftContracts:!daemon,delivery:!nightly,daemonRegressions:daemon,publishedConsumer:extension,preparedPack:extension,daemonRelease:daemon,daemonNpm:daemon,extensionRelease:extension,
     },
   };
 }

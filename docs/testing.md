@@ -98,4 +98,5 @@ or fixtures. Links to checkout-only sources on GitHub show `main`, not necessari
 <a name="changelog-and-release-note-controls"></a>
 
 - **Verify CI, packaging or releases:** [trigger matrix and artifacts](testing/ci.md);
+  [isolated AFT producer-contract checks](testing/ci.md#aft-read-and-edit-contracts);
   [GNU ABI, current-source vs. published consumers, platform and changelog checks](testing/delivery.md).

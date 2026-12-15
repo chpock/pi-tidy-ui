@@ -37,7 +37,7 @@ node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
 
 `edit` also selects producer-specific Hashline tests under `tests/product/tool-adapters/aft/edit/`.
 They use local deterministic results, not a running AFT.
-Run the [independent AFT contracts](https://github.com/chpock/pi-tidy-ui/blob/main/tests/integration/aft-edit/README.md) against the same catalogue when testing producers or updating AFT.
+Run the [independent AFT producer-contract job](ci.md#aft-read-and-edit-contracts) against the same catalogue when testing producers or updating AFT.
 The existing compatibility run requires the packaged OpenAI Responses fast path on Pi 1.5.0 and newer, including the selected nightly version. Pi 1.0.1 and unmarked streams use the fallback.
 For a 200 → 210 UTF-16-unit append, both paths must parse 10 units. The fast path must compare zero old units; fallback compares 200.
 Count label builds and wraps separately. Copied snapshots preserve the label but must fail the fast-path assertion. Losing the replacement signal must also fail the reset check.

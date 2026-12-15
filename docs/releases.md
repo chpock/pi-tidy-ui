@@ -68,13 +68,28 @@ Manual CI dispatch has an optional `clean-native-build` control, default `false`
 
 ## Workflow relationship
 
-`.github/workflows/ci.yml` runs on pull requests, pushes to `main`, both tag families, ordinary manual dispatch and a best-effort **03:23 UTC** nightly schedule. `scripts/test/ci-plan.mjs` plans fixed event obligations, never source-impact/diff routing or maintainer-approved narrowing. Every job uses one exact tested source SHA: PR HEAD for a pull request and the pushed commit for a push. Ordinary and extension-tag type/unit/SDK/GC and physical CLI jobs select **Node 22.19.0 and 26.7.0 × minimum Pi 1.0.1 and npm dist-tag `latest`, resolved once and pinned to one exact version per workflow** (de-duplicated when equal). The direct npm metadata reads (planning `latest` and preparing an exact alternate Pi) retry only HTTP 429, 500, 502, 503, 504 and recognized transient transport errors or request timeouts. Each read allows up to four attempts within 60 seconds, including pauses and reading the body, with at most 30 seconds per attempt. A valid `Retry-After` takes precedence over increasing randomized delays; if the requested wait does not fit the deadline, the step fails. Invalid metadata and exhausted reads fail without an older fallback. npm installation and publication verification keep their separate policies. Each profile prepares its coherent CLI/SDK/TUI graph; an alternate executable with baseline SDK imports is not compatibility coverage.
+`.github/workflows/ci.yml` runs on pull requests, pushes to `main`, both tag families, ordinary manual dispatch and a best-effort **03:23 UTC** nightly schedule.
+`scripts/test/ci-plan.mjs` plans fixed event obligations, never source-impact/diff routing or maintainer-approved narrowing.
+Every job uses one exact tested source SHA: PR HEAD for a pull request and the pushed commit for a push.
+Ordinary and extension-tag type/unit/SDK/GC and physical CLI jobs select **Node 22.19.0 and 26.7.0 × minimum Pi 1.0.1 and npm dist-tag `latest`, resolved once and pinned to one exact version per workflow** (de-duplicated when equal).
+Direct npm metadata reads retry only HTTP 429, 500, 502, 503, 504 and recognized transient transport errors or request timeouts.
+Each read allows up to four attempts within 60 seconds, including pauses and reading the body, with at most 30 seconds per attempt.
+A valid `Retry-After` takes precedence over increasing randomized delays; if the requested wait does not fit the deadline, the step fails.
+Invalid metadata and exhausted reads fail without an older fallback.
+npm installation and publication verification keep their separate policies.
+Each profile prepares its coherent CLI/SDK/TUI graph; an alternate executable with baseline SDK imports is not compatibility coverage.
 
 Preparation owns networking, locked dependency resolution, toolchain provisioning and current-source artifact admission. Execution uses `scripts/test/run.mjs --inputs ABSOLUTE_INPUTS --suite NAME`, a fresh sanitized process tree and owned runtime/config/cache roots outside checkout ancestry. Source edits invalidate the descriptor. Required native, GC, shared-host and integration inputs fail setup instead of selecting skips. npm/Make route to this same interface; see [testing commands](testing/prepare.md#requirements-and-commands).
 
 Every ordinary `main` push, PR and manual dispatch runs **all enabled native platforms and one minimum-Node/minimum-Pi current-source consumer per target**, plus complete `unit` and types on every Node/Pi profile. Complete CLI runs on Linux x64 / minimum Node / latest Pi; each other profile runs one fixed physical smoke/editor compatibility union, not every dedicated physical scenario. `unit` includes all ordinary harness and Pi-sensitive `harness/packaging` tests; inert delivery runs separately once per Node/minimum Pi. Every complete CLI profile runs `--suite cli --shard I/4` in four exhaustive, disjoint partitions, without file/group/pattern/skip/layer narrowing. Secondary ordinary profiles run `--suite cli-compatibility` once, unsharded, rejecting those same filters and shard arguments; selection reads all tests under the existing smoke/editor folders, without a filename registry. Compatibility-role names and reports distinguish this shorter coverage. New tests are discovered recursively by structural role, not registered in filename lists. Provisioning native/shared/profile prerequisites from discovered categories does not select away tests. The 2–3-minute feature-loop target is **local only**, not a full-CI budget; local feature/group options never narrow CI.
 
 Nightly runs only exact-latest Pi compatibility on both Nodes: types, all `product/` and `integration/` tests plus Pi-sensitive `harness/packaging`, and the complete four-shard CLI union. Its Linux x64 Pi-free native producer supplies a same-source helper prerequisite, not a native-delivery matrix. There are no minimum-Pi profiles, native consumer jobs, other-OS builds or inert/public delivery jobs in nightly. It has distinct concurrency and a `Nightly latest-Pi result` check, separate from `Complete CI result`. The required final result is green only when every planned branch/matrix succeeds; failure, cancellation or required skips cannot be hidden by nonapplicable branches or a later commit. GitHub's schedule is best-effort, not an execution-time guarantee.
+
+The independent [AFT Read and Edit contracts job](testing/ci.md#aft-read-and-edit-contracts) uses Linux x64 and Node 22.19.0 only.
+Ordinary events and extension push tags require the pinned catalogue pair.
+On an extension push tag the packaging and npm publication job cannot start unless the AFT job succeeds.
+Nightly requires the exact latest AFT with the same latest Pi used for SDK and CLI.
+Occipital tags do not resolve AFT or depend on this branch.
 
 Occipital push tags retain both-Node/minimum-Pi consumers on every enabled platform, once-per-Node/minimum-Pi inert delivery, and a mandatory **daemon-regressions** branch on both Nodes/minimum Pi: all `integration/native` and Pi-sensitive `harness/packaging`. Publication waits for these checks as well as platform gates; unrelated UI/CLI profiles and latest resolution are omitted. Extension push tags retain the complete Node/SDK/types and full CLI matrix, both-Node/minimum-Pi consumers on every enabled platform, public native admission/consumers and admitted extension packing/publication. The ordinary runner-budget reductions do not narrow either release kind. Manual/scheduled execution cannot confer push-tag publication authority. See the [fixed CI obligations](testing/ci.md). No automatic lockfile update is introduced, and the graph does not grant publication authority to a local run.
 
@@ -114,6 +129,7 @@ Every runner job has an explicit `timeout-minutes`; matrix entries each receive 
 | Ref/version and workflow lint | 5 |
 | Required complete/nightly result | 5 |
 | Prepared SDK, inert delivery or daemon regressions | 10 |
+| AFT Read and Edit contracts, including preparation | 10 |
 | Native checks, cold Rust build and artifact staging | 60 |
 | One platform/Node consumer job | 25 |
 | Each complete physical CLI partition or unsharded physical compatibility profile | 30 |
@@ -122,7 +138,12 @@ Every runner job has an explicit `timeout-minutes`; matrix entries each receive 
 | Extension release admission, packing and npm publication | 15 |
 | Post-npm extension GitHub release notes | 5 |
 
-The unit/SDK/GC step also has a five-minute limit within its ten-minute job. Current-source and extension-release-only published-consumer steps have fifteen minutes each within the twenty-five-minute platform/Node consumer job; npm commands have a five-minute bound, not relaxed native source/classification deadlines. Time limits are configured bounds, not evidence that required jobs passed. Expiry stops the process or cancels the job; it does not bypass assertions or trigger a successful retry. Job execution timeouts do not bound waiting for a runner. Interrupted release publication can leave a draft; the existing inspection/no-overwrite rule below still applies.
+The unit/SDK/GC and offline AFT execution steps each have a five-minute limit within their respective ten-minute jobs.
+Current-source and extension-release-only published-consumer steps have fifteen minutes each within the twenty-five-minute platform/Node consumer job; npm commands have a five-minute bound, not relaxed native source/classification deadlines.
+Time limits are configured bounds, not evidence that required jobs passed.
+Expiry stops the process or cancels the job; it does not bypass assertions or trigger a successful retry.
+Job execution timeouts do not bound waiting for a runner.
+Interrupted release publication can leave a draft; the existing inspection/no-overwrite rule below still applies.
 
 ### Notice inventory and authority
 

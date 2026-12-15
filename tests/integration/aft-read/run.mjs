@@ -1,46 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadCatalogue } from '../../../tests/fixtures/tool-adapters/aft/read/catalogue.ts';
 import { runSession } from './session.mjs';
+import { runAftTool } from '../aft-inputs.mjs';
 
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const metadata = path => JSON.parse(readFileSync(resolve(path, 'package.json'), 'utf8'));
-
-async function main() {
-  assert.ok(process.platform === 'linux' && process.getuid() !== 0, 'Use an unprivileged isolated Linux account');
-  assert.equal(process.argv.length, 5, 'Expected AFT executable, aft-pi package and prepared Pi node_modules');
-  const [executable, pkg, modules] = process.argv.slice(2).map(path => realpathSync(path));
-  const aft = metadata(pkg);
-  const pi = metadata(resolve(modules, '@earendil-works/pi-coding-agent')).version;
-  const piAi = metadata(resolve(modules, '@earendil-works/pi-ai')).version;
+await runAftTool('read', async ({executable, modules, bundle}) => {
   const catalogue = loadCatalogue();
-  const bundle = readFileSync(resolve(pkg, 'dist/index.js'));
-  const identity = { engine: sha256(readFileSync(executable)), adapter: sha256(bundle) };
-  const actual = { aft: aft.version, pi, piAi, identity };
   const failures = [];
-  if (aft.name !== '@cortexkit/aft-pi') failures.push(`unexpected AFT package ${aft.name}`);
-  if (pi !== piAi) failures.push(`Pi package versions disagree: coding-agent=${pi}, pi-ai=${piAi}`);
-  if (aft.version !== catalogue.baseline.aft) failures.push(`AFT version drift: expected ${catalogue.baseline.aft}, received ${aft.version}`);
-  if (pi !== catalogue.baseline.pi) failures.push(`Pi version drift: expected ${catalogue.baseline.pi}, received ${pi}`);
-  if (identity.engine !== catalogue.identity.engine) failures.push('AFT binary identity differs from the captured baseline');
-  if (identity.adapter !== catalogue.identity.adapter) failures.push('AFT bundle identity differs from the captured baseline');
-  try {
-    const version = execFileSync(executable, ['--version'], { encoding: 'utf8', timeout: 10000 }).trim();
-    if (version !== `aft ${aft.version}`) failures.push(`binary/package version mismatch: ${version}`);
-  } catch (error) {
-    failures.push(`AFT version probe failed: ${error.message}`);
-  }
-  if (failures.length) {
-    console.log(JSON.stringify({ baseline: catalogue.baseline, actual, executed: 0, executedIds: [], failed: failures.length, failures }));
-    process.exitCode = 1;
-    return;
-  }
-
   const start = process.cwd();
   const parent = realpathSync(tmpdir());
   assert.doesNotMatch(parent, /^\/(?:var\/)?tmp(?:\/|$)/u, 'Set TMPDIR to a private work area outside system temporary paths');
@@ -70,19 +39,9 @@ async function main() {
         failures.push({ mode, phase: 'runner', message: error.message });
       }
     }
-    console.log(JSON.stringify({
-      baseline: catalogue.baseline,
-      actual,
-      executed: executedIds.length,
-      executedIds,
-      failed: failures.length,
-      failures,
-    }));
-    if (failures.length || executedIds.length !== catalogue.contracts.size) process.exitCode = 1;
+    return {expected:catalogue.contracts.size, executedIds, failures};
   } finally {
     process.chdir(start);
     rmSync(work, { recursive: true, force: true });
   }
-}
-
-await main();
+});

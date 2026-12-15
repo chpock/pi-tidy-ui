@@ -18,10 +18,11 @@ authority.
   minimum-Node/minimum-Pi consumer per target; types and complete `unit` on both Nodes ×
   minimum/resolved-latest Pi; complete CLI on Linux x64 / Node 22.19.0 / latest Pi, fixed
   smoke/editor physical compatibility on each other profile; inert delivery once per Node on
-  minimum Pi
+  minimum Pi; pinned [AFT Read and Edit contracts](#aft-read-and-edit-contracts)
 
 - **Nightly schedule**: Types and `compatibility` on resolved-latest Pi on both Nodes; complete
-  CLI on those two profiles; Linux x64 Pi-free helper producer as their prerequisite only
+  CLI on those two profiles; Linux x64 Pi-free helper producer as their prerequisite only;
+  [AFT contracts](#aft-read-and-edit-contracts) on the resolved-latest pair
 
 - **Occipital push tag**: All enabled native producers and both-Node/minimum-Pi consumers;
   once-per-Node minimum-Pi inert delivery and mandatory `daemon-regression` (`integration/native`
@@ -30,7 +31,7 @@ authority.
 
 - **Extension push tag**: Complete types/`unit` and full CLI on both Nodes × minimum/latest Pi;
   all enabled native producers and both-Node/minimum-Pi consumers, including public native
-  delivery verification; inert delivery on both Nodes, admitted extension
+  delivery verification; inert delivery on both Nodes; pinned AFT contracts before extension
   packing/OIDC/provenance/public-byte verification, then required changelog-derived GitHub notes
 
 Ordinary/extension SDK and CLI profiles use Node
@@ -76,10 +77,10 @@ existing full nightly/latest or extension-release coverage; nightly does not rec
 minimum-Pi CLI coverage. Ordinary consumers no longer establish newer-Node clean-install
 compatibility on every OS; both-Node release consumers retain that check.
 
-See the [CI workflow contract](../releases.md#workflow-relationship) for the exact trade-offs. Job
-counts are not test counts: with five targets and distinct minimum/latest, ordinary coverage uses
-25 active jobs rather than the previous 39, but net runner-hour savings require an executed
-measurement.
+See the [CI workflow contract](../releases.md#workflow-relationship) for the exact trade-offs.
+With five targets and distinct minimum/latest Pi, ordinary coverage uses 26 active jobs,
+including one AFT contracts job.
+Job counts are not test counts or measurements of runner time.
 
 Aggregate runner time means the sum of observed job start-to-completion intervals, including
 setup; it is not pipeline wall time, CPU time or billed cost. Compare that sum and the critical
@@ -92,8 +93,8 @@ Pi-sensitive `harness/packaging`, not unrelated harness or inert delivery. Night
 
 Its concurrency group and `Nightly latest-Pi result` check are distinct from ordinary
 `Complete CI result`; nightly cannot cancel or replace the ordinary conclusion. The final result
-requires success from every planned branch/matrix, including all complete CLI partitions and all
-planned physical compatibility profiles.
+requires success from every planned branch/matrix, including the complete CLI partitions,
+physical compatibility profiles and AFT contracts.
 
 Required failure, cancellation or skip cannot turn green; a later commit's success is not evidence
 for the earlier source.
@@ -109,9 +110,61 @@ they check the nightly policy passed to curl, unchanged asset/integrity/extracti
 propagation of transport, checksum and extraction failures. Those fixtures do not establish remote
 availability or re-test curl's own retry implementation.
 
+## AFT Read and Edit contracts
+
+One Linux x64 / Node **22.19.0** job starts after metadata, without waiting for native builds, SDK tests or CLI tests.
+It runs the [Read](https://github.com/chpock/pi-tidy-ui/blob/main/tests/integration/aft-read/README.md) and
+[Edit](https://github.com/chpock/pi-tidy-ui/blob/main/tests/integration/aft-edit/README.md) catalogues using real registered AFT tools and the selected Pi SDK.
+It does not load AFT into the installed-extension CLI profile or establish extension coexistence.
+Renderer tests continue to consume saved data without running AFT.
+
+Ordinary and extension-tag runs use the exact Pi and AFT versions shared by both catalogue indexes
+and the captured AFT binary and adapter SHA-256 digests.
+Pi preparation records a coherent, isolated dependency graph without pinning its entire transitive closure in the repository.
+The ordinary and extension-tag planner never queries AFT `latest`.
+Nightly uses the exact Pi version shared with the SDK and CLI plan and resolves `@cortexkit/aft-pi/latest` once per new plan.
+The adapter must declare the same exact version of `@cortexkit/aft-linux-x64`; preparation does not reselect either version.
+Occipital tags neither resolve nor run AFT contracts.
+
+Preparation downloads exact public npm archives, verifies their SHA-512 integrity and checks both package manifests before admitting the inputs.
+Pi uses the [normal isolated preparer](prepare.md), without lifecycle scripts or inherited npm configuration.
+Exact npm metadata requests use the [bounded transient retry policy](../releases.md#workflow-relationship).
+The two AFT archive transfers have a single attempt each, with no redirects.
+Integrity, extraction, isolation and assertion failures are not retried or converted into skips.
+The job adds no cache or artifact upload.
+
+The Bubblewrap runners mount inputs read-only in separate network and PID namespaces.
+They clear the caller environment and pass in the selected versions and expected hashes explicitly.
+Both verify the Pi and adapter package identities, the actual binary and bundle digests and `aft --version`.
+Nightly uses the digests of its integrity-verified packages instead of treating a new version's hashes as a contract mismatch.
+The job attempts both catalogues after preparation, even if one fails.
+Success requires both offline controls, exit zero from both producers, exact executed-ID coverage and zero comparison failures.
+Complete coverage and matching results are reported separately.
+Nightly tests the existing saved contracts; a difference fails the job without updating fixtures.
+If both producers changed, rerun with one changed at a time before assigning the cause.
+
+### Reproduce the AFT job locally
+
+Use an unprivileged Linux x64 user with Bubblewrap and the exact Node 22.19.0 distribution.
+Run the following in the [verified resource scope](containment.md) from a checkout with the release tags.
+Use a new `INPUTS` directory under a writable parent outside the checkout.
+Use `schedule` in place of `push` to create a fresh nightly plan.
+Save the plan if you need to rerun the same versions later.
+
+```sh
+CI_PLAN="$("$NODE_22_19" --input-type=module -e '
+  import {buildCIPlan} from "./scripts/test/ci-plan.mjs";
+  const [eventName, sha] = process.argv.slice(1);
+  console.log(JSON.stringify(await buildCIPlan({eventName, ref:"refs/heads/main", sha})));
+' push "$(git rev-parse HEAD)")" || exit 1
+export CI_PLAN
+"$NODE_22_19" tests/integration/aft-contracts.mjs prepare "$INPUTS"
+"$NODE_22_19" tests/integration/aft-contracts.mjs run "$INPUTS"
+```
+
 ## Linux network isolation
 
-The prepared checks and Linux native producers share
+The prepared checks, AFT contracts and Linux native producers share
 [one bubblewrap setup step](https://github.com/chpock/pi-tidy-ui/blob/main/scripts/test/prepare-linux-isolation.sh).
 Both `apt-get update` and `apt-get install` use only the runner's `/etc/apt/sources.list.d/ubuntu.sources`.
 This keeps the configured Ubuntu mirrors and signature checks without contacting unrelated package feeds.

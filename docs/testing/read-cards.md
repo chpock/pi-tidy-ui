@@ -111,7 +111,8 @@ For byte-capped reads, oversized first lines and complete AFT ranges marked trun
   Do not claim zero foreign-renderer callback work or a system-wide filesystem trace from these checks.
 
 - The [AFT read producer-contract check](https://github.com/chpock/pi-tidy-ui/blob/main/tests/integration/aft-read/README.md)
-  uses the actual AFT 0.73.3 adapter and executable with Pi 1.10.0 argument preparation and schema validation.
+  uses the actual AFT adapter and executable, with argument preparation and schema validation by the selected Pi SDK.
+  See [CI input selection](ci.md#aft-read-and-edit-contracts) for the pinned and nightly modes.
   It compares the complete producer results and source bytes without loading pi-tidy-ui.
   Neither this comparison nor the PTY tests substitute for the other.
 

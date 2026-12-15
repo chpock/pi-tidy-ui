@@ -11,16 +11,15 @@ A matching response does not replace a real Pi terminal and session replay when 
 
 ## Independent execution
 
-Use the [local containment procedure](../../../docs/testing/containment.md) and an unprivileged Linux user.
-Prepare the following inputs outside the run:
-
-- Node 22.19.0 or a compatible version with TypeScript stripping.
-- An AFT executable and the matching extracted `@cortexkit/aft-pi` package including `package.json` and `dist/index.js`.
-- A separate `node_modules` with the selected Pi packages, including matching `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent`.
-- Bubblewrap with permitted network and PID namespace isolation. Use a self-contained dependency tree without links to outside files.
+Use the [AFT CI recipe](../../../docs/testing/ci.md#aft-read-and-edit-contracts) to prepare and verify both catalogues for the pinned pair or a fresh nightly pair.
+For a standalone run, use the [local containment procedure](../../../docs/testing/containment.md) and an unprivileged Linux x64 user.
+Provision Bubblewrap, Node 22.19.0 and the reviewed producers from the catalogue indexes.
+The runner needs the AFT executable, the matching `@cortexkit/aft-pi` manifest and bundle (`package.json` and `dist/index.js`), and a self-contained Pi `node_modules` containing `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent`.
+The standalone runner requires the baseline pair and the binary and bundle SHA-256 digests recorded by the [Read index](../../fixtures/tool-adapters/aft/read/index.json).
+CI passes an explicit selection; nightly compatibility checks the actual versions and verified archive payload digests rather than substituting the baseline digests.
 
 Run these commands in the resource scope from the checkout.
-The second command mounts only system runtime paths and read-only inputs, denies network access and creates disposable storage.
+Both commands mount only system runtime paths and read-only inputs, deny network access and create disposable storage.
 It places the projects outside `/tmp` and `/var/tmp`, where AFT can skip backups.
 Use a filesystem that enforces ordinary file and directory permissions and supports hard links.
 In A18, `setup.hardLink` names a source followed by an alias with identical seed bytes.
@@ -28,21 +27,22 @@ Writing through the first name changes what AFT reads through the second name af
 This exercises the file-state check without timing an external edit against the running tool.
 
 ```sh
-node --experimental-strip-types tests/integration/aft-edit/checks.mjs
-bash tests/integration/aft-edit/isolated.sh "$(command -v node)" "$AFT_BINARY" "$AFT_PI_PACKAGE" "$PI_MODULES"
+bash tests/integration/aft-edit/isolated.sh --checks "$NODE_22_19"
+bash tests/integration/aft-edit/isolated.sh "$NODE_22_19" "$AFT_BINARY" "$AFT_PI_PACKAGE" "$PI_MODULES"
 ```
 
 The first command tests inventory and comparison failures without AFT.
-The second reports actual versions and bundle and binary SHA-256 hashes, per-session counts and a final summary.
-A nonzero exit or missing summary is not a pass.
+The second reports actual versions and bundle and binary SHA-256 hashes, per-session counts and the actual attempted case IDs.
+A pass requires exit zero, a final JSON summary, each catalogue ID exactly once and no failures.
+Cases rejected during argument preparation or schema validation still count as attempts, not successful AFT calls.
 The runner exposes two private functions in a disposable copy of the bundle to register the real tool and configure the bridge.
 An upstream bundle or protocol change may require a harness update rather than an adapter change.
 The runner uses Pi schema validation and the registered tool's `execute` method, not the native Pi renderers.
 File checks cover names, existence and content after each case and across the session, not permissions or empty directories.
 The schema stage is a Pi check; a rejected request never executes the AFT edit.
 
-For a future nightly run, resolve latest versions once during preparation and retain the selected versions and hashes in the log.
-Run independently of SDK rendering tests, against the same reviewed inputs as the baseline pair.
+Nightly uses the same catalogue and comparisons as the baseline run, with versions selected once by the planner.
+The gate does not alter the saved inputs or require AFT for SDK rendering tests.
 If it fails, repeat with only Pi or only AFT changed to separate schema, producer and harness drift.
 Never update snapshots from the check, including when a new field looks harmless.
 

@@ -12,11 +12,16 @@ const packageName = '@earendil-works/pi-coding-agent';
 const metadataURL = 'https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest';
 const options = { eventName:'push', ref:'refs/heads/main', sha };
 const response = version => Response.json({ name:packageName, version });
-const plan = (extra = {}) => buildCIPlan({ ...options, fetchLatest:async () => response('1.7.3'), ...extra });
+const aftName = '@cortexkit/aft-pi', engineName = '@cortexkit/aft-linux-x64';
+const aftURL = 'https://registry.npmjs.org/@cortexkit%2Faft-pi/latest';
+const aftResponse = (version, engine = version) => Response.json({ name:aftName, version, optionalDependencies:{[engineName]:engine} });
+const baselinePair = JSON.parse(readFileSync(new URL('../fixtures/tool-adapters/aft/read/index.json', import.meta.url))).baseline;
+const latest = async url => url === aftURL ? aftResponse('0.99.0') : response('1.7.3');
+const plan = (extra = {}) => buildCIPlan({ ...options, fetchLatest:latest, ...extra });
 const success = result => Object.fromEntries(Object.entries(result.requiredBranches).map(([key, required]) => [key, required ? 'success' : 'skipped']));
 const productProfiles = pis => NODE_VERSIONS.flatMap(node => pis.map(pi => ({node,pi})));
 const cliProfiles = profiles => profiles.flatMap(profile => Array.from({length:CLI_SHARDS}, (_, index) => ({...profile,coverage:'complete',shard:`${index + 1}/${CLI_SHARDS}`})));
-const branches = ['nativeHost','nativeRemaining','nativeHostConsumers','sdk','cli','delivery','daemonRegressions','publishedConsumer','preparedPack','daemonRelease','daemonNpm','extensionRelease'];
+const branches = ['nativeHost','nativeRemaining','nativeHostConsumers','sdk','cli','aftContracts','delivery','daemonRegressions','publishedConsumer','preparedPack','daemonRelease','daemonNpm','extensionRelease'];
 
 test('fixed main push, PR and manual events have the same approved obligations and exact source authority', async () => {
   assert.equal(MINIMUM_PI,'1.0.1');
@@ -33,6 +38,7 @@ test('fixed main push, PR and manual events have the same approved obligations a
     assert.equal(result.sourceRef,sha);
     assert.equal(result.sdkSuite,'unit');
     assert.deepEqual(result.profiles,productProfiles([MINIMUM_PI,'1.7.3']));
+    assert.deepEqual(result.aftContracts,{mode:'baseline',node:'22.19.0',...baselinePair});
     assert.deepEqual(result.cliProfiles,[
       {node:NODE_VERSIONS[0],pi:MINIMUM_PI,coverage:'compatibility'},
       ...cliProfiles([{node:NODE_VERSIONS[0],pi:'1.7.3'}]),
@@ -102,15 +108,53 @@ test('latest is acquired once with bounded no-redirect fetch and shared exact SD
 
 test('equal minimum/latest collapses SDK profiles and every CLI shard, but nightly remains latest-only', async () => {
   for (const event of [{}, {eventName:'schedule'}]) {
-    let calls = 0;
-    const result = await plan({...event,fetchLatest:async () => { calls++; return response(MINIMUM_PI); }});
-    assert.equal(calls,1);
+    const calls = [];
+    const result = await plan({...event,fetchLatest:async url => {
+      calls.push(url);
+      return url === aftURL ? aftResponse(baselinePair.aft) : response(MINIMUM_PI);
+    }});
+    assert.deepEqual(calls,event.eventName === 'schedule' ? [metadataURL,aftURL] : [metadataURL]);
+    assert.deepEqual(result.aftContracts,event.eventName === 'schedule'
+      ? {mode:'compatibility',node:'22.19.0',pi:MINIMUM_PI,aft:baselinePair.aft}
+      : {mode:'baseline',node:'22.19.0',...baselinePair});
     assert.deepEqual(result.profiles,productProfiles([MINIMUM_PI]));
     assert.deepEqual(result.cliProfiles,event.eventName === 'schedule' ? cliProfiles(result.profiles) : [
       ...cliProfiles([{node:NODE_VERSIONS[0],pi:MINIMUM_PI}]),
       {node:NODE_VERSIONS[1],pi:MINIMUM_PI,coverage:'compatibility'},
     ]);
     assert.equal(result.piSelection.latest,MINIMUM_PI);
+  }
+});
+
+test('nightly shares the one latest Pi pin and needs an exact matching AFT Linux package declaration', async () => {
+  const calls = [];
+  const result = await plan({eventName:'schedule',fetchLatest:async (url, settings) => {
+    calls.push(url);
+    assert.equal(settings.redirect,'error');
+    assert.ok(settings.signal instanceof AbortSignal);
+    if (url === metadataURL) return response(baselinePair.pi);
+    assert.equal(url,aftURL);
+    return aftResponse(baselinePair.aft);
+  }});
+  assert.deepEqual(calls,[metadataURL,aftURL]);
+  assert.equal(result.requiredBranches.aftContracts,true);
+  assert.deepEqual(result.aftContracts,{mode:'compatibility',node:'22.19.0',...baselinePair});
+  assert.ok([...result.profiles,...result.cliProfiles].every(({pi}) => pi === result.aftContracts.pi));
+
+  for (const [invalid,attempts] of [
+    [() => Response.json({name:engineName,version:'0.99.0'}),1],
+    ...['latest','^0.99.0','0.99.0+build','0.99.0\n',null].map(version => [() => aftResponse(version),1]),
+    [() => Response.json({name:aftName,version:'0.99.0'}),1],
+    ...['0.99.1','^0.99.0','latest'].map(engine => [() => aftResponse('0.99.0',engine),1]),
+    [() => new Response('',{status:404}),1],
+    [() => new Response('',{status:503,headers:{'Retry-After':'0'}}),4],
+  ]) {
+    const fetched = [];
+    await assert.rejects(plan({eventName:'schedule',fetchLatest:async url => {
+      fetched.push(url);
+      return url === metadataURL ? response('1.7.3') : invalid();
+    }}),/AFT/);
+    assert.deepEqual(fetched,[metadataURL,...Array(attempts).fill(aftURL)]);
   }
 });
 
@@ -128,7 +172,7 @@ test('nightly is exclusively latest SDK/profile and every physical CLI shard wit
   for (const key of ['delivery','release','publishedConsumer','preparedPack','daemonRelease','daemonNpm']) assert.equal(result[key],false,key);
   assert.deepEqual(result.requiredBranches,{
     nativeHost:true,nativeRemaining:false,nativeHostConsumers:false,sdk:true,cli:true,
-    delivery:false,daemonRegressions:false,publishedConsumer:false,preparedPack:false,daemonRelease:false,daemonNpm:false,extensionRelease:false,
+    aftContracts:true,delivery:false,daemonRegressions:false,publishedConsumer:false,preparedPack:false,daemonRelease:false,daemonNpm:false,extensionRelease:false,
   });
 });
 
@@ -178,12 +222,13 @@ test('actual Occipital push tags require native/delivery and daemon gates withou
   assert.deepEqual(result.profiles,[]);
   assert.deepEqual(result.cliProfiles,[]);
   assert.deepEqual(result.piSelection,{minimum:MINIMUM_PI,latest:null,resolvedAt:null});
+  assert.equal(result.aftContracts,null);
   assert.deepEqual(result.deliveryProfiles,productProfiles([MINIMUM_PI]));
   for (const key of ['delivery','release','daemonRelease','daemonNpm']) assert.equal(result[key],true,key);
   for (const key of ['publishedConsumer','preparedPack']) assert.equal(result[key],false,key);
   assert.deepEqual(result.requiredBranches,{
     nativeHost:true,nativeRemaining:true,nativeHostConsumers:true,sdk:false,cli:false,
-    delivery:true,daemonRegressions:true,publishedConsumer:false,preparedPack:false,daemonRelease:true,daemonNpm:true,extensionRelease:false,
+    aftContracts:false,delivery:true,daemonRegressions:true,publishedConsumer:false,preparedPack:false,daemonRelease:true,daemonNpm:true,extensionRelease:false,
   });
 });
 
@@ -197,6 +242,8 @@ test('actual extension push tags add public delivery and required inert pack, ne
   assert.equal(result.publishedConsumer,true);
   assert.equal(result.preparedPack,true);
   assert.equal(result.requiredBranches.publishedConsumer,true);
+  assert.deepEqual(result.aftContracts,{mode:'baseline',node:'22.19.0',...baselinePair});
+  assert.equal(result.requiredBranches.aftContracts,true);
   assert.equal(result.requiredBranches.preparedPack,true);
   assert.equal(result.daemonRelease,false);
   assert.equal(result.daemonNpm,false);
@@ -211,6 +258,7 @@ test('manual tag refs stay ordinary and PRs cannot gain publication through ref 
     assert.equal(result.kind,'ordinary');
     for (const key of ['release','daemonRelease','daemonNpm','publishedConsumer','preparedPack']) assert.equal(result[key],false,key);
     assert.equal(result.sdkSuite,'unit');
+    assert.deepEqual(result.aftContracts,{mode:'baseline',node:'22.19.0',...baselinePair});
     await assert.rejects(plan({eventName:'pull_request',ref}),/ref/i);
     await assert.rejects(plan({eventName:'schedule',ref}),/ref/i);
   }
@@ -318,8 +366,8 @@ test('ordinary budget has one complete reference, three compatibility profiles a
     const consumers=[...result.native.hostConsumers,...result.native.remaining.flatMap(row=>row.consumerMatrix)];
     assert.equal(consumers.length,result.native.targets.length);
     assert.ok(consumers.every(row=>row.node===NODE_VERSIONS[0]));
-    const jobs=2+result.native.matrix.length+consumers.length+result.profiles.length+result.cliProfiles.length+result.deliveryProfiles.length;
-    assert.equal(jobs,windowsArm64?27:25);
+    const jobs=2+Number(result.requiredBranches.aftContracts)+result.native.matrix.length+consumers.length+result.profiles.length+result.cliProfiles.length+result.deliveryProfiles.length;
+    assert.equal(jobs,windowsArm64?28:26);
     for(const status of ['failure','cancelled','skipped',undefined]){
       const statuses=success(result);if(status===undefined)delete statuses.cli;else statuses.cli=status;
       assert.equal(validateCIResults(result,statuses),false,'compatibility failure cannot be waived by a later source');

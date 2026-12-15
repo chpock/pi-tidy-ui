@@ -60,7 +60,7 @@ async function prepare({ setup, folder, mode }, call) {
   }
 }
 
-async function exercise(row, edit, ctx, validateToolArguments) {
+async function exercise(row, edit, ctx, validateToolArguments, executedIds) {
   const { folder, id } = row;
   const args = JSON.parse(JSON.stringify(row.args).replaceAll('/project/', `${ctx.cwd}/`));
   let stage = 'prepare';
@@ -70,6 +70,7 @@ async function exercise(row, edit, ctx, validateToolArguments) {
     chmodSync(`${folder}/ro`, 0o555);
   }
   try {
+    executedIds.push(id);
     const prepared = edit.prepareArguments?.(args) ?? args;
     stage = 'schema';
     const input = validateToolArguments(edit, { id, name: 'edit', arguments: prepared, type: 'toolCall' });
@@ -86,7 +87,7 @@ async function exercise(row, edit, ctx, validateToolArguments) {
   compare(row.result, normalize(result, ctx.cwd), `${stage}.result`);
 }
 
-export async function runSession({ executable, adapter, sdk, rows, root, failures }) {
+export async function runSession({ executable, adapter, sdk, rows, root, failures, executedIds }) {
   const mode = rows[0].mode;
   const config = { edit_mode: mode, disabled_tools: [], indexes: { semantic: false, callgraph: false, trigram: false } };
   save(resolve(process.env.HOME, '.config/cortexkit/aft.jsonc'), JSON.stringify(config));
@@ -130,12 +131,9 @@ export async function runSession({ executable, adapter, sdk, rows, root, failure
       current = row.id;
       try {
         await prepare(row, bridge.toolCall);
-        await exercise(row, edit, ctx, sdk.validateToolArguments);
+        await exercise(row, edit, ctx, sdk.validateToolArguments, executedIds);
       } catch (error) {
-        if (!transportError) {
-          failures.push(row.id);
-          console.error(`${row.id}: ${String(error.message).slice(0, 300)}`);
-        }
+        if (!transportError) failures.push({id:row.id, phase:'case', message:error.message});
       }
       if (transportError) throw Error(`${current}: bridge failure`, { cause: transportError });
     }
@@ -147,10 +145,8 @@ export async function runSession({ executable, adapter, sdk, rows, root, failure
     try {
       compare(expected, snapshot(root), `session.${mode}.disk`);
     } catch (error) {
-      console.error(`${rows[0].id} session: ${error.message}`);
-      return false;
+      failures.push({id:rows[0].id, phase:'session-disk', message:error.message});
     }
-    return true;
   } finally {
     engine.stdin.end();
     const [code, signal] = await exited;

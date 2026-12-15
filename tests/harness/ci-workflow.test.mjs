@@ -16,11 +16,16 @@ function step(source,name){const start=source.indexOf('      - name: '+name+'\n'
 function javascript(source){const script=source.split("          node --input-type=module <<'JS'\n")[1]?.split('\n          JS')[0];assert.ok(script,'Actual executable workflow JavaScript');return script.split('\n').map(line=>line.replace(/^          /,'')).join('\n');}
 function fixture(t){const root=mkdtempSync(join(tmpdir(),'fixed-ci-workflow-'));t.after(()=>rmSync(root,{recursive:true,force:true}));return root;}
 function executeScript(root,script,extra={},preload){const inputs=readInputs();return spawnSync(inputs.node.path,[...(preload?['--import',pathToFileURL(preload).href]:[]),'--input-type=module','-e',script],{cwd:repo,env:childEnv(root,extra,inputs),encoding:'utf8',timeout:15000});}
-const fetchLatest=async()=>Response.json({name:'@earendil-works/pi-coding-agent',version:'1.3.0'});
+const piURL='https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest';
+const aftURL='https://registry.npmjs.org/@cortexkit%2Faft-pi/latest';
+const fetchLatest=async url=>url===aftURL
+ ? Response.json({name:'@cortexkit/aft-pi',version:'0.99.5',optionalDependencies:{'@cortexkit/aft-linux-x64':'0.99.5'}})
+ : Response.json({name:'@earendil-works/pi-coding-agent',version:'1.3.0'});
+const baselinePair=JSON.parse(readFileSync(join(repo,'tests/fixtures/tool-adapters/aft/edit/index.json'))).baseline;
 
 function needsFor(plan){
  const needs={metadata:{result:'success'}};
- for(const [branch,name]of Object.entries({nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',sdk:'sdk',cli:'cli',delivery:'delivery',daemonRegressions:'daemon-regressions',preparedPack:'extension-package',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',extensionRelease:'release-extension'}))needs[name]={result:plan.requiredBranches[branch]?'success':'skipped'};
+ for(const [branch,name]of Object.entries({nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',sdk:'sdk',cli:'cli',aftContracts:'aft-contracts',delivery:'delivery',daemonRegressions:'daemon-regressions',preparedPack:'extension-package',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',extensionRelease:'release-extension'}))needs[name]={result:plan.requiredBranches[branch]?'success':'skipped'};
  return needs;
 }
 
@@ -43,13 +48,14 @@ test('every ordinary push and PR runs fixed complete profiles without diff routi
 
 test('actual metadata step pins one latest, records exact source and emits complete Node and CLI matrices',t=>{
  const root=fixture(t),output=join(root,'outputs'),trace=join(root,'fetches'),preload=join(root,'fetch.mjs');
- writeFileSync(preload,`import {appendFileSync} from 'node:fs';let calls=0;globalThis.fetch=async(url,options)=>{if(url!=='https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent/latest'||options.redirect!=='error')throw new Error('Unexpected metadata request');appendFileSync(process.env.FETCH_TRACE,'fetch\\n');if(++calls===1 && process.env.FIRST_METADATA_429==='true')return new Response(null,{status:429,headers:{'Retry-After':'0'}});return Response.json({name:'@earendil-works/pi-coding-agent',version:'1.3.0'});};`);
+ writeFileSync(preload,`import {appendFileSync} from 'node:fs';const respond=${fetchLatest.toString()},aftURL=${JSON.stringify(aftURL)};let calls=0;globalThis.fetch=async(url,options)=>{if(![${JSON.stringify(piURL)},aftURL].includes(url)||options.redirect!=='error')throw new Error('Unexpected metadata request');appendFileSync(process.env.FETCH_TRACE,url+'\\n');if(++calls===1 && process.env.FIRST_METADATA_429==='true')return new Response(null,{status:429,headers:{'Retry-After':'0'}});return respond(url);};`);
  const script=javascript(step(ci(),'Plan the complete fixed event obligations'));
  for(const [eventName,ref] of [['push','refs/heads/main'],['schedule','refs/heads/main'],['push','refs/tags/pi-tidy-ui-v0.3.0'],['workflow_dispatch','refs/tags/pi-tidy-ui-v0.3.0']]){
   writeFileSync(output,'');writeFileSync(trace,'');
   const retry = eventName==='push' && ref==='refs/heads/main';
   const result=executeScript(root,script,{EVENT_NAME:eventName,EVENT_REF:ref,SOURCE_SHA:commit,WINDOWS_ARM64:'false',GITHUB_OUTPUT:output,FETCH_TRACE:trace,FIRST_METADATA_429:String(retry)},preload);
-  assert.equal(result.status,0,result.stdout+result.stderr);assert.equal(readFileSync(trace,'utf8'),'fetch\n'.repeat(retry?2:1));
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  assert.deepEqual(readFileSync(trace,'utf8').trimEnd().split('\n'),[piURL,...(retry?[piURL]:[]),...(eventName==='schedule'?[aftURL]:[])]);
   const outputs=Object.fromEntries(readFileSync(output,'utf8').trim().split('\n').map(line=>{const at=line.indexOf('=');return [line.slice(0,at),line.slice(at+1)];}));
   const plan=JSON.parse(outputs.plan),profiles=JSON.parse(outputs.profiles).include,shards=JSON.parse(outputs.cli_profiles).include;
   assert.equal(outputs.source,commit);assert.equal(plan.sourceRef,commit);assert.deepEqual(profiles,plan.profiles);
@@ -57,6 +63,8 @@ test('actual metadata step pins one latest, records exact source and emits compl
   assert.equal(shards.length,plan.kind==='ordinary'?7:profiles.length*4);
   assert.equal(shards.filter(row=>row.coverage==='compatibility').length,plan.kind==='ordinary'?3:0);
   assert.deepEqual(JSON.parse(outputs.targets),plan.native.targets);
+  const contracts=eventName==='schedule' ? {mode:'compatibility',node:'22.19.0',pi:'1.3.0',aft:'0.99.5'} : {mode:'baseline',node:'22.19.0',...baselinePair};
+  assert.deepEqual(plan.aftContracts,contracts);
   if(eventName==='schedule'){assert.deepEqual([...new Set(profiles.map(row=>row.pi))],['1.3.0']);assert.deepEqual(JSON.parse(outputs.host_consumers),[]);assert.deepEqual(JSON.parse(outputs.delivery_profiles).include,[]);assert.deepEqual(JSON.parse(outputs.remaining),[]);}
   else{assert.equal(profiles.length,4);assert.equal(JSON.parse(outputs.remaining).length,4);}
  }
@@ -87,6 +95,51 @@ test('actual required-result step rejects failed, cancelled, missing or skipped 
  }
  const ordinary=await buildCIPlan({eventName:'push',ref:'refs/heads/main',sha:commit,fetchLatest}),needs=needsFor(ordinary);needs['native-platforms'].result='failure';
  assert.notEqual(executeScript(root,script,{CI_PLAN:JSON.stringify(ordinary),CI_NEEDS:JSON.stringify(needs)}).status,0,'other platform failures remain required even after Linux SDK success');
+});
+
+test('AFT contracts run independently and actual result validation rejects any required non-success', async t => {
+  const root=fixture(t),source=ci(),contracts=job(source,'aft-contracts'),result=job(source,'result');
+  assert.match(contracts,/^    needs: metadata$/m);
+  assert.match(contracts,/^    runs-on: ubuntu-24\.04$/m);
+  assert.match(contracts,/requiredBranches\.aftContracts/);
+  assert.match(contracts,/ref: \$\{\{ needs\.metadata\.outputs\.source \}\}/);
+  assert.match(contracts,/node-version: ['"]22\.19\.0['"]/);
+  assert.match(contracts,/persist-credentials: false/);
+  assert.doesNotMatch(contracts,/download-artifact|upload-artifact|id-token: write|GH_TOKEN/);
+  assert.match(result,/^    needs: \[[^\n]*\baft-contracts\b/m);
+  const script=javascript(step(result,'Require every planned branch, including every CLI partition'));
+  for (const [eventName,ref,required] of [
+    ['push','refs/heads/main',true],['pull_request','refs/pull/42/merge',true],
+    ['workflow_dispatch','refs/tags/pi-tidy-ui-v0.3.0',true],['schedule','refs/heads/main',true],
+    ['push','refs/tags/pi-tidy-ui-v0.3.0',true],['push','refs/tags/occipital-v0.2.0',false],
+  ]) {
+    const plan=await buildCIPlan({eventName,ref,sha:commit,fetchLatest}),needs=needsFor(plan);
+    const run=() => executeScript(root,script,{CI_PLAN:JSON.stringify(plan),CI_NEEDS:JSON.stringify(needs)});
+    assert.equal(run().status,0,`${plan.kind}: all expected branches completed`);
+    for (const status of ['failure','cancelled','skipped',undefined]) {
+      if (status===undefined) delete needs['aft-contracts']; else needs['aft-contracts']={result:status};
+      assert.equal(run().status===0,!required && (status==='skipped' || status===undefined),`${plan.kind}: ${status}`);
+    }
+  }
+});
+
+test('AFT setup and execution use the same plan and owned path; an execution failure stays nonzero', async t => {
+  const root=fixture(t),contracts=job(ci(),'aft-contracts'),inputs=readInputs(),trace=join(root,'trace');
+  const plan=await buildCIPlan({eventName:'schedule',ref:'refs/heads/main',sha:commit,fetchLatest});
+  assert.match(contracts,/^      CI_PLAN: \$\{\{ needs\.metadata\.outputs\.plan \}\}$/m);
+  for (const [name,phase] of [['Prepare exact AFT contract inputs','prepare'],['Verify both AFT contract catalogues offline','run']]) {
+    const script=step(contracts,name).match(/^        run: (.+)$/m)?.[1];
+    assert.ok(script);
+    const invoke=status=>spawnSync(inputs.tools.bash,['-e','-c',`node() { printf '%s\\n' "$CI_PLAN" "$@" > "$TRACE"; return "$CONTROLLED_STATUS"; }; ${script}`],{
+      cwd:repo,env:childEnv(root,{CI_PLAN:JSON.stringify(plan),TRACE:trace,RUNNER_TEMP:root,CONTROLLED_STATUS:String(status)},inputs),
+      encoding:'utf8',timeout:10000,stdio:['ignore','pipe','pipe'],
+    });
+    assert.equal(invoke(0).status,0);
+    const [seen,...args]=readFileSync(trace,'utf8').trimEnd().split('\n');
+    assert.deepEqual(JSON.parse(seen),plan);
+    assert.deepEqual(args,['tests/integration/aft-contracts.mjs',phase,join(root,'aft-contracts')]);
+    assert.equal(invoke(17).status,17);
+  }
 });
 
 test('actual daemon result and publication dependencies require the complete native regression branch',async t=>{
@@ -124,6 +177,9 @@ test('only real release push tags can run publication or public-consumer release
  for(const [name,product]of [['release-occipital','occipital'],['publish-occipital-npm','occipital'],['extension-package','pi-tidy-ui']]){
   assert.match(job(source,name),new RegExp("if: github.event_name == 'push' && startsWith\\(github.ref, 'refs/tags/"+product+"-v'\\)"));
  }
+ assert.match(job(source,'extension-package'),/^    needs: \[[^\n]*\baft-contracts\b/m);
+ assert.match(job(source,'extension-package'),/needs\[['"]aft-contracts['"]\]\.result == 'success'/);
+ assert.doesNotMatch(job(source,'release-occipital'),/aft-contracts/);
  const consumers=readFileSync(join(repo,'.github/workflows/occipital-consumer.yml'),'utf8');
  assert.match(step(consumers,'Published delivery (pi-tidy-ui release only)'),/if: github.event_name == 'push' && startsWith\(inputs.release-ref, 'refs\/tags\/pi-tidy-ui-v'\)/);
  assert.match(job(source,'publish-occipital-npm'),/needs: \[metadata, release-occipital\]/);
@@ -285,7 +341,7 @@ function linuxIsolation(t, workflow, {failUpdates = 0, installStatus = 0, probeS
   return {result, calls, operations};
 }
 
-for (const workflow of ['ci-checks.yml', 'occipital.yml']) {
+for (const workflow of ['ci.yml', 'ci-checks.yml', 'occipital.yml']) {
   test(`${workflow}: Linux isolation only uses Ubuntu for both index refresh and bubblewrap installation`, t => {
     const {result, calls, operations} = linuxIsolation(t, workflow);
     assert.equal(result.status, 0, result.stderr);

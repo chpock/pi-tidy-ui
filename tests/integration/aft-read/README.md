@@ -9,16 +9,15 @@ A match does not replace the real Pi terminal and session-replay checks for a re
 
 ## Independent execution
 
-Use the [local containment procedure](../../../docs/testing/containment.md) and an unprivileged Linux user.
-Prepare these exact, self-contained inputs outside the run:
-
-- Node 22.19.0 with TypeScript stripping;
-- the AFT 0.73.3 executable and matching extracted `@cortexkit/aft-pi` package (`package.json` and `dist/index.js`);
-- a separate Pi 1.10.0 `node_modules` graph containing matching `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai` packages;
-- Bubblewrap.
+Use the [AFT CI recipe](../../../docs/testing/ci.md#aft-read-and-edit-contracts) to prepare and verify both catalogues for the pinned pair or a fresh nightly pair.
+For a standalone run, use the [local containment procedure](../../../docs/testing/containment.md) and an unprivileged Linux x64 user.
+Provision Bubblewrap, Node 22.19.0 with TypeScript stripping and the reviewed producers from [the catalogue index](../../fixtures/tool-adapters/aft/read/index.json).
+The runner needs the AFT executable, the matching `@cortexkit/aft-pi` manifest and bundle (`package.json` and `dist/index.js`), and the selected Pi `node_modules` graph containing `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`.
 
 The node_modules graph must have no links that resolve outside it.
-The runner refuses root, validates package versions and binary/bundle SHA-256 identities, and logs those identities with all executed IDs and failures.
+The standalone runner refuses version or digest drift from the catalogue pair.
+CI passes its selection explicitly through the cleared sandbox environment.
+Compatibility mode admits only the selected versions and the digests prepared from the verified npm archives.
 The sandbox uses separate network and PID namespaces, mounts selected inputs read-only, and creates disposable storage outside `/tmp` and `/var/tmp`.
 Each mode gets a fresh project and each read case gets a fresh directory within it.
 The runner hashes the source files before and after execution.
@@ -26,7 +25,7 @@ The runner hashes the source files before and after execution.
 Run these commands in the project's verified resource scope:
 
 ```sh
-"$NODE_22_19" --experimental-strip-types tests/integration/aft-read/checks.mjs
+bash tests/integration/aft-read/isolated.sh --checks "$NODE_22_19"
 bash tests/integration/aft-read/isolated.sh \
   "$NODE_22_19" "$AFT_BINARY" "$AFT_PI_PACKAGE" "$PI_MODULES"
 ```
@@ -40,7 +39,8 @@ It passes the derived mode to the adapter context and the bridge, and executes `
 For ordinary Hashline results, the runner verifies the four-digit tag and exact terminated header in saved text and details.
 For `H-empty-range` and `H-scan-before-range`, it instead requires an absent tag, the exact unavailable reason and the returned path.
 
-A pass requires exit zero, a final JSON summary with no failures, and every ID in `index.json`'s catalogue count (currently 23 cases in each mode) in `executedIds`.
+A pass requires exit zero, a final JSON summary with no failures, and every catalogue ID exactly once in `executedIds`.
+The catalogue currently contains 23 cases in each mode.
 The runner compares all serialized result fields, including optional-field presence, error text, notices, line endings, counters, array order and `structuredContent`.
 Only `details.requested_path` and the matching Hashline header in `details.content`, `details.text` and saved text are normalized from the isolated project root to `/project`.
 Other source strings and paths are not rewritten.
@@ -57,5 +57,5 @@ Keep malformed, conflicting, or presentation-only controls in `synthetic.json`, 
 Do not normalize transport IDs, notice text, source whitespace, request paths, tags, counters, line endings, missing-versus-null fields or any other discrepancy to make a case pass.
 For a failure, use the mode, case ID, phase and first differing field in the failure report.
 Resolve mismatched versions or hashes before interpreting a contract comparison.
-To investigate a producer change, compare fresh isolated captures while varying only Pi or only AFT; the pinned comparison runner does not accept alternate versions.
+To investigate a producer change, use explicit compatibility selections that vary only Pi or only AFT and retain the prepared package identities.
 Never accept a changed result merely because the new output is plausible.

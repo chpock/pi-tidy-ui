@@ -181,6 +181,32 @@ jobs:
       shard: ${{ matrix.shard || '' }}
       cli-coverage: ${{ matrix.coverage }}
 
+  aft-contracts:
+    name: AFT Read and Edit contracts
+    needs: metadata
+    if: fromJSON(needs.metadata.outputs.plan).requiredBranches.aftContracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CI_PLAN: ${{ needs.metadata.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.source }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: '22.19.0'
+          package-manager-cache: false
+      - name: Prepare enforced Linux network isolation
+        run: bash scripts/test/prepare-linux-isolation.sh
+      - name: Prepare exact AFT contract inputs
+        run: node tests/integration/aft-contracts.mjs prepare "$RUNNER_TEMP/aft-contracts"
+      - name: Verify both AFT contract catalogues offline
+        timeout-minutes: 5
+        run: node tests/integration/aft-contracts.mjs run "$RUNNER_TEMP/aft-contracts"
+
   daemon-regressions:
     name: Daemon regressions Node ${{ matrix.node }}
     needs: [metadata, native-linux]
@@ -219,8 +245,8 @@ jobs:
       targets: ${{ needs.metadata.outputs.targets }}
 
   extension-package:
-    needs: [metadata, native-linux, native-platforms, consumer-linux, delivery, sdk, cli]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/pi-tidy-ui-v')
+    needs: [metadata, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, aft-contracts]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/pi-tidy-ui-v') && needs['aft-contracts'].result == 'success'
     permissions:
       contents: read
       id-token: write
@@ -290,7 +316,7 @@ jobs:
   result:
     name: ${{ github.event_name == 'schedule' && 'Nightly latest-Pi result' || 'Complete CI result' }}
     if: always()
-    needs: [metadata, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, daemon-regressions, release-occipital, publish-occipital-npm, extension-package, release-extension]
+    needs: [metadata, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, aft-contracts, daemon-regressions, release-occipital, publish-occipital-npm, extension-package, release-extension]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -312,10 +338,10 @@ jobs:
           const needs = JSON.parse(process.env.CI_NEEDS);
           if (needs.metadata.result !== 'success') throw new Error('CI metadata or latest-version selection failed');
           const plan = JSON.parse(process.env.CI_PLAN);
-          const mapping = {nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',delivery:'delivery',sdk:'sdk',cli:'cli',daemonRegressions:'daemon-regressions',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',preparedPack:'extension-package',extensionRelease:'release-extension'};
+          const mapping = {nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',delivery:'delivery',sdk:'sdk',cli:'cli',aftContracts:'aft-contracts',daemonRegressions:'daemon-regressions',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',preparedPack:'extension-package',extensionRelease:'release-extension'};
           // Public-consumer checks are a mandatory part of the existing extension-tag platform consumers.
-          const statuses = Object.fromEntries(Object.entries(mapping).map(([branch,job]) => [branch,needs[job].result]));
+          const statuses = Object.fromEntries(Object.entries(mapping).map(([branch,job]) => [branch,needs[job]?.result]));
           statuses.publishedConsumer = plan.publishedConsumer ? needs['consumer-linux'].result : 'skipped';
-          console.log(JSON.stringify({kind:plan.kind,source:plan.sourceRef,piSelection:plan.piSelection,statuses}));
+          console.log(JSON.stringify({kind:plan.kind,source:plan.sourceRef,piSelection:plan.piSelection,aftContracts:plan.aftContracts,statuses}));
           if (!validateCIResults(plan,statuses)) throw new Error('One or more required CI branches failed, were cancelled or were skipped');
           JS
