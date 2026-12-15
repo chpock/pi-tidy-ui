@@ -6,7 +6,7 @@ import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
-import { Text, colorToHex, type TerminalColorMode } from '@earendil-works/pi-tui';
+import { Text, colorToHex, type Component, type TerminalColorMode } from '@earendil-works/pi-tui';
 import { Theme, createReadToolDefinition, ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
 import { type TidyUiRuntimeOptions } from '../../../../src/index.ts';
 import { SourceExecution } from '../../../../src/highlighting/source-execution.ts';
@@ -14,8 +14,9 @@ import { CardSources } from '../../../../src/syntax/cards.ts';
 import type { CardDisplayInput } from '../../../../src/cards/display-input.ts';
 import { SyntaxRuntime } from '../../../../src/application/syntax-runtime.ts';
 import { samplePiCardPalette } from '../../../../src/syntax/pi-palette.ts';
+import { DeferredRenderer } from '../../../../src/host/pi/lazy-native-renderers.ts';
 import { sampleOwnedPalette } from '../../../../src/themes/owned-palette.ts';
-import { themes, plainRows, fixture, writeSource, writeToolDefinition, editToolDefinition, readOwner, writeOwner, editOwner, liveToolCallId, completeLiveFile, completeLiveRead, completeLiveWrite, clickFile, settled, observeNativeRendererCalls, assertNativeRendererCold, stopEntryFixtures } from './support/entry-fixture.ts';
+import { themes, UI, plainRows, fixture, writeSource, writeToolDefinition, editToolDefinition, readOwner, writeOwner, editOwner, liveToolCallId, completeLiveFile, completeLiveRead, completeLiveWrite, clickFile, settled, observeNativeRendererCalls, assertNativeRendererCold, stopEntryFixtures } from './support/entry-fixture.ts';
 import { loadCatalogue, type ReadContract, type ReadSynthetic } from '../../../fixtures/tool-adapters/aft/read/catalogue.ts';
 
 afterEach(stopEntryFixtures);
@@ -1662,13 +1663,25 @@ test('AFT Hashline verifies a saved notice across text parts and releases its id
 
 test('invalid SDK read arguments discard the verified warning and restoring them verifies the same result again', async t => {
   for (const [label, invalid] of [['null', null], ['array', []]] as const) await t.test(label, async sub => {
-    const h = fixture(), geometryFunding = SourceExecution.prototype.geometryFunding;
+    const width = 120;
     const row = readContract('H-capstart'), result = structuredClone(savedReadResult(row));
     const saved = result.content[0]!.text!, boundary = saved.indexOf('\n... (output truncated');
     assert.ok(result.details && boundary > 0);
     const body = saved.slice(0, boundary), notice = saved.slice(boundary + 1);
     result.details.content = body;
     result.content.splice(0, 1, { type: 'text', text: body }, { type: 'text', text: notice });
+    const stockRoot = new UI();
+    const stock = new ToolExecutionComponent('read', `stock-invalid-${label}`, row.args, undefined, createReadToolDefinition('/tmp'),
+      stockRoot as unknown as ConstructorParameters<typeof ToolExecutionComponent>[5], '/tmp');
+    stockRoot.addChild(stock);
+    stock.setArgsComplete(); stock.markExecutionStarted(); stock.updateResult(structuredClone(result), false);
+    stock.updateArgs(invalid); await settled();
+    const stockRows = stock.render(width);
+
+    const h = fixture(), geometryFunding = SourceExecution.prototype.geometryFunding;
+    const materialize = DeferredRenderer.prototype.materialize;
+    const restorePaint = new Map<Component, PropertyDescriptor | undefined>();
+    let nativeResultPaints = 0;
     let grants = 0, budget: NonNullable<ReturnType<typeof geometryFunding>>['budget'] | undefined;
     try {
       await h.ready; await h.start(); await settled();
@@ -1681,20 +1694,30 @@ test('invalid SDK read arguments discard the verified warning and restoring them
         } };
       });
       const owner = readOwner(h, `aft-warning-invalid-${label}`, row.args);
-      const render = () => plainRows(owner.render(120));
+      const render = () => plainRows(owner.render(width));
       completeLiveRead(h, owner, result); await settled();
-      const native = observeNativeRendererCalls(owner);
+      DeferredRenderer.prototype.materialize = function() {
+        materialize.call(this);
+        // Pi can replace the result wrapper during the frame. Count the current inner result's paint, not its creation.
+        if (this !== Reflect.get(owner, 'resultRendererComponent')) return;
+        const inner: Component | undefined = Reflect.get(this, 'component');
+        if (!inner || restorePaint.has(inner)) return;
+        const paint = inner.render;
+        restorePaint.set(inner, Object.getOwnPropertyDescriptor(inner, 'render'));
+        inner.render = function(width) { nativeResultPaints++; return paint.call(this, width); };
+      };
       const warning = /\[read output truncated\]/u;
       assert.match(render(), warning, 'the valid SDK card verified the saved warning');
-      assert.equal(native.calls.result, 0, 'the owned compact summary is not native');
+      assert.equal(nativeResultPaints, 0, 'the owned compact summary does not paint Pi results');
       assert.ok(budget && grants > 0, 'multipart verification used funded storage');
       const initialGrants = grants, retained = budget.stats().retainedBytes;
       assert.ok(retained > 0, 'the warning retains the multipart evidence charge');
 
-      owner.updateArgs(invalid); await settled(); native.install();
-      const rejected = render(), invalidRetained = budget.stats().retainedBytes;
-      assert.doesNotMatch(rejected, warning, 'no stale warning on invalid arguments');
-      assert.ok(native.calls.result > 0, 'invalid arguments delegate to Pi result rendering');
+      owner.updateArgs(invalid); await settled();
+      const rejected = owner.render(width), invalidRetained = budget.stats().retainedBytes;
+      assert.deepEqual(rejected, stockRows, 'the first invalid frame matches unmodified stock Pi');
+      assert.doesNotMatch(plainRows(rejected), warning, 'no stale warning on invalid arguments');
+      assert.equal(nativeResultPaints, 1, 'the first invalid frame paints the native result');
       assert.equal(invalidRetained, 0, 'invalid arguments release the old warning evidence');
       assert.equal(grants, initialGrants, 'invalid arguments do not fund new verification');
 
@@ -1704,8 +1727,15 @@ test('invalid SDK read arguments discard the verified warning and restoring them
       assert.ok(grants > initialGrants, 'recovery verifies again rather than restoring stale authority');
       assert.equal(budget.stats().retainedBytes, retained, 'only current warning evidence is retained');
       assert.equal(budget.stats().outstandingPeakBytes, 0, 'the scratch grant closes');
-      sub.diagnostic(`invalid ${label}: initial grants=${initialGrants}, recovered grants=${grants}, retained=${retained}, invalid retained=${invalidRetained}`);
-    } finally { await h.stop(); }
+      sub.diagnostic(`invalid ${label}: first native result paints=1, initial grants=${initialGrants}, recovered grants=${grants}, retained=${retained}, invalid retained=${invalidRetained}`);
+    } finally {
+      DeferredRenderer.prototype.materialize = materialize;
+      for (const [inner, descriptor] of restorePaint) {
+        if (descriptor) Object.defineProperty(inner, 'render', descriptor);
+        else Reflect.deleteProperty(inner, 'render');
+      }
+      await h.stop();
+    }
   });
 });
 
