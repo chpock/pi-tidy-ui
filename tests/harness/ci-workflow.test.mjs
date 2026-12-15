@@ -6,6 +6,7 @@ import {dirname,join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import {runInNewContext} from 'node:vm';
 import {buildCIPlan} from '../../scripts/test/ci-plan.mjs';
 import {childEnv,readInputs} from '../../scripts/test/context.mjs';
 
@@ -22,6 +23,16 @@ const fetchLatest=async url=>url===aftURL
  ? Response.json({name:'@cortexkit/aft-pi',version:'0.99.5',optionalDependencies:{'@cortexkit/aft-linux-x64':'0.99.5'}})
  : Response.json({name:'@earendil-works/pi-coding-agent',version:'1.3.0'});
 const baselinePair=JSON.parse(readFileSync(join(repo,'tests/fixtures/tool-adapters/aft/edit/index.json'))).baseline;
+
+// These workflow fields use the common expression subset: context lookups, comparisons, boolean operators and startsWith.
+function evaluateField(source,key,contexts){
+ const value=source.match(new RegExp('^\\s*'+key+': (.+)$','m'))?.[1];
+ assert.ok(value?.includes('${{'),key);
+ const evaluate=expression=>runInNewContext(expression.replace(/\binputs\.clean-native-build\b/g,"inputs['clean-native-build']"),
+  {startsWith:(text,prefix)=>text.startsWith(prefix),...contexts},{timeout:1000});
+ const expression=value.match(/^\$\{\{ ([^}]+) \}\}$/)?.[1];
+ return expression ? evaluate(expression) : value.replace(/\$\{\{ (.*?) \}\}/g,(_,part)=>evaluate(part));
+}
 
 function needsFor(plan){
  const needs={metadata:{result:'success'}};
@@ -49,13 +60,23 @@ test('every ordinary push and PR runs fixed complete profiles without diff routi
 test('actual metadata step pins one latest, records exact source and emits complete Node and CLI matrices',t=>{
  const root=fixture(t),output=join(root,'outputs'),trace=join(root,'fetches'),preload=join(root,'fetch.mjs');
  writeFileSync(preload,`import {appendFileSync} from 'node:fs';const respond=${fetchLatest.toString()},aftURL=${JSON.stringify(aftURL)};let calls=0;globalThis.fetch=async(url,options)=>{if(![${JSON.stringify(piURL)},aftURL].includes(url)||options.redirect!=='error')throw new Error('Unexpected metadata request');appendFileSync(process.env.FETCH_TRACE,url+'\\n');if(++calls===1 && process.env.FIRST_METADATA_429==='true')return new Response(null,{status:429,headers:{'Retry-After':'0'}});return respond(url);};`);
- const script=javascript(step(ci(),'Plan the complete fixed event obligations'));
- for(const [eventName,ref] of [['push','refs/heads/main'],['schedule','refs/heads/main'],['push','refs/tags/pi-tidy-ui-v0.3.0'],['workflow_dispatch','refs/tags/pi-tidy-ui-v0.3.0']]){
+ const metadata=step(ci(),'Plan the complete fixed event obligations'),script=javascript(metadata);
+ const execute=(eventName,ref,nightly,retry=false)=>{
   writeFileSync(output,'');writeFileSync(trace,'');
+  const context={github:{event_name:eventName,ref,sha:commit,event:{pull_request:{head:{}}}},inputs:{nightly}};
+  const selected=Object.fromEntries(['EVENT_NAME','EVENT_REF','SOURCE_SHA','MANUAL_NIGHTLY'].map(key=>[key,String(evaluateField(metadata,key,context))]));
+  return executeScript(root,script,{...selected,WINDOWS_ARM64:'false',GITHUB_OUTPUT:output,FETCH_TRACE:trace,FIRST_METADATA_429:String(retry)},preload);
+ };
+ for(const [eventName,ref,selected] of [
+   ['push','refs/heads/main'],['schedule','refs/heads/main'],['push','refs/tags/pi-tidy-ui-v0.3.0'],
+   ['workflow_dispatch','refs/tags/pi-tidy-ui-v0.3.0'],['workflow_dispatch','refs/heads/main',false],
+   ['workflow_dispatch','refs/heads/main',true],['workflow_dispatch','refs/heads/check/aft',true],
+ ]){
+  const nightly=eventName==='schedule'||selected===true;
   const retry = eventName==='push' && ref==='refs/heads/main';
-  const result=executeScript(root,script,{EVENT_NAME:eventName,EVENT_REF:ref,SOURCE_SHA:commit,WINDOWS_ARM64:'false',GITHUB_OUTPUT:output,FETCH_TRACE:trace,FIRST_METADATA_429:String(retry)},preload);
+  const result=execute(eventName,ref,selected,retry);
   assert.equal(result.status,0,result.stdout+result.stderr);
-  assert.deepEqual(readFileSync(trace,'utf8').trimEnd().split('\n'),[piURL,...(retry?[piURL]:[]),...(eventName==='schedule'?[aftURL]:[])]);
+  assert.deepEqual(readFileSync(trace,'utf8').trimEnd().split('\n'),[piURL,...(retry?[piURL]:[]),...(nightly?[aftURL]:[])]);
   const outputs=Object.fromEntries(readFileSync(output,'utf8').trim().split('\n').map(line=>{const at=line.indexOf('=');return [line.slice(0,at),line.slice(at+1)];}));
   const plan=JSON.parse(outputs.plan),profiles=JSON.parse(outputs.profiles).include,shards=JSON.parse(outputs.cli_profiles).include;
   assert.equal(outputs.source,commit);assert.equal(plan.sourceRef,commit);assert.deepEqual(profiles,plan.profiles);
@@ -63,17 +84,49 @@ test('actual metadata step pins one latest, records exact source and emits compl
   assert.equal(shards.length,plan.kind==='ordinary'?7:profiles.length*4);
   assert.equal(shards.filter(row=>row.coverage==='compatibility').length,plan.kind==='ordinary'?3:0);
   assert.deepEqual(JSON.parse(outputs.targets),plan.native.targets);
-  const contracts=eventName==='schedule' ? {mode:'compatibility',node:'22.19.0',pi:'1.3.0',aft:'0.99.5'} : {mode:'baseline',node:'22.19.0',...baselinePair};
+  const contracts=nightly ? {mode:'compatibility',node:'22.19.0',pi:'1.3.0',aft:'0.99.5'} : {mode:'baseline',node:'22.19.0',...baselinePair};
   assert.deepEqual(plan.aftContracts,contracts);
-  if(eventName==='schedule'){assert.deepEqual([...new Set(profiles.map(row=>row.pi))],['1.3.0']);assert.deepEqual(JSON.parse(outputs.host_consumers),[]);assert.deepEqual(JSON.parse(outputs.delivery_profiles).include,[]);assert.deepEqual(JSON.parse(outputs.remaining),[]);}
+  if(nightly){assert.equal(outputs.kind,'nightly');assert.deepEqual([...new Set(profiles.map(row=>row.pi))],['1.3.0']);assert.deepEqual(JSON.parse(outputs.host_consumers),[]);assert.deepEqual(JSON.parse(outputs.delivery_profiles).include,[]);assert.deepEqual(JSON.parse(outputs.remaining),[]);}
   else{assert.equal(profiles.length,4);assert.equal(JSON.parse(outputs.remaining).length,4);}
  }
+ const denied=execute('workflow_dispatch','refs/tags/pi-tidy-ui-v0.3.0',true);
+ assert.notEqual(denied.status,0);
+ assert.match(denied.stderr,/branch ref/);
+ assert.equal(readFileSync(output,'utf8'),'');assert.equal(readFileSync(trace,'utf8'),'');
 });
 
 test('nightly has separate concurrency and final result; it cannot replace ordinary acceptance',()=>{
- const source=ci();
- assert.match(source,/group: \$\{\{ github.event_name == 'schedule' && 'nightly-latest' \|\| 'complete-ci' \}\}-\$\{\{ github.ref \}\}/);
- assert.match(job(source,'result'),/name: \$\{\{ github.event_name == 'schedule' && 'Nightly latest-Pi result' \|\| 'Complete CI result' \}\}/);
+ const source=ci(),dispatch=source.split('  workflow_dispatch:\n')[1].split('\npermissions:')[0];
+ assert.match(dispatch,/^      nightly:\n        description: .+\n        type: boolean\n        default: false$/m);
+ for(const [eventName,ref,input,group,nightly,cancel] of [
+   ['push','refs/heads/main',undefined,'complete-ci',false,true],
+   ['pull_request','refs/pull/42/merge',undefined,'complete-ci',false,true],
+   ['schedule','refs/heads/main',undefined,'nightly-latest',true,true],
+   ['workflow_dispatch','refs/heads/main',undefined,'complete-ci',false,true],
+   ['workflow_dispatch','refs/heads/main',false,'complete-ci',false,true],
+   ['workflow_dispatch','refs/heads/main',true,'nightly-manual',true,true],
+   ['workflow_dispatch','refs/heads/check/aft',true,'nightly-manual',true,true],
+   ['push','refs/tags/pi-tidy-ui-v0.3.0',undefined,'complete-ci',false,false],
+   ['workflow_dispatch','refs/tags/pi-tidy-ui-v0.3.0',false,'complete-ci',false,false],
+ ]){
+  const github={event_name:eventName,ref,ref_name:ref.split('/').slice(2).join('/')},inputs={nightly:input};
+  const context={github,inputs};
+  assert.equal(evaluateField(source,'group',context),`${group}-${ref}`);
+  assert.equal(evaluateField(source,'cancel-in-progress',context),cancel);
+  assert.equal(evaluateField(source,'run-name',context),`${nightly?'Nightly latest-Pi compatibility':'Complete CI'} — ${github.ref_name}`);
+  assert.equal(evaluateField(job(source,'result'),'name',context),nightly?'Nightly latest-Pi result':'Complete CI result');
+  const jobs={...context,matrix:{node:'22.19.0',pi:'1.3.0',coverage:'complete',shard:'1/4'}};
+  for(const metadata of [{result:'success',outputs:{kind:nightly?'nightly':'ordinary'}},{result:'failure',outputs:{}}]){
+   const labelContext={...jobs,needs:{metadata}};
+   assert.equal(evaluateField(job(source,'native-linux'),'name',labelContext),nightly?'Nightly helper':'Complete native Linux');
+   assert.equal(evaluateField(job(source,'sdk'),'name',labelContext),`${nightly?'Nightly':'Complete'} SDK Node 22.19.0 Pi 1.3.0`);
+   assert.equal(evaluateField(job(source,'cli'),'name',labelContext),`${nightly?'Nightly complete':'Complete'} CLI Node 22.19.0 Pi 1.3.0 1/4`);
+  }
+  for(const native of ['native-linux','native-platforms']){
+   assert.equal(evaluateField(job(source,native),'clean-build',jobs),false);
+   assert.equal(evaluateField(job(source,native),'clean-build',{...jobs,inputs:{...inputs,'clean-native-build':true}}),true);
+  }
+ }
  for (const branch of ['sdk', 'cli']) assert.match(job(source,branch),/nightly: \$\{\{ needs.metadata.outputs.kind == 'nightly' \}\}/);
  const checks=readFileSync(join(repo,'.github/workflows/ci-checks.yml'),'utf8');
   assert.match(checks,/nightly \? 'compatibility' : 'unit'/);assert.match(checks,/\['delivery','daemon'\]\.includes\(layer\) && \(nightly \|\| process\.env\.PI_VERSION !== '1\.0\.1'\)/);
@@ -83,8 +136,8 @@ test('nightly has separate concurrency and final result; it cannot replace ordin
 
 test('actual required-result step rejects failed, cancelled, missing or skipped planned branches on subsequent commits',async t=>{
  const root=fixture(t),script=javascript(step(ci(),'Require every planned branch, including every CLI partition'));
- for(const eventName of ['push','schedule']){
-  const plan=await buildCIPlan({eventName,ref:'refs/heads/main',sha:commit,fetchLatest}),needs=needsFor(plan);
+ for(const [eventName,manualNightly] of [['push',false],['schedule',false],['workflow_dispatch',true]]){
+  const plan=await buildCIPlan({eventName,manualNightly,ref:'refs/heads/main',sha:commit,fetchLatest}),needs=needsFor(plan);
   const execute=(candidate,selected=plan)=>executeScript(root,script,{CI_PLAN:JSON.stringify(selected),CI_NEEDS:JSON.stringify(candidate)});
   assert.equal(execute(needs).status,0);
   for(const result of ['failure','cancelled','skipped',undefined]){
@@ -108,12 +161,13 @@ test('AFT contracts run independently and actual result validation rejects any r
   assert.doesNotMatch(contracts,/download-artifact|upload-artifact|id-token: write|GH_TOKEN/);
   assert.match(result,/^    needs: \[[^\n]*\baft-contracts\b/m);
   const script=javascript(step(result,'Require every planned branch, including every CLI partition'));
-  for (const [eventName,ref,required] of [
+  for (const [eventName,ref,required,manualNightly=false] of [
     ['push','refs/heads/main',true],['pull_request','refs/pull/42/merge',true],
     ['workflow_dispatch','refs/tags/pi-tidy-ui-v0.3.0',true],['schedule','refs/heads/main',true],
+    ['workflow_dispatch','refs/heads/check/aft',true,true],
     ['push','refs/tags/pi-tidy-ui-v0.3.0',true],['push','refs/tags/occipital-v0.2.0',false],
   ]) {
-    const plan=await buildCIPlan({eventName,ref,sha:commit,fetchLatest}),needs=needsFor(plan);
+    const plan=await buildCIPlan({eventName,ref,sha:commit,fetchLatest,manualNightly}),needs=needsFor(plan);
     const run=() => executeScript(root,script,{CI_PLAN:JSON.stringify(plan),CI_NEEDS:JSON.stringify(needs)});
     assert.equal(run().status,0,`${plan.kind}: all expected branches completed`);
     for (const status of ['failure','cancelled','skipped',undefined]) {
@@ -192,7 +246,7 @@ test('actual metadata step preserves explicit ARM64 opt-in and rejects invalid i
  const script=javascript(step(ci(),'Plan the complete fixed event obligations'));
  const execute=extra=>{
   writeFileSync(output,'');writeFileSync(trace,'');
-  return executeScript(root,script,{EVENT_NAME:'push',EVENT_REF:'refs/heads/main',SOURCE_SHA:commit,WINDOWS_ARM64:'true',GITHUB_OUTPUT:output,FETCH_TRACE:trace,RESPONSE_MODE:'ready',HTTP_STATUS:'200',METADATA:JSON.stringify({name:'@earendil-works/pi-coding-agent',version:'1.3.0'}),...extra},preload);
+  return executeScript(root,script,{EVENT_NAME:'push',EVENT_REF:'refs/heads/main',SOURCE_SHA:commit,WINDOWS_ARM64:'true',MANUAL_NIGHTLY:'false',GITHUB_OUTPUT:output,FETCH_TRACE:trace,RESPONSE_MODE:'ready',HTTP_STATUS:'200',METADATA:JSON.stringify({name:'@earendil-works/pi-coding-agent',version:'1.3.0'}),...extra},preload);
  };
  const enabled=execute({});assert.equal(enabled.status,0,enabled.stdout+enabled.stderr);assert.equal(readFileSync(trace,'utf8'),'fetch\n');
  const outputs=Object.fromEntries(readFileSync(output,'utf8').trim().split('\n').map(line=>{const at=line.indexOf('=');return [line.slice(0,at),line.slice(at+1)];}));
@@ -201,6 +255,7 @@ test('actual metadata step preserves explicit ARM64 opt-in and rejects invalid i
  assert.deepEqual(JSON.parse(outputs.plan).native.targets,targets);
  const cases=[
   ...['typo','TRUE','1',''].map(value=>({extra:{WINDOWS_ARM64:value},fetches:'',error:/CI_WINDOWS_ARM64 must be true or false/})),
+  {extra:{MANUAL_NIGHTLY:'1'},fetches:'',error:/MANUAL_NIGHTLY must be true or false/},
   {extra:{RESPONSE_MODE:'unavailable'},error:/CONTROLLED_METADATA_UNAVAILABLE/},
   {extra:{HTTP_STATUS:'503'},fetches:'fetch\n'.repeat(4),error:/Pi latest metadata HTTP status 503/},
   {extra:{METADATA:JSON.stringify({name:'wrong-package',version:'1.3.0'})},error:/Unexpected Pi latest package identity/},

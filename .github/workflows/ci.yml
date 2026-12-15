@@ -1,5 +1,5 @@
 name: CI
-run-name: ${{ github.event_name == 'schedule' && 'Nightly latest-Pi compatibility' || 'Complete CI' }} — ${{ github.ref_name }}
+run-name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly latest-Pi compatibility' || 'Complete CI' }} — ${{ github.ref_name }}
 
 on:
   push:
@@ -10,6 +10,10 @@ on:
     - cron: '23 3 * * *'
   workflow_dispatch:
     inputs:
+      nightly:
+        description: 'Run the full latest-Pi and AFT nightly checks instead of ordinary CI (branch refs only)'
+        type: boolean
+        default: false
       clean-native-build:
         description: 'Build every native target without restoring Cargo outputs (reproducibility control)'
         type: boolean
@@ -18,9 +22,9 @@ on:
 permissions:
   contents: read
 
-# Nightly compatibility must never cancel or replace the ordinary commit result.
+# Manual nightly, scheduled nightly and ordinary CI must not supersede each other.
 concurrency:
-  group: ${{ github.event_name == 'schedule' && 'nightly-latest' || 'complete-ci' }}-${{ github.ref }}
+  group: ${{ github.event_name == 'schedule' && 'nightly-latest' || (github.event_name == 'workflow_dispatch' && inputs.nightly) && 'nightly-manual' || 'complete-ci' }}-${{ github.ref }}
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
@@ -79,13 +83,15 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_REF: ${{ github.ref }}
           SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          MANUAL_NIGHTLY: ${{ github.event_name == 'workflow_dispatch' && inputs.nightly || false }}
           WINDOWS_ARM64: ${{ vars.CI_WINDOWS_ARM64 || 'false' }}
         run: |
           node --input-type=module <<'JS'
           import {appendFileSync} from 'node:fs';
           import {buildCIPlan} from './scripts/test/ci-plan.mjs';
           if (!['true','false'].includes(process.env.WINDOWS_ARM64)) throw new Error('CI_WINDOWS_ARM64 must be true or false');
-          const plan = await buildCIPlan({eventName:process.env.EVENT_NAME,ref:process.env.EVENT_REF,sha:process.env.SOURCE_SHA,windowsArm64:process.env.WINDOWS_ARM64 === 'true'});
+          if (!['true','false'].includes(process.env.MANUAL_NIGHTLY)) throw new Error('MANUAL_NIGHTLY must be true or false');
+          const plan = await buildCIPlan({eventName:process.env.EVENT_NAME,ref:process.env.EVENT_REF,sha:process.env.SOURCE_SHA,manualNightly:process.env.MANUAL_NIGHTLY === 'true',windowsArm64:process.env.WINDOWS_ARM64 === 'true'});
           const values = {plan:JSON.stringify(plan),source:plan.sourceRef,kind:plan.kind,
             profiles:JSON.stringify({include:plan.profiles}),cli_profiles:JSON.stringify({include:plan.cliProfiles}),delivery_profiles:JSON.stringify({include:plan.deliveryProfiles}),
             daemon_profiles:JSON.stringify({include:plan.daemonRegressionProfiles}),
@@ -95,7 +101,7 @@ jobs:
           JS
 
   native-linux:
-    name: ${{ github.event_name == 'schedule' && 'Nightly helper' || 'Complete native Linux' }}
+    name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly helper' || 'Complete native Linux' }}
     needs: metadata
     uses: ./.github/workflows/occipital.yml
     with:
@@ -148,7 +154,7 @@ jobs:
       nightly: ${{ needs.metadata.outputs.kind == 'nightly' }}
 
   sdk:
-    name: ${{ github.event_name == 'schedule' && 'Nightly' || 'Complete' }} SDK Node ${{ matrix.node }} Pi ${{ matrix.pi }}
+    name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly' || 'Complete' }} SDK Node ${{ matrix.node }} Pi ${{ matrix.pi }}
     needs: [metadata, native-linux]
     if: fromJSON(needs.metadata.outputs.plan).requiredBranches.sdk
     strategy:
@@ -164,7 +170,7 @@ jobs:
       nightly: ${{ needs.metadata.outputs.kind == 'nightly' }}
 
   cli:
-    name: ${{ github.event_name == 'schedule' && 'Nightly complete' || matrix.coverage == 'complete' && 'Complete' || 'Physical compatibility' }} CLI Node ${{ matrix.node }} Pi ${{ matrix.pi }} ${{ matrix.shard || '' }}
+    name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly complete' || matrix.coverage == 'complete' && 'Complete' || 'Physical compatibility' }} CLI Node ${{ matrix.node }} Pi ${{ matrix.pi }} ${{ matrix.shard || '' }}
     needs: [metadata, native-linux]
     if: fromJSON(needs.metadata.outputs.plan).requiredBranches.cli
     strategy:
@@ -314,7 +320,7 @@ jobs:
         run: node scripts/release/github-release.mjs "$RELEASE_TAG"
 
   result:
-    name: ${{ github.event_name == 'schedule' && 'Nightly latest-Pi result' || 'Complete CI result' }}
+    name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly latest-Pi result' || 'Complete CI result' }}
     if: always()
     needs: [metadata, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, aft-contracts, daemon-regressions, release-occipital, publish-occipital-npm, extension-package, release-extension]
     runs-on: ubuntu-24.04

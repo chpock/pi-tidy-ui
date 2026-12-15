@@ -8,9 +8,10 @@ shorter physical compatibility checks. There is
 **no diff/impact routing, per-file registration, maintainer scope block or approval-based narrowing**.
 
 [The planner](https://github.com/chpock/pi-tidy-ui/blob/main/scripts/test/ci-plan.mjs) receives
-the event/ref and exact source SHA, not changed paths. All jobs use that same authority: PR HEAD
-for pull requests, the pushed SHA for pushes. A manual dispatch does not acquire tag publication
-authority.
+the event/ref, the manual nightly switch and the exact source SHA, not changed paths.
+All jobs use that same authority: PR HEAD for pull requests, the pushed SHA for pushes, and
+the selected branch's SHA at dispatch for manual nightly. A manual dispatch does not acquire
+tag publication authority.
 
 **Trigger — required checks:**
 
@@ -20,7 +21,7 @@ authority.
   smoke/editor physical compatibility on each other profile; inert delivery once per Node on
   minimum Pi; pinned [AFT Read and Edit contracts](#aft-read-and-edit-contracts)
 
-- **Nightly schedule**: Types and `compatibility` on resolved-latest Pi on both Nodes; complete
+- **Nightly (scheduled or manual)**: Types and `compatibility` on resolved-latest Pi on both Nodes; complete
   CLI on those two profiles; Linux x64 Pi-free helper producer as their prerequisite only;
   [AFT contracts](#aft-read-and-edit-contracts) on the resolved-latest pair
 
@@ -91,10 +92,11 @@ latest-only `compatibility` union includes all `product/` and `integration/` tes
 Pi-sensitive `harness/packaging`, not unrelated harness or inert delivery. Nightly has
 **no minimum-Pi profile, native consumer matrix, other-OS builds or delivery/publication jobs**.
 
-Its concurrency group and `Nightly latest-Pi result` check are distinct from ordinary
-`Complete CI result`; nightly cannot cancel or replace the ordinary conclusion. The final result
-requires success from every planned branch/matrix, including the complete CLI partitions,
-physical compatibility profiles and AFT contracts.
+Scheduled nightly, manual nightly and ordinary CI use separate concurrency groups per ref.
+Manual nightly cannot cancel the scheduled run or vice versa. The `Nightly latest-Pi result`
+check cannot cancel or replace the ordinary `Complete CI result`.
+The final result requires success from every planned branch/matrix, including all complete
+CLI partitions, any physical compatibility profiles and the AFT contracts.
 
 Required failure, cancellation or skip cannot turn green; a later commit's success is not evidence
 for the earlier source.
@@ -109,6 +111,21 @@ Workflow-unit fixtures execute the actual Bash preparation step against inert co
 they check the nightly policy passed to curl, unchanged asset/integrity/extraction inputs, and
 propagation of transport, checksum and extraction failures. Those fixtures do not establish remote
 availability or re-test curl's own retry implementation.
+
+### Run nightly on demand
+
+In GitHub, open **Actions → CI → Run workflow**, select a branch, enable the `nightly`
+input and click **Run workflow**. With GitHub CLI, use:
+
+```sh
+gh workflow run ci.yml --ref main -f nightly=true
+```
+
+The manual run uses the same plan as the schedule, with fresh exact latest Pi and AFT selections.
+It runs the selected branch's dispatch commit, which need not be on `main`; a tag is rejected
+when `nightly` is enabled. Leaving `nightly` unchecked (the default) runs ordinary CI.
+The `clean-native-build` input remains available and applies to the native targets selected
+by the plan. Neither manual mode publishes a release.
 
 ## AFT Read and Edit contracts
 

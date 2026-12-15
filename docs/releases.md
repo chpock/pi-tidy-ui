@@ -68,7 +68,7 @@ Manual CI dispatch has an optional `clean-native-build` control, default `false`
 
 ## Workflow relationship
 
-`.github/workflows/ci.yml` runs on pull requests, pushes to `main`, both tag families, ordinary manual dispatch and a best-effort **03:23 UTC** nightly schedule.
+`.github/workflows/ci.yml` runs on pull requests, pushes to `main`, both tag families, manual dispatch and a best-effort **03:23 UTC** nightly schedule.
 `scripts/test/ci-plan.mjs` plans fixed event obligations, never source-impact/diff routing or maintainer-approved narrowing.
 Every job uses one exact tested source SHA: PR HEAD for a pull request and the pushed commit for a push.
 Ordinary and extension-tag type/unit/SDK/GC and physical CLI jobs select **Node 22.19.0 and 26.7.0 × minimum Pi 1.0.1 and npm dist-tag `latest`, resolved once and pinned to one exact version per workflow** (de-duplicated when equal).
@@ -84,6 +84,9 @@ Preparation owns networking, locked dependency resolution, toolchain provisionin
 Every ordinary `main` push, PR and manual dispatch runs **all enabled native platforms and one minimum-Node/minimum-Pi current-source consumer per target**, plus complete `unit` and types on every Node/Pi profile. Complete CLI runs on Linux x64 / minimum Node / latest Pi; each other profile runs one fixed physical smoke/editor compatibility union, not every dedicated physical scenario. `unit` includes all ordinary harness and Pi-sensitive `harness/packaging` tests; inert delivery runs separately once per Node/minimum Pi. Every complete CLI profile runs `--suite cli --shard I/4` in four exhaustive, disjoint partitions, without file/group/pattern/skip/layer narrowing. Secondary ordinary profiles run `--suite cli-compatibility` once, unsharded, rejecting those same filters and shard arguments; selection reads all tests under the existing smoke/editor folders, without a filename registry. Compatibility-role names and reports distinguish this shorter coverage. New tests are discovered recursively by structural role, not registered in filename lists. Provisioning native/shared/profile prerequisites from discovered categories does not select away tests. The 2–3-minute feature-loop target is **local only**, not a full-CI budget; local feature/group options never narrow CI.
 
 Nightly runs only exact-latest Pi compatibility on both Nodes: types, all `product/` and `integration/` tests plus Pi-sensitive `harness/packaging`, and the complete four-shard CLI union. Its Linux x64 Pi-free native producer supplies a same-source helper prerequisite, not a native-delivery matrix. There are no minimum-Pi profiles, native consumer jobs, other-OS builds or inert/public delivery jobs in nightly. It has distinct concurrency and a `Nightly latest-Pi result` check, separate from `Complete CI result`. The required final result is green only when every planned branch/matrix succeeds; failure, cancellation or required skips cannot be hidden by nonapplicable branches or a later commit. GitHub's schedule is best-effort, not an execution-time guarantee.
+
+The same nightly plan is available through [manual dispatch with `nightly=true`](testing/ci.md#run-nightly-on-demand).
+Manual nightly accepts branch refs, does not publish, and has a separate concurrency group from scheduled nightly and ordinary CI.
 
 The independent [AFT Read and Edit contracts job](testing/ci.md#aft-read-and-edit-contracts) uses Linux x64 and Node 22.19.0 only.
 Ordinary events and extension push tags require the pinned catalogue pair.

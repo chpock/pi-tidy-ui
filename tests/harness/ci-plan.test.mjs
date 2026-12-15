@@ -60,6 +60,28 @@ test('fixed main push, PR and manual events have the same approved obligations a
   assert.deepEqual(JSON.parse(JSON.stringify(baseline)),baseline,'plan is a complete serializable Actions output');
 });
 
+test('manual nightly uses exactly the scheduled plan on a branch, and rejects tags before fetching', async () => {
+  const scheduled = await plan({eventName:'schedule'});
+  for (const ref of ['refs/heads/main','refs/heads/check/aft']) {
+    const requests = [];
+    const manual = await plan({eventName:'workflow_dispatch',ref,manualNightly:true,fetchLatest:url=>{
+      requests.push(url);
+      return latest(url);
+    }});
+    assert.deepEqual(requests,[metadataURL,aftURL]);
+    assert.ok(manual.piSelection.resolvedAt);
+    manual.piSelection.resolvedAt = scheduled.piSelection.resolvedAt;
+    assert.deepEqual(manual,scheduled);
+  }
+  const forbiddenFetch = () => { throw new Error('Unexpected metadata fetch'); };
+  for (const ref of ['refs/tags/pi-tidy-ui-v0.4.0','refs/tags/occipital-v0.4.1']) {
+    await assert.rejects(plan({eventName:'workflow_dispatch',ref,manualNightly:true,fetchLatest:forbiddenFetch}),/branch ref/);
+    assert.equal((await plan({eventName:'workflow_dispatch',ref,manualNightly:false})).kind,'ordinary');
+  }
+  await assert.rejects(plan({eventName:'workflow_dispatch',manualNightly:'false',fetchLatest:forbiddenFetch}),/must be boolean/);
+  await assert.rejects(plan({eventName:'push',manualNightly:true,fetchLatest:forbiddenFetch}),/workflow_dispatch/);
+});
+
 test('minimum Pi is enforced by the extension peers, dev graph and root lock', () => {
   const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   const lock = JSON.parse(readFileSync(new URL('../../package-lock.json', import.meta.url), 'utf8'));

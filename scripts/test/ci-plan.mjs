@@ -14,10 +14,11 @@ const metadataURL = 'https://registry.npmjs.org/@earendil-works%2Fpi-coding-agen
 const aftLatestURL = 'https://registry.npmjs.org/@cortexkit%2Faft-pi/latest';
 const profilesFor = pis => NODE_VERSIONS.flatMap(node => pis.map(pi => ({node,pi})));
 const defaultFetchLatest = (url, options) => fetch(url, options);
-const optionNames = new Set(['eventName','ref','sha','windowsArm64','fetchLatest']);
+const optionNames = new Set(['eventName','ref','sha','manualNightly','windowsArm64','fetchLatest']);
 
-function triggerKind(eventName, ref) {
+function triggerKind(eventName, ref, manualNightly) {
   if (!['push','pull_request','workflow_dispatch','schedule'].includes(eventName)) throw new Error('Unsupported CI event');
+  if (manualNightly && eventName !== 'workflow_dispatch') throw new Error('Manual nightly requires workflow_dispatch');
   if (typeof ref !== 'string' || !ref.startsWith('refs/') || /[\x00-\x20\x7f~^:?*\[\\]/.test(ref) ||
       ref.includes('..') || ref.includes('@{') || ref.split('/').some(part => !part || part.startsWith('.') || part.endsWith('.') || part.endsWith('.lock'))) {
     throw new Error('Expected a valid full CI ref');
@@ -32,8 +33,9 @@ function triggerKind(eventName, ref) {
   }
   if (ref.startsWith('refs/heads/')) {
     if (eventName === 'push' && ref !== 'refs/heads/main') throw new Error('Expected main branch ref for push CI');
-    return 'ordinary';
+    return manualNightly ? 'nightly' : 'ordinary';
   }
+  if (manualNightly) throw new Error('Expected a branch ref for manual nightly CI');
   const tag = /^refs\/tags\/(pi-tidy-ui|occipital)-v(.+)$/.exec(ref);
   if (!tag || !parseVersion(tag[2])) throw new Error('Expected a valid release tag ref');
   if (eventName !== 'push') return 'ordinary';
@@ -56,8 +58,9 @@ function nativePlan(kind, windowsArm64) {
 export async function buildCIPlan(options) {
   if (!options || typeof options !== 'object' || Array.isArray(options)) throw new Error('Expected CI plan options');
   for (const key of Object.keys(options)) if (!optionNames.has(key)) throw new Error(`Unsupported CI plan option: ${key}`);
-  const {eventName,ref,sha,windowsArm64 = false,fetchLatest = defaultFetchLatest} = options;
-  const kind = triggerKind(eventName,ref);
+  const {eventName,ref,sha,manualNightly = false,windowsArm64 = false,fetchLatest = defaultFetchLatest} = options;
+  if (typeof manualNightly !== 'boolean') throw new Error('Manual nightly switch must be boolean');
+  const kind = triggerKind(eventName,ref,manualNightly);
   if (typeof sha !== 'string' || !/^[a-f0-9]{40}$/.test(sha) || /^0+$/.test(sha)) throw new Error('Expected exact nonzero commit SHA');
   if (typeof windowsArm64 !== 'boolean') throw new Error('Windows ARM64 switch must be boolean');
   if (typeof fetchLatest !== 'function') throw new Error('Expected fetchLatest function');
