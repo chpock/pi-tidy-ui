@@ -1,5 +1,5 @@
 import { literalReadRows, prepareFileCard, sourceRows } from '../../cards/file-input.ts';
-import type { FileCardInput, FileLimitNotice } from '../../cards/file-model.ts';
+import type { FileCardInput, FileLimitNotice, ToolResultSummary } from '../../cards/file-model.ts';
 import type { FileToolReader, ToolAdapter, ToolCallSnapshot } from '../contracts.ts';
 import { aftFileReader } from './file.ts';
 import { readLimitNotice } from '../shared/file-reader.ts';
@@ -11,47 +11,181 @@ function textParts(call: ToolCallSnapshot): string[] {
 function validCoordinate(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
-function numberedMetadata(call: ToolCallSnapshot) {
-  const data = details(call), content = data.content, start = data.start_line, end = data.end_line, count = data.lines_read;
-  if (data.success !== true || typeof content !== 'string' || !validCoordinate(start) || start < 1 || !validCoordinate(end) ||
-    !validCoordinate(count) || count < 1 || end - start + 1 !== count) return undefined;
-  return { content, start, count };
+function hasHashlineFields(data: Record<string, unknown>): boolean {
+  return Object.hasOwn(data, 'hashline_tag') || Object.hasOwn(data, 'requested_path') || Object.hasOwn(data, 'hashline_tag_unavailable_reason');
 }
-function readLimitation(call: ToolCallSnapshot): FileLimitNotice | undefined {
-  const data = details(call);
-  if (!call.hasResult || call.partial || call.resultFailed || data.success !== true || data.truncated !== true ||
-      call.result?.content?.some(part => part.type === 'image') ||
-      typeof data.content !== 'string' || !validCoordinate(data.start_line) || data.start_line < 1 ||
-      !validCoordinate(data.end_line) || !validCoordinate(data.lines_read) ||
-      data.end_line - data.start_line !== Math.max(0, data.lines_read - 1)) return;
-  const scanGap = data.scan_gap === 'line or response scan budget' ||
-    data.scan_gap === 'line or response scan budget; narrow: earlier start_line, smaller range';
-  const capped = validCoordinate(data.read_output_tail) && data.read_output_tail <= Buffer.byteLength(data.content);
-  // The flat flag also covers a fully returned slice. Only compare against a known requested end and EOF.
-  const end = call.args.endLine ?? call.args.end_line, limit = call.args.limit;
-  const start = call.args.startLine ?? call.args.start_line ?? call.args.offset ?? 1;
-  const last = validCoordinate(end) && end > 0 ? end : validCoordinate(limit) && limit > 0 && validCoordinate(start)
-    ? start + limit - 1 : undefined;
-  const short = start === data.start_line && validCoordinate(last) && validCoordinate(data.total_lines) &&
-    data.end_line < Math.min(last, data.total_lines);
-  if (!scanGap && !capped && !short) return;
-  const saved = call.result?.content;
-  const first = saved?.[0];
-  if (first?.type !== 'text' || typeof first.text !== 'string' || !readBlockMatches(first.text, data.content)) return;
-  const noBody = data.lines_read === 0;
-  if (noBody) {
-    if (saved?.length !== 1 || first.text !== data.content || (!scanGap && !capped)) return;
-  } else if (!scanGap && !capped) {
-    const end = data.start_line + data.lines_read;
-    let line = data.start_line;
-    for (const row of sourceRows(data.content, true)) {
-      if (!row.trimStart().startsWith(`${line}: `)) break;
-      if (++line === end) break;
+type HashlinePayload = { readonly headerEnd: number; readonly hashline: boolean };
+type NumberedMetadata = HashlinePayload & {
+  readonly rawContent: string; readonly start: number; readonly count: number; readonly total?: number;
+};
+type ReadRow = { text: string; line?: number };
+function hashlinePayload(data: Record<string, unknown>, content: string): HashlinePayload | undefined {
+  if (!hasHashlineFields(data)) return { headerEnd: 0, hashline: false };
+  const path = data.requested_path;
+  if (typeof path !== 'string' || !path) return undefined;
+  const tag = data.hashline_tag;
+  if (tag === undefined) {
+    if (!Object.hasOwn(data, 'hashline_tag') && content === '' && data.hashline_tag_unavailable_reason === 'requested range is empty' && !/[\r\n]/u.test(path)) {
+      return { headerEnd: 0, hashline: true };
     }
-    if (line !== end) return;
+    return undefined;
   }
-  const reason = scanGap ? 'line or scan limit reached' : capped ? 'output size limit reached' : 'reason not reported';
-  return readLimitNotice(reason, noBody);
+  if (typeof tag !== 'string' || tag.length !== 4 || path.length + 8 > content.length ||
+      !/^[0-9a-f]{4}$/iu.test(tag) || /[\r\n]/u.test(path) || Object.hasOwn(data, 'hashline_tag_unavailable_reason')) return undefined;
+  const header = `[${path}#${tag}]`;
+  if (!content.startsWith(header)) return undefined;
+  const afterHeader = header.length;
+  const separator = content.startsWith('\r\n', afterHeader) ? 2 : content.charAt(afterHeader) === '\n' ? 1 : 0;
+  if (!separator) return undefined;
+  return { headerEnd: afterHeader + separator, hashline: true };
+}
+function numberedRow(value: string, hashline: boolean): RegExpExecArray | null {
+  return (hashline ? /^(\d+):(.*)$/su : /^ *(\d+): (.*)$/su).exec(value);
+}
+function numberedContinuation(value: string): boolean {
+  return /^ *\d+:/u.test(value);
+}
+function numberedMetadata(call: ToolCallSnapshot): NumberedMetadata | undefined {
+  const data = details(call), rawContent = data.content, start = data.start_line, end = data.end_line, count = data.lines_read;
+  const saved = call.result?.content;
+  if (!call.hasResult || call.partial || call.resultFailed || !saved || saved.some(part => part.type === 'image') ||
+      data.success !== true || typeof rawContent !== 'string') return undefined;
+  const payload = hashlinePayload(data, rawContent);
+  if (!payload || !validCoordinate(start) || start < 1 || !validCoordinate(end) || !validCoordinate(count)) return undefined;
+  const total = data.total_lines;
+  if (count === 0) {
+    const first = saved[0];
+    if (saved.length !== 1 || first?.type !== 'text' || typeof first.text !== 'string' || first.text !== rawContent ||
+        !validCoordinate(total) || total !== 0 || data.complete !== true || data.truncated !== false || data.byte_size !== 0 ||
+        start !== end || payload.headerEnd !== rawContent.length) return undefined;
+  } else if (end < start || end - start + 1 !== count ||
+      Object.hasOwn(data, 'total_lines') && (!validCoordinate(total) || end > total)) return undefined;
+  return { ...payload, rawContent, start, count, total: validCoordinate(total) ? total : undefined };
+}
+
+function emptyReadSummary(call: ToolCallSnapshot): ToolResultSummary | undefined {
+  if (details(call).lines_read !== 0) return undefined;
+  return numberedMetadata(call)?.count === 0 ? { suffix: '[empty file]' } : undefined;
+}
+function isScanGap(value: unknown): boolean {
+  return value === 'line or response scan budget' ||
+    value === 'line or response scan budget; narrow: earlier start_line, smaller range' ||
+    value === 'line or response scan budget; narrow: earlier startLine, smaller range';
+}
+function limitEnvelope(call: ToolCallSnapshot) {
+  const data = details(call), { content, start_line: start, end_line: end, lines_read: count } = data;
+  if (!call.hasResult || call.partial || call.resultFailed || data.success !== true || data.truncated !== true ||
+      typeof content !== 'string' || !validCoordinate(start) || start < 1 || !validCoordinate(end) ||
+      !validCoordinate(count) || end - start !== Math.max(0, count - 1)) return undefined;
+  return { data, content, start, end, count, hashline: hasHashlineFields(data), scanGap: isScanGap(data.scan_gap) };
+}
+
+function noBodyReadLimit(call: ToolCallSnapshot): FileLimitNotice | undefined {
+  if (details(call).lines_read !== 0) return undefined;
+  const envelope = limitEnvelope(call), saved = call.result?.content;
+  if (!envelope || saved?.length !== 1 || saved[0]?.type !== 'text' || saved[0].text !== envelope.content) return undefined;
+  if (envelope.scanGap) return readLimitNotice('line or scan limit reached', true);
+  const tail = envelope.data.read_output_tail, units = envelope.content.length;
+  if (!envelope.hashline && validCoordinate(tail) &&
+      (tail <= units || tail <= units * 3 && tail <= Buffer.byteLength(envelope.content))) return readLimitNotice('output size limit reached', true);
+}
+
+const hashlineOutputNotice = /^\.\.\. \(output truncated at [1-9]\d{0,15}KB, use start_line\/end_line to read sections; lines ([1-9]\d{0,15})-([1-9]\d{0,15}) are not addressable\)$/u;
+const inlineClip = '... (truncated)';
+
+function matchesOutputNotice(row: string, end: number, total: number): boolean {
+  if (!row.startsWith('... (output truncated at ')) return false;
+  const match = hashlineOutputNotice.exec(row);
+  if (!match) return false;
+  const first = Number(match[1]), last = Number(match[2]);
+  return first === end + 1 && Number.isSafeInteger(last) && last >= first && last <= total;
+}
+
+// Each side of the metadata boundary needs at most the known notice, footer and separators.
+// Compare only those windows before admission; full text correlation still happens under the grant.
+const noticeWindow = 512;
+function savedTextWindow(call: ToolCallSnapshot, from: number, to: number): string {
+  let position = 0, text = '', separated = false;
+  for (const part of call.result?.content ?? []) {
+    if (part.type !== 'text' || typeof part.text !== 'string') continue;
+    if (separated) { if (position >= from && position < to) text += '\n'; position++; }
+    const end = position + part.text.length;
+    if (end > from && position < to) text += part.text.slice(Math.max(0, from - position), to - position);
+    position = end;
+    if (position >= to) break;
+    separated = true;
+  }
+  return text;
+}
+
+function potentialHashlineLimit(call: ToolCallSnapshot, content: string, start: number, end: number, data: Record<string, unknown>) {
+  if (data.complete !== false || !validCoordinate(data.total_lines) || end > data.total_lines) return undefined;
+  if (start === 1 && end === 1 && data.total_lines === 1 && validCoordinate(data.byte_size) &&
+      /\.\.\. \(truncated\)(?:\r\n|\n|\r)?$/u.test(content.slice(-inlineClip.length - 2))) return 'inline';
+  if (end >= data.total_lines) return undefined;
+  const total = data.total_lines;
+  const boundedNotice = (text: string) => {
+    if (!text.includes('... (output truncated at ')) return false;
+    for (const row of sourceRows(text, true)) if (matchesOutputNotice(row, end, total)) return true;
+    return false;
+  };
+  return boundedNotice(content.slice(-noticeWindow)) ||
+    boundedNotice(savedTextWindow(call, Math.max(0, content.length - noticeWindow), content.length + noticeWindow)) ? 'notice' : undefined;
+}
+
+const nonScalarEvidence = Symbol('non-scalar saved read evidence');
+function evidenceValue(value: unknown): unknown {
+  return typeof value === 'object' && value !== null || typeof value === 'function' ? nonScalarEvidence : value;
+}
+
+export function* readWarningKey(call: ToolCallSnapshot): IterableIterator<unknown> {
+  const data = details(call);
+  yield call.partial; yield call.resultFailed;
+  for (const field of ['success', 'content', 'start_line', 'end_line', 'lines_read', 'total_lines', 'truncated', 'complete', 'byte_size',
+    'read_output_tail', 'scan_gap', 'requested_path', 'hashline_tag', 'hashline_tag_unavailable_reason']) {
+    yield Object.hasOwn(data, field); yield evidenceValue(data[field]);
+  }
+  for (const arg of ['startLine', 'start_line', 'offset', 'endLine', 'end_line', 'limit']) yield evidenceValue(call.args[arg]);
+  for (const part of call.result?.content ?? []) { yield part.type; yield part.text; }
+}
+
+export function readWarningObservation(call: ToolCallSnapshot) {
+  const envelope = limitEnvelope(call);
+  if (!envelope || envelope.count === 0) return undefined;
+  const { data, content, start, end, hashline, scanGap } = envelope;
+  const tail = data.read_output_tail, cap = !hashline && validCoordinate(tail) && tail <= content.length * 3;
+  const startArg = call.args.startLine ?? call.args.start_line ?? call.args.offset ?? 1;
+  const endArg = call.args.endLine ?? call.args.end_line, limit = call.args.limit;
+  const last = validCoordinate(endArg) && endArg > 0 ? endArg : validCoordinate(limit) && limit > 0 && validCoordinate(startArg)
+    ? startArg + limit - 1 : undefined;
+  const short = !hashline && startArg === start && validCoordinate(last) && validCoordinate(data.total_lines) && end < Math.min(last, data.total_lines);
+  const hashlineLimit = hashline && !scanGap ? potentialHashlineLimit(call, content, start, end, data) : undefined;
+  if (!scanGap && !cap && !short && !hashlineLimit) return undefined;
+
+  const parts = call.result?.content;
+  if (!parts?.length || parts[0]?.type !== 'text' || typeof parts[0].text !== 'string') return undefined;
+  let units = content.length;
+  for (const part of parts) {
+    if (part.type === 'image') return undefined;
+    if (part.type === 'text' && typeof part.text === 'string') units += part.text.length + 1;
+  }
+  // Cover the joined envelope, transient string slices and matcher workspace. Only extra part slots survive.
+  const keyBytes = (parts.length - 1) * 32;
+  const scratch = Math.min(Number.MAX_SAFE_INTEGER, 4096 + units * 8 + parts.length * 64 + keyBytes);
+  return { scratch, keyBytes, read(): FileLimitNotice | undefined {
+    const metadata = numberedMetadata(call);
+    if (!metadata) return undefined;
+    let corroborated = false;
+    const text = textParts(call).join('\n');
+    if (!visitNumberedRows(text, call, metadata, undefined, (row, line) => {
+      if (hashlineLimit === 'notice' && line === undefined && matchesOutputNotice(row, end, metadata.total!)) corroborated = true;
+      if (hashlineLimit === 'inline' && line === 1 && row.endsWith(inlineClip) &&
+          (data.byte_size as number) > Buffer.byteLength(row) + 2) corroborated = true;
+    })) return undefined;
+    if (scanGap) return readLimitNotice('line or scan limit reached', false);
+    if (corroborated || cap && tail <= Buffer.byteLength(content)) return readLimitNotice('output size limit reached', false);
+    if (short) return readLimitNotice('reason not reported', false);
+  } };
 }
 function readBlockMatches(text: string, content: string): boolean {
   return text.startsWith(content) && (text.length === content.length || /[\r\n]/u.test(content.charAt(content.length - 1)) ||
@@ -59,14 +193,14 @@ function readBlockMatches(text: string, content: string): boolean {
 }
 function withoutReadTrailer(text: string, call: ToolCallSnapshot): string {
   const data = details(call), offset = data.read_output_tail;
-  if (!validCoordinate(offset)) return text;
+  if (hasHashlineFields(data) || !validCoordinate(offset)) return text;
   const footer = validCoordinate(data.start_line) && validCoordinate(data.end_line) && validCoordinate(data.total_lines)
     ? `\n(Showing lines ${data.start_line}-${data.end_line} of ${data.total_lines}. Use startLine/endLine or offset/limit to read other sections.)` : undefined;
   const end = footer && text.endsWith(footer) ? text.length - footer.length : text.length;
   const start = Math.max(0, end - 320);
   const tail = text.slice(start, end);
   const capped = /\.\.\. \(output truncated at \d+KB, use start_line\/end_line to read sections\)\n?$/u.exec(tail);
-  const scanned = data.scan_gap === 'line or response scan budget'
+  const scanned = isScanGap(data.scan_gap)
     ? /(?:\.\.\. \(output truncated at \d+KB, use start_line\/end_line to read sections\)\n)?\nshown \d+ of at least \d+ examined lines \(line or response scan budget\) · narrow: start_line\/end_line; \d+ bytes scanned\n?$/u.exec(tail)
     : undefined;
   const trailer = scanned ?? capped;
@@ -77,26 +211,33 @@ function withoutReadTrailer(text: string, call: ToolCallSnapshot): string {
   const body = text.slice(0, index);
   return Buffer.byteLength(body) === offset ? body : text;
 }
-function aftRows(call: ToolCallSnapshot, limitation: FileLimitNotice | undefined) {
-  const text = textParts(call).join('\n'), metadata = numberedMetadata(call);
-  if (metadata && readBlockMatches(text, metadata.content)) {
-    const supplied = Array.from(sourceRows(metadata.content));
-    if (supplied.length >= metadata.count) {
-      const rows: { text: string; line?: number }[] = [];
-      let valid = true;
-      for (let index = 0; index < metadata.count; index++) {
-        const match = /^ *(\d+): (.*)$/su.exec(supplied[index]!);
-        if (!match || match[1] !== String(metadata.start + index)) { valid = false; break; }
-        rows.push({ text: match[2]!, line: metadata.start + index });
-      }
-      const saved = Array.from(sourceRows(limitation ? withoutReadTrailer(text, call) : text, true));
-      for (let index = metadata.count; valid && index < saved.length; index++) {
-        if (/^ *\d+: /u.test(saved[index]!)) { valid = false; break; }
-        rows.push({ text: saved[index]! });
-      }
-      if (valid) return rows;
+function visitNumberedRows(text: string, call: ToolCallSnapshot, metadata: NumberedMetadata, limitation?: FileLimitNotice,
+  accept?: (row: string, line?: number) => void): boolean {
+  if (!readBlockMatches(text, metadata.rawContent)) return false;
+  if (metadata.count === 0) return text === metadata.rawContent;
+  const returned = limitation && !metadata.hashline ? withoutReadTrailer(text, call) : text;
+  const body = returned.slice(metadata.headerEnd), metadataBodyLength = metadata.rawContent.length - metadata.headerEnd;
+  let index = 0, position = 0;
+  for (const row of sourceRows(body, true)) {
+    const rowEnd = position + row.length;
+    if (index < metadata.count) {
+      if (index === metadata.count - 1 && rowEnd > metadataBodyLength) return false;
+      const match = numberedRow(row, metadata.hashline);
+      if (!match || match[1] !== String(metadata.start + index)) return false;
+      accept?.(match[2]!, metadata.start + index);
+    } else {
+      if (numberedContinuation(row)) return false;
+      accept?.(row);
     }
+    index++;
+    const separator = body.charCodeAt(rowEnd);
+    position = rowEnd + (separator === 13 && body.charCodeAt(rowEnd + 1) === 10 ? 2 : separator === 13 || separator === 10 ? 1 : 0);
   }
+  return index >= metadata.count;
+}
+function aftRows(call: ToolCallSnapshot, limitation?: FileLimitNotice) {
+  const text = textParts(call).join('\n'), metadata = numberedMetadata(call), rows: ReadRow[] = [];
+  if (metadata && visitNumberedRows(text, call, metadata, limitation, (text, line) => rows.push({ text, line }))) return rows;
   const rawOffset = call.args.offset;
   const offset = typeof rawOffset === 'number' && Number.isSafeInteger(rawOffset) && rawOffset > 0 ? rawOffset : 1;
   return literalReadRows(text, offset);
@@ -104,11 +245,17 @@ function aftRows(call: ToolCallSnapshot, limitation: FileLimitNotice | undefined
 function aftSource(base: FileToolReader, call: ToolCallSnapshot, mode: 'full' | 'preview', limitation: FileLimitNotice | undefined) {
   const ordinary = base.source(mode);
   if (mode === 'preview') return ordinary;
-  const metadata = numberedMetadata(call);
-  const tail = limitation ? details(call).read_output_tail : undefined;
-  return metadata ? [...ordinary, metadata.content, metadata.start, metadata.count, validCoordinate(tail) ? tail : undefined,
-    limitation ? details(call).scan_gap === 'line or response scan budget' : undefined,
-    limitation && validCoordinate(details(call).total_lines) ? details(call).total_lines : undefined] : ordinary;
+  const data = details(call), metadata = numberedMetadata(call);
+  if (!metadata && !limitation) return ordinary;
+  const tail = limitation && !hasHashlineFields(data) && validCoordinate(data.read_output_tail) ? data.read_output_tail : undefined;
+  const footer = tail !== undefined && validCoordinate(data.start_line) && validCoordinate(data.end_line) && validCoordinate(data.total_lines)
+    ? [data.start_line, data.end_line, data.total_lines]
+    : [undefined, undefined, undefined];
+  return [...ordinary, metadata?.rawContent, metadata?.headerEnd, metadata?.start, metadata?.count, metadata?.total,
+    metadata?.hashline, data.requested_path, data.hashline_tag, data.hashline_tag_unavailable_reason,
+    metadata?.hashline ? data.complete : undefined, metadata?.hashline ? data.truncated : undefined,
+    metadata?.hashline ? data.byte_size : undefined,
+    limitation?.status, limitation?.noBody, tail, limitation ? isScanGap(data.scan_gap) : undefined, ...footer];
 }
 
 export function aftReadAdapter(): ToolAdapter {
@@ -117,11 +264,13 @@ export function aftReadAdapter(): ToolAdapter {
       const data = details(call);
       return ['success', 'start_line', 'end_line', 'lines_read'].some(key => Object.hasOwn(data, key));
     },
-    create(call) {
-      const base = aftFileReader(call, 'read'), limitation = readLimitation(call);
+    create(call, verifiedReadLimit) {
+      const base = aftFileReader(call, 'read'), limitation = noBodyReadLimit(call) ?? verifiedReadLimit;
+      const compactResultSummary = emptyReadSummary(call);
       return {
         ...base,
         ...(limitation ? { limitation } : {}),
+        ...(compactResultSummary ? { compactResultSummary } : {}),
         source: mode => aftSource(base, call, mode, limitation),
         prepareFile(mode, logicalOnly = false) {
           const path = base.path();

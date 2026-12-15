@@ -1,4 +1,4 @@
-import type { FileChangeClass, FileGeometryFacts } from '../cards/file-model.ts';
+import type { FileChangeClass, FileGeometryFacts, FileLimitNotice } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import type { EditRequestProgress, EditResultFacts, ToolCallSnapshot, ToolReader, ToolCardKind } from '../tool-adapters/contracts.ts';
 import type { DataCleanupReceipt } from '../resources/data-budget.ts';
@@ -14,6 +14,7 @@ export type ToolCallState = {
   snapshot?: ToolCallSnapshot;
   editResultFailed?: boolean;
   editEffects?: { cwd: string | undefined; facts?: EditResultFacts; receipt?: DataCleanupReceipt };
+  readEffects?: { key: readonly unknown[]; limitation?: FileLimitNotice; receipt?: DataCleanupReceipt };
   reader?: ToolReader | null;
   editRequest?: EditRequestProgress;
   editInput?: { args: ToolCallSnapshot['args']; patch: string | undefined; final: boolean };
@@ -60,16 +61,26 @@ export class ToolCallStates<Owner extends object> {
 
   peek(owner: Owner): ToolCallState | undefined { return this.records.get(owner)?.state; }
 
-  replaceEditEffects(owner: Owner, value?: ToolCallState['editEffects']): void {
-    const state = this.records.get(owner)?.state;
-    if (!state) { value?.receipt?.release(); return; }
-    const old = state.editEffects?.receipt;
+  private replaceReceipt(old: DataCleanupReceipt | undefined, receipt: DataCleanupReceipt | undefined, owner: Owner): void {
     if (old) { this.collected.unregister(old); this.receipts.delete(old); old.release(); }
-    state.editEffects = value;
-    if (value?.receipt) {
-      this.receipts.add(value.receipt);
-      this.collected.register(owner, value.receipt, value.receipt);
+    if (receipt) {
+      this.receipts.add(receipt);
+      this.collected.register(owner, receipt, receipt);
     }
+  }
+
+  replaceEditEffects(owner: Owner, value?: ToolCallState['editEffects']): void {
+    const state = this.peek(owner);
+    if (!state) { value?.receipt?.release(); return; }
+    this.replaceReceipt(state.editEffects?.receipt, value?.receipt, owner);
+    state.editEffects = value;
+  }
+
+  replaceReadEffects(owner: Owner, value?: ToolCallState['readEffects']): void {
+    const state = this.peek(owner);
+    if (!state) { value?.receipt?.release(); return; }
+    this.replaceReceipt(state.readEffects?.receipt, value?.receipt, owner);
+    state.readEffects = value;
   }
 
   beginTurn(): void {
@@ -144,6 +155,7 @@ export class ToolCallStates<Owner extends object> {
     const record = this.records.get(owner)?.membership;
     if (!record) return;
     this.replaceEditEffects(owner);
+    this.replaceReadEffects(owner);
     this.automatic = this.automatic.filter(entry => entry !== record);
     this.current = this.current.filter(entry => entry !== record);
     if (this.awaitingCompletion.get(record.toolCallId) === record) this.awaitingCompletion.delete(record.toolCallId);

@@ -23,8 +23,9 @@ For byte-capped reads, oversized first lines and complete AFT ranges marked trun
   Stock numeric-looking text stays literal. AFT controls require a fully correlated numbered
   envelope, inclusive returned coordinates, padding/digit boundaries, blank/indented/Unicode
   source (including interior and trailing U+2028/U+2029), literal inner numeric prefixes, actual
-  saved Markdown before classification, unnumbered visible notices and malformed/undercounted
-  metadata fallback.
+  saved Markdown before classification, unnumbered notices and literal fallback for malformed or
+  undercounted metadata. The AFT 0.73.3 card fixtures supply the saved `content` and `details` only;
+  synthetic conflicts separately prove that `structuredContent` cannot substitute for them.
 
   Independent boundary controls preserve raw stock text for null metadata, reject coherent
   zero-based coordinates and equal-length mismatched metadata content, and accept a source block
@@ -44,8 +45,8 @@ For byte-capped reads, oversized first lines and complete AFT ranges marked trun
   the saved offset, verbatim producer continuation notices, same-path replacement and same-object
   `invalidate()` refresh separate.
 
-  No test or implementation may reread the path. Bounded construction admission includes returned
-  read text; small inputs must be admitted while a larger otherwise-equivalent body can be refused
+  Presentation does not reopen the target path. Bounded construction admission includes returned
+  read text: small inputs must be admitted while a larger otherwise-equivalent body can be refused
   without retaining or classifying it.
 
 - The native image adapter borrows current public direct-child `Image` output only while expanded.
@@ -93,16 +94,26 @@ For byte-capped reads, oversized first lines and complete AFT ranges marked trun
   compact reads must not allocate source layouts. Keep aggregate entry/build arithmetic, summary
   reuse and release checks unchanged.
 
-- `tests/cli/native/tool-adapters/aft/syntax/aft-read-cards.cli.test.mjs` replays the exact
-  captured AFT response through a controlled public `read` producer and real Pi PTYs/native helper
-  in both terminal modes. The sealed test does not load AFT itself; the upstream envelope was
-  captured separately from the installed producer.
+- The [AFT read PTY tests](https://github.com/chpock/pi-tidy-ui/blob/main/tests/cli/native/tool-adapters/aft/syntax/aft-read-cards.cli.test.mjs)
+  use real Pi and a prepared native helper in regular and fullscreen modes.
+  A controlled public `read` producer returns captured AFT 0.63.5 and 0.73.3 results; the PTY tests do not load AFT.
+  Keep the historical Markdown heading color and native Appearance Off controls.
 
-  Require the decoded body, returned coordinates, literal inner prefixes, exact public
-  heading-content foreground (not the separately shaded Markdown marker), repeat expansion,
-  saved-session replay and stock Appearance-Off raw-text positive. Warm/width comparisons include
-  a source-specific measurement marker and a nonzero expansion control; no zero-stock-callback
-  claim applies to this foreign producer.
+  Mixed 0.73.3 history compares the exact saved arguments and results in one session, and replays them after the source files change.
+  Require the exact returned excerpts at the native SOURCE boundary, matching STYLE evidence and physical colors, original indentation and tabs, and the final numbered blank row.
+  The fullscreen individual click leaves Default collapsed and isolates a positive Hashline measurement delta.
+  Ctrl+O can expand both cards; report its mixed measurement counters in aggregate, separately from the path-specific SOURCE evidence.
+  Warm and width-only captures must add no SOURCE, STYLE or repeat source measurement.
+
+  For both formats, an empty file stays an unframed muted `[empty file]` summary while a file containing one blank line expands to one numbered blank row.
+  Check both in live and restored history.
+  Replay adds no model or tool traffic or fixture-owned source-file read; UI actions leave the saved session bytes unchanged.
+  Do not claim zero foreign-renderer callback work or a system-wide filesystem trace from these checks.
+
+- The [AFT read producer-contract check](https://github.com/chpock/pi-tidy-ui/blob/main/tests/integration/aft-read/README.md)
+  uses the actual AFT 0.73.3 adapter and executable with Pi 1.10.0 argument preparation and schema validation.
+  It compares the complete producer results and source bytes without loading pi-tidy-ui.
+  Neither this comparison nor the PTY tests substitute for the other.
 
 - `tests/cli/native/tool-adapters/pi/syntax/read-cards.cli.test.mjs` exercises actual read-only
   traffic in regular/fullscreen Pi with the real native helper, saved results/session bytes,

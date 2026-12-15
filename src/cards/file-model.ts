@@ -23,10 +23,12 @@ export interface FileServiceMetadata {
   note(view: Pick<FileView, 'label' | 'mode'>): string | undefined;
 }
 
-export interface EditResultSummary {
+export interface ToolResultSummary {
   readonly label?: string;
   readonly suffix: string;
 }
+
+export type EditResultSummary = ToolResultSummary;
 
 export interface FileLineCounts {
   readonly additions: number;

@@ -7,7 +7,7 @@ import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import type { LayoutKind, RenderCache } from './cache/render-cache.ts';
 import type { ToolPresentationLayout, ToolPresentationSessions } from './tool-sessions.ts';
 import { wrapText } from '../rendering/text/text-wrap.ts';
-import type { EditResultSummary, FileCardInput, FileLimitNotice, FileLineCounts } from '../cards/file-model.ts';
+import type { ToolResultSummary, FileCardInput, FileLimitNotice, FileLineCounts } from '../cards/file-model.ts';
 import type { ToolProducerPresenter } from './tool-producers.ts';
 import { describeFileLineCounts } from '../cards/file-display.ts';
 
@@ -92,11 +92,11 @@ export class ToolSummaryPresenter<Owner extends object> {
   }
 
   layout(owner: Owner, width: number, theme: CardTheme, padding: number, cwd: string | undefined, mode?: FilePreviewMode,
-    result?: EditResultSummary): SummaryPresentationLayout {
+    result?: ToolResultSummary): SummaryPresentationLayout {
     const call = this.producer.capture(owner);
     const request = result?.label === undefined ? this.producer.requestLabel(owner, cwd) : undefined;
     const signature = ['summary', width, padding, theme, theme.fg, result?.label ?? request ?? call.args,
-      call.result, call.expanded, call.partial, cwd, mode, result?.suffix];
+      call.result, call.expanded, call.partial, cwd, mode, result?.suffix, this.producer.readWarning(owner)];
     const reusable = this.sessions.reusableLayout(owner, signature);
     if (reusable && isSummaryPresentationLayout(reusable)) return reusable;
     this.sessions.dropLayout(owner);
@@ -111,7 +111,7 @@ export class ToolSummaryPresenter<Owner extends object> {
   }
 
   private buildRows(owner: Owner, width: number, theme: CardTheme, padding: number, title: string | undefined, cwd: string | undefined,
-    call: ReturnType<ToolProducerPresenter<Owner>['capture']>, request?: string, mode?: FilePreviewMode, result?: EditResultSummary): SummaryPresentationLayout {
+    call: ReturnType<ToolProducerPresenter<Owner>['capture']>, request?: string, mode?: FilePreviewMode, result?: ToolResultSummary): SummaryPresentationLayout {
     if (width < 1) return { rows: [], prefixLength: 0, prefixLeft: 0, prefixSpace: false };
     const available = width - padding, indent = padding + 2;
     const failed = !call.partial && call.resultFailed;

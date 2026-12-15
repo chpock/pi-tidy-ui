@@ -134,7 +134,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
   }
 
   function summaryLayout(node: Owner, width: number) {
-    return ports.summary.layout(node, width, ports.theme(), ports.padding(), host.cwd(node), fileMode(node), policy.editSummary(node));
+    return ports.summary.layout(node, width, ports.theme(), ports.padding(), host.cwd(node), fileMode(node), policy.resultSummary(node));
   }
   function fileRevealPending(node: Owner): boolean {
     const state = sessions.syntax(node);
@@ -345,7 +345,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     const state = sessions.layout(node), call = producer.capture(node);
     if (!state || state.gap === undefined || width < 1 || state.signature[1] !== width || host.hidden(node)
       || state.signature[6] !== call.result || state.signature[7] !== call.expanded || state.signature[8] !== call.partial) return;
-    const summary = state.signature[0] === 'summary', result = summary ? policy.editSummary(node) : undefined;
+    const summary = state.signature[0] === 'summary', result = summary ? policy.resultSummary(node) : undefined;
     const argsIdentity = summary ? result?.label ?? producer.requestLabel(node, host.cwd(node)) ?? call.args : call.args;
     if (summary && state.signature[11] !== result?.suffix) return;
     if (state.signature[5] !== argsIdentity) return;
@@ -508,7 +508,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       if (event.y < offset) return undefined;
       return originalMouse.call(node, offset ? { ...event, y: event.y - offset, height: event.height - offset } : event);
     }
-    if (policy.editSummary(node)) return undefined;
+    if (policy.resultSummary(node)) return undefined;
     const offset = gap(node, event.width), summary = summaryLayout(node, event.width).rows;
     const localY = event.y - offset;
     if (event.type !== 'click' || event.button !== 'left' || !producer.capture(node).hasResult || producer.capture(node).partial ||

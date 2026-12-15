@@ -119,6 +119,21 @@ test('AFT read validates the complete numbered block and range before stripping 
     'matching metadata text alone cannot authorize a wrong numbered row');
 });
 
+test('incomplete numbered metadata falls back literally at the request offset in both modes', () => {
+  for (const mode of ['default', 'hashline'] as const) {
+    const path = 'sample.md', tag = '4832', header = mode === 'hashline' ? `[${path}#${tag}]\n` : '';
+    const body = '17: first\n18: second\n19: third', saved = header + body;
+    const metadataContent = header + body.slice(0, body.indexOf('\n'));
+    const details = { success: true, content: metadataContent, text: saved, start_line: 17, end_line: 19,
+      lines_read: 3, total_lines: 100, complete: true, truncated: false, byte_size: Buffer.byteLength(body),
+      ...(mode === 'hashline' ? { requested_path: path, hashline_tag: tag } : {}) };
+    const node = read(saved, { offset: 17 }, details), card = prepareFileToolCall(node)!;
+    assert.equal(card.sources[0]!.text, saved, `${mode}: metadata ending mid-block keeps saved numbered rows literal`);
+    assert.deepEqual(card.view.lines.filter(row => row.kind !== 'gap').map(row => row.next),
+      mode === 'hashline' ? [17, 18, 19, 20] : [17, 18, 19], `${mode}: literal fallback honors the request offset`);
+  }
+});
+
 test('AFT read decodes valid Unicode line and paragraph separators without losing source text', () => {
   for (const separator of ['\u2028', '\u2029']) {
     for (const source of [`## A${separator}B`, `## A${separator}`, `## A${separator}${separator}`]) {
@@ -144,4 +159,38 @@ test('AFT read supplies shebang provenance from saved coordinates and leaves unp
   assert.equal(prepareFileToolCall(later)!.sources[0]!.languageHint, undefined, 'a later returned excerpt is not the original first line');
   assert.deepEqual(prepareFileToolCall(aftRead([])), prepareFileToolCall(read('')),
     'without numbered rows there is no evidence of producer decoration to strip');
+});
+
+function hashlineRead(line = '1: source', byteSize = 0, truncated = false) {
+  const path = 'sample.md', tag = '4832', content = `[${path}#${tag}]\n${line}`;
+  return { toolName: 'read', args: { path }, isPartial: false,
+    result: { content: [{ type: 'text', text: content }], details: { success: true, content,
+      start_line: 1, end_line: 1, lines_read: 1, total_lines: 1, requested_path: path, hashline_tag: tag,
+      complete: !truncated, truncated, byte_size: byteSize } } };
+}
+
+test('AFT Hashline source identity follows verified metadata and pending byte evidence', () => {
+  const identity = fileToolReaderFixture(hashlineRead()).source('full');
+  const pathChanged = hashlineRead();
+  pathChanged.result.details.requested_path = 'other.md';
+  assert.notDeepEqual(fileToolReaderFixture(pathChanged).source('full'), identity,
+    'a mismatched returned path must stop retaining the verified Hashline decoding');
+  const tagChanged = hashlineRead();
+  tagChanged.result.details.hashline_tag = 'f00d';
+  assert.notDeepEqual(fileToolReaderFixture(tagChanged).source('full'), identity,
+    'a mismatched tag must stop retaining the verified Hashline decoding');
+  const contentChanged = hashlineRead();
+  contentChanged.result.details.content = '[sample.md#4832]\n1: replacement';
+  assert.notDeepEqual(fileToolReaderFixture(contentChanged).source('full'), identity,
+    'metadata-only content changes must invalidate the saved-source interpretation');
+  const line = '1: returned... (truncated)', byteSize = Buffer.byteLength(line.slice(2)) + 2;
+  const limitedInput = hashlineRead(line, byteSize, true);
+  const unconfirmed = fileToolReaderFixture(limitedInput);
+  assert.equal(unconfirmed.limitation, undefined);
+  const unconfirmedIdentity = unconfirmed.source('full');
+  limitedInput.result.details.byte_size = byteSize + 1;
+  const confirmed = fileToolReaderFixture(limitedInput);
+  assert.equal(confirmed.limitation, undefined, 'positive output-size candidates await funded row verification');
+  assert.notDeepEqual(confirmed.source('full'), unconfirmedIdentity,
+    'byte evidence remains part of source identity while receipt verification is pending');
 });

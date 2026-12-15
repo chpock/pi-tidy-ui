@@ -38,7 +38,7 @@ export function summaryConsumer(tool: Tool, Summary = ToolSummaryPresenter) {
   const spinner = new PresentationSpinner({ ...facts, quiescing: () => false,
     executing: (owner: object) => view.executing(owner), requestRender: noop, fields: toolFields });
   const preparation = createToolPreparationPresenter({ fields: toolFields, producer, calls, sessions, policy, routing,
-    cards: () => undefined, ensureCards: unexpected, fundEdit: unexpected,
+    cards: () => undefined, ensureCards: unexpected, fundSavedResult: unexpected,
     facts: { ...facts, workActive: facts.active, quiescing: () => false, cwd: () => '/project', live: () => false },
     palette: { needsInput: () => false, input: unexpected, mode: () => 'truecolor', generation: unexpected },
     invalidate: unexpected, forget: (owner, cause) => view.forget(owner, cause),

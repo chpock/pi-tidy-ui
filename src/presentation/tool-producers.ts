@@ -1,4 +1,5 @@
-import { captureToolCall, createToolReader, editRequestPatch, editResultObservation, effectiveEditCall, isToolArgs, observeEditRequest, toolCards } from '../tool-adapters/registry.ts';
+import { captureToolCall, createToolReader, editRequestPatch, editResultObservation, effectiveEditCall, isToolArgs, observeEditRequest,
+  readResultObservation, readWarningKey, toolCards } from '../tool-adapters/registry.ts';
 import type { ToolCallObservation } from '../tool-adapters/registry.ts';
 import type { FileChangeClass, FileGeometryFacts } from '../cards/file-model.ts';
 import type { EditResultFacts, FileToolReader, HashlineWork, ToolCallSnapshot, ToolReader } from '../tool-adapters/contracts.ts';
@@ -17,6 +18,12 @@ interface EditArgumentsPort {
 
 function sameKey(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a === b || a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function sameReadEvidence(call: ToolCallSnapshot, key: readonly unknown[]): boolean {
+  let i = 0;
+  for (const value of readWarningKey(call)) if (i === key.length || !Object.is(key[i++], value)) return false;
+  return i === key.length;
 }
 
 export class ToolProducerPresenter<Owner extends object> {
@@ -100,6 +107,8 @@ export class ToolProducerPresenter<Owner extends object> {
       // File readers interpret saved data and finality, not the UI's expansion flag.
       if (changedInput || input.kind === 'bash') state.reader = undefined;
       if (changedInput && state.editEffects) this.calls.replaceEditEffects(owner);
+      if (changedInput && state.readEffects && (!input.valid || !sameReadEvidence(next, state.readEffects.key)))
+        this.calls.replaceReadEffects(owner);
       if (inputsMayHaveChanged || prior?.result !== next.result) state.hasImage = undefined;
       if (changedInput && (state.fileChange || state.fileGeometry)) {
         const reader = this.reader(owner);
@@ -139,6 +148,26 @@ export class ToolProducerPresenter<Owner extends object> {
       state.reader = undefined;
       return !!facts || !!prior?.facts;
     } finally { scratch?.close(); }
+  }
+
+  readWarning(owner: Owner): string | undefined { return this.calls.peek(owner)?.readEffects?.limitation?.summaryStatus; }
+
+  observeReadResult(owner: Owner, fund: DataGrantFactory, current: () => boolean): boolean {
+    const call = this.capture(owner), state = this.state(owner);
+    if (state.readEffects) return false;
+    const prepare = readResultObservation(call);
+    const stillCurrent = () => current() && this.calls.peek(owner) === state && state.snapshot === call && !state.readEffects;
+    if (!prepare || !stillCurrent()) return false;
+    const scratch = fund(prepare.scratch);
+    if (!scratch) return false;
+    try {
+      if (!stillCurrent()) return false;
+      const key = [...readWarningKey(call)], limitation = prepare.read();
+      if (!stillCurrent() || !sameReadEvidence(call, key)) return false;
+      this.calls.replaceReadEffects(owner, { key, limitation, receipt: prepare.keyBytes ? scratch.consume(prepare.keyBytes) : undefined });
+      if (limitation) state.reader = undefined;
+      return limitation !== undefined;
+    } finally { scratch.close(); }
   }
 
   observeRequest(owner: Owner, cwd: string | undefined): void {
@@ -204,7 +233,7 @@ export class ToolProducerPresenter<Owner extends object> {
 
   reader(owner: Owner): ToolReader | undefined {
     const call = this.capture(owner), state = this.state(owner);
-    if (state.reader === undefined) state.reader = createToolReader(call, state.editEffects?.facts) ?? null;
+    if (state.reader === undefined) state.reader = createToolReader(call, state.editEffects?.facts, state.readEffects?.limitation) ?? null;
     return state.reader ?? undefined;
   }
 }

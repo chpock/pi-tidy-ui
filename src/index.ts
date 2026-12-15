@@ -327,7 +327,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
   const toolPreparation = createToolPreparationPresenter({
     fields: toolFields, producer: toolProducer, calls: toolCalls, sessions: toolSessions, policy: toolPresentationPolicy, routing: toolRoutingPresenter,
     cards: () => syntax, ensureCards,
-    fundEdit: bytes => { ensureCards(); return cardClient!.cardSource.geometryFunding()?.grant(bytes); },
+    fundSavedResult: bytes => { ensureCards(); return cardClient!.cardSource.geometryFunding()?.grant(bytes); },
     facts: { active, workActive: () => cardClient?.cardSource.active ?? true, quiescing: () => quiescing, attached, hidden: nativeTool.hidden,
       cwd: nativeTool.cwd,
       live: call => options.syntax?.isLiveCall?.(call) ?? true },

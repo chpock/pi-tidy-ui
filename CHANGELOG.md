@@ -14,6 +14,10 @@ been reconstructed.
   The card distinguishes edits, moves and deletions.
   If execution stops, it shows completed operations and where it stopped when known.
   Hashline rendering supports the AFT 0.73.3 result format. Pi 1.0.1 remains supported.
+- Show syntax-highlighted file contents in expanded `read` cards for AFT 0.73.3
+  Hashline results without treating the header or line numbers as code.
+  Default and Hashline results can appear together in live and restored sessions.
+  In both modes, empty files show `[empty file]` without an expansion hint.
 
 ### Fixed
 

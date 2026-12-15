@@ -94,7 +94,12 @@ Offline tests exercise the normalized payloads; the independent [AFT contract ru
 
 A session can retain results from an earlier tool registration, so the active registry is not proof of who produced an old result. Recognize saved formats from the individual call; do not infer historical ownership from the currently installed extension. Recognition is deliberately separate from full validation: choosing a candidate must not split or decode the complete body. Synthetic registry names in tests exercise shared card routing, summaries, spacing and expansion, including the actual Pi tool component and retained foreign callbacks; they do not add production tool names or demonstrate loading a third-party extension.
 
-AFT numbered read is one example of format compatibility under the existing `read` name. Its reader validates the saved range, text and every outer number before removing decoration. An unproven envelope remains literal, including numeric-looking source text. No matching file is reopened. The exact rules are in [read cards](read-card-spec.md#saved-text-numbering-and-colors). Unsupported shapes keep their existing literal or native fallback; a registry entry is not permission to interpret arbitrary data as source.
+AFT numbered reads can use the default or Hashline saved format.
+For a nonempty numbered block, the adapter validates the returned metadata and every outer number before removing producer decoration.
+Hashline requires a header matching the returned path and four-hex tag; the [empty-file contract](read-card-spec.md#confirmed-empty-files) also recognizes the exact tagless empty-range response.
+Neither `structuredContent` nor the live file supplies card data.
+Unsupported shapes remain literal or follow existing native policy.
+See [read cards](read-card-spec.md#saved-text-numbering-and-colors) for saved-format rules and [read-card tests](testing/read-cards.md#native-callbacks-aft-and-stock-cli-traffic) for producer and UI checks.
 
 ## Observe cheaply, prepare under funding
 
@@ -123,7 +128,16 @@ The host supplies the same observation for the service key and the prepared diag
 
 Readers expose source identity separately from service notes. A producer's `note(view)` supplies service text independently of prepared source rows; when a service-only update leaves `sourceRevision` unchanged, `CardSources` can refresh the note while reusing the prepared file view. This is conditional, not a universal no-rebuild promise: current AFT file source keys still include `truncated` and `noOp`, so changing either can advance the source revision and trigger source preparation. If a replacement reader carries unchanged semantic-source and service revisions, `CardSources` adopts that reader at the same revision, releasing superseded argument/result references while retaining prepared rows.
 
-The full reader estimates construction from borrowed strings before materializing the display. A successful preview borrows original text and funds its bounded row descriptors independently of the saved input length. It funds normalized text and glyphs as it prepares the requested width. Covered width changes reuse those measurements; additional demand funds only newly needed text and glyphs. Compact Read still prepares no result body.
+The full reader estimates construction from borrowed strings before materializing the display.
+A successful preview borrows original text and funds its bounded row descriptors independently of the saved input length.
+It funds normalized text and glyphs as it prepares the requested width.
+Covered width changes reuse those measurements; additional demand funds only newly needed text and glyphs.
+
+Compact Read still prepares no result body.
+For an AFT warning candidate that needs numbered-row verification, the adapter supplies the evidence and a temporary-space estimate.
+Shared preparation requests the grant and adopts the outcome only for the current saved call.
+This does not put body decoding in the summary formatter or create another preparation queue.
+See [read output limitations](read-card-spec.md#read-output-limitations) for what qualifies as evidence in each format.
 
 Pending details use the existing **total** limit of 8192 UTF-16 units and ten rows across the entire call, with bounded part/edit visits. Giving every part its own allowance would make a many-part result unbounded before funding. Completed file errors are different: expose all saved error parts through borrowed source iteration, then fund joining and cleaning. Do not apply the pending cap to a completed error or include a failed write/edit proposal. See [expanded file errors](read-card-spec.md#expanded-file-errors).
 

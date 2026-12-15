@@ -8,13 +8,28 @@ The static production registry selects the owned compact/full presentation for t
 - A fullscreen primary click on a completed summary opens that component. Clicking its expanded text panel collapses it. Active selection, separator rows, exterior margins and opaque image rows are not toggle targets. Pending/partial summaries do not expand on click.
 - Ctrl+O uses Pi's global expansion state to select our full read view in both regular and fullscreen terminal modes. Click and Ctrl+O share the same component expansion flag: clearing global expansion also collapses a read opened by click, without a separate remembered read choice. Regular Pi does not dispatch mouse events to cards.
 - Read never enters the latest-ten automatic-full window for write/edit. It has no automatic source preview: compact has no source body; deliberate expansion requests the saved full result. The first text card can keep the compact summary for up to 150 ms while highlighting is pending; collapse and images do not wait. See [ready file reveal](syntax/prepared-cards.md#revealing-a-ready-file-card).
+- A [confirmed empty AFT file](#confirmed-empty-files) keeps its unframed compact summary even when Pi sets the expansion flag.
 - Appearance Off and `--tidy-ui-card read` select Pi's presentation. When both policy flags name read, `--tidy-ui-compact read` retains compact-policy precedence. Intentional native hiding is preserved. Print, JSON, RPC and HTML export do not acquire this terminal card.
 
 ## Read output limitations
 
-A successful text read that returns the requested lines or reaches EOF has no added status. This includes a complete requested AFT range with `details.truncated === true`: that flag also describes the boundary of an intentional read window. A confirmed tool limit, or verified metadata proving that the result falls short of the request before EOF, adds only `[read output truncated]` in `warning` to the compact summary, without a separate explanation. The full card keeps the returned lines and shows one warning with the short reason, such as `[read output truncated: line or scan limit reached]`. The warning can wrap, states when the reason was not reported, and does not ask the operator to run another read. Pending, failed, ordinary and image results keep their existing behavior.
+A successful read that returns the requested text, including an ordinary range that ends at EOF, has no added status.
+This includes a complete requested AFT range with `details.truncated === true`: that flag also describes the boundary of an intentional read window.
+A confirmed tool limit, or verified metadata proving that the result falls short of the request before EOF, adds only `[read output truncated]` in `warning` to the compact summary, without a separate explanation.
+The full card keeps the returned lines and shows one warning with the short reason, such as `[read output truncated: line or scan limit reached]`.
+The warning can wrap, states when the reason was not reported, and does not ask the operator to run another read.
+Pending, failed, ordinary and image results keep their existing behavior.
 
-Stock Pi uses structured `details.truncation`. The layout removes only a matching stock service trailer from the displayed source when its saved prefix and line bounds corroborate it. An oversized first line can result in a successful reply with no file text. When the result confirms no returned source, show a single neutral service panel with the same warning as the full card, no line numbers, syntax work or expansion target. AFT requires evidence beyond the flat flag, such as a reported output or scan limit or a validated short range. Expansion, replay and resize never reread the file or change its saved data.
+Stock Pi uses structured `details.truncation`.
+The layout removes only a matching stock service trailer when its saved prefix and line bounds corroborate it.
+An oversized first line can yield no file text; show a neutral service panel only when the result confirms no returned source, without gutters, syntax work or an expansion target.
+For AFT, `truncated` alone is not evidence because it can describe an intentional read window.
+For a result with returned lines, the adapter verifies the numbered block against the saved text before adding any warning.
+The default reader requires a recognized scan gap, a matching output-size limit, or numeric bounds that prove the returned range stops short of the request before EOF.
+Only the default format can use a verified `read_output_tail` byte offset to remove a matching service trailer.
+Hashline output-size warnings require `truncated === true`, `complete === false`, and one of two corroborated cases: the exact saved notice `... (output truncated at <n>KB, use start_line/end_line to read sections; lines <first>-<last> are not addressable)` whose named unavailable interval begins at `end_line + 1` and ends no later than `total_lines`, or the one-line case described below.
+For the one-line case, `start_line`, `end_line`, `lines_read` and `total_lines` are all 1, the sole returned row retains `... (truncated)`, and `byte_size` exceeds the UTF-8 byte length of the returned source after `1:` by more than the two-byte line-ending allowance. This uses byte evidence, not UTF-16 length or a guessed ratio; Hashline-only evidence does not alter default or stock policy.
+A scan-gap warning keeps precedence. Preserve saved notices and the page footer verbatim as neutral unnumbered rows, and keep the inline suffix inside its source row. When the reason is not reported, say so rather than guessing. Expansion, replay and resize never reread the file or change saved data.
 
 ## Saved text, numbering and colors
 
@@ -24,7 +39,7 @@ The path label follows the same [path-display rule](tool-summary-spec.md#filesys
 Control-character and whitespace cleanup are shared.
 Headings use [shared fragment wrapping](rendering.md#shared-fragment-wrapping), so an oversized path starts beside `Read` instead of being moved to a row it cannot fit.
 This affects the title only; source rows retain file wrapping.
-The card uses the saved result's text parts in order, separated by LF, not `args.content`, a diff, or a fresh file read.
+The card uses the saved result's text parts in order, separated by LF, not `args.content`, `structuredContent`, a diff, or a fresh file read.
 Line-ending/control cleanup, four-column file tabs, grapheme-safe reflow, gutters and neutral surfaces are shared with other file cards.
 Highlighting starts from this returned excerpt alone; omitted preceding file context is not recovered from disk or reconstructed.
 A final LF, CRLF or CR ends the last row and does not create another displayed row.
@@ -33,13 +48,36 @@ The saved text and highlighting input are unchanged.
 
 Stock read and unrecognized producer results remain literal unless the recognized result metadata qualifies a stock truncation trailer. Their gutter starts at a positive safe-integer numeric `args.offset`, or 1 when that field is absent or invalid, and advances through saved text rows. Unmatched notices remain part of the returned text, including their ordinary numbered display rows. Numeric-looking source text is never stripped by itself.
 
-The AFT adapter owns the separate saved-data boundary for AFT-compatible numbered results: `details.success === true`, string `details.content`, and positive safe-integer `start_line`, `end_line`, `lines_read` must describe one contiguous inclusive range. That content must match the start of the saved text at a line boundary. After the ordinary line-ending normalization, every declared source row must contain its exact expected decimal number preceded only by spaces and followed by `: `. Padding width is not inferred from file size or the requested range. Only after validating the entire block does preparation remove that outer prefix; source indentation, blank rows and literal inner prefixes such as `1: text` remain intact. Returned metadata supplies gutter coordinates even when `startLine`, `offset` or `limit` arguments differ. The saved result and its arguments are never rewritten.
+The AFT adapter accepts default and Hashline numbered responses from saved result metadata, not the current edit mode.
+Both formats require `details.success === true`, `details.content` matching the start of saved text at a line boundary, and safe-integer `start_line`, `end_line` and `lines_read`.
+All numbered rows must fall within that matching metadata block.
+A positive `lines_read` must describe one contiguous inclusive range with positive coordinates.
+If `total_lines` is supplied, it must be a safe integer no smaller than the last returned line.
+Default rows strip only their validated outer `N: ` prefixes, with the existing allowance for left padding. Hashline requires a nonempty `requested_path`, a four-hex `hashline_tag` and the exact first-line header `[<requested_path>#<hashline_tag>]` followed by LF or CRLF in `details.content`. Validate that literal returned path in the header; do not infer it from call arguments or split it on punctuation. The header is metadata, never a row, source text, notice or path replacement.
+Only after validating every consecutive Hashline `N:` prefix does preparation remove that prefix. Preserve everything after the colon, including source indentation, tabs, blanks, Unicode and literal inner prefixes such as `1: text`. Returned metadata supplies gutter coordinates even when request arguments differ. The saved result and its arguments are never rewritten.
 
-Unnumbered rows after the verified AFT source block remain visible, unnumbered, neutral text and do not enter syntax classification. This preserves producer notices without inventing file coordinates for them. A terminal newline after the numbered block or a notice does not add an empty display row. Any numbered continuation beyond `lines_read`, mismatching saved content/range or malformed row rejects the whole decode and falls back to the literal result, not partial stripping. Empty, directory and other results without a verified numbered envelope also remain literal. This recognizes a result format, not a producer package or renderer identity; it neither recovers missing source nor rereads the path.
+Unnumbered rows after a verified AFT source block remain visible, unnumbered, neutral text and do not enter syntax classification.
+A terminal newline after the numbered block or a notice does not add an empty display row.
+Any numbered continuation beyond `lines_read`, mismatching saved content/range or malformed row rejects the whole decode and falls back to the literal result, not partial stripping.
+This recognizes a result format, not a producer package or renderer identity; it neither recovers missing source nor rereads the path.
 
 A recognized shebang can supply a language hint only when the returned source begins at file line 1. A shebang-looking first returned row at a later offset is not first-line provenance. See [shebang hints](syntax/shebang-hints.md).
 
 Successful text uses the same semantic classifier, Follow Pi adapter, bundled palettes and common painter as write/edit. Read does not invoke the diff parser or apply added/removed backgrounds. Unsupported languages stay readable in the selected palette's neutral code role. Native highlighting Off does not select the stock read card. A permitted public Pi classifier fallback is distinct from invoking Pi's stock read renderer; its execution authority remains with the [source controller](syntax/work.md#rendering-and-fallback).
+
+### Confirmed empty files
+
+A completed successful AFT read in either mode confirms an empty file only with one saved text part exactly matching `details.content`, `complete === true`, `truncated === false`, and `byte_size = lines_read = total_lines = 0`.
+Its start and end must be equal positive safe integers.
+Default returns an empty string; a full Hashline read can return just the terminated header.
+A ranged Hashline read can instead return empty text with a nonempty returned path, no tag and `hashline_tag_unavailable_reason: "requested range is empty"`.
+
+The compact summary adds a muted `[empty file]` suffix.
+It has no frame, source row or body to prepare or expand by click or Ctrl+O, including after replay.
+A numbered blank row is real source, and a zero-row limit is a separate service result.
+Malformed or conflicting saved data remains literal, not an empty-file confirmation.
+
+### Pending and failed reads
 
 Pending/partial reads remain compact by default. Explicit expansion shows the owned waiting/received-data detail path under the existing pending-detail bounds. A completed failed read exposes its available saved error text after ordinary funding, including errors with no usable path; errors are not classified as successful file source. Neither path silently restores the stock read card.
 
@@ -53,9 +91,23 @@ The expanded panel shares frame-aware neighbor spacing and selection-safe hit te
 
 ## Preparation, retention and refusal
 
-Collapsed reads do not join, normalize, split, measure or classify their saved text bodies. They prepare only the bounded argument summary. Expansion and semantic updates prepare the successful full text through `CardSources`, outside terminal rendering. The construction grant accounts for returned text and row descriptors before the joined source, measurements and paint are constructed; read does not get a separate unbounded budget.
+Collapsed reads have no source preview: they do not construct, normalize, measure or classify a result body for display.
+AFT warning observation may check saved metadata and a bounded notice window before requesting temporary space from the existing preparation budget.
+If a candidate with returned lines needs proof, only an eligible cold preparation step may use that space to correlate the saved text and verify the numbered block.
+It retains the result of the check, including a negative outcome, and the evidence needed to invalidate it, not the joined text or decoded rows.
+If the grant is refused, withhold the unconfirmed warning and retry at a later eligible preparation step, not during rendering.
+Unchanged evidence, warm frames and width changes do not repeat a completed check.
 
-Result replacement and ordinary host invalidation refresh the current saved-text identity, including mutation inside a reused result object. AFT source identity also includes the metadata content/range that authorizes decoding, so metadata-only changes cannot retain old numbering or a stale decoded source. Splitting and validating the numbered block still occur only after the construction grant; compact rendering does not perform that scan. Obsolete preparation or late native work cannot publish an earlier body. Warm frames reuse ready text/paint; width changes reflow stored measurements without another SOURCE/STYLE request or classification. Palette changes reuse the same source and geometry under the shared publication rules.
+Expansion and semantic updates prepare the successful full text through `CardSources`, outside terminal rendering.
+The construction grant accounts for returned text and row descriptors before joining the body, verifying or decoding its numbered rows, and preparing measurements and paint.
+Read does not get a separate unbounded budget.
+
+Result replacement and ordinary host invalidation refresh the current saved-text identity, including mutation inside a reused result object.
+AFT source identity includes the metadata that authorizes decoding or a warning, including the tag, returned path, byte size and limit evidence.
+Metadata-only changes cannot retain stale numbering or decoded source.
+Obsolete preparation or late native work cannot publish an earlier body.
+Warm frames reuse ready text and paint; width changes reflow stored measurements without another SOURCE or STYLE request or classification.
+Palette changes reuse the same source and geometry under the shared publication rules.
 
 Collapse releases the full owned display, measurements, paint and syntax demand while the Pi component and its original result remain alive. Re-expansion prepares the then-current saved data, including fresh card paint when native parsing/styles are still retained. A paused last-good-paint guard must not report success without paint after that discard. This is release of derived presentation, not deletion of conversation content or a whole-Pi heap bound. Removal, renderer transfer, native opt-out and reload follow [host ownership](host-integration.md) and [prepared-card lifetimes](syntax/prepared-cards.md).
 

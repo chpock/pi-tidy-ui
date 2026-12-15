@@ -1,0 +1,15 @@
+{
+  "baseline": {
+    "aft": "0.73.3",
+    "pi": "1.10.0"
+  },
+  "identity": {
+    "engine": "d914425067ff03858816a852234d2d45ad858ce7e0a8fab32ddba4d30892949f",
+    "adapter": "be8ec25bc68cac22af92faf00fdcf38f1a8ac94f1aa065aa68ea6204387fec68"
+  },
+  "caseCount": 46,
+  "byMode": {
+    "default": 23,
+    "hashline": 23
+  }
+}

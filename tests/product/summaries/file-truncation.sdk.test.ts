@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { cardInputTheme, installTidyUi, mouse, plain, Root, Tool } from '../../fixtures/contracts/sdk-contract-support.ts';
+import { loadCatalogue } from '../../fixtures/tool-adapters/aft/read/catalogue.ts';
+import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
+const readCatalogue = loadCatalogue();
+function capturedRead(id: string) {
+  const row = readCatalogue.contracts.get(id) ?? readCatalogue.synthetic.get(id);
+  assert.ok(row?.result, `missing captured read result ${id}`);
+  return row.result;
+}
+function capturedOutput(id: string) {
+  const saved = capturedRead(id);
+  const text = saved.content.filter(part => part.type === 'text').map(part => part.text ?? '').join('\n');
+  return result(text, saved.details);
+}
 
 const readStatus = '[read output truncated]';
 const readLineLimit = '[read output truncated: line limit reached]';
@@ -17,6 +30,93 @@ function fixture(kind: string, args: Record<string, unknown>) {
   root.addChild(tool);
   const controller = installTidyUi(root, () => cardInputTheme);
   return { tool, close: () => controller.restore(), rows: (width = 120) => tool.render(width).map(plain).join('\n') };
+}
+
+type WorkPhase = 'receipt' | 'render' | 'expand' | 'expandRender' | 'warm' | 'resize' | 'unchanged' | 'unchangedRender' |
+  'recovery' | 'recoveryRender' | 'control';
+type Refusal = 'none' | 'no-funding' | 'grant-denied';
+type Work = { distinctRows: number; rowChecks: number; checksWithoutScratch: number; fundingCalls: number;
+  fundingRefusals: number; grantCalls: number; acceptedGrants: number; acceptedBytes: number; deniedGrants: number };
+const zeroWork = (): Work => ({ distinctRows: 0, rowChecks: 0, checksWithoutScratch: 0, fundingCalls: 0,
+  fundingRefusals: 0, grantCalls: 0, acceptedGrants: 0, acceptedBytes: 0, deniedGrants: 0 });
+function observeAftWork(ids: readonly string[]) {
+  const numberedRows = new Set<string>();
+  for (const id of ids) {
+    const saved = capturedRead(id);
+    for (const part of saved.content) if (part.type === 'text' && typeof part.text === 'string') {
+      for (const row of part.text.split(/\r\n|\r|\n/u)) if (/^ *\d+:/u.test(row)) numberedRows.add(row);
+    }
+  }
+  const phases: WorkPhase[] = ['receipt', 'render', 'expand', 'expandRender', 'warm', 'resize', 'unchanged', 'unchangedRender',
+    'recovery', 'recoveryRender', 'control'];
+  const counters = Object.fromEntries(phases.map(name => [name, zeroWork()])) as Record<WorkPhase, Work>;
+  const visited = Object.fromEntries(phases.map(name => [name, new Set<string>()])) as Record<WorkPhase, Set<string>>;
+  let phase: WorkPhase | undefined, refusal: Refusal = 'none';
+  let budget: NonNullable<ReturnType<SourceExecution['geometryFunding']>>['budget'] | undefined;
+  const execDescriptor = Object.getOwnPropertyDescriptor(RegExp.prototype, 'exec')!;
+  const originalExec = RegExp.prototype.exec;
+  const fundingDescriptor = Object.getOwnPropertyDescriptor(SourceExecution.prototype, 'geometryFunding')!;
+  const originalFunding = SourceExecution.prototype.geometryFunding;
+  Object.defineProperty(RegExp.prototype, 'exec', { ...execDescriptor, value: function(this: RegExp, input: string) {
+    if (phase && numberedRows.has(input)) {
+      const work = counters[phase];
+      work.rowChecks++;
+      // This sees outstanding scratch, not descriptor storage already charged during expansion.
+      if (!budget?.stats().outstandingPeakBytes) work.checksWithoutScratch++;
+      visited[phase].add(input);
+      work.distinctRows = visited[phase].size;
+    }
+    return Reflect.apply(originalExec, this, [input]) as RegExpExecArray | null;
+  } });
+  SourceExecution.prototype.geometryFunding = function(this: SourceExecution, ...args: Parameters<SourceExecution['geometryFunding']>) {
+    if (!phase && refusal === 'none') return originalFunding.apply(this, args);
+    const work = phase && counters[phase];
+    if (work) work.fundingCalls++;
+    if (refusal === 'no-funding') { if (work) work.fundingRefusals++; return undefined; }
+    const funding = originalFunding.apply(this, args);
+    if (!funding) { if (work) work.fundingRefusals++; return undefined; }
+    budget = funding.budget;
+    return { budget: funding.budget, grant: (bytes: number) => {
+      if (work) work.grantCalls++;
+      const grant = refusal === 'grant-denied' ? undefined : funding.grant(bytes);
+      if (work && grant) { work.acceptedGrants++; work.acceptedBytes += bytes; }
+      else if (work) work.deniedGrants++;
+      return grant;
+    } };
+  };
+  return {
+    counters,
+    setPhase(value: WorkPhase | undefined) { phase = value; },
+    setRefusal(value: Refusal) { refusal = value; },
+    control() {
+      const row = numberedRows.values().next().value;
+      assert.ok(row, 'captured numbered row exists');
+      /^ *\d+:/u.exec(row);
+    },
+    restore() {
+      phase = undefined;
+      Object.defineProperty(RegExp.prototype, 'exec', execDescriptor);
+      Object.defineProperty(SourceExecution.prototype, 'geometryFunding', fundingDescriptor);
+    },
+  };
+}
+
+const occurrences = (text: string, value: string) => text.split(value).length - 1;
+const anyReadWarning = /\[read output truncated(?::[^\]]+)?\]/u;
+const warningCases = [
+  ['H-capstart', readSizeLimit, 80], ['H-large', readSizeLimit, 1], ['H-cap', readScanLimit, 80],
+  ['D-capstart', readSizeLimit, 100], ['D-large', readSizeLimit, 1], ['D-cap', readScanLimit, 99],
+] as const;
+
+function assertFundedRows(work: Work, expectedRows: number) {
+  assert.ok(work.acceptedGrants > 0 && work.acceptedBytes > 0, `positive scratch grant: ${JSON.stringify(work)}`);
+  assert.equal(work.distinctRows, expectedRows, 'verification inspects every returned row');
+  assert.equal(work.checksWithoutScratch, 0, 'warning verification at receipt or retry holds a scratch grant');
+}
+
+function assertNoVerification(work: Work) {
+  assert.equal(work.rowChecks, 0, 'no saved row is checked again');
+  assert.equal(work.grantCalls, 0, 'no compact verification scratch is requested');
 }
 
 test('a fully delivered AFT range is ordinary Read even with truncated true', () => {
@@ -77,6 +177,129 @@ test('AFT read warns for a confirmed output cap but not when an explicit range e
     assert.doesNotMatch(rows(), /\[read output truncated[:\]]/);
   } finally { close(); }
 });
+test('AFT SDK warnings require funded returned-row verification and preserve scan priority', async t => {
+  for (const [id, expected, expectedRows] of warningCases) await t.test(id, async sub => {
+    const row = readCatalogue.contracts.get(id);
+    assert.ok(row?.result, `${id}: captured result exists`);
+    const { tool, rows, close } = fixture('read', row.args), output = capturedOutput(id);
+    const observer = observeAftWork([id]);
+    try {
+      observer.setPhase('receipt'); tool.updateResult(output);
+      observer.setPhase('render'); const compact = rows();
+      observer.setPhase('expand'); tool.setExpanded(true);
+      observer.setPhase('expandRender'); const expanded = rows(200);
+      observer.setPhase('warm'); rows(200);
+      observer.setPhase('resize'); rows(34);
+      observer.setPhase(undefined); tool.setExpanded(false);
+      observer.setPhase('unchanged'); tool.updateResult(output);
+      observer.setPhase('unchangedRender'); const unchanged = rows();
+      observer.setPhase('control'); observer.control(); observer.setPhase(undefined);
+      const work = observer.counters;
+      sub.diagnostic(`${id} warning and body phases: ${JSON.stringify(work)}`);
+      await sub.test('compact warning is shown exactly once and survives an unchanged update', () => {
+        assert.equal(occurrences(compact, readStatus), 1, 'compact warning');
+        assert.equal(occurrences(compact, expected), 0, 'compact view uses the short label');
+        assert.equal(occurrences(unchanged, readStatus), 1, 'unchanged compact warning');
+      });
+      await sub.test('expanded view keeps the returned body and one full warning', () => {
+        const body = id.endsWith('large') ? /x{12}/u : /c{12}/u;
+        assert.equal(body.test(expanded), true, 'the actual saved source is visible');
+        if (id === 'H-large') assert.ok(expanded.includes('... (truncated)'), 'the inline suffix remains visible');
+        assert.equal(occurrences(expanded, expected), 1, 'expanded reason');
+        assert.equal(occurrences(expanded, readStatus), 0, 'full reason replaces compact label');
+        if (expected === readScanLimit) assert.equal(occurrences(expanded, readSizeLimit), 0, 'scan gap has priority');
+      });
+      await sub.test('receipt verifies all returned rows under an accepted scratch grant', () => {
+        assert.equal(work.control.distinctRows, 1, 'numbered-row counter observes the real primitive');
+        assertFundedRows(work.receipt, expectedRows);
+      });
+      await sub.test('cold expansion materializes source instead of reusing the verification scan', () => {
+        assert.equal(work.expand.rowChecks + work.expandRender.rowChecks >= expectedRows, true,
+          'full preparation independently visits returned rows');
+      });
+      await sub.test('compact, warm and width-only visits do not recheck saved rows', () => {
+        for (const name of ['render', 'unchanged', 'unchangedRender'] as const) assertNoVerification(work[name]);
+        assert.equal(work.warm.rowChecks, 0, 'same-width warm render reuses the expanded body');
+        assert.equal(work.resize.rowChecks, 0, 'resize may fund geometry but does not recheck returned rows');
+      });
+    } finally { observer.restore(); close(); }
+  });
+});
+
+test('AFT SDK negative evidence never adds an unsupported warning', async t => {
+  const cases = [
+    ['H-warning-wrong-numbered-row', 'verify'], ['H-large-extra-numbered-row', 'reject'], ['H-large-padded-continuation', 'reject'],
+    ['D-scan-wrong-numbered-row', 'verify'], ['H-scan-wrong-numbered-row', 'verify'], ['H-default-output-tail', 'ordinary'],
+    ['H-multibyte-no-byte-evidence', 'reject'], ['H-output-marker-wrong-range', 'reject'],
+    ['H-negative-literal-truncated', 'ordinary'], ['H-many', 'ordinary'], ['H-window', 'ordinary'], ['H-past-eof', 'ordinary'],
+    ['D-many', 'ordinary'], ['D-window', 'ordinary'], ['D-past-eof', 'ordinary'],
+  ] as const;
+  for (const [id, verification] of cases) await t.test(id, async sub => {
+    const row = readCatalogue.contracts.get(id) ?? readCatalogue.synthetic.get(id);
+    assert.ok(row?.result, `${id}: captured result exists`);
+    const { tool, rows, close } = fixture('read', row.args), observer = observeAftWork([id]);
+    try {
+      observer.setPhase('receipt'); tool.updateResult(capturedOutput(id));
+      observer.setPhase('render'); const compact = rows();
+      observer.setPhase('expand'); tool.setExpanded(true);
+      observer.setPhase('expandRender'); const expanded = rows(); observer.setPhase(undefined);
+      const work = observer.counters;
+      sub.diagnostic(`${id} negative receipt: ${JSON.stringify(work.receipt)}`);
+      await sub.test('neither view adds a warning', () => {
+        assert.deepEqual({ compact: anyReadWarning.test(compact), expanded: anyReadWarning.test(expanded) },
+          { compact: false, expanded: false });
+        assertNoVerification(work.render);
+      });
+      if (verification === 'verify') await sub.test('plausible limit evidence reaches funded row verification before rejection', () => {
+        assertFundedRows(work.receipt, 1);
+      });
+      if (verification === 'ordinary') await sub.test('ordinary output avoids a compact body scan', () => {
+        assertNoVerification(work.receipt);
+      });
+    } finally { observer.restore(); close(); }
+  });
+});
+
+test('AFT warning verification withholds warnings on refusal and retries the same result', async t => {
+  const cases = [['D-cap', 'no-funding', readScanLimit, 99], ['H-capstart', 'grant-denied', readSizeLimit, 80]] as const;
+  for (const [id, refusal, expected, expectedRows] of cases) await t.test(id, async sub => {
+    const row = readCatalogue.contracts.get(id);
+    assert.ok(row?.result, `${id}: captured result exists`);
+    const { tool, rows, close } = fixture('read', row.args), output = capturedOutput(id);
+    const observer = observeAftWork([id]);
+    try {
+      observer.setRefusal(refusal);
+      observer.setPhase('receipt'); tool.updateResult(output);
+      observer.setPhase('render'); const compact = rows();
+      observer.setPhase('expand'); tool.setExpanded(true);
+      observer.setPhase('expandRender'); const expanded = rows();
+      observer.setPhase(undefined); tool.setExpanded(false);
+
+      observer.setRefusal('none');
+      observer.setPhase('recovery'); tool.updateResult(output);
+      observer.setPhase('recoveryRender'); const recoveredCompact = rows();
+      observer.setPhase(undefined); tool.setExpanded(true); const recoveredFull = rows();
+      const work = observer.counters;
+      sub.diagnostic(`${id} refusal/recovery phases: ${JSON.stringify(work)}`);
+      await sub.test('no warning can appear while verification is refused', () => {
+        assert.doesNotMatch(compact, anyReadWarning);
+        assert.doesNotMatch(expanded, anyReadWarning);
+        assertNoVerification(work.render);
+      });
+      await sub.test('refusal is reached before any row check', () => {
+        assert.ok(refusal === 'no-funding' ? work.receipt.fundingRefusals > 0 : work.receipt.deniedGrants > 0,
+          `refusal at the funding boundary: ${JSON.stringify(work.receipt)}`);
+        assert.equal(work.receipt.rowChecks, 0);
+      });
+      await sub.test('successful cold retry verifies and refreshes both views', () => {
+        assertFundedRows(work.recovery, expectedRows);
+        assertNoVerification(work.recoveryRender);
+        assert.equal(occurrences(recoveredCompact, readStatus), 1);
+        assert.equal(occurrences(recoveredFull, expected), 1);
+      });
+    } finally { observer.restore(); close(); }
+  });
+});
 
 test('AFT scan budget warnings preserve numbered rows and drop only the qualified trailer', () => {
   const { tool, rows, close } = fixture('read', { path: 'scan.txt', offset: 5, limit: 2 });
@@ -118,11 +341,7 @@ test('successful file limitations without body never open an empty view', () => 
     ['read', readFirstLineLimit, result("[Line 1 is 70.0KB, exceeds 50.0KB limit. Use bash: sed -n '1p' no-body.txt | head -c 51200]", { truncation: {
       truncated: true, content: '', truncatedBy: 'bytes', outputLines: 0, totalLines: 1, firstLineExceedsLimit: true,
     } })],
-    ['read', readScanLimit, result('shown 0 of at least 3 examined lines (scan budget before requested range; 350 bytes scanned) · narrow: earlier start_line or smaller file', {
-      success: true, truncated: true, start_line: 8, end_line: 8, lines_read: 0,
-      scan_gap: 'line or response scan budget; narrow: earlier start_line, smaller range',
-      content: 'shown 0 of at least 3 examined lines (scan budget before requested range; 350 bytes scanned) · narrow: earlier start_line or smaller file',
-    })],
+    ['read', readScanLimit, capturedOutput('D-scan-before-range-legacy')],
     ['write', writeStatus, result('success', { truncated: true })],
   ] as const) {
     const { tool, rows, close } = fixture(kind, { path: 'no-body.txt' });
@@ -138,6 +357,33 @@ test('successful file limitations without body never open an empty view', () => 
       assert.equal(rows(), before);
     } finally { close(); }
   }
+});
+
+test('real default and Hashline scan-before-range results stay non-expandable warnings', async t => {
+  for (const id of ['D-scan-before-range', 'H-scan-before-range', 'D-scan-before-range-legacy']) await t.test(id, async sub => {
+    const row = readCatalogue.contracts.get(id) ?? readCatalogue.synthetic.get(id);
+    assert.ok(row?.result, `missing captured read result ${id}`);
+    const observer = observeAftWork([id]), { tool, rows, close } = fixture('read', row.args);
+    try {
+      observer.setPhase('receipt'); tool.updateResult(capturedOutput(id)); observer.setPhase(undefined);
+      observer.setPhase('render'); const before = rows(); observer.setPhase(undefined);
+      assert.equal(tool.handleMouse(mouse(2, 120)), undefined, id);
+      assert.equal(tool.expanded, false, `${id}: click does not expand the service-only read`);
+      observer.setPhase('expand'); tool.setExpanded(true);
+      observer.setPhase('expandRender'); const expanded = rows(); observer.setPhase(undefined);
+      const { receipt, render, expand, expandRender } = observer.counters;
+      sub.diagnostic(`${id} service-only phases: ${JSON.stringify({ receipt, render, expand, expandRender })}`);
+      await sub.test('full confirmed scan reason remains unchanged in the zero-row service panel', () => {
+        assert.equal(occurrences(before, readScanLimit), 1, `${id}: one full reason`);
+        assert.equal(occurrences(before, readStatus), 0, `${id}: compact panel does not use a short label`);
+        assert.equal(expanded, before, `${id}: no returned body remains service-only`);
+        assert.doesNotMatch(before, /Click to expand|narrow:|hashline tag unavailable|\[empty file\]/);
+      });
+      await sub.test('zero-row scan presentation requests no verification grants', () => {
+        for (const work of [receipt, render, expand, expandRender]) assertNoVerification(work);
+      });
+    } finally { observer.restore(); close(); }
+  });
 });
 
 test('Write displays the submitted body and a warning distinct from preview overflow', async () => {

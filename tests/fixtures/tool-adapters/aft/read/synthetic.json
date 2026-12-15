@@ -1,0 +1,215 @@
+[
+  {
+    "kind": "synthetic",
+    "id": "H-literal-hashline-header",
+    "reason": "The first header is producer metadata; an identical-looking numbered source row must remain source text.",
+    "mode": "hashline",
+    "args": { "path": "literal-header.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "[/project/literal-header.ts#1a2b]\n1: [/project/literal-header.ts#1a2b]\n" }],
+      "details": {
+        "success": true,
+        "content": "[/project/literal-header.ts#1a2b]\n1: [/project/literal-header.ts#1a2b]\n",
+        "text": "[/project/literal-header.ts#1a2b]\n1: [/project/literal-header.ts#1a2b]\n",
+        "requested_path": "/project/literal-header.ts",
+        "hashline_tag": "1a2b",
+        "start_line": 1,
+        "end_line": 1,
+        "lines_read": 1,
+        "total_lines": 1,
+        "byte_size": 38,
+        "truncated": false,
+        "complete": true
+      }
+    }
+  },
+  {
+    "kind": "synthetic",
+    "id": "H-conflicting-structured-content",
+    "reason": "Persisted details and saved text agree while structuredContent is deliberately conflicting.",
+    "mode": "hashline",
+    "args": { "path": "conflict.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "[/project/conflict.ts#2b3c]\n1: actual source\n" }],
+      "structuredContent": "conflicting source must not replace saved reply",
+      "details": {
+        "success": true,
+        "content": "[/project/conflict.ts#2b3c]\n1: actual source\n",
+        "text": "[/project/conflict.ts#2b3c]\n1: actual source\n",
+        "requested_path": "/project/conflict.ts",
+        "hashline_tag": "2b3c",
+        "start_line": 1,
+        "end_line": 1,
+        "lines_read": 1,
+        "total_lines": 1,
+        "byte_size": 14,
+        "truncated": false,
+        "complete": true
+      }
+    }
+  },
+  {
+    "kind": "synthetic",
+    "id": "H-missing-count",
+    "reason": "A reply missing lines_read cannot use numbered-row metadata as proof.",
+    "mode": "hashline",
+    "args": { "path": "missing-count.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "1: literal fallback\n" }],
+      "details": {
+        "success": true,
+        "content": "1: literal fallback\n",
+        "start_line": 1,
+        "end_line": 1,
+        "total_lines": 1,
+        "truncated": false,
+        "complete": true
+      }
+    }
+  },
+  {
+    "kind": "synthetic",
+    "id": "H-inconsistent-count",
+    "reason": "Coordinates inconsistent with lines_read must not be trusted.",
+    "mode": "hashline",
+    "args": { "path": "inconsistent-count.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "1: first\n2: second\n" }],
+      "details": {
+        "success": true,
+        "content": "1: first\n2: second\n",
+        "start_line": 1,
+        "end_line": 3,
+        "lines_read": 2,
+        "total_lines": 3,
+        "truncated": false,
+        "complete": true
+      }
+    }
+  },
+  {
+    "kind": "synthetic",
+    "id": "H-malformed-numbered-middle",
+    "reason": "A malformed middle row makes the numbered body untrustworthy and must remain literal.",
+    "mode": "hashline",
+    "args": { "path": "malformed-middle.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "[/project/malformed-middle.ts#3c4d]\n1: first\nnot numbered\n3: third\n" }],
+      "details": {
+        "success": true,
+        "content": "[/project/malformed-middle.ts#3c4d]\n1: first\nnot numbered\n3: third\n",
+        "requested_path": "/project/malformed-middle.ts",
+        "hashline_tag": "3c4d",
+        "start_line": 1,
+        "end_line": 3,
+        "lines_read": 3,
+        "total_lines": 3,
+        "truncated": false,
+        "complete": true
+      }
+    }
+  },
+  {
+    "kind": "synthetic",
+    "id": "H-extra-numbered-row",
+    "reason": "An extra numbered row beyond lines_read invalidates the decoded source body.",
+    "mode": "hashline",
+    "args": { "path": "extra-numbered.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "[/project/extra-numbered.ts#4d5e]\n1: first\n2: extra\n" }],
+      "details": {
+        "success": true,
+        "content": "[/project/extra-numbered.ts#4d5e]\n1: first\n2: extra\n",
+        "requested_path": "/project/extra-numbered.ts",
+        "hashline_tag": "4d5e",
+        "start_line": 1,
+        "end_line": 1,
+        "lines_read": 1,
+        "total_lines": 1,
+        "truncated": false,
+        "complete": true
+      }
+    }
+  },
+  {
+    "kind": "synthetic",
+    "id": "H-appended-notice",
+    "reason": "An unnumbered notice appended to the saved body remains a distinct neutral row.",
+    "mode": "hashline",
+    "args": { "path": "appended-notice.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "[/project/appended-notice.ts#5e6f]\n1: first\n(Showing lines 1-1 of 1. Use startLine/endLine or offset/limit to read other sections.)" }],
+      "details": {
+        "success": true,
+        "content": "[/project/appended-notice.ts#5e6f]\n1: first\n",
+        "text": "[/project/appended-notice.ts#5e6f]\n1: first\n(Showing lines 1-1 of 1. Use startLine/endLine or offset/limit to read other sections.)",
+        "requested_path": "/project/appended-notice.ts",
+        "hashline_tag": "5e6f",
+        "start_line": 1,
+        "end_line": 1,
+        "lines_read": 1,
+        "total_lines": 1,
+        "truncated": false,
+        "complete": true
+      }
+    }
+  },
+  {
+    "kind": "synthetic",
+    "id": "H-multibyte-no-byte-evidence",
+    "reason": "A UTF-16 character-count comparison would mistake one multibyte code point for missing bytes.",
+    "mode": "hashline",
+    "args": { "path": "multibyte.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "[/project/multibyte.ts#6f70]\n1:雪... (truncated)\n" }],
+      "details": {
+        "success": true,
+        "content": "[/project/multibyte.ts#6f70]\n1:雪... (truncated)\n",
+        "requested_path": "/project/multibyte.ts",
+        "hashline_tag": "6f70",
+        "start_line": 1,
+        "end_line": 1,
+        "lines_read": 1,
+        "total_lines": 1,
+        "byte_size": 19,
+        "truncated": true,
+        "complete": false
+      }
+    }
+  },
+  {
+    "kind": "synthetic",
+    "id": "H-output-marker-wrong-range",
+    "reason": "A matching output-limit marker with a nonmatching first unavailable line is insufficient evidence.",
+    "mode": "hashline",
+    "args": { "path": "wrong-range.ts" },
+    "result": {
+      "content": [{ "type": "text", "text": "[/project/wrong-range.ts#7a8b]\n1: first\n... (output truncated at 50KB, use start_line/end_line to read sections; lines 3-10 are not addressable)\n" }],
+      "details": {
+        "success": true,
+        "content": "[/project/wrong-range.ts#7a8b]\n1: first\n... (output truncated at 50KB, use start_line/end_line to read sections; lines 3-10 are not addressable)\n",
+        "requested_path": "/project/wrong-range.ts",
+        "hashline_tag": "7a8b",
+        "start_line": 1,
+        "end_line": 1,
+        "lines_read": 1,
+        "total_lines": 10,
+        "truncated": true,
+        "complete": false
+      }
+    }
+  },
+  {"kind":"synthetic","id":"H-leading-space-numbered-prefix","reason":"Hashline rows use the exact unpadded N: prefix, not the default reader's padded form.","mode":"hashline","args":{"path":"leading-space.ts","offset":17},"result":{"content":[{"type":"text","text":"[/project/leading-space.ts#8a9b]\n 1: literal\n"}],"details":{"success":true,"content":"[/project/leading-space.ts#8a9b]\n 1: literal\n","text":"[/project/leading-space.ts#8a9b]\n 1: literal\n","requested_path":"/project/leading-space.ts","hashline_tag":"8a9b","start_line":1,"end_line":1,"lines_read":1,"total_lines":1,"byte_size":8,"truncated":false,"complete":true}}},
+  {"kind":"synthetic","id":"H-multiline-header","reason":"The Hashline header must be one exact first line, not a matching multiline prefix.","mode":"hashline","args":{"path":"multiline-header.ts","offset":17},"result":{"content":[{"type":"text","text":"[/project/multiline\nheader.ts#a1b2]\n1: literal\n"}],"details":{"success":true,"content":"[/project/multiline\nheader.ts#a1b2]\n1: literal\n","text":"[/project/multiline\nheader.ts#a1b2]\n1: literal\n","requested_path":"/project/multiline\nheader.ts","hashline_tag":"a1b2","start_line":1,"end_line":1,"lines_read":1,"total_lines":1,"byte_size":8,"truncated":false,"complete":true}}},
+  {"kind":"synthetic","id":"H-inconsistent-total","reason":"Numbered rows beyond total_lines are not valid Hashline source evidence.","mode":"hashline","args":{"path":"inconsistent-total.ts","offset":17},"result":{"content":[{"type":"text","text":"[/project/inconsistent-total.ts#b2c3]\n3: first\n4: second\n5: third\n"}],"details":{"success":true,"content":"[/project/inconsistent-total.ts#b2c3]\n3: first\n4: second\n5: third\n","text":"[/project/inconsistent-total.ts#b2c3]\n3: first\n4: second\n5: third\n","requested_path":"/project/inconsistent-total.ts","hashline_tag":"b2c3","start_line":3,"end_line":5,"lines_read":3,"total_lines":4,"byte_size":19,"truncated":false,"complete":true}}},
+  {"kind":"synthetic","id":"H-empty-missing-truncated","reason":"An absent truncated field is not proof of a complete Hashline empty file.","mode":"hashline","args":{"path":"empty-missing-truncated.ts"},"result":{"content":[{"type":"text","text":"[/project/empty-missing-truncated.ts#c3d4]\n"}],"details":{"success":true,"content":"[/project/empty-missing-truncated.ts#c3d4]\n","text":"[/project/empty-missing-truncated.ts#c3d4]\n","requested_path":"/project/empty-missing-truncated.ts","hashline_tag":"c3d4","start_line":1,"end_line":1,"lines_read":0,"total_lines":0,"byte_size":0,"complete":true}}},
+  {"kind":"synthetic","id":"H-empty-truncated-string","reason":"A non-boolean truncated value is not proof of a complete Hashline empty file.","mode":"hashline","args":{"path":"empty-truncated-string.ts"},"result":{"content":[{"type":"text","text":"[/project/empty-truncated-string.ts#d5e6]\n"}],"details":{"success":true,"content":"[/project/empty-truncated-string.ts#d5e6]\n","text":"[/project/empty-truncated-string.ts#d5e6]\n","requested_path":"/project/empty-truncated-string.ts","hashline_tag":"d5e6","start_line":1,"end_line":1,"lines_read":0,"total_lines":0,"byte_size":0,"truncated":"yes","complete":true}}},
+  {"kind":"synthetic","id":"D-extra-numbered-no-space","reason":"A default reader's extra numeric row is invalid even when it omits the separator space.","mode":"default","args":{"path":"extra-numbered-no-space.ts","offset":17},"result":{"content":[{"type":"text","text":"1: first\n2:extra"}],"details":{"success":true,"content":"1: first\n","text":"1: first\n2:extra","start_line":1,"end_line":1,"lines_read":1,"total_lines":2,"byte_size":6,"truncated":false,"complete":true}}},
+  {"kind":"synthetic","id":"H-default-output-tail","reason":"A default-reader output tail offset and marker are not Hashline clipping evidence.","mode":"hashline","args":{"path":"a.ts"},"result":{"content":[{"type":"text","text":"[a.ts#1234]\n1:x\n... (output truncated at 50KB, use start_line/end_line to read sections)\n"}],"details":{"success":true,"content":"[a.ts#1234]\n1:x\n... (output truncated at 50KB, use start_line/end_line to read sections)\n","text":"[a.ts#1234]\n1:x\n... (output truncated at 50KB, use start_line/end_line to read sections)\n","requested_path":"a.ts","hashline_tag":"1234","start_line":1,"end_line":1,"lines_read":1,"total_lines":1,"byte_size":1,"read_output_tail":16,"truncated":true,"complete":false}}},
+  {"kind":"synthetic","id":"H-warning-wrong-numbered-row","reason":"An exact output-size notice cannot authorize a warning for a row with the wrong source number.","mode":"hashline","args":{"path":"wrong-numbered-row.ts"},"result":{"content":[{"type":"text","text":"[/project/wrong-numbered-row.ts#d4e5]\n99:x\n... (output truncated at 50KB, use start_line/end_line to read sections; lines 2-10 are not addressable)\n"}],"details":{"success":true,"content":"[/project/wrong-numbered-row.ts#d4e5]\n99:x\n... (output truncated at 50KB, use start_line/end_line to read sections; lines 2-10 are not addressable)\n","text":"[/project/wrong-numbered-row.ts#d4e5]\n99:x\n... (output truncated at 50KB, use start_line/end_line to read sections; lines 2-10 are not addressable)\n","requested_path":"/project/wrong-numbered-row.ts","hashline_tag":"d4e5","start_line":1,"end_line":1,"lines_read":1,"total_lines":10,"byte_size":20,"truncated":true,"complete":false}}},
+  {"kind":"synthetic","id":"H-large-extra-numbered-row","reason":"A saved numbered continuation invalidates an otherwise plausible one-row output-size candidate.","mode":"hashline","args":{"path":"large-extra-numbered.ts"},"result":{"content":[{"type":"text","text":"[/project/large-extra-numbered.ts#e5f6]\n1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (truncated)\n2:extra"}],"details":{"success":true,"content":"[/project/large-extra-numbered.ts#e5f6]\n1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (truncated)\n","text":"[/project/large-extra-numbered.ts#e5f6]\n1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (truncated)\n","requested_path":"/project/large-extra-numbered.ts","hashline_tag":"e5f6","start_line":1,"end_line":1,"lines_read":1,"total_lines":1,"byte_size":300000,"truncated":true,"complete":false}}},
+  {"kind":"synthetic","id":"H-large-padded-continuation","reason":"Space padding does not turn an extra numbered row into a neutral notice after an inline clip.","mode":"hashline","args":{"path":"large-extra-numbered.ts"},"result":{"content":[{"type":"text","text":"[/project/large-extra-numbered.ts#e5f6]\n1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (truncated)\n 2:extra"}],"details":{"success":true,"content":"[/project/large-extra-numbered.ts#e5f6]\n1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (truncated)\n","text":"[/project/large-extra-numbered.ts#e5f6]\n1:xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx... (truncated)\n","requested_path":"/project/large-extra-numbered.ts","hashline_tag":"e5f6","start_line":1,"end_line":1,"lines_read":1,"total_lines":1,"byte_size":300000,"truncated":true,"complete":false}}},
+  {"kind":"synthetic","id":"D-scan-wrong-numbered-row","reason":"Scan exhaustion does not authorize a warning when the saved Default row has the wrong source number.","mode":"default","args":{"path":"scan-gap.ts"},"result":{"content":[{"type":"text","text":" 99: source"}],"details":{"success":true,"content":" 99: source","start_line":1,"end_line":1,"lines_read":1,"total_lines":10,"truncated":true,"complete":false,"scan_gap":"line or response scan budget"}}},
+  {"kind":"synthetic","id":"H-scan-wrong-numbered-row","reason":"Scan exhaustion does not authorize a warning when the saved Hashline row has the wrong source number.","mode":"hashline","args":{"path":"scan-gap.ts"},"result":{"content":[{"type":"text","text":"[/project/scan-gap.ts#f7a8]\n99:source"}],"details":{"success":true,"content":"[/project/scan-gap.ts#f7a8]\n99:source","requested_path":"/project/scan-gap.ts","hashline_tag":"f7a8","start_line":1,"end_line":1,"lines_read":1,"total_lines":10,"truncated":true,"complete":false,"scan_gap":"line or response scan budget"}}},
+  {"kind":"synthetic","id":"D-scan-before-range-legacy","reason":"Historical start_line metadata remains recognized for the legacy synthetic no-body warning control.","mode":"default","args":{"path":"legacy-scan-before-range.txt","startLine":101000,"endLine":101000},"result":{"content":[{"type":"text","text":"shown 0 of at least 3 examined lines (line or response scan budget) · narrow: start_line/end_line; 350 bytes scanned\n"}],"details":{"success":true,"content":"shown 0 of at least 3 examined lines (line or response scan budget) · narrow: start_line/end_line; 350 bytes scanned\n","text":"shown 0 of at least 3 examined lines (line or response scan budget) · narrow: start_line/end_line; 350 bytes scanned\n","start_line":101000,"end_line":101000,"lines_read":0,"truncated":true,"complete":false,"scan_gap":"line or response scan budget"}}}
+]

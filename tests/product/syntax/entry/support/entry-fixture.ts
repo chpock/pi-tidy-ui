@@ -153,6 +153,14 @@ function completeLiveFile(h: ReturnType<typeof fixture>, tool: ToolExecutionComp
     toolName: liveToolName(tool), result, isError: false }, h.ctx);
   tool.updateResult(result, false);
 }
+function completeLiveRead(h: ReturnType<typeof fixture>, tool: ToolExecutionComponent,
+  result: { content: { type: string; text?: string }[]; isError: boolean; details?: Record<string, unknown>; structuredContent?: unknown }) {
+  tool.setArgsComplete();
+  tool.markExecutionStarted();
+  h.events.get('tool_execution_end')!({ type: 'tool_execution_end', toolCallId: liveToolCallId(tool),
+    toolName: liveToolName(tool), result, isError: result.isError }, h.ctx);
+  tool.updateResult(result, false);
+}
 
 function completeLiveWrite(h: ReturnType<typeof fixture>, tool: ToolExecutionComponent) { completeLiveFile(h, tool); }
 
@@ -195,4 +203,4 @@ function assertNativeRendererCold(tool: ToolExecutionComponent, slot: 'call' | '
 
 export async function stopEntryFixtures() { for (const cleanup of cleanups.splice(0)) await cleanup(); }
 
-export { dist, themes, UI, cleanups, plainRows, fixture, rendererSet, writeSource, writeToolDefinition, editToolDefinition, readOwner, writeOwner, editOwner, liveToolCallId, completeLiveFile, completeLiveWrite, clickFile, settled, observeNativeRendererCalls, assertNativeRendererCold };
+export { dist, themes, UI, cleanups, plainRows, fixture, rendererSet, writeSource, writeToolDefinition, editToolDefinition, readOwner, writeOwner, editOwner, liveToolCallId, completeLiveFile, completeLiveRead, completeLiveWrite, clickFile, settled, observeNativeRendererCalls, assertNativeRendererCold };

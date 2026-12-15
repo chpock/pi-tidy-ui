@@ -15,9 +15,27 @@ import type { CardDisplayInput } from '../../../../src/cards/display-input.ts';
 import { SyntaxRuntime } from '../../../../src/application/syntax-runtime.ts';
 import { samplePiCardPalette } from '../../../../src/syntax/pi-palette.ts';
 import { sampleOwnedPalette } from '../../../../src/themes/owned-palette.ts';
-import { themes, plainRows, fixture, writeSource, writeToolDefinition, editToolDefinition, readOwner, writeOwner, editOwner, liveToolCallId, completeLiveFile, completeLiveWrite, clickFile, settled, observeNativeRendererCalls, assertNativeRendererCold, stopEntryFixtures } from './support/entry-fixture.ts';
+import { themes, plainRows, fixture, writeSource, writeToolDefinition, editToolDefinition, readOwner, writeOwner, editOwner, liveToolCallId, completeLiveFile, completeLiveRead, completeLiveWrite, clickFile, settled, observeNativeRendererCalls, assertNativeRendererCold, stopEntryFixtures } from './support/entry-fixture.ts';
+import { loadCatalogue, type ReadContract, type ReadSynthetic } from '../../../fixtures/tool-adapters/aft/read/catalogue.ts';
 
 afterEach(stopEntryFixtures);
+const readCatalogue = loadCatalogue();
+function readContract(id: string): ReadContract {
+  const row = readCatalogue.contracts.get(id);
+  assert.ok(row, `missing captured read ${id}`);
+  return row;
+}
+function readSynthetic(id: string): ReadSynthetic {
+  const row = readCatalogue.synthetic.get(id);
+  assert.ok(row, `missing synthetic read ${id}`);
+  return row;
+}
+function savedReadResult(row: ReadContract | ReadSynthetic) {
+  if (row.result) return { content: row.result.content, ...(row.result.details ? { details: row.result.details } : {}),
+    isError: 'isError' in row.result ? row.result.isError ?? false : false };
+  assert.ok('error' in row && typeof row.error === 'string', row.id);
+  return { content: [{ type: 'text', text: row.error }], isError: true };
+}
 
 function completeLiveEdit(h: ReturnType<typeof fixture>, tool: ToolExecutionComponent) {
   completeLiveFile(h, tool, { content: [], isError: false, details: { diff: '@@ -1 +1 @@\n-before\n+after' } });
@@ -79,7 +97,7 @@ test('AFT read metadata-only invalidation refreshes source numbering and preserv
     await h.ready; await h.start();
     const owner = readOwner(h, 'aft-read-metadata', { path: 'saved.md', startLine: '41', offset: 900 });
     const text = '41: ## Saved heading\n42: original source';
-    const details = { success: true, content: text, text, start_line: 41, end_line: 42, lines_read: 2 };
+    const details: Record<string, unknown> = { success: true, content: text, text, start_line: 41, end_line: 42, lines_read: 2, total_lines: 42 };
     owner.setArgsComplete(); owner.updateResult({ content: [{ type: 'text', text }], details, isError: false }, false);
     owner.setExpanded(true); await settled();
     const first = plainRows(owner.render(100));
@@ -103,11 +121,194 @@ test('AFT read metadata-only invalidation refreshes source numbering and preserv
     const restored = plainRows(owner.render(100));
     assert.match(restored, /┃\s+41\s+## Saved heading/u);
     assert.doesNotMatch(restored, /41: ## Saved heading/u);
-    const count = preparations.length;
+    const savedResult = Reflect.get(owner, 'result') as { content: { type: string; text?: string }[] };
+    const updated = () => preparations.filter(value => (value as { phase?: unknown }).phase === 'updated').length;
+    const hashlineText = '[/project/saved.md#1a2b]\n41: ## Saved heading\n42: original source';
+    details.hashline_tag = '1a2b'; details.requested_path = '/project/saved.md';
+    details.content = hashlineText; details.text = hashlineText; savedResult.content[0]!.text = hashlineText;
+    const beforeHashline = updated(); owner.invalidate(); await settled();
+    const decoded = plainRows(owner.render(100));
+    assert.match(decoded, /┃\s+41\s+## Saved heading/u);
+    assert.doesNotMatch(decoded, /\/project\/saved\.md#1a2b|41: ## Saved heading/u);
+    const afterDecode = updated();
+    assert.ok(afterDecode > beforeHashline, 'a Hashline header and body enter the prepared source identity');
+
+    details.hashline_tag = '2b3c'; owner.invalidate(); await settled();
+    const mismatched = plainRows(owner.render(100));
+    assert.match(mismatched, /900.*\/project\/saved\.md#1a2b/u, 'a mismatching tag does not authorize header removal');
+    assert.ok(updated() > afterDecode, 'tag-only metadata mutation invalidates decoded source');
+    details.hashline_tag = '1a2b'; owner.invalidate(); await settled();
+    const hashlineRestored = plainRows(owner.render(100));
+    assert.match(hashlineRestored, /┃\s+41\s+## Saved heading/u);
+    assert.doesNotMatch(hashlineRestored, /\/project\/saved\.md#1a2b|41: ## Saved heading/u);
+    details.total_lines = 1; owner.invalidate(); await settled();
+    const inconsistentTotal = plainRows(owner.render(100));
+    assert.match(inconsistentTotal, /900.*\/project\/saved\.md#1a2b/u, 'a row beyond total_lines remains literal');
+    assert.doesNotMatch(inconsistentTotal, /┃\s+41\s+## Saved heading/u);
+    const afterTotalInvalidation = updated();
+    assert.ok(afterTotalInvalidation > afterDecode, 'total_lines participates in the saved-source identity');
+    details.total_lines = 42; owner.invalidate(); await settled();
+    const totalRestored = plainRows(owner.render(100));
+    assert.match(totalRestored, /┃\s+41\s+## Saved heading/u);
+    assert.doesNotMatch(totalRestored, /\/project\/saved\.md#1a2b|41: ## Saved heading/u);
+
+    const count = updated();
     owner.invalidate(); await settled(); owner.render(100); owner.render(58);
-    assert.equal(preparations.length, count, 'unchanged valid metadata, warm frames and width changes retain prepared source');
+    assert.equal(updated(), count, 'unchanged valid metadata, warm frames and width changes retain prepared source');
   } finally { await h.stop(); }
 });
+test('captured empty and blank AFT reads keep distinct SDK presentations', async t => {
+  for (const id of ['D-empty', 'H-empty', 'D-empty-range', 'H-empty-range']) await t.test(id, async () => {
+    const baseTheme = themes.theme, originalFg = baseTheme.fg;
+    const foregroundCalls: { role: Parameters<typeof baseTheme.fg>[0]; text: string }[] = [], preparations: unknown[] = [];
+    const theme = Object.create(baseTheme) as typeof baseTheme;
+    theme.fg = function (role: Parameters<typeof originalFg>[0], text: string) {
+      foregroundCalls.push({ role, text }); return originalFg.call(this, role, text);
+    };
+    const h = fixture('tui', false, undefined, undefined, value => preparations.push(value));
+    Object.assign(h.ctx.ui, { theme });
+    const updated = () => preparations.filter(value => (value as { phase?: unknown }).phase === 'updated').length;
+    const syntaxCalls = () => [h.counts.shared, h.counts.owned];
+    try {
+      await h.ready; await h.start(); await settled();
+      const startupSyntaxCalls = syntaxCalls();
+      const row = readContract(id), owner = readOwner(h, `sdk-${id}`, row.args);
+      completeLiveRead(h, owner, savedReadResult(row)); await settled();
+      assert.deepEqual(syntaxCalls(), startupSyntaxCalls, `${id}: empty result update does no additional syntax work`);
+      const compactRows = owner.render(100), compact = plainRows(compactRows);
+      await settled();
+      assert.deepEqual(syntaxCalls(), startupSyntaxCalls, `${id}: empty summary does no additional syntax work`);
+      assert.equal(updated(), 0, `${id}: the empty summary does not prepare a body`);
+      const parameters = id.endsWith('range') ? ' [offset=4, limit=1]' : '';
+      assert.equal(compact.trim(), `→ read ${String(row.args.path)}${parameters} [empty file]`, `${id}: normal read arguments and only the empty suffix`);
+      assert.ok(foregroundCalls.some(call => call.role === 'muted' && call.text === ' [empty file]'),
+        `${id}: the empty-file suffix is styled with Pi's muted role`);
+      assert.doesNotMatch(compact, /Click to expand|#[0-9a-f]{4}/iu, `${id}: no body or Hashline header`);
+      assert.match(plainRows(owner.render(34)), /\[empty\s+file\]/u, `${id}: keep the suffix through summary wrapping`);
+      assert.deepEqual(owner.render(100), compactRows, `${id}: warm summary keeps the cached suffix and style`);
+      const beforeExpand = updated();
+      assert.equal(clickFile(owner), undefined, `${id}: summary click is inert`);
+      assert.equal(Reflect.get(owner, 'expanded'), false, `${id}: clicking does not expand the read`);
+      owner.setExpanded(true); await settled();
+      assert.equal(plainRows(owner.render(100)), compact, `${id}: expanded history still shows only the summary`);
+      assert.equal(updated(), beforeExpand, `${id}: opening the summary does not prepare a body`);
+      assert.deepEqual(syntaxCalls(), startupSyntaxCalls, `${id}: summary expansion performs no additional syntax work`);
+    } finally { await h.stop(); }
+  });
+  for (const id of ['D-blank', 'H-blank']) await t.test(id, async () => {
+    const h = fixture();
+    try {
+      await h.ready; await h.start();
+      const row = readContract(id), owner = readOwner(h, `sdk-${id}`, row.args);
+      completeLiveRead(h, owner, savedReadResult(row)); owner.setExpanded(true); await settled();
+      const output = plainRows(owner.render(100));
+      assert.match(output, /→ Read\b/u, `${id}: pi-tidy-ui owns the read rows`);
+      assert.doesNotMatch(output, /\[empty file\]/u, `${id}: a real blank row is not an empty file`);
+      assert.match(output, /^[ \t]*┃[ \t]+1[ \t]*$/mu, `${id}: preserve the owned blank source gutter`);
+    } finally { await h.stop(); }
+  });
+});
+test('same-object AFT read updates remove and restore the empty summary', async () => {
+  const h = fixture();
+  try {
+    await h.ready; await h.start();
+    const row = readContract('D-empty'), owner = readOwner(h, 'sdk-empty-same-object', row.args);
+    const result = structuredClone(savedReadResult(row)) as {
+      content: { type: string; text?: string }[]; isError: boolean; details: Record<string, unknown>;
+    };
+    completeLiveRead(h, owner, result);
+    const summary = () => plainRows(owner.render(100));
+    assert.match(summary(), /\[empty file\]/u);
+
+    const details = result.details, savedText = result.content[0]!;
+    const body = '1: const updated = true;\n';
+    savedText.text = body; details.content = body; details.text = body;
+    details.lines_read = 1; details.total_lines = 1; details.byte_size = body.length;
+    owner.updateResult(result, false);
+    assert.doesNotMatch(summary(), /\[empty file\]/u, 'the updated nonempty result has no retained empty suffix');
+
+    savedText.text = ''; details.content = ''; details.text = '';
+    details.lines_read = 0; details.total_lines = 0; details.byte_size = 0;
+    owner.updateResult(result, false);
+    assert.match(summary(), /\[empty file\]/u, 'the same result object can become a confirmed empty read again');
+  } finally { await h.stop(); }
+});
+test('Hashline empty-file summaries require explicit false truncation evidence', async t => {
+  for (const id of ['H-empty-missing-truncated', 'H-empty-truncated-string']) await t.test(id, async () => {
+    const h = fixture();
+    try {
+      await h.ready; await h.start();
+      const row = readSynthetic(id), owner = readOwner(h, `sdk-${id}`, row.args);
+      completeLiveRead(h, owner, savedReadResult(row));
+      const compact = plainRows(owner.render(100));
+      assert.match(compact, /→ read\b/u, `${id}: pi-tidy-ui owns the read rows`);
+      assert.doesNotMatch(compact, /\[empty file\]/u, `${id}: missing or non-boolean state is not proof`);
+      owner.setExpanded(true); await settled();
+      const expanded = plainRows(owner.render(100));
+      assert.match(expanded, /→ Read\b/u, `${id}: expanded result remains in the owned renderer`);
+      assert.doesNotMatch(expanded, /\[empty file\]/u, `${id}: do not hide malformed saved data`);
+      const savedText = row.result.content.find(part => part.type === 'text')?.text;
+      assert.ok(savedText, `${id}: persisted Hashline text exists`);
+      const savedHeader = savedText.split('\n')[0]!;
+      assert.ok(expanded.includes(savedHeader), `${id}: preserve the exact literal Hashline header`);
+    } finally { await h.stop(); }
+  });
+});
+test('structuredContent never replaces saved AFT read presentation data', async () => {
+  const h = fixture();
+  try {
+    await h.ready; await h.start();
+    const saved = readContract('H-span'), savedResult = savedReadResult(saved);
+    const conflict = readSynthetic('H-conflicting-structured-content');
+    const structuredContent = Reflect.get(conflict.result, 'structuredContent');
+    assert.equal(structuredContent, 'conflicting source must not replace saved reply');
+    const plainOwner = readOwner(h, 'sdk-saved-read', saved.args), conflictOwner = readOwner(h, 'sdk-structured-read', saved.args);
+    completeLiveRead(h, plainOwner, savedResult);
+    completeLiveRead(h, conflictOwner, { ...savedResult, structuredContent });
+    plainOwner.setExpanded(true); conflictOwner.setExpanded(true); await settled();
+    const plain = plainRows(plainOwner.render(100)), conflictRows = plainRows(conflictOwner.render(100));
+    assert.match(plain, /→ Read\b/u, 'saved result is rendered by pi-tidy-ui');
+    assert.match(conflictRows, /→ Read\b/u, 'conflicting result is rendered by pi-tidy-ui');
+    const sourcePresentation = (rows: string) => rows.split('\n').filter(line =>
+      /Read case-H-span\/source\.ts|foo\(\);|bar\(\);/u.test(line));
+    assert.deepEqual(sourcePresentation(conflictRows), sourcePresentation(plain),
+      'structuredContent does not affect the saved result presentation');
+    for (const output of [plain, conflictRows]) {
+      assert.match(output, /┃\s+3\s+foo\(\);/u);
+      assert.match(output, /┃\s+4\s+bar\(\);/u);
+      assert.doesNotMatch(output, /conflicting source must not replace saved reply|\/project\/case-H-span/u);
+    }
+  } finally { await h.stop(); }
+});
+test('captured AFT errors and directory listings preserve Pi result state', async t => {
+  for (const id of ['D-beyond-eof', 'H-beyond-eof']) await t.test(id, async () => {
+    const h = fixture();
+    try {
+      await h.ready; await h.start();
+      const row = readContract(id), owner = readOwner(h, `sdk-${id}`, row.args);
+      completeLiveRead(h, owner, savedReadResult(row)); owner.setExpanded(true); await settled();
+      const output = plainRows(owner.render(100));
+      assert.match(output, /→ Read\b/u, `${id}: pi-tidy-ui owns the error rows`);
+      assert.match(output, /\[error: tool call failed\]/u, `${id}: Pi error status is retained`);
+      assert.match(output, /invalid_range/u, `${id}: saved Pi error text is shown`);
+      assert.doesNotMatch(output, /\[empty file\]|\[read output truncated/u);
+    } finally { await h.stop(); }
+  });
+  for (const id of ['D-directory', 'H-directory']) await t.test(id, async () => {
+    const h = fixture();
+    try {
+      await h.ready; await h.start();
+      const row = readContract(id), owner = readOwner(h, `sdk-${id}`, row.args);
+      completeLiveRead(h, owner, savedReadResult(row)); owner.setExpanded(true); await settled();
+      const output = plainRows(owner.render(100));
+      assert.match(output, /→ Read\b/u, `${id}: pi-tidy-ui owns the directory rows`);
+      assert.match(output, /entry\.txt/u, `${id}: saved directory entry is shown`);
+      assert.doesNotMatch(output, /\[error:|\[empty file\]|\[read output truncated/u);
+    } finally { await h.stop(); }
+  });
+});
+
+
 
 test('compatible foreign self-rendered read defers cold source preparation outside render', async () => {
   const h = fixture();
@@ -1258,6 +1459,282 @@ test('same-reference read error updates retain the existing lifecycle invalidati
     result.content[0]!.text = 'CURRENT_READ_ERROR'; owner.updateResult(result, false);
     const current = plainRows(owner.render(80));
     assert.match(current, /CURRENT_READ_ERROR/u); assert.doesNotMatch(current, /PREVIOUS_READ_ERROR/u);
+  } finally { await h.stop(); }
+});
+
+test('AFT Hashline compact verification retries outside render and follows the same SDK result', async t => {
+  const h = fixture(), geometryFunding = SourceExecution.prototype.geometryFunding, segment = Intl.Segmenter.prototype.segment;
+  const row = readContract('H-capstart'), result = structuredClone(savedReadResult(row));
+  assert.ok(!result.isError && typeof result.details?.content === 'string', 'captured H-capstart result is successful');
+  const originalContent = result.details.content, details = result.details;
+  const header = originalContent.split('\n', 1)[0]!, source = 'c'.repeat(24);
+  const anyWarning = /\[read output truncated(?::[^\]]+)?\]/u;
+  const counts = { refusedFunding: 0, denied: 0, acceptedBytes: 0, renderGrants: 0, measuredSource: 0 };
+  const phases: Record<string, typeof counts> = {};
+  let refusal: 'no-funding' | 'grant-denied' | undefined, inRender = false;
+  let budget: NonNullable<ReturnType<typeof geometryFunding>>['budget'] | undefined;
+  const take = (name: string) => {
+    const work = phases[name] = { ...counts };
+    for (const key of Object.keys(counts) as (keyof typeof counts)[]) counts[key] = 0;
+    return work;
+  };
+  try {
+    await h.ready; await h.start(); await settled();
+    const owner = readOwner(h, 'hashline-capstart-funded-verification', row.args);
+    const render = (width = 120) => {
+      inRender = true;
+      try { return plainRows(owner.render(width)); } finally { inRender = false; }
+    };
+    t.mock.method(SourceExecution.prototype, 'geometryFunding', function(this: SourceExecution, ...args: Parameters<typeof geometryFunding>) {
+      if (refusal === 'no-funding') { counts.refusedFunding++; return undefined; }
+      const funding = geometryFunding.apply(this, args);
+      if (!funding) return undefined;
+      budget = funding.budget;
+      return { budget: funding.budget, grant(bytes: number) {
+        if (inRender) counts.renderGrants++;
+        if (refusal === 'grant-denied') { counts.denied++; return undefined; }
+        const grant = funding.grant(bytes);
+        if (grant) counts.acceptedBytes += bytes;
+        return grant;
+      } };
+    });
+    t.mock.method(Intl.Segmenter.prototype, 'segment', function(this: Intl.Segmenter, text: string) {
+      if (text.includes(source)) counts.measuredSource++;
+      return segment.call(this, text);
+    });
+
+    refusal = 'no-funding'; completeLiveRead(h, owner, result); await settled();
+    const noFunding = render(), noFundingWork = take('no funding');
+    refusal = 'grant-denied'; owner.updateResult(result, false); await settled();
+    const denied = render(), deniedWork = take('grant denied');
+    refusal = undefined; owner.updateResult(result, false); await settled();
+    const recovered = render(), recovery = take('recovery');
+    const recoveryOutstanding = budget?.stats().outstandingPeakBytes;
+
+    details.content = 'MUTATED_AFT_DETAILS_ONLY'; owner.invalidate(); await settled();
+    const mutated = render(), mutation = take('mutation');
+    owner.setExpanded(true); await settled(); render(); await settled();
+    const mutatedFull = render(); take('literal expansion');
+    owner.setExpanded(false); await settled(); take('collapse');
+
+    details.content = originalContent; owner.invalidate(); await settled();
+    const restored = render(), restoration = take('restoration');
+    owner.setExpanded(true); await settled(); take('expand callback');
+    render(); await settled(); const full = render(); take('cold expanded renders');
+    for (const width of [120, 72, 72, 120]) render(width);
+    await settled(); const warm = take('warm and resize');
+    owner.setExpanded(false); await settled(); take('second collapse');
+    owner.updateResult(result, false); await settled();
+    const unchanged = render(), unchangedWork = take('unchanged collapsed update');
+
+    t.diagnostic(`AFT SDK work phases: ${JSON.stringify(phases)}`);
+    await t.test('a refused candidate has no warning until a successful cold retry', () => {
+      assert.equal(Reflect.get(owner, 'result') === result, true, 'the real SDK keeps the same saved result');
+      assert.doesNotMatch(noFunding, anyWarning);
+      assert.doesNotMatch(denied, anyWarning);
+      assert.ok(noFundingWork.refusedFunding > 0, 'candidate reached unavailable funding');
+      assert.ok(deniedWork.denied > 0, 'candidate reached a refused grant');
+      assert.match(recovered, /\[read output truncated\]/u);
+      assert.ok(recovery.acceptedBytes > 0, 'cold retry received real funding');
+      assert.equal(recoveryOutstanding, 0, 'cold verification closes its scratch grant');
+      for (const work of [noFundingWork, deniedWork, recovery]) assert.equal(work.renderGrants, 0, 'compact render never requests verification funding');
+    });
+    await t.test('invalidating and restoring only metadata invalidates the compact outcome', () => {
+      assert.doesNotMatch(mutated, anyWarning);
+      assert.equal(anyWarning.test(mutatedFull), false, 'expanded result has no stale warning');
+      assert.equal(mutatedFull.includes(header) && mutatedFull.includes(source), true, 'the expanded fallback keeps the literal saved result');
+      assert.match(restored, /\[read output truncated\]/u);
+      assert.ok(restoration.acceptedBytes > 0, 'restored evidence uses fresh funding');
+      for (const work of [mutation, restoration]) assert.equal(work.renderGrants, 0, 'revalidation stays outside compact render');
+    });
+    await t.test('cold expansion measures source; warm and unchanged compact visits do not repeat work', () => {
+      assert.equal(full.includes(source), true, 'the cold expansion displays the actual saved body');
+      assert.ok(phases['expand callback']!.measuredSource + phases['cold expanded renders']!.measuredSource > 0,
+        'one cold body measures real source glyphs');
+      assert.equal(warm.measuredSource, 0, 'resize can fund reflow but does not measure source glyphs again');
+      assert.equal(unchangedWork.renderGrants, 0, 'unchanged compact render does not request verification funding');
+      assert.equal(unchangedWork.acceptedBytes, 0, 'unchanged collapsed update reuses the verification outcome');
+      assert.equal(unchangedWork.measuredSource, 0, 'unchanged collapsed update does not prepare a body');
+    });
+    await t.test('restored warning carries the full reason when expanded and short label when collapsed', () => {
+      assert.equal(full.includes('[read output truncated: output size limit reached]'), true, 'expanded view shows the verified reason');
+      assert.match(unchanged, /\[read output truncated\]/u);
+    });
+  } finally { await h.stop(); }
+});
+
+test('AFT read restored while the terminal is paused verifies after resume', async t => {
+  const h = fixture(), terminal = { start() {}, stop() {}, write(_data: string) {} };
+  Object.assign(h.root, { terminal, terminalColorSchemeNotificationsEnabled: false, queryTerminalColors: async () => ({}) });
+  const geometryFunding = SourceExecution.prototype.geometryFunding;
+  let grantedBytes = 0, inRender = false, grantsInRender = 0;
+  try {
+    await h.ready; await h.start({ type: 'session_start', reason: 'resume' }); await settled();
+    t.mock.method(SourceExecution.prototype, 'geometryFunding', function(this: SourceExecution, ...args: Parameters<typeof geometryFunding>) {
+      const funding = geometryFunding.apply(this, args);
+      return funding && { budget: funding.budget, grant(bytes: number) {
+        if (inRender) grantsInRender++;
+        const grant = funding.grant(bytes);
+        if (grant) grantedBytes += bytes;
+        return grant;
+      } };
+    });
+    terminal.stop(); await settled();
+    const row = readContract('H-large');
+    const owner = new ToolExecutionComponent('read', 'restored-hashline-read', row.args, undefined, createReadToolDefinition('/tmp'),
+      h.root as unknown as ConstructorParameters<typeof ToolExecutionComponent>[5], '/tmp');
+    owner.setArgsComplete(); owner.updateResult(savedReadResult(row), false);
+    h.root.addChild(owner); await settled();
+    const render = () => {
+      inRender = true;
+      try { return plainRows(h.root.render(120)); } finally { inRender = false; }
+    };
+    const paused = render(); await settled();
+    const pausedBytes = grantedBytes;
+    terminal.start(); render(); await settled();
+    const resumed = render(); await settled();
+    t.diagnostic(`restored compact read funding: ${JSON.stringify({ pausedBytes, grantedBytes, grantsInRender })}`);
+    assert.doesNotMatch(paused, /\[read output truncated\]/u);
+    assert.equal(pausedBytes, 0, 'the paused attach does no funded verification');
+    assert.equal(grantsInRender, 0, 'restored compact rendering does not fund verification');
+    assert.match(resumed, /\[read output truncated\]/u, 'resuming verifies the stored result without another tool update');
+    assert.ok(grantedBytes > 0, 'deferred verification used the existing budget');
+  } finally { await h.stop(); }
+});
+
+test('AFT Hashline verifies a saved notice across text parts and releases its identity on detach', async t => {
+  const h = fixture(), geometryFunding = SourceExecution.prototype.geometryFunding;
+  const row = readContract('H-capstart'), result = structuredClone(savedReadResult(row));
+  assert.ok(result.details && typeof result.details.content === 'string');
+  const saved = result.content[0]!.text!;
+  const boundary = saved.indexOf('\n... (output truncated');
+  assert.ok(boundary > 0);
+  const body = saved.slice(0, boundary), notice = saved.slice(boundary + 1);
+  result.details.content = body;
+  result.content.splice(0, 1, { type: 'text', text: body }, { type: 'text', text: notice });
+  let accepted = 0, budget: NonNullable<ReturnType<typeof geometryFunding>>['budget'] | undefined;
+  try {
+    await h.ready; await h.start(); await settled();
+    t.mock.method(SourceExecution.prototype, 'geometryFunding', function(this: SourceExecution, ...args: Parameters<typeof geometryFunding>) {
+      const funding = geometryFunding.apply(this, args);
+      if (!funding) return undefined;
+      budget = funding.budget;
+      return { budget, grant: (bytes: number) => {
+        const grant = funding.grant(bytes);
+        if (grant) accepted++;
+        return grant;
+      } };
+    });
+    const owner = readOwner(h, 'multipart-hashline-warning', row.args);
+    completeLiveRead(h, owner, result); await settled();
+    const compact = () => plainRows(owner.render(120));
+    assert.match(compact(), /\[read output truncated\]/u);
+    assert.ok(budget && accepted > 0, 'multipart verification uses a real grant');
+    const retained = budget.stats().retainedBytes, initiallyAccepted = accepted;
+    assert.equal(budget.stats().outstandingPeakBytes, 0);
+
+    owner.invalidate(); await settled();
+    assert.match(compact(), /\[read output truncated\]/u);
+    assert.equal(accepted, initiallyAccepted, 'unchanged multipart identity reuses the outcome');
+    assert.equal(budget.stats().retainedBytes, retained);
+
+    result.content[1]!.text = notice.replace('81-2000', '82-2000');
+    owner.invalidate(); await settled();
+    assert.doesNotMatch(compact(), /\[read output truncated\]/u, 'changed text part cannot keep a stale warning');
+    result.content[1]!.text = notice;
+    owner.invalidate(); await settled();
+    assert.match(compact(), /\[read output truncated\]/u);
+    assert.ok(accepted > initiallyAccepted, 'restoration verifies the changed result');
+    assert.equal(budget.stats().retainedBytes, retained, 'replacement does not accumulate retained identities');
+    h.root.removeChild(owner);
+    assert.equal(budget.stats().retainedBytes, 0, 'detach releases the retained identity in the otherwise empty budget');
+    assert.equal(budget.stats().outstandingPeakBytes, 0);
+    const afterDetach = budget.stats().retainedBytes;
+    h.root.addChild(owner); await settled();
+    assert.match(compact(), /\[read output truncated\]/u);
+    assert.equal(budget.stats().retainedBytes, retained, 'reattach acquires only the current identity');
+    await h.stop();
+    assert.equal(budget.stats().retainedBytes, 0, 'session reset releases the retained identity');
+    assert.equal(budget.stats().outstandingPeakBytes, 0);
+    t.diagnostic(`multipart warning grants=${accepted}, retained bytes=${retained}, after detach=${afterDetach}, after reset=${budget.stats().retainedBytes}`);
+  } finally { await h.stop(); }
+});
+
+test('invalid SDK read arguments discard the verified warning and restoring them verifies the same result again', async t => {
+  for (const [label, invalid] of [['null', null], ['array', []]] as const) await t.test(label, async sub => {
+    const h = fixture(), geometryFunding = SourceExecution.prototype.geometryFunding;
+    const row = readContract('H-capstart'), result = structuredClone(savedReadResult(row));
+    const saved = result.content[0]!.text!, boundary = saved.indexOf('\n... (output truncated');
+    assert.ok(result.details && boundary > 0);
+    const body = saved.slice(0, boundary), notice = saved.slice(boundary + 1);
+    result.details.content = body;
+    result.content.splice(0, 1, { type: 'text', text: body }, { type: 'text', text: notice });
+    let grants = 0, budget: NonNullable<ReturnType<typeof geometryFunding>>['budget'] | undefined;
+    try {
+      await h.ready; await h.start(); await settled();
+      sub.mock.method(SourceExecution.prototype, 'geometryFunding', function(this: SourceExecution, ...args: Parameters<typeof geometryFunding>) {
+        const funding = geometryFunding.apply(this, args);
+        return funding && { budget: funding.budget, grant(bytes: number) {
+          const grant = funding.grant(bytes);
+          if (grant) { budget = funding.budget; grants++; }
+          return grant;
+        } };
+      });
+      const owner = readOwner(h, `aft-warning-invalid-${label}`, row.args);
+      const render = () => plainRows(owner.render(120));
+      completeLiveRead(h, owner, result); await settled();
+      const native = observeNativeRendererCalls(owner);
+      const warning = /\[read output truncated\]/u;
+      assert.match(render(), warning, 'the valid SDK card verified the saved warning');
+      assert.equal(native.calls.result, 0, 'the owned compact summary is not native');
+      assert.ok(budget && grants > 0, 'multipart verification used funded storage');
+      const initialGrants = grants, retained = budget.stats().retainedBytes;
+      assert.ok(retained > 0, 'the warning retains the multipart evidence charge');
+
+      owner.updateArgs(invalid); await settled(); native.install();
+      const rejected = render(), invalidRetained = budget.stats().retainedBytes;
+      assert.doesNotMatch(rejected, warning, 'no stale warning on invalid arguments');
+      assert.ok(native.calls.result > 0, 'invalid arguments delegate to Pi result rendering');
+      assert.equal(invalidRetained, 0, 'invalid arguments release the old warning evidence');
+      assert.equal(grants, initialGrants, 'invalid arguments do not fund new verification');
+
+      owner.updateArgs(row.args); await settled();
+      assert.equal(Reflect.get(owner, 'result') === result, true, 'only the arguments changed');
+      assert.match(render(), warning, 'valid arguments recover the verified warning');
+      assert.ok(grants > initialGrants, 'recovery verifies again rather than restoring stale authority');
+      assert.equal(budget.stats().retainedBytes, retained, 'only current warning evidence is retained');
+      assert.equal(budget.stats().outstandingPeakBytes, 0, 'the scratch grant closes');
+      sub.diagnostic(`invalid ${label}: initial grants=${initialGrants}, recovered grants=${grants}, retained=${retained}, invalid retained=${invalidRetained}`);
+    } finally { await h.stop(); }
+  });
+});
+
+test('reentrant saved-result replacement cannot publish the old AFT warning or keep its scratch', async t => {
+  const h = fixture(), geometryFunding = SourceExecution.prototype.geometryFunding;
+  const row = readContract('H-large'), result = savedReadResult(row);
+  const replacement = { content: [{ type: 'text', text: 'CURRENT_STOCK_RESULT' }], isError: false };
+  let superseded = 0, budget: NonNullable<ReturnType<typeof geometryFunding>>['budget'] | undefined;
+  try {
+    await h.ready; await h.start(); await settled();
+    const owner = readOwner(h, 'superseded-aft-warning', row.args);
+    t.mock.method(SourceExecution.prototype, 'geometryFunding', function(this: SourceExecution, ...args: Parameters<typeof geometryFunding>) {
+      const funding = geometryFunding.apply(this, args);
+      return funding && { budget: funding.budget, grant(bytes: number) {
+        const grant = funding.grant(bytes);
+        if (grant && !superseded) {
+          superseded++;
+          budget = funding.budget;
+          owner.updateResult(replacement, false);
+        }
+        return grant;
+      } };
+    });
+    completeLiveRead(h, owner, result); await settled();
+    const compact = plainRows(owner.render(120));
+    assert.equal(superseded, 1, 'replacement occurred inside the real verification grant');
+    assert.equal(Reflect.get(owner, 'result') === replacement, true);
+    assert.doesNotMatch(compact, /\[read output truncated\]/u);
+    assert.equal(budget?.stats().outstandingPeakBytes, 0, 'the obsolete attempt closes its scratch grant');
   } finally { await h.stop(); }
 });
 

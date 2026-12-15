@@ -1,5 +1,5 @@
 import type { BashDisplayReader, FileDisplayReader } from '../cards/display-input.ts';
-import type { EditResultSummary, FileDiagnosticsObservation, FileEditGroup } from '../cards/file-model.ts';
+import type { EditResultSummary, ToolResultSummary, FileDiagnosticsObservation, FileEditGroup, FileLimitNotice } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 
 export interface SavedToolResult {
@@ -58,6 +58,7 @@ export interface FileToolReader extends FileDisplayReader {
   readonly resultRef?: SavedToolResult;
   readonly editOutcome?: EditOutcome;
   readonly diffOmitted?: true;
+  readonly compactResultSummary?: ToolResultSummary;
   path(): string | undefined;
   /** Edit/Write identify saved body inputs independently of the selected view. Read can select different inputs. */
   source(mode: FilePreviewMode): readonly unknown[];
@@ -92,5 +93,5 @@ export type ToolCardKind = ToolReader['kind'];
 
 export interface ToolAdapter {
   matches(call: ToolCallSnapshot): boolean;
-  create(call: ToolCallSnapshot): ToolReader;
+  create(call: ToolCallSnapshot, verifiedReadLimit?: FileLimitNotice): ToolReader;
 }

@@ -1,5 +1,5 @@
 import type { ToolCallSnapshot, ToolCardKind } from '../../tool-adapters/contracts.ts';
-import type { EditResultSummary } from '../../cards/file-model.ts';
+import type { EditResultSummary, ToolResultSummary } from '../../cards/file-model.ts';
 import type { ToolProducerPresenter } from '../tool-producers.ts';
 import type { ToolCallStates } from '../tool-call-state.ts';
 import { selectToolPresentationIntent, type ToolPresentationIntent } from './tool-intents.ts';
@@ -57,10 +57,27 @@ export class ToolPresentationPolicy<Owner extends object> {
     return this.kind(owner) === 'edit' && this.facts.active() && !this.hasImage(owner);
   }
 
+  observeReadResult(owner: Owner): boolean {
+    if (this.kind(owner) !== 'read' || !this.facts.active() || this.facts.hidden(owner)) return false;
+    const { name, hasResult, partial, resultFailed } = this.producer.capture(owner);
+    return hasResult && !partial && !resultFailed && (this.overrides.compact.has(name) || !this.overrides.native.has(name)) && !this.hasImage(owner);
+  }
+
   editSummary(owner: Owner): EditResultSummary | undefined {
     const facts = this.producer.editResult(owner);
     return facts && this.facts.active() && !this.facts.hidden(owner) && !this.overrides.compact.has('edit') && !this.overrides.native.has('edit')
       && !this.hasImage(owner) ? 'denied' in facts ? deniedEdit : facts.summary : undefined;
+  }
+
+  resultSummary(owner: Owner): ToolResultSummary | undefined {
+    const edit = this.editSummary(owner);
+    if (edit) return edit;
+    const call = this.producer.capture(owner);
+    if (this.kind(owner) !== 'read' || !call.hasResult || call.partial || call.resultFailed ||
+        !this.facts.active() || this.facts.hidden(owner) ||
+        !this.overrides.compact.has(call.name) && this.overrides.native.has(call.name)) return undefined;
+    const reader = this.producer.reader(owner);
+    return reader?.kind === 'read' ? reader.compactResultSummary : undefined;
   }
 
   automaticFile(owner: Owner): boolean {
@@ -97,6 +114,10 @@ export class ToolPresentationPolicy<Owner extends object> {
       const result = this.producer.editResult(owner);
       if (result) return 'outcome' in result && !result.summary && !this.hasImage(owner);
     }
+    if (kind === 'read' && call.hasResult && !call.partial && !call.resultFailed) {
+      const reader = this.producer.reader(owner);
+      if (reader?.kind === 'read' && reader.compactResultSummary) return false;
+    }
     if (call.hasResult && !call.partial && !call.resultFailed && !this.producer.reader(owner)?.path()) return false;
     return kind === 'read' || !this.hasImage(owner);
   }
@@ -124,7 +145,7 @@ export class ToolPresentationPolicy<Owner extends object> {
 
   eligible(owner: Owner): boolean {
     if (!this.facts.active() || this.facts.hidden(owner)) return false;
-    if (this.editSummary(owner)) return true;
+    if (this.resultSummary(owner)) return true;
     if (this.facts.expanded(owner)) return false;
     const { name, kind, valid } = this.producer.selection(owner);
     if (!valid) return false;

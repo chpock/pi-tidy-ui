@@ -432,6 +432,23 @@ test('explicit native read override keeps Pi renderers', async () => {
     assert.ok(callbacks.call > 0 && callbacks.result > 0, `explicit override invokes the native renderer callbacks: ${JSON.stringify(callbacks)}`);
   } finally { await h.stop(); }
 });
+test('explicit native read override keeps confirmed empty AFT results in Pi', async () => {
+  const h = fixture(); h.setFlag('tidy-ui-card', 'read');
+  try {
+    await h.ready; await h.start();
+    const callbacks = { call: 0, result: 0 }, owner = readOwner(h, 'empty-read-native-override', { path: 'empty-read-native-override.ts' }, callbacks);
+    const native = observeNativeRendererCalls(owner, callbacks);
+    owner.updateResult({ content: [{ type: 'text', text: '' }], isError: false, details: {
+      success: true, content: '', complete: true, total_lines: 0, lines_read: 0, start_line: 1, end_line: 1,
+      truncated: false, byte_size: 0,
+    } }, false);
+    owner.setExpanded(true); native.install();
+    const rows = plainRows(owner.render(80));
+    assert.doesNotMatch(rows, /\[empty file\]/u, 'the explicit native override keeps the empty result in Pi');
+    assert.match(rows, /read empty-read-native-override\.ts/u, 'the native read retains normal argument formatting');
+    assert.ok(callbacks.call > 0 && callbacks.result > 0, `native callbacks remain active: ${JSON.stringify(callbacks)}`);
+  } finally { await h.stop(); }
+});
 
 test('public renderer resolver is installed before session use and wraps only exact stock write/edit pairs', async () => {
   const h = fixture();

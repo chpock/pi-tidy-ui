@@ -7,7 +7,7 @@ export const selectedSyntaxSource = (text: string) => text.startsWith("printf 'S
   || text.includes('STABLE_text') || text.includes('SAVED_AFT_HEADING') || text.includes('THEME_') || text.includes('HEADER_SCOPE')
   || text.includes('ONLINE_WAIT_') || text.includes('USER_BASH_OUTPUT') || text.includes('ORDER_CARD_') || text.includes('FOLLOW_PI_')
   || text.includes('#!/usr/bin/env python3') || text.includes('#!/usr/bin/env bash') || text.includes('echo "same"')
-    || text.includes('NO_SHEBANG_CONTROL') || text.includes('BASH_NO_SHEBANG_HINT') || text.includes('SHEBANG_FILE_ONLY_MEASURE_7F3A');
+    || text.includes('\tbar();') || text.includes('NO_SHEBANG_CONTROL') || text.includes('BASH_NO_SHEBANG_HINT') || text.includes('SHEBANG_FILE_ONLY_MEASURE_7F3A');
 
 export function observedReaderCallId(call: object): string {
   if (!('id' in call) || typeof call.id !== 'string') throw new Error('expected the original producer call snapshot');

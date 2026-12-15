@@ -268,10 +268,15 @@ ordinary and fullscreen Pi, a real Pi byte-capped read with surviving text, a re
 line with no file text, and replay of the captured AFT range that has `truncated: true` but
 delivered every requested line.
 
-A compact Read summary shows only the warning label. The expanded card and the no-text panel show
-the reason inside the warning, which can wrap. The SDK also verifies AFT cap evidence, normal EOF
-and same-object metadata refresh. Replayed results must leave the session bytes unchanged and
-produce no model or tool traffic.
+A compact Read summary shows only the warning label.
+The expanded card and the no-text panel show the reason inside the warning, which can wrap.
+The [saved-result SDK controls](https://github.com/chpock/pi-tidy-ui/blob/main/tests/product/summaries/file-truncation.sdk.test.ts)
+verify Default and Hashline scan and size limits, normal EOF, literal lookalikes and same-object changes.
+For a warning candidate with returned rows, require a positive scratch grant before verification.
+Withhold the warning on refusal, inspect no numbered rows on that attempt, and verify the unchanged result on an eligible retry.
+Count scratch verification separately from the construction charge on expansion.
+Unchanged updates, rendering and width changes must not repeat compact verification.
+Replayed results leave the session bytes unchanged and produce no model or tool traffic.
 
 ### Preview versus full-view replay
 

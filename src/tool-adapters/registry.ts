@@ -1,9 +1,9 @@
 import type { FileToolReader, ToolAdapter, ToolCardKind, ToolCallSnapshot, ToolReader, SavedToolResult } from './contracts.ts';
 import type { EditOutcome, EditRequestProgress, EditResultFacts, HashlineWork } from './contracts.ts';
-import type { EditResultSummary } from '../cards/file-model.ts';
+import type { EditResultSummary, FileLimitNotice } from '../cards/file-model.ts';
 import { hashlinePatch, HashlineRequest } from './aft/edit-request.ts';
 import { aftBashAdapter } from './aft/bash.ts';
-import { aftReadAdapter } from './aft/read.ts';
+import { aftReadAdapter, readWarningObservation } from './aft/read.ts';
 import { aftEditRolledBack, aftFileAdapter, aftFileReader } from './aft/file.ts';
 import { decodeHashlineEdit, hashlineEditEnvelope, hashlineEditScratch } from './aft/edit-outcomes.ts';
 import { formatReturnedEditPaths } from './aft/edit-labels.ts';
@@ -95,11 +95,17 @@ export function editResultObservation(call: ToolCallSnapshot, cwd: string | unde
   };
 }
 
-export function createToolReader(call: ToolCallSnapshot, edit?: EditResultFacts): ToolReader | undefined {
+export { readWarningKey } from './aft/read.ts';
+
+export function readResultObservation(call: ToolCallSnapshot) {
+  if (call.name === 'read' && isToolArgs(call.args)) return readWarningObservation(call);
+}
+
+export function createToolReader(call: ToolCallSnapshot, edit?: EditResultFacts, verifiedReadLimit?: FileLimitNotice): ToolReader | undefined {
   if (call.name === 'edit' && edit) return 'outcome' in edit && !edit.summary ? aftFileReader(call, 'edit', edit.outcome) : undefined;
   if (!isToolArgs(call.args)) return;
   const card = toolCards.get(call.name);
   if (!card) return;
   const format = card.formats.find(candidate => candidate.matches(call));
-  return format ? format.create(call) : card.stockReader(call);
+  return format ? format.create(call, verifiedReadLimit) : card.stockReader(call);
 }

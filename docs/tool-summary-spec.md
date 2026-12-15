@@ -115,9 +115,18 @@ Use current theme roles at render time:
 | Every segment of a completed failed summary, including its leading glyph, name, primary description, connector and parameters | `error` (overrides the ordinary roles above) |
 
 A completed result with `isError` marks a summary failed, as does a [confirmed default AFT rollback](edit-card-spec.md#metadata-and-scope). An interim result does not.
-Compact summaries never append result/error content, not even a first-line preview. Opening a supported completed summary exposes its details: read uses its owned full card; failed read/write/edit calls use the [expanded error panel](read-card-spec.md#expanded-file-errors), without proposed file contents. Ordinary tools delegate to native. Result bodies, metadata, model context and session data are unchanged.
+Compact summaries never append result or error body text, not even a first-line preview.
+Read can append a verified [output-limit warning](read-card-spec.md#read-output-limitations) or a muted [`[empty file]` suffix](read-card-spec.md#confirmed-empty-files).
+The empty-file summary is unframed and does not expand.
+Other supported completed summaries use their eligible detail view; failed read/write/edit calls use the [expanded error panel](read-card-spec.md#expanded-file-errors), without proposed file contents.
+Ordinary tools delegate to native.
+Result bodies, metadata, model context and session data are unchanged.
 
-The source constant `SHOW_COMPLETION_MARKERS = false` in `src/presentation/tool-summary-presenter.ts` disables all trailing status indicators: pending/partial `…`, success `✓`, and failure `✗`. Their code remains available: changing this one constant to `true` restores them, without restoring error-body previews. The leading execution spinner is independent of this constant. A hidden indicator adds no separator space and occupies no layout column. There is no runtime setting or command for this source-level policy.
+The source constant `SHOW_COMPLETION_MARKERS = false` in `src/presentation/tool-summary-presenter.ts` disables the generic pending/partial `…`, success `✓`, and failure `✗` markers.
+Its code remains available: changing this one constant to `true` restores them, without restoring error-body previews.
+The leading execution spinner and result-specific warnings and suffixes do not depend on this constant.
+A hidden marker adds no separator space and occupies no layout column.
+There is no runtime setting or command for this source-level policy.
 
 After Pi marks actual execution as started, a visible compact call uses a one-column Braille spinner (`⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏`) in place of its leading tool glyph. Argument streaming before execution does not animate. Partial results, including partial errors, keep the spinner; a final result immediately restores `→`/`←`/`⚙`, with the complete-summary error color on failure. A pending or partial file owner uses this same summary spinner while its bounded details are shown; final success/error and native renderer paths do not animate. Successful expanded read and Bash/edit/write cards do not acquire the spinner. See the [animation lifetime and cached-work contract](render-cache-spec.md#execution-spinner).
 

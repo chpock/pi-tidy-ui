@@ -29,7 +29,7 @@ export interface ToolPreparationPorts<Owner extends object, Input extends Palett
   routing: ToolRoutingPresenter<Owner>;
   cards(): CardPreparationPort<Owner> | undefined;
   ensureCards(): CardPreparationPort<Owner>;
-  fundEdit: DataGrantFactory;
+  fundSavedResult: DataGrantFactory;
   facts: {
     active(): boolean;
     workActive(): boolean;
@@ -346,6 +346,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     if (!facts.workActive()) { state.unreflected ??= 'refresh'; return; }
     const unreflected = state.unreflected !== undefined;
     if (unreflected && observeEditResult(node, true)) ports.invalidate(node, 'saved edit result reconciled');
+    if (unreflected && observeReadResult(node)) ports.invalidate(node, 'saved read warning verified');
     if (filePresentationTool(node)) {
       const mode = fileMode(node), width = sessions.lastRenderWidth(node);
       if (!facts.attached(node) || facts.hidden(node) || mode === undefined || cardKind(node) === 'read' && mode !== 'full') {
@@ -413,7 +414,12 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     schedulePreparedRefresh(node, state);
   }
   function observeFileTurn(node: Owner, finalize = false): void {
-    if (!facts.active() || facts.quiescing() || !policy.fileTool(node) || !facts.attached(node)) return;
+    if (!facts.active() || facts.quiescing() || !facts.attached(node)) return;
+    if (cardKind(node) === 'read') {
+      if (observeReadResult(node)) ports.invalidate(node, 'saved read warning verified');
+      return;
+    }
+    if (!policy.fileTool(node)) return;
     filePreviewState.observe(node, fields.id(node));
     observeEditResult(node);
     if (finalize && policy.automaticFile(node)) filePreviewState.finalize(node, fields.id(node));
@@ -424,8 +430,14 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     if (!call.hasResult || call.partial || call.resultFailed) return false;
     if (!facts.workActive()) { deferObservation(node); return false; }
     const cwd = facts.cwd(node);
-    return producer.observeEditResult(node, cwd, ports.fundEdit,
+    return producer.observeEditResult(node, cwd, ports.fundSavedResult,
       () => facts.active() && facts.workActive() && !facts.quiescing() && facts.attached(node) && facts.cwd(node) === cwd, retry);
+  }
+  function observeReadResult(node: Owner): boolean {
+    if (!facts.attached(node) || !policy.observeReadResult(node)) return false;
+    if (!facts.workActive()) { deferObservation(node); return false; }
+    return producer.observeReadResult(node, ports.fundSavedResult,
+      () => facts.workActive() && !facts.quiescing() && facts.attached(node) && policy.observeReadResult(node));
   }
   function finishFileTurn(): void {
     if (!facts.active() || facts.quiescing()) return;
