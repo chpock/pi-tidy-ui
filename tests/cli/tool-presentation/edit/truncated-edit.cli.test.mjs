@@ -10,6 +10,7 @@ import { referenceCell } from '../../../fixtures/presentation/main-cli-support.m
 
 const path = 'src/example.py';
 const notice = 'Diff unavailable: the tool reported truncation.';
+const statistics = '36 lines added';
 const explanation = 'The edit succeeded, but the tool did not return a diff. This can happen when the file or the diff exceeds a size limit.';
 
 async function checkPanel(dump) {
@@ -30,13 +31,13 @@ async function checkPanel(dump) {
     matchInk(dump.cells[end][x], stripe);
     panelText.push(line.slice(x + 1).trim());
   }
-  assert.equal(panelText[1], '');
-  const separator = panelText.indexOf('', 2);
-  assert.ok(separator >= 3);
-  assert.equal(panelText.slice(2, separator).join(' '), notice);
+  assert.deepEqual(panelText.slice(1, 4), ['', statistics, '']);
+  const separator = panelText.indexOf('', 4);
+  assert.ok(separator >= 5);
+  assert.equal(panelText.slice(4, separator).join(' '), notice);
   assert.equal(panelText.slice(separator + 1, -1).join(' '), explanation);
   assert.equal(panelText.at(-1), '');
-  for (let i = 2; i < panelText.length - 1; i++) if (i !== separator) {
+  for (let i = 4; i < panelText.length - 1; i++) if (i !== separator) {
     const column = screen[y + i].indexOf(panelText[i], x + 1);
     matchInk(dump.cells[y + i][column], i < separator ? firstInk : secondInk);
   }

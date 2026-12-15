@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "synthetic",
+    "id": "legacyHTX11",
+    "reason": "Pre-0.73.3 conversion lost one diff. Robustness only.",
+    "details": {
+      "diff": "HTX11/a.txt (+1/-1)\nHTX11/b.txt (+1/-1)\n-1 one\n+1 X\n 2 two\n 3 three",
+      "firstChangedLine": 1,
+      "additions": 2,
+      "deletions": 2,
+      "files": [
+        {
+          "path": "HTX11/a.txt",
+          "additions": 1,
+          "deletions": 1
+        },
+        {
+          "path": "HTX11/b.txt",
+          "diff": "-1 one\n+1 X\n 2 two\n 3 three",
+          "additions": 1,
+          "deletions": 1
+        }
+      ]
+    }
+  }
+]

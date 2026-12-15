@@ -377,11 +377,33 @@ for (const invalid of ['patch', 'content', 'command'] as const) test(`P0 cards i
   const key = f.cards.identities(owner)[0]!.key;
   const broken = invalid === 'command' ? withBashCall(bash('held', true, 2), { args: { command: undefined } }) : invalid === 'content'
     ? withFileCall(written('', 2), { name: 'write', args: { path: 'a' }, result: {} })
-    : withFileCall(edited('', 2), { name: 'edit', args: { path: 'a' }, result: { details: { patch: '@@ -1 +1 @@\n-x' } } });
+    : withFileCall(written('', 2), { name: 'write', args: { path: 'a' }, result: { details: { patch: '@@ -1 +1 @@\n-x' } } });
   f.update(owner, broken); f.cards.useful(owner, 2); await settle(); assert.equal(f.cards.identities(owner)[0]!.key, key);
   assert.equal(f.sources.workStatus(key).fallbackEligible, false); assert.equal(f.env.classifications.length, 0);
   f.use(owner, invalid === 'command' ? bash('held', true, 3) : written('held', 3)); await settle();
   assert.equal(f.cards.identities(owner)[0]!.key, key); assert.equal(f.env.classifications.length, 0);
+});
+
+test('a known edit with rejected metadata retires obsolete sources instead of borrowing their work', async () => {
+  const f = fixture(true), owner = {};
+  f.use(owner, edited('-1 before\n+1 visible', 1)); await settle();
+  const source = f.calls.findIndex(call => call.request.op === 'highlight');
+  assert.ok(source >= 0, 'the initial edit has real outstanding source work');
+  f.update(owner, withFileCall(edited('', 2), { name: 'edit', args: { path: 'a' },
+    result: { details: { patch: '@@ -1 +1 @@\n-x' } } }));
+  f.cards.useful(owner, 2); await settle();
+  assert.equal(f.cards.identities(owner).length, 0);
+  assert.equal(f.env.classifications.length, 0);
+  const newJobs = f.calls.length;
+  for (let i = 0; i < newJobs; i++) if (!f.calls[i]!.done) f.fault(i);
+  await settle();
+  assert.equal(f.cards.identities(owner).length, 0, 'the obsolete work cannot reattach to the replacement');
+  assert.equal(f.env.classifications.length, 0, 'there is nothing to classify after rejection');
+  assert.equal(f.calls.length, newJobs);
+  inspect(f, owner, display => {
+    assert.equal(display.kind, 'file');
+    if (display.kind === 'file') assert.equal(display.rows.length, 0);
+  });
 });
 
 test('cards LF display paths unsupported wire hints and independent peer preserve full glyphs', async () => {

@@ -1,5 +1,5 @@
 import { concreteStyle, expectation, prepareSelection, selectionBytes, type PreparedSelection, type StyleRoles, type StyleSelection } from './controller-styles.ts';
-import type { SourceWorkGroup } from './work-registry.ts';
+import type { SourcePreparation, SourceWorkGroup } from './work-registry.ts';
 import { dropCardPublication, publishGroupReady, visitGroupReady, type GroupMember, type GroupReady, type GroupReadyMember, type GroupSeal } from './card-publication.ts';
 import { collectStyleContexts, estimateStyleRepresentation } from './style-preparation.ts';
 import type { DataBudget, DataCharge, DataGrant } from '../resources/data-budget.ts';
@@ -231,8 +231,9 @@ export class StylePublication implements PublicationRead {
    * Call explicitly after membership edits outside prepare(); registration alone is not useful demand. */
   updatePreparation(group: SourceWorkGroup): boolean {
     const node = this.work.get(group);
-    if (!node || !group.preparation.deref() || !this.execution().publicationEnabled || this.execution().publicationDisposed) return false;
-    if (node.seal && this.sealMatches(group, node.seal)) return true;
+    const preparation = group.preparation.deref();
+    if (!node || !preparation || !this.execution().publicationEnabled || this.execution().publicationDisposed) return false;
+    if (node.seal && this.sealMatches(group, node.seal, preparation)) return true;
     this.dropGroup(node, true);
     node.styleRevision = ++this.styleRevision; node.attempt = undefined; this.clearStyleRefusal(node);
     let bytes = 256;
@@ -243,21 +244,28 @@ export class StylePublication implements PublicationRead {
     const grant = this.budget.reserve(bytes); if (!grant) return false;
     try {
       const members: GroupMember[] = [];
-      for (const key of group.keys) members.push({ key, id: this.execution().source(key)!.id });
+      for (const key of group.keys) members.push({ key, id: this.execution().source(key)!.id, carried: preparation.carriedStyleVersion?.(key) });
       const seal = { members, revision: node.styleRevision, charge: grant.consume(bytes) };
       node.seal = seal; this.cleanup.charges.add(seal.charge);
       if (this.execution().publicationPreparing !== group) { this.work.rewind(); this.work.schedule(); } return true;
     } finally { grant.close(); }
   }
 
-  private sealMatches(group: SourceWorkGroup, seal: GroupSeal): boolean {
+  private sealMatches(group: SourceWorkGroup, seal: GroupSeal, preparation?: SourcePreparation): boolean {
     if (group.keys.size !== seal.members.length) return false;
     let i = 0;
     for (const key of group.keys) {
-      const member = seal.members[i++]!;
-      if (member.key !== key || this.execution().source(key)?.id !== member.id) return false;
+      const member = seal.members[i++]!, state = this.execution().source(key);
+      if (member.carried !== undefined) preparation ??= group.preparation.deref();
+      if (member.key !== key || !this.sealedMemberMatches(member, state, preparation, group)) return false;
     }
     return true;
+  }
+
+  private sealedMemberMatches(member: GroupMember, state: PresentationRecord | undefined,
+    preparation: SourcePreparation | undefined, group: SourceWorkGroup): state is PresentationRecord {
+    return state?.id === member.id && state.group === group && member.carried === preparation?.carriedStyleVersion?.(member.key)
+      && (member.carried === undefined || member.carried === state.version && state.generation === undefined && !state.retired && !state.frozen);
   }
 
   dropGroup(node: PublicationNode, seal = false): void {
@@ -280,11 +288,12 @@ export class StylePublication implements PublicationRead {
   private groupCurrent(node: PublicationNode, stamp: number, boundary = false): boolean {
     const entry = node.value, ready = node.ready;
     if (this.execution().publicationDisposed || !this.execution().publicationEnabled || !ready || ready.stamp !== stamp || !('preparation' in entry)
-      || this.work.get(entry) !== node || !entry.preparation.deref() || !node.seal || entry.keys.size !== node.seal.members.length) return false;
+      || this.work.get(entry) !== node || !node.seal || entry.keys.size !== node.seal.members.length) return false;
+    const preparation = entry.preparation.deref(); if (!preparation) return false;
     // Trust only this exact publication during a synchronous validated borrow.
     // Cold mutations revoke node.ready; the outer boundary still checks every source and ordered key.
     if (ready.readers && !boundary) return true;
-    if (!this.sealMatches(entry, node.seal)) return false;
+    if (!this.sealMatches(entry, node.seal, preparation)) return false;
     for (const member of ready.members.values()) {
       if (!this.currentDisplay(member.key, member.id, member.generation, member.version, member.stamp)) return false;
     }
@@ -352,6 +361,8 @@ export class StylePublication implements PublicationRead {
       generation, version, stamp: state.displayStamp, language: state.language,
       palette: display.palette, rules: display.rules, bindingRevision: display.bindingRevision,
       complete: display.complete, exactVersion: state.displayVersion, geometryStamp: display.geometryStamp, paintStamp: display.effectStamp,
+      origin: state.generation === generation && state.parsedAssets !== undefined
+        ? { assets: state.parsedAssets, vocabulary: display.vocabulary } : undefined,
       role: displayRole(this.owner, key, state.id, generation, version, state.displayStamp),
       visitStyles: displayStyles(this.owner, key, state.id, generation, version, state.displayStamp),
       visit: displayVisit(this.owner, key, state.id, generation, version, state.displayStamp),
@@ -565,16 +576,18 @@ export class StylePublication implements PublicationRead {
     if (node.paused) return;
     const entry = node.value, members: StyleMember[] = [];
     const grouped = 'preparation' in entry, seal = grouped ? node.seal : undefined;
-    if (grouped && (!entry.preparation.deref() || !seal || entry.keys.size !== seal.members.length)) return;
+    const preparation = grouped ? entry.preparation.deref() : undefined;
+    if (grouped && (!preparation || !seal || entry.keys.size !== seal.members.length)) return;
     const execution = this.execution();
-    let firstFrozen = false;
+    let firstFrozen = false, index = 0;
     for (const key of grouped ? entry.keys : [entry.key]) {
       const state = execution.source(key);
-      if (!state || state.retired && !state.frozen) return;
-      if (seal) {
-        const member = seal.members[members.length]!;
-        if (member.key !== key || member.id !== state.id) return;
+      if (grouped) {
+        const member = seal!.members[index++]!;
+        if (member.key !== key || !this.sealedMemberMatches(member, state, preparation!, entry)) return;
+        if (member.carried !== undefined) continue;
       }
+      if (!state || state.retired && !state.frozen) return;
       const generation = state.frozen ? state.previous : state.generation;
       if (generation === undefined) return;
       if (!members.length) firstFrozen = !!state.frozen;
@@ -723,8 +736,9 @@ export class StylePublication implements PublicationRead {
       if (!plan) return;
       const { missing } = plan;
       if (!missing.length) {
-        if (!this.publishStyles(members, selection, undefined, node, vocabulary)) refuse();
-        else { this.clearStyleRefusal(node); node.attempt = undefined; }
+        const result = this.publishStyles(members, selection, undefined, node, vocabulary);
+        if (result === 'refused') refuse();
+        else if (result === 'published') { this.clearStyleRefusal(node); node.attempt = undefined; }
         return;
       }
       if (this.deferStyleRequest(node, subject, full, missing, description) || !this.canDispatchStyles(description, vocabulary)) return;
@@ -758,33 +772,39 @@ export class StylePublication implements PublicationRead {
     } finally { pendingCapture?.release(); grant.close(); }
   }
 
-  private publishStyles(members: readonly StyleMember[], selection: PreparedSelection, captures?: SemanticCaptureGroupView, node?: PublicationNode, vocabularyHint?: string): boolean {
-    if (!this.execution().publicationEnabled || !this.execution().active || this.selection !== selection) return false;
+  private publishStyles(members: readonly StyleMember[], selection: PreparedSelection, captures?: SemanticCaptureGroupView,
+    node?: PublicationNode, vocabularyHint?: string): 'published' | 'obsolete' | 'refused' {
+    if (!this.execution().publicationEnabled || !this.execution().active || this.selection !== selection) return 'obsolete';
     const vocabulary = captures?.captures[0]?.vocabulary ?? (members[0] && this.pool.status(members[0].generation)?.vocabulary) ?? vocabularyHint;
-    if (vocabulary === undefined) return false;
+    if (vocabulary === undefined) return 'obsolete';
     const roles = selection.input.roles, grouped = node && 'preparation' in node.value ? node : undefined;
-    if (grouped && !this.matchingGroupSubject(grouped, members)) return false;
-    if (!this.execution().active || this.selection !== selection) return false;
+    if (grouped && !this.matchingGroupSubject(grouped, members)) return 'obsolete';
+    if (!this.execution().active || this.selection !== selection) return 'obsolete';
     const readyBytes = 1024 + members.reduce((bytes, member) => bytes + 512 + 2 * member.key.length, 0);
     const groupGrant = grouped ? this.budget.reserve(readyBytes) : undefined;
-    if (grouped && !groupGrant) return false;
+    if (grouped && !groupGrant) return 'refused';
     try {
       const invalidation = this.contexts.styleInvalidationRevision;
-      const updates = this.materializeDisplays(members, selection, vocabulary, captures); if (!updates) return false;
+      const updates = this.materializeDisplays(members, selection, vocabulary, captures); if (!updates) return 'refused';
       const result = updates.length ? this.pool.publishDisplays(updates) : { accepted: true, released: [] }; this.execution().receipts(result.released);
-      if (!result.accepted) return false;
+      if (!result.accepted) return 'refused';
       this.installDisplayReceipts(members, updates, selection, vocabulary, invalidation);
-      if (grouped && !this.publishGroup(grouped, members, selection, roles, groupGrant!, readyBytes)) return false;
+      if (grouped && !this.publishGroup(grouped, members, selection, roles, groupGrant!, readyBytes)) return 'obsolete';
       if (grouped) for (const member of members) this.execution().releaseSupersededBasis(member);
       if (node) reportRuntime(this.diagnostic, { kind: 'recovered', scope: node, operation: 'styles' });
-      this.counters.stylePublications++; return true;
+      this.counters.stylePublications++; return 'published';
     } finally { groupGrant?.close(); }
   }
 
   private matchingGroupSubject(node: PublicationNode, members: readonly StyleMember[]): boolean {
-    return !!node.seal && 'preparation' in node.value && this.sealMatches(node.value, node.seal)
-      && node.seal.members.length === members.length
-      && members.every((member, i) => member.key === node.seal!.members[i]!.key && member.id === node.seal!.members[i]!.id);
+    const seal = node.seal;
+    if (!seal || !('preparation' in node.value) || !this.sealMatches(node.value, seal)) return false;
+    let index = 0;
+    for (const sealed of seal.members) if (sealed.carried === undefined) {
+      const member = members[index++];
+      if (member?.key !== sealed.key || member.id !== sealed.id) return false;
+    }
+    return index === members.length;
   }
 
   private materializeDisplays(members: readonly StyleMember[], selection: PreparedSelection, vocabulary: string, captures?: SemanticCaptureGroupView): (ReadyDisplayUpdate & { bindingChanged: boolean })[] | undefined {
@@ -960,8 +980,9 @@ export class StylePublication implements PublicationRead {
     // Callback withdrawal is not a local funding refusal; installed generic styles remain useful.
     if (!this.execution().active || this.selection !== selected || !selected || style.group && (style.epoch !== this.styleEpoch || style.groupRevision !== node?.seal?.revision) || selected.rules !== style.expected.rules
       || current?.vocabulary.fingerprint !== style.expected.vocabulary || style.group && (!node || node.paused || !preparation)) return;
-    if (!this.publishStyles(style.members, selected, style.captures, node, style.expected.vocabulary)) this.refuseStyleOwner(style);
-    else {
+    const result = this.publishStyles(style.members, selected, style.captures, node, style.expected.vocabulary);
+    if (result === 'refused') this.refuseStyleOwner(style);
+    else if (result === 'published') {
       const owner = style.node.deref();
       if (owner) reportRuntime(this.diagnostic, { kind: 'recovered', scope: owner, operation: 'styles' });
     }

@@ -678,7 +678,7 @@ test("review F5: file service rows fit narrow widths with output padding", async
     assert.ok(omitted.render(100).some(row => plain(row).includes("additional file content is omitted")));
     assert.ok(error.render(100).some(row => plain(row).includes("error without text details")));
     unsupported.render(100); await Promise.resolve();
-    assert.ok(unsupported.render(100).some(row => plain(row).includes("No saved file change details are available")));
+    assert.ok(unsupported.render(100).some(row => plain(row).includes("Diff unavailable: unsupported format")));
     SourceExecution.prototype.geometryFunding = () => undefined;
     try { assert.ok(refused.render(100).some(row => plain(row).includes("Full file view unavailable"))); }
     finally { SourceExecution.prototype.geometryFunding = originalFunding; }

@@ -1,9 +1,9 @@
 import type { DataCharge } from '../resources/data-budget.ts';
 import type { StyleRoles } from './controller-styles.ts';
 
-export type GroupMember = { key: string; id: number };
+export type GroupMember = { key: string; id: number; carried?: number };
 export type GroupSeal = { members: readonly GroupMember[]; revision: number; charge: DataCharge };
-export type GroupReadyMember = GroupMember & { generation: number; version: number; stamp: number; geometryStamp: number; paintStamp: number; complete: boolean };
+export type GroupReadyMember = Omit<GroupMember, 'carried'> & { generation: number; version: number; stamp: number; geometryStamp: number; paintStamp: number; complete: boolean };
 export type GroupHold = { charge: DataCharge; pin: DataCharge };
 export type GroupReady = GroupHold & { members: ReadonlyMap<string, GroupReadyMember>; readers: number; roles: StyleRoles; stamp: number; paintStamp: number;
   rules: string; palette: string; bindingRevision: number };

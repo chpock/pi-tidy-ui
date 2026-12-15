@@ -7,6 +7,7 @@ import { DataBudget } from '../../../../src/resources/data-budget.ts';
 import { wrapText } from '../../../../src/rendering/text/text-wrap.ts';
 import { cleanFileBodyText, cleanFileDisplayText, fileDisplayUnits } from '../../../../src/cards/file-display.ts';
 import { visibleWidth as piWidth } from '@earendil-works/pi-tui';
+import type { FileDisplayCursor } from '../../../../src/rendering/measured-rows.ts';
 
 const widthKey = Symbol.for('test.measured-rows.width');
 const hooks = globalThis as typeof globalThis & { [widthKey]?: (text: string) => void };
@@ -565,8 +566,8 @@ test('file preview cleans only the raw text that feeds its admitted graphemes', 
   const decorated = '\x1b[31mA\x1b[0m\t界e\x1b]8;;https://example.invalid\x07\u0301\u2066👩🏾‍💻\x1b_ignored\x1b\\ ';
   const raw = decorated.repeat(600), clean = cleanFileDisplayText(raw.slice(0, decorated.length * 30));
   const visited: number[] = [];
-  const read = function* (start: number) {
-    for (const item of fileDisplayUnits(raw, start)) { visited.push(item.end); yield item; }
+  const read = function* (start: number | FileDisplayCursor) {
+    for (const item of fileDisplayUnits(raw, start)) { visited.push(item.rawEnd); yield item; }
   };
   let text = '';
   const narrow = measureFilePrefix(raw, 11, 10, budget, undefined, undefined, { units: read, start: 0, append: s => { text += s; } })!;
@@ -612,10 +613,58 @@ test('bulk and resumed file body cleanup agree on combinations of controls in or
     const units = Array.from(fileDisplayUnits(source, 0));
     const text = cleanFileBodyText(source);
     assert.equal(units.map(item => item.unit).join(''), text, JSON.stringify(source));
-    for (const [index, { end }] of units.entries()) {
-      assert.equal(Array.from(fileDisplayUnits(source, end), item => item.unit).join(''), text.slice(index + 1), JSON.stringify({source, end}));
+    for (const [index, cursor] of units.entries()) {
+      assert.equal(Array.from(fileDisplayUnits(source, cursor), item => item.unit).join(''), text.slice(index + 1), JSON.stringify({ source, cursor }));
     }
   }
+});
+
+test('every cut inside the last escaped separator resumes without skipping or duplicating text', () => {
+  for (const [separator, displayed] of [['\u0085', '\\u0085'], ['\u2028', '\\u2028'], ['\u2029', '\\u2029']]) {
+    const raw = `a${separator}\x1b[0m`;
+    const units = [...fileDisplayUnits(raw, 0, true)];
+    assert.equal(units.map(item => item.unit).join(''), `a${displayed}`);
+    for (let i = 1; i < units.length - 1; i++) {
+      assert.equal([...fileDisplayUnits(raw, units[i]!, true)].map(item => item.unit).join(''), displayed.slice(i));
+    }
+  }
+});
+
+test('diff preview width changes only measure newly needed display units', () => {
+  function probe(hidden: number) {
+    const budget = new DataBudget(4_000_000), raw = '\u2028' + 'x'.repeat(hidden);
+    const read: FileDisplayCursor[] = [], measured: string[] = [], owned = new Set<Measured>();
+    let text = '', previous: ReturnType<typeof measureFilePrefix>;
+    hooks[widthKey] = part => measured.push(part);
+    try {
+      const stages = [1, 1, 9, 1].map(width => {
+        const start = previous ?? 0;
+        const current = measureFilePrefix(raw, width, 1, budget, undefined, previous?.measured, {
+          start,
+          units: function* (cursor) { for (const item of fileDisplayUnits(raw, cursor, true)) { read.push(item); yield item; } },
+          append: part => { text += part; },
+        })!;
+        owned.add(current.measured);
+        previous = current;
+        return { read: read.splice(0), measured: measured.splice(0), text, done: current.complete };
+      });
+      return stages;
+    } finally {
+      delete hooks[widthKey];
+      for (const item of owned) item.dispose();
+      assert.equal(budget.stats().retainedBytes, 0);
+    }
+  }
+  const stages = probe(2_048);
+  assert.deepEqual(probe(100_000), stages);
+  const [first, warm, wider, narrow] = stages;
+  assert.ok(first!.text.length > 0 && first!.text.length < 6);
+  assert.equal(first!.done, false);
+  assert.equal(wider!.read[0]?.rawEnd, 0, 'resume within the same raw character');
+  assert.equal(wider!.read[0]?.projectionEnd, first!.text.length + 1);
+  assert.ok(wider!.text.startsWith('\\u2028xxx'));
+  assert.deepEqual(wider!.measured, [...wider!.text.slice(first!.text.length)].filter((value, index, all) => all.indexOf(value) === index));
+  assert.deepEqual([warm!.read.length, warm!.measured.length, narrow!.read.length, narrow!.measured.length], [0, 0, 0, 0]);
 });
 
 test('file glyph demand proves overflow without laying out an extra row', () => {

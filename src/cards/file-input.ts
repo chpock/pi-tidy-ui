@@ -53,7 +53,7 @@ function* numberedDiff(diff: string, detect: boolean): DiffRows {
   let delta = 0;
   for (const row of remaining) {
     if (/^ +\.\.\.$/u.test(row)) { yield { kind: 'gap' }; continue; }
-    const match = /^([ +\-]) *(\d+) (.*)$/u.exec(row), kind = match?.[1] as ' ' | '+' | '-' | undefined;
+    const match = /^([ +\-]) *(\d+) ([\s\S]*)$/u.exec(row), kind = match?.[1] as ' ' | '+' | '-' | undefined;
     const number = Number(match?.[2]);
     if (!kind || !validNumber(number) || number < 1 || (kind === ' ' && (!validNumber(number + delta) || number + delta < 1))) {
       if (!detect) return undefined;
@@ -125,18 +125,17 @@ function collectSavedDiff<T>(saved: FileCardInput['saved'], collect: (rows: Iter
   } finally { source.return(undefined); }
 }
 
-function materializeRow(line: RawDiffLine, logicalOnly: boolean): DiffLine {
+function materializeRow(line: RawDiffLine, logicalOnly: boolean, projectDiffControls = false): DiffLine {
   if (line.kind === 'gap') return line;
   const candidate = line.old === 1 || line.next === 1 ? shebangLanguage(line.text) : undefined;
-  return { ...line, ...sourceText(cleanFileBodyText(line.text), logicalOnly), ...(candidate ? { languageHint: candidate } : {}) };
+  return { ...line, ...sourceText(cleanFileBodyText(line.text, projectDiffControls), logicalOnly), ...(candidate ? { languageHint: candidate } : {}) };
 }
 
 /** Validation-only calls collect no source rows and do no cleaning, segmentation or highlighting. */
-function savedDiff(saved: FileCardInput['saved'], failed: boolean, content = true, kinds?: Set<" " | "+" | "-">,
-  logicalOnly = false): DiffLine[] | 'inline' | undefined {
+function savedDiff(saved: FileCardInput['saved'], failed: boolean, content = true, kinds?: Set<" " | "+" | "-">): RawDiffLine[] | 'inline' | undefined {
   if (failed) return 'inline';
   const result = collectSavedDiff(saved, lines => {
-    const rows: DiffLine[] = [];
+    const rows: RawDiffLine[] = [];
     kinds?.clear();
     let remainingKinds = kinds;
     for (const line of lines) {
@@ -144,12 +143,22 @@ function savedDiff(saved: FileCardInput['saved'], failed: boolean, content = tru
         remainingKinds.add(line.kind);
         if (line.kind === '-') remainingKinds = undefined;
       }
-      if (content) rows.push(materializeRow(line, logicalOnly));
+      if (content) rows.push(line);
     }
     return rows;
   });
   return result?.format === 'inline' ? 'inline' : result?.value;
 }
+
+export function editDiffBody(diff: string | false) {
+  const parsed = collectSavedDiff({ format: 'detect', value: diff }, lines => {
+    let changed = false;
+    for (const row of lines) if (row.kind === '+' || row.kind === '-') changed = true;
+    return changed;
+  });
+  return { available: parsed?.value === true, rejected: parsed === undefined };
+}
+
 type PreviewText = { text: string; omitted: boolean };
 export function filePreviewText(source: string, maxUnits = FILE_PREVIEW_MAX_UNITS, maxRows = FILE_PREVIEW_MAX_ROWS): PreviewText {
   // Pending display excerpts select cleaned rows rather than raw source rows.
@@ -291,9 +300,9 @@ function readPresentation(input: FileCardInput, logicalOnly: boolean): SourceFil
 export function filePresentation(input: FileCardInput, content = true, logicalOnly = false): SourceFileView | undefined {
   if (input.kind === 'read') return readPresentation(input, logicalOnly);
   if (input.kind === 'edit') {
-    const diff = savedDiff(input.saved, input.failed, content, undefined, logicalOnly);
-    return diff === "inline" ? { label: "Edited", mode: "inline", lines: [] } :
-      diff ? { label: "Edited", mode: "diff", lines: diff } : undefined;
+    const diff = savedDiff(input.saved, input.failed, content);
+    return diff === 'inline' ? { label: 'Edited', mode: 'inline', lines: [] } :
+      diff ? { label: 'Edited', mode: 'diff', lines: diff.map(line => materializeRow(line, logicalOnly, true)) } : undefined;
   }
   if (!input.complete || input.failed) return undefined;
   const suppliedCode = (): SourceFileView | undefined => {
@@ -310,12 +319,14 @@ export function filePresentation(input: FileCardInput, content = true, logicalOn
   };
   if (input.truncated === true || input.knownChange === 'Wrote') return suppliedCode();
   const kinds = input.knownChange ? undefined : new Set<" " | "+" | "-">();
-  const diff = savedDiff(input.saved, false, content, kinds, logicalOnly);
+  const diff = savedDiff(input.saved, false, content, kinds);
   if (!diff) return undefined;
-  if (diff === "inline") return suppliedCode();
+  if (diff === 'inline') return suppliedCode();
   const label = input.knownChange ?? writeChange(kinds!.has('+'), kinds!.has('-'), kinds!.has(' '));
   if (label === 'Wrote') return suppliedCode();
-  return { label, mode: label === 'Created' ? 'code' : 'diff', lines: diff };
+  const projectDiffControls = label !== 'Created';
+  return { label, mode: label === 'Created' ? 'code' : 'diff',
+    lines: diff.map(line => materializeRow(line, logicalOnly, projectDiffControls)) };
 }
 
 /** Lifecycle/demand preparation, never classifier work or a render-time callback.
@@ -324,8 +335,14 @@ export function filePresentation(input: FileCardInput, content = true, logicalOn
  */
 export function prepareFileCard(input: FileCardInput, logicalOnly = false): PreparedFileCard | undefined {
   if (!input.complete || !input.path) return undefined;
-  if (input.kind !== 'read' && input.viewMode === 'preview') return previewCard(input);
-  const view = filePresentation(input, true, logicalOnly);
-  if (!view) return undefined;
-  return { path: input.path, view, sources: logicalOnly ? [] : fileSources(view), ...(input.note ? { previewNote: input.note } : {}) };
+  if (input.kind !== 'read' && input.viewMode === 'preview' && (input.kind !== 'edit' || input.saved || !input.establishedEdit)) {
+    const preview = previewCard(input);
+    if (preview) return preview;
+  } else {
+    const view = filePresentation(input, true, logicalOnly);
+    if (view) return { path: input.path, view, sources: logicalOnly ? [] : fileSources(view), ...(input.note ? { previewNote: input.note } : {}) };
+  }
+  if (input.establishedEdit && input.saved && !input.failed) {
+    return { path: input.path, view: { label: 'Edited', mode: 'service', lines: [], diffUnavailable: true }, sources: [] };
+  }
 }

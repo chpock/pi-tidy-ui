@@ -22,8 +22,8 @@
 
 - **Edit computation**: Complete minified source and ANSI growth bounded by supplied style-command
   lengths and glyph count; monotonic prepared-coordinate/range work; palette-generation colors;
-  validation-only uncached spacing/rejected input; malformed native fallback; large changed blocks
-  without argument-spread overflow
+  validation-only uncached spacing/rejected input; local malformed-diff rejection for known edits
+  and native fallback for unknown formats without a supported outcome; large changed blocks.
 
 - Edit/write checks cover both saved diff formats, numbering, one-sided versus mixed changes
   across all hunks, context projection, unavailable gaps, hidden-context syntax, plain
@@ -44,15 +44,15 @@
   and ten rows, without target-file reads; the denial control retains only its bounded
   unavailable-details message.
 
-  With malformed preview metadata, guard diagnostic entries and messages to ensure the bounded
-  notice remains O(1); full mode retains a positive diagnostics control. Check
-  streaming/partial/failure routing before any diff inspection, whole-summary error paint,
-  execution-only animation and native visibility/override/image guards.
+  For a rejected diff on a known edit, keep the heading and notice and test diagnostics in both views.
+  Verify four visual error rows, the separate hidden-error count, warnings skipped during selection,
+  and bounded formatting of long messages. Keep the `write` notice control unchanged.
+  Check streaming and failure routing before diff inspection, execution-only animation,
+  whole-summary error paint, and native visibility/override/image guards.
 
-  The automatic file-view window is the rolling latest ten successful attached write/edit owners
-  across turns. During an active turn, an owner remains preview until its matching completion is
-  finalized. Eligible successes are batched and demoted only at `turn_end`; empty/non-file turns
-  leave the window unchanged.
+  The automatic file-view window is the rolling latest ten eligible attached write/edit owners across turns.
+  Test a grouped edit as one owner, including eligible stopped Hashline calls and cards whose views are identical. Deletion-only, move-only and unchanged-only summaries do not qualify.
+  A live view stays bounded until the matching completion and final outcome have both arrived. Demotion happens at `turn_end`; empty and non-file turns leave the window unchanged.
 
   The focused `file-preview-state.test.ts` also pins missing/mismatched completion rejection,
   owner-record replacement, attached-owner filtering, reverse-order success recency, late
@@ -88,10 +88,10 @@
   result, verifies session bytes/model/tool traffic are unchanged, and keeps positive native
   callback evidence in the separate Appearance-Off TUI control.
 
-  For unsupported bounded previews, measure the following tool's gap from the same owned multi-row
-  fallback that the predecessor renders and prove the stock callback stays cold; preserve the
-  separate explicitly unsupported-full native control. Distinguish cache release from obsolete
-  callback retirement: genuine native callback replacement/invalidation must reuse the current
+  Measure the following tool's gap from the same classification as the rendered predecessor.
+  For established edits with rejected diffs, assert owned spacing and an inert click if both views match.
+  Preserve native delegation controls for genuinely unsupported foreign results.
+  Distinguish cache release from obsolete callback retirement: genuine native callback replacement/invalidation must reuse the current
   owner component/state, and the first completed native edit frame must reflect the available call
   plus successful result.
 
@@ -108,6 +108,13 @@
   actual semantic foreground, exact full text/returned rows, no extra Pi/SOURCE/STYLE work, and
   unrelated source jobs held.
 
+  For grouped edits, force the shared budget to evict a first-section snapshot before replacement, expansion or collapse.
+  Verify the exact current syntax ranges for visible edits and count SOURCE requests per file.
+  Changed inputs, incompatible classifier assets, late STYLE replies and Native Off exercise the boundaries of reuse.
+  Also evict during a sibling SOURCE or STYLE request, with and without denied paint funding.
+  An old paint map with the same number of entries does not establish coverage for the new text.
+  On real Occipital, record outbound SOURCE requests separately from parser work; the final colors alone cannot detect a redundant parse.
+
   This file-only identity must not change Bash projection/warm-prefix behavior. Check independent
   diff backgrounds and actual emitted foreground contrast with dark/light, Gruvbox, saturated,
   indexed and unknown colors. Cover Unicode/control/tab safety, tiny widths, unified/split layouts
@@ -120,6 +127,14 @@
   replace dense SDK complexity checks. Compact-summary controls cover punctuation, long words,
   arrays/objects, bounded masking, failed paint, continuation clicks and native expansion without
   overriding intentionally hidden renderers.
+
+## Hashline results and producer contracts
+
+The SDK cases reuse deterministic [AFT fixtures](https://github.com/chpock/pi-tidy-ui/tree/main/tests/fixtures/tool-adapters/aft/edit) without loading AFT.
+Use them to check the bounded request label, saved outcome, selected view and actual card rows independently of the installed producer.
+The [independent producer check](https://github.com/chpock/pi-tidy-ui/tree/main/tests/integration/aft-edit) runs real AFT and compares the complete normalized result and disk effects for every recorded scenario. A producer change can fail that check while the UI cases still pass.
+After a change in AFT, inspect what changed before updating a fixture. Keep intentionally malformed responses synthetic.
+For physical acceptance, execute representative default and Hashline requests using the real tool, compare disk effects and model data with native controls, and replay the unchanged sessions without tool traffic.
 
 ## Actual stock calls, exports and replay
 

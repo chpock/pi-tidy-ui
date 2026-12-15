@@ -44,7 +44,7 @@ const read = (text: string, revision = 1, images: string[] = []): Extract<CardDi
 // Each test file runs in its own Node process with its own fixtures and SDK theme state.
 const fixtures: { cards: CardSources<Owner>; sources: SourceExecution; runtime: SyntaxRuntime; paletteInputs: PaletteInputOwner; calls: { reject(error: unknown): void }[] }[] = [];
 function fixture(ready = false, options: SourceExecutionOptions = {}, maxBookkeepingBytes?: number, diagnostic?: DiagnosticSink) {
-  const env = { ready, enabled: true, generation: 1, vocabulary: 'a'.repeat(64), selected: { kind: 'pi', variant: 'dark' } as ThemePreference,
+  const env = { ready, enabled: true, generation: 1, assets: 'assets', vocabulary: 'a'.repeat(64), selected: { kind: 'pi', variant: 'dark' } as ThemePreference,
     classifications: [] as string[], invalidated: [] as Owner[], renders: 0, acquisitions: 0, paletteInputBytes: [] as number[], deniedPaletteInputs: 0, samples: 0, denyPaletteInput: false, failClassification: false,
     poison: false, beforeClassify: undefined as (() => void) | undefined, highlight: (text: string) => highlightCode(text, 'typescript'),
     notices: [] as { keys: string[]; groups: number[] }[],
@@ -52,7 +52,8 @@ function fixture(ready = false, options: SourceExecutionOptions = {}, maxBookkee
   const calls: { request: Frame; resolve(value: unknown): void; reject(error: unknown): void; done?: boolean }[] = [];
   const description = decodeSemanticDescription(semanticDescriptor('describe', 'daemon'), 'describe');
   const provider = { snapshot: () => ({ generation: env.generation, availability: env.ready ? 'ready' as const : 'initializing' as const,
-    reason: env.ready ? 'ready' as const : 'initializing' as const, kind: 'owned' as const, initialShared: false, description: env.ready ? { ...description, vocabulary: { ...description.vocabulary, fingerprint: env.vocabulary } } : undefined }),
+    reason: env.ready ? 'ready' as const : 'initializing' as const, kind: 'owned' as const, initialShared: false,
+    description: env.ready ? { ...description, assets: env.assets, vocabulary: { ...description.vocabulary, fingerprint: env.vocabulary } } : undefined }),
     isReady: (g: number) => env.ready && g === env.generation, classificationAccepted: () => true,
     recover: async () => assert.fail('manual card peer has no acquisition lifecycle'),
     workerUnavailable: async () => assert.fail('manual card peer has no worker lifecycle'),
@@ -102,7 +103,7 @@ function fixture(ready = false, options: SourceExecutionOptions = {}, maxBookkee
     use(owner: Owner, input: CardDisplayInput) { assert.equal(this.update(owner, input), true); cards.useful(owner, input.revision); },
     answerSource(i: number, text: string, context = 1, revision = 1, from = 0) {
       const call = calls[i]!, q = call.request, s = q.sources?.[0] ?? q, bytes = Buffer.byteLength(text), complete = q.op === 'highlight' || !!q.final;
-      call.done = true; call.resolve({ v: 4, ticket: q.ticket, instance: 'daemon', assets: 'assets', status: 'ok', body: { kind: 'source', vocabulary: description.vocabulary.fingerprint,
+      call.done = true; call.resolve({ v: 4, ticket: q.ticket, instance: 'daemon', assets: env.assets, status: 'ok', body: { kind: 'source', vocabulary: description.vocabulary.fingerprint,
         sources: [{ key: s.key, generation: s.generation, source_version: s.source_version, revision, source_bytes: bytes, replace_from: from,
           committed_bytes: complete ? bytes : Buffer.byteLength(text.slice(0, text.lastIndexOf('\n') + 1)), complete,
           ...(!complete || q.op === 'stream.append' ? { lease: q.lease ?? 'lease:1' } : {}), contexts: bytes === from ? [] : [[0, context]], runs: bytes === from ? [] : [bytes - from, 1],
@@ -110,7 +111,7 @@ function fixture(ready = false, options: SourceExecutionOptions = {}, maxBookkee
     },
     answerStyle(i: number, color = 11, bad = false, binding?: number) {
       const call = calls[i]!, q = call.request;
-      call.done = true; call.resolve({ v: 4, ticket: q.ticket, instance: 'daemon', assets: 'assets', status: 'ok', body: { kind: 'styles', vocabulary: q.vocabulary,
+      call.done = true; call.resolve({ v: 4, ticket: q.ticket, instance: 'daemon', assets: env.assets, status: 'ok', body: { kind: 'styles', vocabulary: q.vocabulary,
         rules: bad ? 'f'.repeat(64) : fingerprintRules(q.rules),
         styles: q.contexts.map(() => ({ foreground: binding === undefined ? { kind: 'rgb', r: color, g: 2, b: 3 } : { kind: 'binding', slot: binding }, background: { kind: 'inherit' }, attributes: 0, attribute_mask: 0 })),
         indices: q.contexts.map(() => 1) } });

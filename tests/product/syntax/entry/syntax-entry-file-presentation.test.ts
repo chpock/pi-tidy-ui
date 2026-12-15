@@ -748,18 +748,21 @@ test('a short Edit preview still opens when the full view has different diagnost
     await h.ready; await h.start();
     const edit = editOwner(h, 'short-edit-diagnostic');
     edit.updateResult({ content: [], isError: false, details: {
-      patch: '@@ -1 +1 @@\n-before\n+after', diagnostics: [{ severity: 'error', line: 1, message: 'different full content' }],
+      patch: '@@ -1 +1 @@\n-before\n+after', diagnostics: Array.from({ length: 5 }, (_, index) => ({
+        severity: 'error', line: index + 1, message: `problem ${index + 1}`,
+      })),
     } }, false);
     h.root.render(80); await settled(); h.root.render(80);
     const preview = plainRows(edit.render(80));
-    assert.match(preview, /Diagnostics available in the full file view/u);
-    assert.doesNotMatch(preview, /different full content/u);
+    assert.match(preview, /Error \[4\]: problem 4/u);
+    assert.match(preview, /… 1 more error/u);
+    assert.doesNotMatch(preview, /problem 5/u);
     assert.equal(clickFile(edit)?.handled, true);
     await settled();
-    assert.match(plainRows(edit.render(80)), /different full content/u);
+    assert.match(plainRows(edit.render(80)), /Error \[5\]: problem 5/u);
     assert.equal(clickFile(edit)?.handled, true);
 
-    // A warning is visible only as a preview notice: the full diagnostic rows remain empty.
+    // An ignored warning cannot make two otherwise identical views different.
     const result = { content: [], isError: false, details: { patch: '@@ -1 +1 @@\n-before\n+after',
       diagnostics: [] as { severity: string; message: string }[] } };
     edit.updateResult(result, false); edit.setExpanded(true);
@@ -768,9 +771,8 @@ test('a short Edit preview still opens when the full view has different diagnost
     result.details.diagnostics.push({ severity: 'warning', message: 'only the notice changes' });
     edit.updateResult(result, false);
     h.root.render(80); await settled(); h.root.render(80);
-    assert.equal(clickFile(edit)?.handled, true, 'an in-place update revokes the cached decision even when full rows are unchanged');
-    await settled();
-    assert.match(plainRows(edit.render(80)), /Diagnostics available in the full file view/u);
+    assert.equal(clickFile(edit)?.handled, undefined);
+    assert.doesNotMatch(plainRows(edit.render(80)), /only the notice changes|Diagnostics available/u);
   } finally { await h.stop(); }
 });
 
@@ -1406,7 +1408,7 @@ test('following-tool spacing never invokes native rows for owned pending, failed
   } finally { await h.stop(); }
 });
 
-test('unsupported saved-file preview uses the owned fallback for sibling spacing', async () => {
+test('a rejected AFT diff keeps the owned preview height for sibling spacing', async () => {
   const h = fixture();
   try {
     await h.ready; await h.start();
@@ -1414,7 +1416,7 @@ test('unsupported saved-file preview uses the owned fallback for sibling spacing
     unsupported.updateResult({ content: [], isError: false, details: { patch: { invalid: true } } }, false);
     unsupported.render(80); await settled();
     const ownRows = unsupported.render(80);
-    assert.match(ownRows.join('\\n'), /No saved file change details are available/);
+    assert.match(plainRows(ownRows), /Diff unavailable: unsupported format\./u);
     assert.ok(ownRows.length > 1, 'the unavailable preview has more than the ordinary one-row summary');
     assertNativeRendererCold(unsupported, 'call', 'an unsupported preview remains custom-presented');
     assertNativeRendererCold(unsupported, 'result', 'presenting unsupported preview metadata does not materialize stock details');
@@ -1585,7 +1587,7 @@ test('entry keeps pending and failed details bounded and lets explicit expansion
   } finally { await h.stop(); }
 });
 
-test('unsupported saved edit preview spacing stays on the bounded owned fallback', async () => {
+test('an unreadable AFT diff does not change sibling spacing to native layout', async () => {
   const h = fixture();
   try {
     await h.start();
@@ -1598,12 +1600,12 @@ test('unsupported saved edit preview spacing stays on the bounded owned fallback
     assertNativeRendererCold(unsupported, 'call', 'an accepted unsupported preview uses the same owned fallback for spacing as for display');
     assertNativeRendererCold(unsupported, 'result', 'spacing cannot materialize the unsupported edit result renderer');
     const unsupportedRows = unsupported.render(80).map(row => row.replace(/\x1b\[[0-9;]*m/gu, ''));
-    assert.ok(unsupportedRows.join('\n').includes('No saved file change details are available') || unsupportedRows.join('\n').includes('File preview unavailable'), unsupportedRows.join('\n'));
+    assert.match(unsupportedRows.join('\n'), /Diff unavailable: unsupported format\./u);
     assert.ok(unsupportedRows.length > 1, 'the unavailable preview has more than its one-line title');
     const rootRows = h.root.render(80).map(row => row.replace(/\x1b\[[0-9;]*m/gu, ''));
     const successorIndex = rootRows.findIndex(row => row.includes('unsupported-spacing-successor.ts'));
     assert.ok(successorIndex >= 0, 'successor exposes its own path');
-    const detailIndex = rootRows.findIndex(row => row.includes('Click to expand'));
+    const detailIndex = rootRows.findIndex(row => row.includes('Diff unavailable: unsupported format.'));
     const separatorIndex = rootRows.findIndex((row, index) => index > detailIndex && index < successorIndex && row === '');
     assert.ok(detailIndex >= 0 && separatorIndex > detailIndex && separatorIndex < successorIndex,
       'spacing measures the same multi-row owned fallback that the unsupported predecessor renders');

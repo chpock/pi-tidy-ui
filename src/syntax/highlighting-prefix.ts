@@ -17,3 +17,36 @@ export function highlightingPrefix(text: string, byteLimit: number): { end: numb
   return { end, bytes, lines: terminated + Number(tail),
     saturated: bytes === byteLimit || terminated === HIGHLIGHT_LIMITS.sourceLines };
 }
+
+/** Compare the capped forms of LF-joined rows without building either joined input. */
+export function sameHighlightingPrefix(before: () => string | undefined, after: () => string | undefined,
+  byteLimit: number = HIGHLIGHT_LIMITS.sourceBytes): boolean {
+  function* parts(next: () => string | undefined): Generator<readonly [string, number]> {
+    let remaining = byteLimit, lines: number = HIGHLIGHT_LIMITS.sourceLines, first = true;
+    for (let row; (row = next()) !== undefined;) {
+      if (!first) {
+        yield ['\n', 1];
+        if (--remaining === 0 || --lines === 0) return;
+      }
+      first = false;
+      if (!row) continue;
+      const { end, bytes } = highlightingPrefix(row, remaining);
+      if (end) yield [row, end];
+      remaining -= bytes;
+      if (!remaining || end < row.length) return;
+    }
+  }
+  if (!byteLimit) return true;
+  const a = parts(before), b = parts(after);
+  for (;;) {
+    const x = a.next(), y = b.next();
+    if (x.done || y.done) return x.done === y.done;
+    const [left, end] = x.value, [right, rightEnd] = y.value;
+    if (end !== rightEnd) return false;
+    if (end === left.length && end === right.length) {
+      if (left !== right) return false;
+      continue;
+    }
+    for (let i = 0; i < end; i++) if (left.charCodeAt(i) !== right.charCodeAt(i)) return false;
+  }
+}

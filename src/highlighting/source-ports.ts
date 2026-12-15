@@ -102,6 +102,7 @@ export interface SourceDisplayBasis {
   rules: string;
   bindingRevision: number;
   complete: boolean;
+  readonly origin?: { readonly assets: string; readonly vocabulary: string };
   exactVersion?: number;
   /** Separate cache identities; stamp above is weak-reader validity, not paint. */
   geometryStamp: number;

@@ -42,6 +42,55 @@ Shared geometry, syntax authority, retention and lifecycle tests remain in their
 A category check reads the current tool name and checks that its arguments are an object, not an array. It does not read result metadata, inspect argument fields or choose a decoder. A tool without a registry entry has no dedicated card or reader. Its ordinary collapsed summary uses the supplied arguments; expansion, native overrides and foreign renderer visibility still follow Pi's presentation rules. A malformed argument update after attachment goes to the native renderer until usable arguments arrive. The list of names left native by default is a separate policy: for example, `powershell` has no dedicated card.
 
 Both stock Pi and AFT calls named `edit` use the edit card. Their saved changes can be a numbered diff or a unified patch. When the card needs content, the reader checks the saved data to interpret that format. A compatible format is not proof of which extension produced the call.
+For [Hashline request labels](edit-card-spec.md#hashline-request-label), the host can supply evidence of an appended decoded string, but the adapter owns the request grammar.
+The producer presenter retains progress per tool call and gives the shared summary a bounded label. Neither the summary nor the host interprets patch directives.
+
+The AFT adapter interprets [Hashline file outcomes](edit-card-spec.md#hashline-file-outcomes) once for the observed result and directory.
+It supplies ordered operations, an optional stopping point and file-local data without formatting a card or decoding diff bodies.
+Routing and live recency share that result. A one-line outcome starts no file-body preparation.
+An established edit can keep its section when the shared diff decoder rejects the selected format, without repairing the body or changing producer ownership.
+
+### Evidence for a Hashline result
+
+Recognize the saved file envelope separately from validating it. A final Pi error or established default rollback uses the ordinary error presentation.
+GitHub comment replies are outside the file envelope. The [AFT 0.73.3 adapter can lose the comment diff](https://github.com/cortexkit/aft/issues/1956), so its zero counts do not establish that the comment was unchanged.
+For Hashline, `complete` and `partial` describe the call; the operation classifications describe effects and attempted failures.
+If those claims conflict, neither a per-file nor an aggregate diff establishes what survived. The neutral request summary is preferable to a card that implies success.
+For example, a claimed rollback conflicts with independently established surviving work.
+
+For the AFT 0.73.3 contract, require `mutation_state: applied` together with `applied`, `applied_tag_unavailable` or `applied_with_validation_failure` as the classification. An applied mutation state alone is not proof of success.
+An applied `primary` classification with `remove_file: true` confirms deletion; `false` identifies an ordinary update.
+Completed moves require an applied `mv_destination` followed by its applied `mv_source` with confirmed removal in the classification stream.
+Associate that pair with the returned file row by both normalized paths, not by matching indices across the two arrays.
+The source of a move is not a second deletion. A missing continuation tag cannot reverse an applied operation or change the UI; it tells the agent whether it can refer to the new version in a later edit.
+Move counts compare with the previous destination in this producer. A pure move to a new path and a move that changes a line can both show `+3/−0`; neither yields an additional edited section.
+Two file rows with the same normalized name can both remain if the classifications prove two instances of the same effect.
+One matching classification for two rows, or competing effects such as editing and deleting that name, establishes neither association. The result does not merge repeated labels.
+
+An applied destination paired with `failed_source_unlink` and `partial_mv` establishes an incomplete move, even if only the destination has a file entry.
+A failed destination write paired with `not_attempted` and `unmutated` on the source describes a different stopping point.
+`failed_write` and `failed_durability` with `unknown_possibly_mutated` warn about a possible change without guessing a rollback or disk error.
+For `failed_backup` and `failed_baseline_drift` with `unmutated`, the attempted operation stopped before it could change its target. That does not mean earlier operations were undone, or that the target's contents differed from the expected state.
+If a partial result confirms work but does not identify the stopping operation, keep the confirmed sections and the pathless stop notice. Do not display operations that were not attempted.
+To name a stop, require one unambiguous attempted-failure classification with a compatible mutation state and usable path evidence. It need not have its own file row.
+As with successful moves, use the paired roles to establish both endpoints. `not_attempted` does not by itself qualify as a stop.
+
+The file list determines section order and supplies file-local diff and counts. A missing or malformed list or an unusable required path does not authorize reconstruction from its remaining fields.
+Every file row and its required paths must be usable; a completed move also needs a usable `sourcePath`. Rejecting the list prevents a damaged response from looking like a shorter complete one.
+A path that is blank after display normalization is unusable in both file rows and classifications.
+Do not trim spaces from otherwise usable names when matching them.
+Distinguish that from a complete result with an intact list and an unconfirmed operation: keep only independently established effects, with a single notice that some outcomes are unknown.
+An ambiguous association cannot establish an operation just because the diff looks valid. Keep an independently established stop without attaching unconfirmed file data.
+
+For a confirmed ordinary update without contrary evidence, an absent diff and both per-file counts present at zero establish no net change in the text compared by AFT.
+This applies in a complete result or before a confirmed stop; it does not establish identical bytes or prove that AFT never wrote the file.
+AFT computes counts independently of retaining its previews, so the same rule applies in an omitted group: an unchanged update and a `1/1` edit retain different outcomes.
+The response budget removes patches together. The renderer does not treat a single unflagged missing body as budget omission or reconstruct it from a sibling's diff.
+The Pi adapter can substitute zeros when the producer omitted counts. This rule relies on the supported AFT producer supplying both for a confirmed ordinary update; saved `0/0` alone is not general proof.
+An empty deletion or a move onto identical text can report the same zeros with different effects.
+A completed single ordinary update with explicit omission still uses the [single omission panel](edit-card-spec.md#successful-edit-with-an-omitted-diff), not `[no changes]` inferred from zeros.
+
+Offline tests exercise the normalized payloads; the independent [AFT contract runner](testing/file-cards.md#hashline-results-and-producer-contracts) compares complete normalized replies and disk effects against the same catalogue.
 
 A session can retain results from an earlier tool registration, so the active registry is not proof of who produced an old result. Recognize saved formats from the individual call; do not infer historical ownership from the currently installed extension. Recognition is deliberately separate from full validation: choosing a candidate must not split or decode the complete body. Synthetic registry names in tests exercise shared card routing, summaries, spacing and expansion, including the actual Pi tool component and retained foreign callbacks; they do not add production tool names or demonstrate loading a third-party extension.
 
@@ -49,7 +98,10 @@ AFT numbered read is one example of format compatibility under the existing `rea
 
 ## Observe cheaply, prepare under funding
 
-`ToolCallStates` keeps one weak record for each attached component and its current call ID. Routing, summaries, details and preparation share its observation. The presenters share one category selection from the argument envelope and tool name. Refresh keeps that selection when both inputs are unchanged, including on a view-only update. The reader, normalized file path and image-result check are resolved when needed, not on every visit. A successful candidate still needs a usable path; pending and failed calls can show details without one.
+`ToolCallStates` keeps one weak record for each attached component and current call ID.
+Routing, summaries, details and preparation share its category, reader and observed file outcomes.
+An ordinary success needs a usable path. A Hashline group supplies its section paths from the result and does not choose a primary path.
+Pending and failed calls can show details without one.
 
 Host update callbacks refresh the observation after the native method returns. `invalidate` also re-observes fields that producers may have changed in place. Width, theme and view changes do not invalidate an established result type. Native renderer visibility is checked separately at the actual width. A different call ID, true detachment or appearance shutdown retires the record. A synchronous renderer transfer preserves the same record; an update during that transfer reconciles it at attachment before display can reuse old facts. The record also owns the manual file view choice; the automatic window keeps weak membership separately from computed data.
 
@@ -63,7 +115,9 @@ Observation selects the relevant saved values without joining, cleaning or parsi
 - edit/write source keys identify the same saved input in both views, including the actual submitted content when it can supply the body and changes beyond the preview; the selected view is tracked separately for display and syntax work;
 - unchanged render/resize visits reuse the already observed input rather than repeatedly decoding it.
 
-A preview notice denotes a non-empty producer diagnostics array, while the full view lists only entries whose severity is `error`. A warnings-only array can therefore produce the notice without a corresponding full-view error row.
+Edit uses one eligibility rule in both views: only an `error` entry with a string message can appear.
+The preview retains at most its first four candidates and the total count. Preparation uses the actual width to choose the visible prefix; redraw does not rescan the diagnostic array.
+Write retains its existing presence-only preview notice.
 
 The host supplies the same observation for the service key and the prepared diagnostics. This keeps in-place diagnostic edits current even when the producer reuses the result object. Both views use the same saved representation, format detection, original physical row boundaries and first-line hints. Controls inside source text are sanitized after decoding. Deleting controls cannot manufacture a supported patch envelope. Pending excerpts keep their separate bounded, whole-prefix cleaning.
 

@@ -985,8 +985,11 @@ test('diagnostic-only FILE update keeps paid source rows and releases only the d
 });
 
 test('an unsupported FILE with new diagnostics still requests a descriptor before reading', t => {
-  const f = fixture(), owner = {}, input = (message: string, revision: number) => ({ ...fileInput({ name: 'edit', args: { path: 'unsupported.ts' },
-    result: { details: { patch: { unsupported: true }, diagnostics: [{ severity: 'error', message }] } } }, revision), sourceRevision: 1 });
+  const f = fixture(), owner = {}, input = (message: string, revision: number) => {
+    const offered = fileInput({ name: 'edit', args: { path: 'unsupported.ts' },
+      result: { details: { diagnostics: [{ severity: 'error', message }] } } }, revision);
+    return { ...offered, reader: { ...offered.reader, prepareFile: () => undefined }, sourceRevision: 1 };
+  };
   assert.equal(f.update(owner, input('PRIOR_DIAGNOSTIC', 1)), true);
   assert.equal(f.cards.filePreparationOutcome(owner), 'unsupported');
   const next = input('REPLACEMENT_DIAGNOSTIC', 2), prepare = next.reader.prepareFile;
@@ -1318,30 +1321,32 @@ for (const compatible of [true, false]) test(`C19 frozen cards provider recovery
   assert.deepEqual(f.env.classifications, []);
 });
 
-test('review F4: preview availability follows the selected view, not patch preparation success', () => {
+test('an unsupported Edit diff still prepares bounded preview errors and full diagnostics', () => {
   const f = fixture(true), previewOwner = {}, fullOwner = {};
   let previewEntries = 0;
-  const diagnostics = new Proxy([{ severity: 'error', line: 7, message: 'FULL_DIAGNOSTIC_MUST_NOT_LEAK' }], {
+  const diagnostics = new Proxy(Array.from({ length: 5 }, (_, index) => ({ severity: 'error', line: index + 7, message: `DIAGNOSTIC_${index + 1}` })), {
     get(target, key, receiver) {
       if (key === '0') previewEntries++;
       return Reflect.get(target, key, receiver);
     },
   });
-  const preview = withFileCall({ ...edited('', 1), viewMode: 'preview' as const },
+  const preview = withFileCall({ ...edited('', 1), viewMode: 'preview' as const, previewSize: { width: 80, padding: 1 } },
     { name: 'edit', args: { path: 'unsupported.ts' }, result: { details: { patch: { unsupported: true }, diagnostics } } });
   assert.equal(f.update(previewOwner, preview), true);
-  assert.equal(previewEntries, 0, 'a bounded preview records only whether diagnostics exist; it does not format full messages');
+  assert.equal(previewEntries, 1, 'the preview scans eligibility only once');
   inspect(f, previewOwner, display => {
     if (display.kind !== 'file') assert.fail('expected file display');
-    assert.ok(display.diagnostics.some(region => region.text === 'Diagnostics available in the full file view.'));
-    assert.ok(display.diagnostics.every(region => !region.text.includes('FULL_DIAGNOSTIC_MUST_NOT_LEAK')));
+    assert.equal(display.diffNotice?.text, 'Diff unavailable: unsupported format.');
+    assert.deepEqual(display.diagnostics.map(region => region.text), [
+      'Error [7]: DIAGNOSTIC_1', 'Error [8]: DIAGNOSTIC_2', 'Error [9]: DIAGNOSTIC_3', 'Error [10]: DIAGNOSTIC_4', '… 1 more error',
+    ]);
   });
 
   const full = { ...preview, viewMode: 'full' as const };
   assert.equal(f.update(fullOwner, full), true);
   inspect(f, fullOwner, display => {
     if (display.kind !== 'file') assert.fail('expected file display');
-    assert.ok(display.diagnostics.some(region => region.text.includes('FULL_DIAGNOSTIC_MUST_NOT_LEAK')),
+    assert.ok(display.diagnostics.some(region => region.text === 'Error [11]: DIAGNOSTIC_5'),
       'full diagnostics remain available even when an unsupported patch has no file rows');
   });
 });

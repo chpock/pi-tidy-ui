@@ -7,10 +7,24 @@ been reconstructed.
 
 ## [Unreleased]
 
+### Added
+
+- Show AFT Hashline file edits in one Pi card per call, with a separate
+  syntax-highlighted diff for each file when available.
+  The card distinguishes edits, moves and deletions.
+  If execution stops, it shows completed operations and where it stopped when known.
+  Hashline rendering supports the AFT 0.73.3 result format. Pi 1.0.1 remains supported.
+
 ### Fixed
 
 - Record why an owned Occipital launch failed before it got a process ID.
   Detailed logs include the launch phase and a safe error code without recording the executable path, arguments or environment.
+- Show up to four screen rows of error diagnostics in collapsed `edit` cards
+  and the full errors when expanded. Warnings no longer add an expansion hint.
+- Keep the outcome and available counts visible when an `edit` diff format is
+  unsupported. Explain why the diff is unavailable without hiding other files.
+- Show NUL and the Unicode next-line, line-separator and paragraph-separator
+  characters explicitly in `edit` and `write` diffs.
 
 ## [0.4.0] - 2026-12-12
 

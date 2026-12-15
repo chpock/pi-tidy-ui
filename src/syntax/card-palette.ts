@@ -29,6 +29,7 @@ export class CardPaletteSelection {
   #inputRevision?: number;
   #installed = '';
   #installedRules = '';
+  #installedBinding?: number;
   #revision = 0;
   #enabled = true;
   #providerReady = false;
@@ -64,7 +65,9 @@ export class CardPaletteSelection {
     return true;
   }
 
-  accepts(palette: string, rules: string): boolean { return palette === this.#installed && rules === this.#installedRules; }
+  accepts(palette: string, rules: string, binding?: number): boolean {
+    return palette === this.#installed && rules === this.#installedRules && (binding === undefined || binding === this.#installedBinding);
+  }
 
   bind(lease: PaletteInputLease | undefined, palette: ThemeDescription, input: PaletteInput, key: string, funding: GeometryFunding): void {
     if (!matchesLease(lease, palette, input)) return;
@@ -72,6 +75,6 @@ export class CardPaletteSelection {
     let accepted = false;
     lease.visit(read => { accepted = this.#source.setStyleSelection({ definition: this.#definition, bindingRevision: input.palette,
       palette: key, bindings: read.bindings, roles: read.roles }); }, funding.grant);
-    if (accepted) { this.#installed = key; this.#installedRules = this.#rules; this.#revision++; }
+    if (accepted) { this.#installed = key; this.#installedRules = this.#rules; this.#installedBinding = input.palette; this.#revision++; }
   }
 }

@@ -1,17 +1,21 @@
 import type { FileRowDescriptor, PreparedCard, PreparedRegion } from '../rendering/card-values.ts';
 import type { DataCharge } from '../resources/data-budget.ts';
 import type { FileDiagnosticsObservation, FileLogicalLine, FilePreviewBody, FilePreviewRow, FileServiceMetadata, FileSide, FileSyntaxProjection, FileSyntaxRun, PreparedFileCard } from './file-model.ts';
-import { contextRows, fileDiagnosticText, fileRowNumber } from './file-display.ts';
+import { unsupportedDiffNotice } from './file-group.ts';
+import { contextRows, describeFileLineCounts, fileDiagnosticText, fileRowNumber } from './file-display.ts';
 import { fileGutter, FILE_CARD_PREVIEW_ROWS, splitFileBody, visitFilePairs } from '../rendering/file-geometry.ts';
 import { visitFileSegments } from './file-sources.ts';
 import { cardSourceKey, type CardMeasurements } from './preparation.ts';
 
 type FileDisplay = Extract<PreparedCard, { kind: 'file' }>;
 
+type BoundedDiagnostics = { readonly rows: readonly PreparedRegion[]; readonly hidden: boolean };
+
 export function prepareFileServices(input: {
   readonly file?: PreparedFileCard; readonly previous?: FileDisplay;
   readonly preview: boolean; readonly diagnostics: FileDiagnosticsObservation;
   readonly sameService: boolean; readonly sharedBody: boolean; readonly previewHasDiagnostics?: boolean; readonly metadata: FileServiceMetadata;
+  readonly edit: boolean; readonly boundedDiagnostics?: BoundedDiagnostics;
 }, measurements: Pick<CardMeasurements, 'region'>) {
   const { file, previous, preview, metadata } = input;
   let sharedView = input.sharedBody;
@@ -20,26 +24,33 @@ export function prepareFileServices(input: {
     sharedView &&= bounded === full;
     return preview ? bounded : full;
   };
-  const previewNotice = preview ? input.diagnostics === true : input.previewHasDiagnostics !== false;
+  const { boundedDiagnostics } = input;
+  let diagnostics = boundedDiagnostics?.rows;
   const reuse = input.sameService ? previous?.diagnostics : undefined;
-  const fullEntries = preview ? sharedView && !previewNotice ? metadata.diagnosticText() : undefined
-    : reuse ? undefined : metadata.diagnosticText();
-  // A notice and full messages are distinct sections. Unknown full content cannot establish equivalence.
-  const fullDiagnostic = (fullEntries?.length ?? (preview ? 1 : reuse?.length)) ? 'messages' : undefined;
-  const selectedDiagnostic = project(previewNotice ? 'notice' : undefined, fullDiagnostic);
-  const diagnostics = reuse ?? Object.freeze(selectedDiagnostic === 'notice'
-    ? [measurements.region('Diagnostics available in the full file view.')]
-    : selectedDiagnostic === 'messages' ? fileDiagnosticText(fullEntries!).map(text => measurements.region(text)) : []);
+  if (input.edit && !preview) diagnostics = reuse ?? Object.freeze(fileDiagnosticText(metadata.diagnosticText()).map(text => measurements.region(text)));
+  if (!diagnostics) {
+    const previewNotice = preview ? input.diagnostics === true : input.previewHasDiagnostics !== false;
+    const fullEntries = preview ? sharedView && !previewNotice ? metadata.diagnosticText() : undefined : reuse ? undefined : metadata.diagnosticText();
+    const fullDiagnostic = (fullEntries?.length ?? (preview ? 1 : reuse?.length)) ? 'messages' : undefined;
+    const selected = project(previewNotice ? 'notice' : undefined, fullDiagnostic);
+    diagnostics = reuse ?? Object.freeze(selected === 'notice' ? [measurements.region('Diagnostics available in the full file view.')]
+      : selected === 'messages' ? fileDiagnosticText(fullEntries!).map(text => measurements.region(text)) : []);
+  }
+  if (boundedDiagnostics?.hidden) sharedView = false;
   const limitation = file ? metadata.limitation : undefined;
   const noteText = limitation ? limitation.explanation : project((preview ? file?.view.note : file?.previewNote) || undefined,
     (file && (!preview || sharedView) ? metadata.note(file.view) : undefined) || undefined);
   const region = (text: string | undefined, prior: PreparedRegion | undefined) => text
     ? prior?.text === text ? prior : measurements.region(text) : undefined;
-  return { diagnostics, note: region(noteText, previous?.note), footer: region(limitation?.status, previous?.footer), sharedView };
+  const diffNotice = file?.view.diffUnavailable ? unsupportedDiffNotice : undefined;
+  return { diagnostics, note: region(noteText, previous?.note), footer: region(limitation?.status, previous?.footer), sharedView,
+    hiddenDiagnostics: boundedDiagnostics?.hidden, boundedDiagnostics: input.edit,
+    statistics: region(diffNotice ? describeFileLineCounts(metadata.editCounts) : undefined, previous?.statistics),
+    diffNotice: region(diffNotice, previous?.diffNotice) };
 }
 
 type PreviewLine = Exclude<FilePreviewRow, { kind: 'gap' }>;
-export type PreviewRegion = PreparedRegion & { readonly rawEnd: number; readonly textCharge?: DataCharge };
+export type PreviewRegion = PreparedRegion & { readonly rawEnd: number; readonly projectionEnd: number; readonly diffControls: boolean; readonly textCharge?: DataCharge };
 export type PreviewText = { readonly text: string; readonly bytes: number; readonly textCharge?: DataCharge };
 export type PreviewRegions = { readonly visible: ReadonlyMap<PreviewLine, PreviewRegion>; readonly context: ReadonlyMap<number, PreviewText>; readonly sharedBody: boolean };
 
@@ -106,8 +117,8 @@ function restorePreviewContext(body: FilePreviewBody, selected: readonly Preview
 }
 
 export function prepareFilePreview(file: PreparedFileCard, size: { width: number; padding: number; contentWidth: number }, previous: PreviewRegions | undefined,
-  region: (line: PreviewLine, width: number, remaining: number, previous?: PreviewRegion) => { region: PreviewRegion; rowCount: number; overflow: boolean },
-  contextReader: (text: string, bytes: number) => PreviewText | undefined, limits: { bytes: number; lines: number }) {
+  region: (line: PreviewLine, width: number, remaining: number, previous: PreviewRegion | undefined, diffControls: boolean) => { region: PreviewRegion; rowCount: number; overflow: boolean },
+  contextReader: (text: string, bytes: number, diffControls: boolean) => PreviewText | undefined, limits: { bytes: number; lines: number }) {
   const body = file.previewBody!;
   const available = size.contentWidth;
   const plain = file.view.mode === 'code', split = splitFileBody(size.width, !plain && body.split !== undefined);
@@ -117,7 +128,7 @@ export function prepareFilePreview(file: PreparedFileCard, size: { width: number
   const cell = (index: number, width: number) => {
     const line = candidates[index];
     if (!line || line.kind === 'gap') return 1;
-    const prep = region(line, width - fileGutter(width, body.digits, plain), remaining, measured.get(line));
+    const prep = region(line, width - fileGutter(width, body.digits, plain), remaining, measured.get(line), file.view.mode === 'diff');
     measured.set(line, prep.region); use.set(index, prep.region);
     omitted ||= prep.overflow;
     return prep.rowCount;
@@ -142,7 +153,8 @@ export function prepareFilePreview(file: PreparedFileCard, size: { width: number
     const pair = { raw: line, logical };
     selected.push(pair); visible.push(pair); regions.set(logical, prepared);
   });
-  const { hidden, context } = restorePreviewContext(body, selected, previous, limits, contextReader);
+  const { hidden, context } = restorePreviewContext(body, selected, previous, limits,
+    (text, bytes) => contextReader(text, bytes, file.view.mode === 'diff'));
   let index = 0;
   for (const row of visible) {
     if ('kind' in row) { lines.push({ kind: 'gap', displayOnly: true }); continue; }
@@ -170,7 +182,7 @@ function singleSourceProjection(lines: readonly FileLogicalLine[]): boolean {
 
 export function prepareFileRows(file: PreparedFileCard | undefined, ticket: number, measurements: Pick<CardMeasurements, 'region'>,
   regions?: ReadonlyMap<FileLogicalLine, PreparedRegion>, deriveGeometry = false, compareFull = false,
-  contextLimits: { readonly bytes: number; readonly lines: number } = { bytes: 0, lines: 0 }) {
+  contextLimits: { readonly bytes: number; readonly lines: number } = { bytes: 0, lines: 0 }, ordinalOffset = 0) {
   const rows: FileRowDescriptor[] = [];
   let sharedBody = false, syntax: FileSyntaxProjection | undefined;
   let maximum = 1, added = false, removed = false;
@@ -183,6 +195,7 @@ export function prepareFileRows(file: PreparedFileCard | undefined, ticket: numb
     sharedBody = project ? preview || compareFull && visible.length <= 2 * FILE_CARD_PREVIEW_ROWS && singleSourceProjection(visible)
       : compareFull && file.view.mode !== 'inline' && visible.length === file.view.lines.length
         && visible.length <= 2 * FILE_CARD_PREVIEW_ROWS && singleSourceProjection(visible);
+    if (file.view.mode === 'service') sharedBody = true;
     const selected = project && !preview ? new Set(visible) : undefined;
     const indices = new Map(file.view.lines.map((line, index) => [line, index]));
     const lastVisible = project && !preview ? indices.get(visible.at(-1)!) ?? -1 : file.view.lines.length - 1;
@@ -198,18 +211,20 @@ export function prepareFileRows(file: PreparedFileCard | undefined, ticket: numb
         // A contiguous successor proves an LF after the last used row. Keep
         // that LF, not its successor, so Occipital commits the same line.
         run.terminated = true;
+        if (byte > contextLimits.bytes) run.mayClip = true;
       }
       // A trailing successor can prove the LF by position alone. Its text is
       // not needed for offsets, funding, or classification.
       if (index > lastVisible) return;
       const endByte = byte + Buffer.byteLength(line.logical) + 1;
       if (!project || !line.sourceOnly && (!selected || selected.has(line))) {
-        const key = cardSourceKey(ticket, ordinal);
+        const key = cardSourceKey(ticket, ordinal + ordinalOffset);
         const coordinate = coordinates.get(index) ?? {}; coordinate[side === 'old' ? 'oldSource' : 'nextSource'] = { key, utf16, byte }; coordinates.set(index, coordinate);
         if (project) {
           const terminated = !line.partial && (side === 'old' ? line.continuesOld === true : line.continuesNext === true);
           if (run) { run.last = index; run.terminated = terminated; }
-          else { run = { ordinal, side, first, last: index, terminated }; runs.push(run); }
+          else { run = { ordinal: ordinal + ordinalOffset, side, first, last: index, terminated }; runs.push(run); }
+          if (depth >= contextLimits.lines || endByte - Number(!terminated) > contextLimits.bytes) run.mayClip = true;
           // Fund the joined prefix only. A later selected row may extend it;
           // never charge scratch for a fragment with no visible use.
           const required = 2 * (utf16 + line.logical.length + 1) + 128 * (depth + 1);

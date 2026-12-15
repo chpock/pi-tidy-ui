@@ -9,8 +9,8 @@ export function fileGutter(width: number, digits: number, plain: boolean): numbe
 }
 
 export function visitFilePairs(rows: readonly { kind: FileRowKind; hunk?: number }[], split: boolean,
-  pair: (oldIndex: number, nextIndex: number) => boolean): void {
-  for (let i = 0; i < rows.length;) {
+  pair: (oldIndex: number, nextIndex: number) => boolean, first = 0, end = rows.length): void {
+  for (let i = first; i < end;) {
     const row = rows[i]!;
     if (!split || row.kind === ' ' || row.kind === 'gap') {
       const index = i++;
@@ -18,7 +18,7 @@ export function visitFilePairs(rows: readonly { kind: FileRowKind; hunk?: number
       continue;
     }
     const start = i;
-    while (i < rows.length) {
+    while (i < end) {
       const next = rows[i]!;
       if (next.kind === ' ' || next.kind === 'gap' || next.hunk !== row.hunk) break;
       i++;

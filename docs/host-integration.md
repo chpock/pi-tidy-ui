@@ -109,9 +109,9 @@ Dispatch tests lifecycle and safeguards before it performs expensive preparation
 | Collapsed eligible text-only tool | Compact summary, unless a native-card policy/default applies |
 | Attached supported command under owned policy | Bash-style frame when command/context and prepared paint/layout are usable; otherwise the existing bounded summary, even expanded |
 | Compatible read | Compact summary by default, including image results; explicit expansion selects owned saved text/error details and any host image block, never the write/edit automatic-full window |
-| Compatible edit, final successful result, valid path | Selected bounded saved-diff preview or full saved diff; malformed preview metadata shows the owned unavailable row, while unsupported explicitly full metadata uses native rendering |
+| Compatible edit, accepted final file outcome | [Owned summary or file card](edit-card-spec.md#hashline-file-outcomes); a confirmed Hashline stop can select a grouped card. Established edits keep their view if only the diff is rejected. Unrecognized results retain native fallback. |
 | Compatible write, final successful result, valid path | Selected bounded saved-data preview or full write card; malformed preview metadata shows the owned unavailable row, while unsupported explicitly full metadata uses native rendering |
-| Incomplete/partial/failed edit or write | Compact lifecycle summary by default; expanded pending details show a bounded received-source excerpt, while expanded final-error details show all saved error-result text in the shared error frame only after ordinary construction funding and measurement succeed, without proposed source |
+| Incomplete/interim/failed edit or write | Compact lifecycle summary by default. Expanded pending details use the tool's waiting message or bounded received-source excerpt. Expanded final errors show saved text under ordinary construction and measurement funding, never proposed source. |
 | `codemode` and `powershell` without a compact override | Native by default, so Pi controls nested call progress and error details for `codemode` |
 | Ordinary expanded tools, non-read images, intentional hiding or explicit opt-out | Native tool path |
 | Compatible ordinary user / native pending queue | User or queued projection, not a synthetic conversation entry |
@@ -169,8 +169,8 @@ This is neither a grace-period cache nor a timed session handoff. Appearance Off
 | TUI tool-call start/delta/end `message_update` | Record exact live Bash call IDs, never retain message bodies/history |
 | `turn_start` | Start the current candidate batch for the weak latest-ten automatic full-file window; refresh the footer semantic snapshot |
 | `session_tree`, `session_compact`, `model_select`, `message_end` | Update current context and advance footer semantic epoch |
-| `tool_execution_end` | Refresh footer/Git state; a successful write/edit marks its attached owner as a completed-window candidate |
-| `turn_end` | Filter attached final-success candidates, fold the whole batch into the latest-ten automatic window and demote older automatic views together; an empty/non-file turn leaves it unchanged; refresh the footer semantic snapshot |
+| `tool_execution_end` | Refresh footer/Git state. Reconcile the matching live completion with an accepted final write/edit outcome in either arrival order. An eligible [stopped Hashline group](edit-card-spec.md#interaction-and-retention) counts as one owner, not one per file. |
+| `turn_end` | Filter eligible attached final file outcomes, fold the batch into the latest-ten automatic window and demote older automatic views together. An empty/non-file turn leaves it unchanged. Refresh the footer semantic snapshot. |
 | `agent_end` | Clear live Bash IDs, finalize the file-window batch as a fallback boundary, then refresh footer/Git state |
 | `session_info_changed` | Invalidate saved-name snapshot, request owned footer rendering and notify run-bound logging |
 | `session_shutdown` | Retire epoch/watch/popup and services; restore owned UI as below |

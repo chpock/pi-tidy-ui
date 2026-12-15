@@ -22,7 +22,7 @@ If you are interested in **Occipital as a daemon**, start directly with its [sta
 | [Compact summaries](tool-summary-spec.md) | Field selection, bounded serialization, secret masking, wrapping/span recoloring and execution-prefix composition |
 | [Bash cards](bash-card-spec.md) | Command/service/output/reminder decomposition, complete supplied text, previews and exact terminal-tail conventions |
 | [Bash streaming](bash-streaming-contract.md) | Current text versus historical prefix colors, incomplete calls, frozen/restored sources and work authority |
-| [Edit cards](edit-card-spec.md) | Saved patch/numbered formats, bounded restored/selected previews versus full views, funded pending/error details, continuous old/new source regions, unified/split pairing and coordinate projection |
+| [Edit cards](edit-card-spec.md) | Hashline requests and file outcomes, grouped and partial cards, bounded diagnostics and diffs, unified/split layout, continuous syntax source and the recent-card window |
 | [Write cards](write-card-spec.md) | Saved-metadata precedence, bounded previews versus selected full views, Created/Edited/Replaced/Wrote classification and reuse of the file pipeline |
 | [Read cards](read-card-spec.md) | Compact-by-default saved results, explicit numbered source expansion, lazy stock callbacks, collapse release and host-owned opaque image blocks |
 | [User and queued cards](user-queued-cards.md) | Native Markdown reframing versus full plain queue preparation, native traversal, geometric stripping and height-only selection |

@@ -1,4 +1,5 @@
 import type { ToolCallSnapshot, ToolCardKind } from '../../tool-adapters/contracts.ts';
+import type { EditResultSummary } from '../../cards/file-model.ts';
 import type { ToolProducerPresenter } from '../tool-producers.ts';
 import type { ToolCallStates } from '../tool-call-state.ts';
 import { selectToolPresentationIntent, type ToolPresentationIntent } from './tool-intents.ts';
@@ -15,6 +16,8 @@ export interface ToolPresentationOverrides {
   compact: ReadonlySet<string>;
   native: ReadonlySet<string>;
 }
+
+const deniedEdit: EditResultSummary = { suffix: '[file details exceed the current geometry budget]' };
 
 export class ToolPresentationPolicy<Owner extends object> {
   private readonly producer: ToolProducerPresenter<Owner>;
@@ -50,6 +53,22 @@ export class ToolPresentationPolicy<Owner extends object> {
     return fileKind && call.hasResult && !call.partial && !call.resultFailed;
   }
 
+  observeEditResult(owner: Owner): boolean {
+    return this.kind(owner) === 'edit' && this.facts.active() && !this.hasImage(owner);
+  }
+
+  editSummary(owner: Owner): EditResultSummary | undefined {
+    const facts = this.producer.editResult(owner);
+    return facts && this.facts.active() && !this.facts.hidden(owner) && !this.overrides.compact.has('edit') && !this.overrides.native.has('edit')
+      && !this.hasImage(owner) ? 'denied' in facts ? deniedEdit : facts.summary : undefined;
+  }
+
+  automaticFile(owner: Owner): boolean {
+    if (!this.fileTool(owner) || !this.fileSucceeded(owner) || this.hasImage(owner)) return false;
+    const result = this.producer.editResult(owner);
+    return !result || 'outcome' in result && !result.summary;
+  }
+
   fileDiffOmitted(owner: Owner): boolean {
     const reader = this.producer.reader(owner);
     return reader?.kind === 'edit' && reader.diffOmitted === true;
@@ -74,6 +93,10 @@ export class ToolPresentationPolicy<Owner extends object> {
     if (!this.facts.active() || this.facts.hidden(owner)) return false;
     if (kind === 'read' ? !this.overrides.compact.has(call.name) && this.overrides.native.has(call.name)
       : this.overrides.compact.has(call.name) || this.overrides.native.has(call.name)) return false;
+    if (kind === 'edit') {
+      const result = this.producer.editResult(owner);
+      if (result) return 'outcome' in result && !result.summary && !this.hasImage(owner);
+    }
     if (call.hasResult && !call.partial && !call.resultFailed && !this.producer.reader(owner)?.path()) return false;
     return kind === 'read' || !this.hasImage(owner);
   }
@@ -100,7 +123,9 @@ export class ToolPresentationPolicy<Owner extends object> {
   }
 
   eligible(owner: Owner): boolean {
-    if (!this.facts.active() || this.facts.hidden(owner) || this.facts.expanded(owner)) return false;
+    if (!this.facts.active() || this.facts.hidden(owner)) return false;
+    if (this.editSummary(owner)) return true;
+    if (this.facts.expanded(owner)) return false;
     const { name, kind, valid } = this.producer.selection(owner);
     if (!valid) return false;
     const selected = kind === 'read'

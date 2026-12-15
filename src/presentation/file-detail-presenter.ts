@@ -35,8 +35,13 @@ export class FileDetailPresenter<Owner extends object> {
     if (kind === undefined || kind === 'bash') return;
     const theme = ports.theme(), padding = ports.padding(), mode = ports.mode(owner) ?? 'preview';
     const cwd = ports.cwd(owner);
+    if (kind === 'edit' && mode === 'full' && (call.partial || !call.hasResult) && ports.producer.requestLabel(owner, cwd) !== undefined)
+      return ports.summaries.layout(owner, width, theme, padding, cwd, mode);
     const knownChange = ports.producer.fileChange(owner);
-    const signature = [kind, width, padding, theme, theme.fg, call.args, call.result, call.expanded, call.partial, cwd, mode, knownChange];
+    const reader = kind === 'edit' ? ports.producer.reader(owner) : undefined;
+    const counts = reader?.kind === 'edit' && reader.diffOmitted ? reader.editCounts : undefined;
+    const signature = [kind, width, padding, theme, theme.fg, call.args, call.result, call.expanded, call.partial, cwd, mode, knownChange,
+      counts?.additions, counts?.deletions];
 
     const reusable = ports.sessions.reusableLayout(owner, signature);
     if (reusable) return reusable;
@@ -58,7 +63,7 @@ export class FileDetailPresenter<Owner extends object> {
     const { ports } = this;
     const reader = ports.producer.reader(owner);
     if (reader?.kind === 'edit' && reader.diffOmitted)
-      return ports.summaries.fileDiffOmitted(reader.path(), width, theme, padding, cwd, ports.details.peek(owner, 'full'));
+      return ports.summaries.fileDiffOmitted(reader.path(), width, theme, padding, cwd, reader.editCounts, ports.details.peek(owner, 'full'));
     if (reader?.kind !== 'bash' && reader?.limitation?.noBody && !ports.producer.hasImage(owner))
       return ports.summaries.fileWithoutBody(kind, reader.path(), reader.limitation, width, theme, padding, cwd);
     const detail = mode === 'full' ? ports.details.peek(owner, mode) : undefined;

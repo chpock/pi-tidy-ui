@@ -201,6 +201,14 @@ The full latest normalized command becomes current display geometry. Only a vali
 
 Full read and compact summary are different representations, not a clipping flag over a retained full source. Collapse releases owned full display/geometry/paint and demand while keeping the original result in Pi. Warm compact frames neither scan that saved body nor render its images. Reopening prepares current saved text; host image lifetime remains independent.
 
+### Grouped edit view changes
+
+A [grouped edit](edit-card-spec.md#one-card-with-multiple-sections) has one measured scene and hit area.
+Each file keeps its own hunk pairing, line coordinates, gutter width and syntax language; the scene never joins the diffs as text.
+Prepare only the selected view. Preview validates saved metadata independently of preparing the bounded visible text and does not submit unshown sections for highlighting.
+When a view changes, retire hidden source inputs and reuse only exact matching prepared coverage. Resealing after eviction does not recreate source input from the accepted colors.
+Spacing, wrapping, paint and interaction use that same accepted scene rather than measuring or preparing another body to decide a click.
+
 ### Removal or failed candidate
 
 Native removal releases that owner's rows and useful syntax work, unless it is already attached elsewhere or in the specific synchronous renderer-transfer check. A failed unpublished candidate releases its temporary allocations without replacing the old valid presentation. Neither path rewrites the session result to manufacture a new source owner.

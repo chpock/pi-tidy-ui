@@ -154,23 +154,25 @@ function* fileGraphemes(text: string, start: number, budget: DataBudget, funding
   }
 }
 
-export type FileDisplayUnits = (start: number) => Generator<{ unit: string; end: number }, void>;
-
-function* filteredGraphemes(units: FileDisplayUnits, start: number, budget: DataBudget, funding?: DataGrantFactory): Generator<{ segment: string; end: number }, void> {
+export type FileDisplayCursor = Readonly<{ rawEnd: number; projectionEnd: number }>;
+export type FileDisplayUnit = FileDisplayCursor & { readonly unit: string };
+export type FileDisplayUnits = (start: number | FileDisplayCursor) => Generator<FileDisplayUnit, void>;
+function* filteredGraphemes(units: FileDisplayUnits, start: number | FileDisplayCursor, budget: DataBudget, funding?: DataGrantFactory):
+  Generator<{ segment: string; cursor: FileDisplayCursor }, void> {
   const initialWindow = 64, source = units(start);
-  let text = '', positions: number[] = [], target = initialWindow, scratch: DataCharge | undefined;
+  let text = '', positions: FileDisplayCursor[] = [], target = initialWindow, scratch: DataCharge | undefined;
   try {
     scratch = fund(budget, widthScratchHeader + widthScratchUnit * (target + 1), funding);
     let next = source.next();
     while (!next.done || text) {
       while (!next.done && (text.length < target || text.length === target && /[\uD800-\uDBFF]$/.test(text) && /[\uDC00-\uDFFF]/.test(next.value.unit))) {
-        text += next.value.unit; positions.push(next.value.end); next = source.next();
+        text += next.value.unit; positions.push(next.value); next = source.next();
       }
       let carry = 0;
       for (const part of segmenter.segment(text)) {
         const end = part.index + part.segment.length;
         if (end === text.length && !next.done) { carry = part.index; break; }
-        yield { segment: part.segment, end: positions[end - 1]! };
+        yield { segment: part.segment, cursor: positions[end - 1]! };
       }
       if (next.done) return;
       text = text.slice(carry); positions = positions.slice(carry);
@@ -253,7 +255,7 @@ class Measurement {
   }
   /** The caller supplies the same immutable logical text for any reused prefix. */
   static filePrefix(text: string, width: number, maxRows: number, budget: DataBudget, funding?: DataGrantFactory, previous?: Measurement,
-    filtered?: { units: FileDisplayUnits; start: number; append(segment: string): void }): FileMeasuredPrefix | undefined {
+    filtered?: { units: FileDisplayUnits; start: number | FileDisplayCursor; append(segment: string): void }): FileMeasuredPrefix | undefined {
     if (!Number.isSafeInteger(width) || width < 1 || width > 0xffffffff || !Number.isSafeInteger(maxRows) || maxRows < 1)
       throw new Error('invalid file prefix geometry');
     const basis = previous && previous.#data, basisHeader = previous && previous.#header;
@@ -263,9 +265,11 @@ class Measurement {
     const known = previous?.glyphCount ?? 0;
     let end = known ? basis!.words[known * 4 - 4]! : 0, bytes = known ? basis!.words[known * 4 - 3]! : 0;
     let generated = 0, suffix: Packed | undefined, combined: Packed | undefined, header: DataCharge | undefined;
-    let rawEnd = filtered?.start ?? end, complete = rawEnd === text.length;
+    let rawEnd = filtered ? typeof filtered.start === 'number' ? filtered.start : filtered.start.rawEnd : end;
+    let projectionEnd = filtered && typeof filtered.start !== 'number' ? filtered.start.projectionEnd : 0;
+    let complete = rawEnd === text.length && projectionEnd === 0;
     let metrics: ReturnType<typeof glyphWidths> | undefined, segments: Generator<string, void> | undefined;
-    let logical: Generator<{ segment: string; end: number }, void> | undefined;
+    let logical: Generator<{ segment: string; cursor: FileDisplayCursor }, void> | undefined;
     try {
       const at = (index: number) => {
         if (index < known) return packedMetrics(basis!.words, index);
@@ -275,18 +279,18 @@ class Measurement {
         if (i !== generated) throw new Error('nonsequential glyph demand');
         let segment: string;
         if (filtered) {
-          logical ??= filteredGraphemes(filtered.units, rawEnd, budget, funding);
+          logical ??= filteredGraphemes(filtered.units, { rawEnd, projectionEnd }, budget, funding);
           const next = logical.next();
           if (next.done) { complete = true; return -1; }
-          segment = next.value.segment; rawEnd = next.value.end;
+          segment = next.value.segment; rawEnd = next.value.cursor.rawEnd; projectionEnd = next.value.cursor.projectionEnd;
           filtered.append(segment);
         } else {
           segments ??= fileGraphemes(text, end, budget, funding);
           const next = segments.next();
           if (next.done) { complete = true; return -1; }
-          segment = next.value; rawEnd += segment.length;
+          segment = next.value; rawEnd += segment.length; projectionEnd = 0;
         }
-        complete = rawEnd === text.length;
+        complete = rawEnd === text.length && projectionEnd === 0;
         if (!suffix || generated * 4 === suffix.words.length) {
           const next = vector(budget, suffix ? suffix.words.length * 2 : 16, funding);
           if (suffix) { next.words.set(suffix.words); suffix.charge.release(); }
@@ -303,7 +307,7 @@ class Measurement {
       let rowCount = 0;
       const overflow = buildFileRows(at, width, () => {}, () => ++rowCount === maxRows);
       if (previous && previous.#data !== basis) return undefined;
-      if (!generated && previous) return { measured: previous, rowCount, overflow, end, rawEnd, complete };
+      if (!generated && previous) return { measured: previous, rowCount, overflow, end, rawEnd, projectionEnd, complete };
       header = fund(budget, measuredHeader, funding);
       combined = vector(budget, (known + generated) * 4, funding);
       if (previous && previous.#data !== basis) return undefined;
@@ -311,7 +315,7 @@ class Measurement {
       for (let i = 0; i < generated * 4; i++) combined.words[known * 4 + i] = suffix!.words[i]!;
       const measured = new Measurement(budget, combined, header);
       combined = header = undefined;
-      return { measured, rowCount, overflow, end, rawEnd, complete };
+      return { measured, rowCount, overflow, end, rawEnd, projectionEnd, complete };
     } catch (error) { if (error === denied) return undefined; throw error; }
     finally {
       logical?.return(); segments?.return(); metrics?.dispose(); suffix?.charge.release(); combined?.charge.release(); header?.release();
@@ -647,11 +651,12 @@ function buildRows(glyphs: Uint32Array, count: number, mode: 'file' | 'bash', wi
 
 export interface MeasuredAppend { readonly measured: MeasuredText; commit(): boolean; dispose(): void }
 export type MeasuredText = Measurement;
-export type FileMeasuredPrefix = { readonly measured: MeasuredText; readonly end: number; readonly rowCount: number; readonly overflow: boolean; readonly rawEnd: number; readonly complete: boolean };
+export type FileMeasuredPrefix = { readonly measured: MeasuredText; readonly end: number; readonly rowCount: number; readonly overflow: boolean;
+  readonly rawEnd: number; readonly projectionEnd: number; readonly complete: boolean };
 /** No prior measurement is changed on success or refusal. If no new glyphs are
  * needed, the returned measurement is the caller's existing handle. */
 export function measureFilePrefix(text: string, width: number, maxRows: number, budget: DataBudget, funding?: DataGrantFactory, previous?: MeasuredText,
-  filtered?: { units: FileDisplayUnits; start: number; append(segment: string): void }): FileMeasuredPrefix | undefined {
+  filtered?: { units: FileDisplayUnits; start: number | FileDisplayCursor; append(segment: string): void }): FileMeasuredPrefix | undefined {
   return Measurement.filePrefix(text, width, maxRows, budget, funding, previous, filtered);
 }
 /** Caller verifies append-only source identity, then commits after its final

@@ -30,7 +30,7 @@ export type ToolUpdateName = 'updateArgs' | 'updateResult' | 'setExpanded' | 'in
 export interface ToolViewPorts<Owner extends object, NativeRows extends readonly string[]> {
   fields: ToolFieldAccessors<Owner>;
   producer: ToolProducerPresenter<Owner>;
-  calls: Pick<ToolCallStates<Owner>, 'detach' | 'finalize' | 'toggle' | 'isCurrentSuccess'> & {
+  calls: Pick<ToolCallStates<Owner>, 'detach' | 'completed' | 'finalize' | 'toggle' | 'isCurrentSuccess'> & {
     observe(owner: Owner, toolCallId: string): void;
   };
   sessions: ToolPresentationSessions<Owner>;
@@ -93,25 +93,23 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     ?? { rows: nativeRows(node, width), framed: false, native: true };
   function executing(node: Owner): boolean {
     const call = producer.capture(node);
-    return call.executionStarted && (call.partial || !call.hasResult) &&
-      (host.isTool(node) && policy.eligible(node) || policy.ownedBash(node) && sessions.layout(node)?.signature[0] === 'summary');
-  }
-  function restorePreview(node: Owner): void {
-    if (producer.hasUnobservedNativeInputs(node)) return;
-    if (host.attached(node) && policy.fileTool(node) && policy.filePresentationEligible(node)) {
-      toolCalls.observe(node, fields.id(node));
-      if (policy.fileSucceeded(node)) toolCalls.finalize(node, fields.id(node));
-    }
+    if (!call.executionStarted || !call.partial && call.hasResult) return false;
+    const fileWaiting = call.name === 'edit' && policy.filePresentationEligible(node);
+    return host.isTool(node) && (policy.eligible(node) || fileWaiting)
+      || policy.ownedBash(node) && sessions.layout(node)?.signature[0] === 'summary';
   }
   function pause(node: Owner): void { endFileReveal(node); pauseSyntax(node); animation.remove(node); }
   function attach(node: Owner): void {
     const transferredUpdate = producer.hasUnobservedNativeInputs(node);
+    const isEdit = fields.name(node) === 'edit';
+    const cwd = isEdit ? host.cwd(node) : undefined;
+    if (isEdit || transferredUpdate) producer.refresh(node, false, isEdit ? { cwd } : undefined);
     if (transferredUpdate) {
-      producer.refresh(node);
       forget(node, 'tool updated during renderer transfer');
       sessions.dropPreparedLayout(node);
       sessions.markFileSourcesDirty(node);
     }
+    if (isEdit) producer.observeRequest(node, cwd);
     preparation.observeFileTurn(node, true);
     if (policy.filePresentationTool(node)) {
       const state = preparation.seedFileState(node);
@@ -136,7 +134,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
   }
 
   function summaryLayout(node: Owner, width: number) {
-    return ports.summary.layout(node, width, ports.theme(), ports.padding(), host.cwd(node), fileMode(node));
+    return ports.summary.layout(node, width, ports.theme(), ports.padding(), host.cwd(node), fileMode(node), policy.editSummary(node));
   }
   function fileRevealPending(node: Owner): boolean {
     const state = sessions.syntax(node);
@@ -347,7 +345,10 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     const state = sessions.layout(node), call = producer.capture(node);
     if (!state || state.gap === undefined || width < 1 || state.signature[1] !== width || host.hidden(node)
       || state.signature[6] !== call.result || state.signature[7] !== call.expanded || state.signature[8] !== call.partial) return;
-    if (state.signature[5] !== call.args) return;
+    const summary = state.signature[0] === 'summary', result = summary ? policy.editSummary(node) : undefined;
+    const argsIdentity = summary ? result?.label ?? producer.requestLabel(node, host.cwd(node)) ?? call.args : call.args;
+    if (summary && state.signature[11] !== result?.suffix) return;
+    if (state.signature[5] !== argsIdentity) return;
     if (!routing.fileVisible(node, width)) return [];
     const layout = state.pool.get(state.entry);
     if (!layout || layout.native) return undefined;
@@ -507,6 +508,7 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       if (event.y < offset) return undefined;
       return originalMouse.call(node, offset ? { ...event, y: event.y - offset, height: event.height - offset } : event);
     }
+    if (policy.editSummary(node)) return undefined;
     const offset = gap(node, event.width), summary = summaryLayout(node, event.width).rows;
     const localY = event.y - offset;
     if (event.type !== 'click' || event.button !== 'left' || !producer.capture(node).hasResult || producer.capture(node).partial ||
@@ -536,7 +538,10 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     sessions.clearImageWindow(node);
     const preserveFileDetail = policy.fileTool(node) && (name === 'updateArgs' || name === 'updateResult' || name === 'setArgsComplete');
     const sameExpansion = name === 'setExpanded' && args[0] === fields.expanded(node);
-    if (name !== 'markExecutionStarted' && !sameExpansion)
+    const cwd = name === 'updateArgs' && cardKind(node) === 'edit' ? host.cwd(node) : undefined;
+    const keepRequest = name === 'updateArgs' && sessions.layout(node)?.signature[0] === 'summary'
+      ? producer.requestLabel(node, cwd) : undefined;
+    if (keepRequest === undefined && name !== 'markExecutionStarted' && !sameExpansion)
       forget(node, name, preserveFileDetail);
     if (host.quiescing() && name !== 'markExecutionStarted') sessions.dropPreparedLayout(node);
     if (policy.filePresentationTool(node) && (name === 'updateArgs' || name === 'updateResult' || name === 'invalidate')) sessions.markFileSourcesDirty(node);
@@ -550,7 +555,14 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
       return value;
     });
     if (!host.active() || !host.attached(node) || producer.updating(node)) return result;
-    producer.refresh(node);
+    const isEdit = fields.name(node) === 'edit';
+    const currentCwd = isEdit ? host.cwd(node) : undefined;
+    producer.refresh(node, false, isEdit ? { cwd: currentCwd } : undefined);
+    if (isEdit) {
+      if (inputsMayHaveChanged || name === 'setArgsComplete') producer.observeRequest(node, currentCwd);
+      if (keepRequest !== undefined && (currentCwd !== cwd || producer.requestLabel(node, currentCwd) !== keepRequest))
+        forget(node, name, preserveFileDetail);
+    }
     preparation.observeFileTurn(node, name === 'updateResult');
     if (name !== 'invalidate') ports.phase(node, name);
     observeSyntax(node, undefined, name === 'invalidate' || sameExpansion ? undefined : previousArgs ?? true);
@@ -566,5 +578,20 @@ export function createToolViewPresenter<Owner extends object, NativeRows extends
     if (!executing(node) || !host.attached(node)) animation.remove(node);
     return result;
   }
-  return { render, mouse, update, presentUser, executing, restorePreview, pause, attach, forget, invalidatePrepared, remove, fileRevealChanged };
+  function completeFileCall(id: string): void {
+    if (!host.active() || host.quiescing()) return;
+    const node = toolCalls.completed(id);
+    if (!node || !host.attached(node) || fields.id(node) !== id || !policy.automaticFile(node)) return;
+    const before = fileMode(node);
+    if (!toolCalls.finalize(node, id) || before === fileMode(node)) return;
+    const width = sessions.lastRenderWidth(node), entry = sessions.preparedLayout(node)?.entry, prior = entry?.value;
+    const previous = prior?.output.isValid && prior.fileRevision === sessions.syntax(node)?.revision
+      && prior.width === width && prior.padding === ports.padding() ? entry : undefined;
+    forget(node, 'file completion arrived after result');
+    observeSyntax(node);
+    if (!startFileReveal(node, width, previous)) sessions.dropPreparedLayout(node);
+    prepareFileDetail(node);
+    host.requestRender();
+  }
+  return { render, mouse, update, presentUser, executing, pause, attach, forget, invalidatePrepared, remove, fileRevealChanged, completeFileCall };
 }

@@ -392,15 +392,15 @@ test('review F2: actual SDK invalidate observes authoritative patch and same-obj
 
 test('review F2: actual SDK preview refreshes same-object patch on invalidate and stays warm when unchanged', async t => {
   const f = reviewFixture(t), edit = f.tool('edit', { path: 'preview.ts' }, createEditToolDefinition('/tmp'));
-  const details = { patch: '@@ -1 +1 @@\n-OLD_PREVIEW\n+FIRST_PREVIEW\n', diagnostics: [{ severity: 'error', message: 'HIDDEN_DIAGNOSTIC' }] };
+  const details = { patch: '@@ -1 +1 @@\n-OLD_PREVIEW\n+FIRST_PREVIEW\n', diagnostics: [{ severity: 'error', message: 'PREVIEW_DIAGNOSTIC' }] };
   edit.updateResult({ content: [], details }, false);
   f.render(edit); await tick();
   assert.match(textRows(f.render(edit)), /FIRST_PREVIEW/); await tick();
   const initial = f.counts();
   details.patch = '@@ -1 +1 @@\n-OLD_PREVIEW\n+REPLACED_PREVIEW\n'; edit.invalidate();
   const replaced = textRows(f.render(edit));
-  assert.match(replaced, /REPLACED_PREVIEW/); assert.doesNotMatch(replaced, /FIRST_PREVIEW|HIDDEN_DIAGNOSTIC/);
-  assert.match(replaced, /Diagnostics available in the full file view/);
+  assert.match(replaced, /REPLACED_PREVIEW/); assert.doesNotMatch(replaced, /FIRST_PREVIEW/);
+  assert.match(replaced, /Error: PREVIEW_DIAGNOSTIC/);
   await tick(); const updated = f.counts(); assert.ok(updated[0]! > initial[0] && updated[1]! > initial[1]);
   edit.invalidate(); assert.equal(textRows(f.render(edit)), replaced); await tick();
   assert.deepEqual(f.counts(), updated, 'unchanged same-object invalidation does not prepare or classify the source again');
@@ -444,29 +444,31 @@ test('review F4: actual SDK predecessor measurement follows current inline headi
   assert.notEqual(f.render(summary, 24)[0], '', 'same-width old heading geometry cannot authorize current spacing');
 });
 
-test('review F4: actual SDK malformed replacement delegates rejected mouse rather than stale custom classification', t => {
+test('review F4: actual SDK unsupported write replacement delegates mouse rather than using a stale prepared card', t => {
   const native = ToolExecutionComponent.prototype.handleMouse; let delegates = 0;
   t.mock.method(ToolExecutionComponent.prototype, 'handleMouse', function(this: InstanceType<typeof ToolExecutionComponent>, ...args: unknown[]) { delegates++; return Reflect.apply(native, this, args); });
-  const f = reviewFixture(t), edit = f.tool('edit', { path: 'a.ts' }, createEditToolDefinition('/tmp'));
-  edit.setExpanded(true);
-  edit.updateResult({ content: [], details: { patch: '@@ -1 +1 @@\n-before\n+after\n' } }, false); f.render(edit);
-  edit.updateResult({ content: [], details: { patch: 'UNSUPPORTED_METADATA' } }, false);
-  f.mouse(edit, move); assert.equal(delegates, 1);
+  const f = reviewFixture(t), write = f.tool('write', { path: 'a.ts', content: 'after' });
+  write.setExpanded(true);
+  write.updateResult({ content: [], details: { patch: '@@ -1 +1 @@\n-before\n+after\n' } }, false); f.render(write);
+  write.updateResult({ content: [], details: { patch: 'UNSUPPORTED_METADATA' } }, false);
+  f.mouse(write, move); assert.equal(delegates, 1);
 });
 
-test('review F4: unsupported preview stays owned until click, then full native input delegates', async t => {
+test('review F4: rejected AFT preview keeps the same owned view and mouse routing without hidden details', async t => {
   const native = ToolExecutionComponent.prototype.handleMouse; let delegates = 0;
   t.mock.method(ToolExecutionComponent.prototype, 'handleMouse', function(this: InstanceType<typeof ToolExecutionComponent>, ...args: unknown[]) { delegates++; return Reflect.apply(native, this, args); });
   const f = reviewFixture(t), edit = f.tool('edit', { path: 'a.ts' }, createEditToolDefinition('/tmp'));
   edit.updateResult({ content: [], details: { patch: 'UNSUPPORTED_METADATA' } }, false);
   f.render(edit); await tick();
   const preview = textRows(f.render(edit));
-  assert.match(preview, /No saved file change details are available/);
+  assert.match(preview, /Diff unavailable: unsupported format\./u);
   assert.doesNotMatch(preview, /geometry budget/);
   f.mouse(edit, move); assert.equal(delegates, 0, 'unsupported preview must not materialize native callbacks');
   const clicked = f.mouse(edit, { ...move, type: 'click', button: 'left', y: 0 }) as { handled?: boolean } | undefined;
-  assert.equal(clicked?.handled, true);
-  f.mouse(edit, move); assert.equal(delegates, 1, 'expanded unsupported full edit preserves native mouse handling');
+  assert.equal(clicked?.handled, undefined);
+  edit.setExpanded(true); f.render(edit); await tick();
+  assert.equal(textRows(f.render(edit)), preview);
+  f.mouse(edit, move); assert.equal(delegates, 0, 'neither view delegates to AFT for a rejected diff');
 });
 
 test('review F4: actual SDK cold predecessor and rejected mouse do no raw diff normalization or preparation', t => {

@@ -53,6 +53,11 @@ For Bash, display preparation obtains the complete normalized command and separa
 
 For file cards, the [producer adapter](../tool-adapters.md) borrows the selected saved input. Its deferred reader captures the observed arguments, result and phase instead of consulting the live host component. The full view prepares all supplied logical rows. The preview validates the same input but keeps only a small raw set of candidate rows. The host records actual width and Output padding and uses its existing deferred refresh if the prepared preview does not match them. `CardSources` funds normalized text and glyph measurements only as needed. A wider code pane may extend a retained measurement; covered geometry can reuse it. A raw structural scan does not enter the syntax pipeline.
 
+A grouped edit prepares one display and one set of work demands for the selected view.
+The first visible section can supply preview source; title-only sections do not decode a hidden diff to build a preview.
+Each displayed diff has its own path, source offsets and syntax fragments, even when two sections have the same language.
+Section demands still use the existing ticket and shared publication. No section publishes its own frame.
+
 `CardSources` assigns visible rows their old/next positions inside the admitted syntax fragments. A preview can add proven preceding context without measuring or displaying it. Unavailable context stays neutral. Occipital receives each admitted file fragment as a finite SOURCE request, even if a preview ends inside a line. Finite coverage means coverage of that exact submitted excerpt, not of the unshown file. Saved history, reload, collapse and resize do not leave parser continuations open. Expansion submits only the changed excerpts within the ordinary source limits. Unchanged fragments can reuse exact coverage, including after a geometry change.
 
 For an Edit/Write diff, row preparation selects the syntax range on each side from the same projection used for display. Keep the available continuous prefix through the last selected text, including hidden preceding context and omitted intervening text. Skip ranges with no visible row and omit the hidden tail of each used range. Keep a proven LF at the cut: ending a line is different from submitting a partial line to the parser. Do not infer a newline across a gap or add one inside a clipped row. Offsets and excerpts share the same range, and only useful preparation joins its text. This does not reread the saved diff to discover a tail or prepare a second card body to compare the views.
@@ -75,6 +80,13 @@ The import-free logical file model lives in `src/cards/file-model.ts`; producer 
 
 Successful Edit and Write bodies use the same row-local terminal-control decoder for display and highlight input. It drops a standalone string terminator (`ESC` followed by `\`) without removing literal backslashes. Complete `ESC P` (DCS) and `ESC X` (SOS) strings end at `ESC \` or C1 ST on the same row; incomplete strings use the escape fallback. Full preparation copies safe spans; preview preparation reads visible units on demand and resumes at an original offset after a complete grapheme. Neither path depends on the selected Node version's VT stripping rules. Read, headings and pending/error details retain their own cleanup rules. This does not alter the saved text or allow a control sequence to consume another source row.
 
+Diff rows also project [visible control and separator notation](../edit-card-spec.md#accepted-saved-formats) before glyph measurement and syntax offsets.
+The preview continuation records progress in the original input and within a partially displayed notation. A resize can reuse the measured prefix and continue at the next visible unit.
+Do not apply this projection to plain file data or service regions.
+
+The [edit diagnostic service](../edit-card-spec.md#diagnostic-preview) counts eligible errors even after visible text fills its row allowance.
+Its text preparation and reflow stay separate from the source and title measurements; changes to diagnostics alone do not count as source changes.
+
 Continuity matters. A gap or nonconsecutive line position ends a source fragment. Old and next sides have independent fragments; a context row can have coordinates on both. Each descriptor records its fragment key, UTF-16 offset and UTF-8 byte offset. It does not invent missing file contents to join disjoint fragments. The exact saved-format rules remain in the [read](../read-card-spec.md), [edit](../edit-card-spec.md) and [write](../write-card-spec.md) chapters.
 
 For a successful read/edit/write, shebang detection uses the original text of the numbered file line before terminal-control cleanup. Coordinate `1` is authoritative: `old=1` and `next=1` are independently inspected, a write's `next=1` is its first supplied line, and a read may inspect its first returned row only at returned offset1. A recognized hint is copied to every fragment of that side; if only one side is recognized, its hint is shared with the other side, while two recognized hints remain independent. No target-file read or hunk-position guess is involved. See the [complete shebang contract and allowlist](shebang-hints.md).
@@ -88,6 +100,16 @@ Useful preparation constructs one Bash demand or the file view’s source segmen
 An inactive request returns before source inspection or classification. If early native admission refuses while the provider is non-ready, eligible FILE Pi fallback still uses the existing work-status permission and its own funding. A ready-route native refusal preserves its existing return behavior. Failed admission is neither proof of native execution nor a current exact-source/display qualification; it cannot authorize duplicate Pi work past held/history/withdrawal barriers. An empty observation can update existing input but sustains no SOURCE RPC or acquisition need. Its local source exactness is not complete paint: eligible Pi empty-row preparation remains immediate, invokes no classifier and need not wait for native STYLE publication.
 
 A cold file-display update may precede its useful SOURCE admission, so range readers independently require the current file version and matching basis. Once useful admission replaces an incompatible finite FILE source, its old canonical source/display generation is released rather than retained as a second historical FILE basis, even before the provider is ready. Current file text stays neutral until compatible syntax is ready; it never borrows old-file ranges. This does not change retained Bash-prefix history, equal-content aliases, same-source palette rollback or the card's atomic paint-publication rules.
+
+A grouped edit keeps a fragment's input version across card revisions only when its submitted text, path, side and language hints still match.
+Before the first paint refresh, compare the existing prepared rows under the same byte and LF limits used for SOURCE submission.
+A change beyond those limits still updates the displayed text, but it does not by itself advance the source version.
+This comparison does not keep a second copy of the source, and ordinary uncapped comparisons do not scan for a cutoff.
+Do not send another SOURCE request merely because storage displaced the parser data for an unchanged fragment with compatible funded paint.
+Changed source inputs need their own exact coverage; hidden fragments do not inherit eligibility.
+If eviction happens while a sibling is waiting for paint, the existing source-change notice reseals the live STYLE subset without preparing the file inputs again.
+Eviction alone does not schedule work for a group with accepted paint for every current fragment. An old paint map with the right number of entries cannot prove that a changed fragment is already painted.
+The complete source ownership group remains registered until its normal retirement boundaries.
 
 Bash always requests neutral fallback, never Pi classification. A file can request Pi fallback only when its palette state permits it and the controller grants execution permission. A usable owned palette instead keeps missing syntax neutral in its own role. The complete classification and line policies are owned by [source work](work.md#highlighting-volume-policy).
 
@@ -136,6 +158,14 @@ File paint identity also includes whether each retained source slot is eligible 
 `src/syntax/card-read.ts` pins the accepted descriptor, ranges and compiled paint for a synchronous callback. It checks that the same owner and publication still apply before accepting the caller's result. It does not read the parser pool, borrow a palette input, request a grant or compile colors. Escaped accessors are cleared on normal and exceptional return; the cleanup ticket holds charges, not the display payload.
 
 Publication checks coverage of the submitted file fragments, language and source version, including a validated alias for equal text. A finite preview excerpt cannot supply coverage for a longer expanded fragment. The reader rejects a retained file member if its version no longer matches the card. For Bash, preparation compares the accepted basis with the current command and supplies the matching prefix length. The same common painter maps the accepted style to the requested normal or diff surface.
+
+For a carried fragment, the card also checks the accepted classifier assets and scope vocabulary against the current helper.
+It checks the same rules and palette as live STYLE, and materializes retained expressions against the current binding if needed.
+Use the binding installed for the effective selection, even if a pause and palette rollback advanced the requested input revision without replacing that binding.
+During helper discovery, an unchanged excerpt can retain its funded paint.
+Once the helper describes its classifier, incompatible ranges cannot participate in a new publication.
+An exact empty excerpt has no classifier-dependent ranges to validate.
+This reuses prepared ranges, not a parser receipt or evidence that Pi may classify the text.
 
 ## Monotonic painting
 

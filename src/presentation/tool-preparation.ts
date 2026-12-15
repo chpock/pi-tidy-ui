@@ -1,5 +1,6 @@
 import type { TerminalColorMode } from '@earendil-works/pi-tui';
-import type { FilePreparationFacts } from '../cards/file-model.ts';
+import type { FileDiagnosticsObservation, FilePreparationFacts } from '../cards/file-model.ts';
+import type { DataGrantFactory } from '../resources/data-budget.ts';
 import type { CardPreparationPort } from './card-preparation.ts';
 import type { FileDetailDraft } from './file-details.ts';
 import type { ToolCallStates } from './tool-call-state.ts';
@@ -13,6 +14,10 @@ interface PaletteObservation {
   mode: TerminalColorMode;
 }
 
+function hasDiagnosticPreview(value: FileDiagnosticsObservation): boolean {
+  return value === true || typeof value === 'object' && 'total' in value && value.total > 0;
+}
+
 export interface ToolPreparationPorts<Owner extends object, Input extends PaletteObservation> {
   fields: ToolFieldAccessors<Owner>;
   producer: ToolProducerPresenter<Owner>;
@@ -24,6 +29,7 @@ export interface ToolPreparationPorts<Owner extends object, Input extends Palett
   routing: ToolRoutingPresenter<Owner>;
   cards(): CardPreparationPort<Owner> | undefined;
   ensureCards(): CardPreparationPort<Owner>;
+  fundEdit: DataGrantFactory;
   facts: {
     active(): boolean;
     workActive(): boolean;
@@ -133,7 +139,12 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     return state;
   }
   function observeFrame(node: Owner, width: number): void {
-    const state = sessions.syntax(node);
+    let state = sessions.syntax(node);
+    if (producer.editResult(node) && producer.expireEditDirectory(node, facts.cwd(node))) {
+      state = seedFileState(node);
+      state.unreflected = 'refresh'; state.applied = false;
+      sessions.dropLayout(node); dropPrepared(node);
+    }
     if (!state?.unreflected || !facts.active() || !facts.workActive() || facts.quiescing()
       || width < 1 || !facts.attached(node) || facts.hidden(node)) return;
     if (filePresentationTool(node) && !routing.fileVisible(node, width)) return;
@@ -228,19 +239,23 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
         key: sameInput && reader.kind !== 'read' ? previous.source.key : reader.source(viewMode!) };
       const diagnostics = sameInput && sameMode ? previous.diagnostics : reader.diagnostics(viewMode!);
       const previewHasDiagnostics = reader.kind === 'read' ? undefined : sameInput ? previous.previewHasDiagnostics
-        : (viewMode === 'preview' ? diagnostics : reader.diagnostics('preview')) === true;
+        : hasDiagnosticPreview(viewMode === 'preview' ? diagnostics : reader.diagnostics('preview'));
       const token = sameCall && sameFileSource(previous.source, source) ? previous.token : {};
       fileInput = { reader, source, diagnostics, previewHasDiagnostics, token };
       identity = [reader.kind, token, viewMode];
-      service = [...reader.service(cwd, viewMode!), ...(Array.isArray(diagnostics) ? diagnostics : [diagnostics]), previewHasDiagnostics];
+      const diagnosticKey = typeof diagnostics === 'object' && 'total' in diagnostics
+        ? [diagnostics.total, ...diagnostics.candidates.flatMap(item => [item.line, item.message])] : Array.isArray(diagnostics) ? diagnostics : [diagnostics];
+      service = [...reader.service(cwd, viewMode!), ...diagnosticKey, previewHasDiagnostics];
       if (reader.limitation) service.push(reader.limitation.status, reader.limitation.explanation);
+      if (reader.editCounts) service.push(reader.editCounts.additions, reader.editCounts.deletions);
     }
     const readerChanged = !!fileInput && (state?.fileInput?.reader.argsRef !== fileInput.reader.argsRef
       || state?.fileInput?.reader.resultRef !== fileInput.reader.resultRef);
     if (state && fileInput) state.fileInput = fileInput;
     const knownChange = fileInput ? producer.fileChange(node) : undefined;
     const preview = fileInput?.source.mode === 'preview';
-    const geometryKey = fileInput?.reader.kind !== 'read' && fileInput?.reader.succeeded && knownChange !== null ? fileInput.source.key : undefined;
+    const geometryKey = fileInput?.reader.kind !== 'read' && fileInput?.reader.succeeded && !fileInput.reader.editGroup && knownChange !== null
+      ? fileInput.source.key : undefined;
     const knownGeometry = geometryKey ? producer.fileGeometry(node, geometryKey) : undefined;
     const classifyChange = fileInput !== undefined && knownChange === undefined && fileInput.reader.changeIdentity !== undefined;
     if (preview) service.push(knownChange);
@@ -330,6 +345,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     if (!facts.active() || facts.quiescing()) return;
     if (!facts.workActive()) { state.unreflected ??= 'refresh'; return; }
     const unreflected = state.unreflected !== undefined;
+    if (unreflected && observeEditResult(node, true)) ports.invalidate(node, 'saved edit result reconciled');
     if (filePresentationTool(node)) {
       const mode = fileMode(node), width = sessions.lastRenderWidth(node);
       if (!facts.attached(node) || facts.hidden(node) || mode === undefined || cardKind(node) === 'read' && mode !== 'full') {
@@ -381,7 +397,7 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     if (facts.active() && !facts.workActive()) { deferObservation(node); return; }
     if (!facts.active() || facts.quiescing() || !facts.attached(node)) { fileDetails.drop(node); return; }
     const mode = fileMode(node), reader = toolReader(node);
-    if (reader?.kind === 'edit' && reader.diffOmitted ? mode === undefined || reader.diagnostics('preview') !== true
+    if (reader?.kind === 'edit' && reader.diffOmitted ? mode === undefined || !hasDiagnosticPreview(reader.diagnostics('preview'))
       : policy.fileSucceeded(node) || mode !== 'full') {
       fileDetails.drop(node); return;
     }
@@ -392,20 +408,30 @@ export function createToolPreparationPresenter<Owner extends object, Input exten
     const state = sessions.syntax(node);
     if (!state || state.refreshPending || !facts.workActive() || fileDetails.peek(node, 'full')) return;
     const reader = toolReader(node);
-    if (reader?.kind !== 'edit' || reader.diagnostics('preview') !== true) return;
+    if (reader?.kind !== 'edit' || !hasDiagnosticPreview(reader.diagnostics('preview'))) return;
     state.unreflected ??= 'refresh';
     schedulePreparedRefresh(node, state);
   }
   function observeFileTurn(node: Owner, finalize = false): void {
     if (!facts.active() || facts.quiescing() || !policy.fileTool(node) || !facts.attached(node)) return;
     filePreviewState.observe(node, fields.id(node));
-    if (finalize && policy.fileSucceeded(node)) filePreviewState.finalize(node, fields.id(node));
+    observeEditResult(node);
+    if (finalize && policy.automaticFile(node)) filePreviewState.finalize(node, fields.id(node));
+  }
+  function observeEditResult(node: Owner, retry = false): boolean {
+    if (!policy.observeEditResult(node)) return false;
+    const call = producer.capture(node);
+    if (!call.hasResult || call.partial || call.resultFailed) return false;
+    if (!facts.workActive()) { deferObservation(node); return false; }
+    const cwd = facts.cwd(node);
+    return producer.observeEditResult(node, cwd, ports.fundEdit,
+      () => facts.active() && facts.workActive() && !facts.quiescing() && facts.attached(node) && facts.cwd(node) === cwd, retry);
   }
   function finishFileTurn(): void {
     if (!facts.active() || facts.quiescing()) return;
     const live = filePreviewState.candidates().filter(({ owner, toolCallId }) => facts.attached(owner) && fields.id(owner) === toolCallId);
     const previous = new Map(live.map(({ owner, toolCallId }) => [owner, filePreviewState.mode(owner, toolCallId, fields.expanded(owner))]));
-    const successful = live.filter(({ owner }) => policy.fileSucceeded(owner));
+    const successful = live.filter(({ owner }) => policy.automaticFile(owner));
     const completed = new Set(successful.filter(({ owner, toolCallId }) => policy.filePresentationEligible(owner)
       && filePreviewState.isCurrentSuccess(owner, toolCallId)).map(({ owner }) => owner));
     filePreviewState.finishTurn(successful);

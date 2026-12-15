@@ -78,7 +78,7 @@ export type Job = SourceJob | StyleRequest | CloseJob;
 
 export type PresentationRecord = Readonly<Pick<SourceState,
   'id' | 'key' | 'version' | 'contentVersion' | 'complete' | 'empty' | 'frozen' | 'retired'
-  | 'generation' | 'previous' | 'previousCoverage' | 'group' | 'language' | 'neutral'>>
+  | 'generation' | 'previous' | 'previousCoverage' | 'group' | 'language' | 'neutral' | 'parsedAssets'>>
   & Pick<SourceState, 'coverage' | 'displayNeutral' | 'displayStamp' | 'displayEffect' | 'displayPalette' | 'displayRules' | 'displayVersion' | 'styleDirty'>;
 export type PublicationNode = Readonly<Pick<WorkNode, 'epoch' | 'paused'>> & {
   readonly value: SourceWorkGroup | PresentationRecord;

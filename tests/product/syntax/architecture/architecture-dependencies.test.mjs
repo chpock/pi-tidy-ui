@@ -50,7 +50,7 @@ const highlightingModules = [
 ];
 const cardLabels = new Set(['src/cards/bash-card.ts', 'src/cards/file-card.ts']);
 const cardModules = ['src/cards/file-model.ts', 'src/cards/file-sources.ts', 'src/cards/file-display.ts', 'src/cards/display-input.ts',
-  'src/cards/file-preview-mode.ts', 'src/cards/file-input.ts', 'src/cards/shebang-language.ts',
+  'src/cards/file-preview-mode.ts', 'src/cards/file-input.ts', 'src/cards/file-group.ts', 'src/cards/shebang-language.ts',
   'src/cards/preparation.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts', ...cardLabels];
 const frameThemePath = 'src/rendering/frame/card-theme.ts';
 const frameThemeTypes = new Map([
@@ -262,7 +262,8 @@ function assertCardDependency(edge) {
   if (!edge.source.startsWith('src/cards/')) return;
   const labelText = edge.source === 'src/cards/bash-card.ts'
     && ['src/rendering/text/display-path.ts', 'src/rendering/text/plain-text.ts'].includes(edge.target)
-    || edge.source === 'src/cards/file-card.ts' && edge.target === 'src/rendering/text/display-path.ts';
+    || edge.source === 'src/cards/file-card.ts' && edge.target === 'src/rendering/text/display-path.ts'
+    || edge.source === 'src/cards/file-group.ts' && edge.target === 'src/cards/file-card.ts';
   const allowed = edge.target.startsWith('src/cards/') && !cardLabels.has(edge.target)
     || isSceneRenderingModule(edge.target) || edge.target.startsWith('src/resources/')
     || edge.target === 'src/highlighting/source-ports.ts' || labelText;
@@ -552,7 +553,7 @@ const paidReadTypes = new Map([
 const cardLeaves = new Map([
   ['src/syntax/card-display.ts', {
     values: new Set(['src/cards/file-card.ts', 'src/rendering/frame/card-frame.ts', 'src/cards/bash-preparation.ts', 'src/cards/file-preparation.ts',
-      'src/cards/file-display.ts', 'src/rendering/measured-rows.ts', 'src/highlighting/limits.ts', 'src/syntax/card-coverage.ts']),
+      'src/cards/file-display.ts', 'src/cards/file-group.ts', 'src/rendering/measured-rows.ts', 'src/highlighting/limits.ts', 'src/syntax/card-coverage.ts']),
     types: new Set(['src/cards/file-model.ts', 'src/cards/preparation.ts', 'src/cards/display-input.ts', 'src/rendering/card-values.ts', 'src/resources/data-budget.ts']),
   }],
   ['src/syntax/card-palette.ts', {

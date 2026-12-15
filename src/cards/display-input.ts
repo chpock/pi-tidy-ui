@@ -1,6 +1,6 @@
 import type { TerminalColorMode } from '@earendil-works/pi-tui';
 import type { BashService } from '../rendering/card-values.ts';
-import type { FileCardInput, FileChangeClass, FileDiagnosticsObservation, FileGeometryFacts, FileServiceMetadata, PreparedFileCard } from './file-model.ts';
+import type { FileCardInput, FileChangeClass, FileDiagnosticsObservation, FileEditGroup, FileGeometryFacts, FileServiceMetadata, PreparedFileCard } from './file-model.ts';
 import type { FilePreviewMode } from './file-preview-mode.ts';
 
 export interface ReaderEstimateContext {
@@ -15,7 +15,8 @@ export interface FileDisplayReader extends FileServiceMetadata {
   readonly call: { readonly partial: boolean };
   readonly failed: boolean;
   readonly succeeded: boolean;
-  language(): string | undefined;
+  readonly editGroup?: FileEditGroup;
+  language(path?: string): string | undefined;
   estimateBytes(context: ReaderEstimateContext): number;
   prepareFile(mode: FilePreviewMode, logicalOnly?: boolean, knownChange?: FileChangeClass, knownGeometry?: FileGeometryFacts): PreparedFileCard | undefined;
 }

@@ -2,6 +2,7 @@ import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-wor
 import { backgroundAnsi, type TerminalColorMode } from "@earendil-works/pi-tui";
 import { NativeSession } from './host/pi/native-session.ts';
 import { nativeTool, toolFields } from './host/pi/tool-components.ts';
+import { observeHashlineArguments } from './host/pi/hashline-arguments.ts';
 import { classifyNativeCode, nativeServiceRows, observeFooterSlot } from './host/pi/native-bindings.ts';
 import type { UserRows } from './host/pi/user-components.ts';
 import { PresentationSpinner } from './presentation/spinner.ts';
@@ -58,6 +59,8 @@ const extensionVersion = (createRequire(import.meta.url)("../package.json") as {
 type LiveTui = { requestRender(): void; invalidate(): void };
 type Palette = CardTheme;
 
+type HashlineProbe = NonNullable<ConstructorParameters<typeof ToolProducerPresenter<object>>[2]>;
+
 export interface TidyUiOptions {
   diagnostic?: DiagnosticSink;
   cardPreparation?: (event: CardPreparation & { call: string; tool: string }) => void;
@@ -89,7 +92,11 @@ export interface TidyUiOptions {
   rerouteEditorStatus?: () => void;
   editorStatusRestored?: () => void;
 }
-type InternalTidyUiOptions = TidyUiOptions & { presentationConstructionObserver?: PresentationConstructionObserver };
+type InternalTidyUiOptions = TidyUiOptions & {
+  presentationConstructionObserver?: PresentationConstructionObserver;
+  observeHashlineWork?: HashlineProbe['work'];
+  observeHashlineLayout?: HashlineProbe['layout'];
+};
 export interface TidyUiCacheStats extends CacheStats { ordinary: CacheStats; cards: CacheStats }
 export interface TidyUiController {
   readonly active: boolean;
@@ -138,7 +145,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
   const native: NativeSession = new NativeSession(tui, {
     theme: getTheme, decision,
     tool: {
-      restorePreview: node => toolView.restorePreview(node), attach: node => toolView.attach(node),
+      attach: node => toolView.attach(node),
       render: (node, width, render) => toolView.render(node, width, render),
       mouse: (node, event, render, mouse) => toolView.mouse(node, event, render, mouse),
       update: (node, name, args, method) => toolView.update(node, name, args, method),
@@ -166,6 +173,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
       reportRuntime(options.diagnostic, { kind: 'failure', scope: controller, operation: 'appearance', area: 'appearance', code: 'unsupported_host' });
     },
     release: full => {
+      hashlineArguments?.restore();
       if (full) {
         const animation = spinner.snapshot();
         diagnose(options.diagnostic, 'INFO', 'runtime', 'Presentation restoring native ownership; later owners remain untouched',
@@ -215,7 +223,11 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     failed: (node, error) => diagnose(options.diagnostic, 'ERROR', 'file-detail', 'Expanded file details could not be measured',
       { call: toolFields.id(node), error: error instanceof Error ? error.name : 'UnknownError' }),
   }, options.presentationConstructionObserver);
-  const toolProducer = new ToolProducerPresenter(toolFields, toolCalls);
+  let hashlineArguments: ReturnType<typeof observeHashlineArguments> | undefined;
+  const toolProducer = new ToolProducerPresenter(toolFields, toolCalls, {
+    continuation: args => hashlineArguments?.read(args),
+    work: options.observeHashlineWork, layout: options.observeHashlineLayout,
+  });
   const fileDetails = toolSessions.fileDetails;
   const toolSummaryPresenter = new ToolSummaryPresenter(toolProducer, fileDetails, toolSessions, cache);
   const toolPresentationPolicy = new ToolPresentationPolicy(toolProducer, toolCalls, {
@@ -315,6 +327,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
   const toolPreparation = createToolPreparationPresenter({
     fields: toolFields, producer: toolProducer, calls: toolCalls, sessions: toolSessions, policy: toolPresentationPolicy, routing: toolRoutingPresenter,
     cards: () => syntax, ensureCards,
+    fundEdit: bytes => { ensureCards(); return cardClient!.cardSource.geometryFunding()?.grant(bytes); },
     facts: { active, workActive: () => cardClient?.cardSource.active ?? true, quiescing: () => quiescing, attached, hidden: nativeTool.hidden,
       cwd: nativeTool.cwd,
       live: call => options.syntax?.isLiveCall?.(call) ?? true },
@@ -376,7 +389,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     clearCache,
     syntaxSourceChanged(keys, groups) { if (active() && !quiescing) syntax?.sourceChanged(keys, groups); },
     beginFileTurn() { if (active() && !quiescing) toolCalls.beginTurn(); },
-    completeFileCall(toolCallId) { if (active() && !quiescing) toolCalls.completed(toolCallId); },
+    completeFileCall: toolView.completeFileCall,
     finishFileTurn,
     syntaxMetadataChanged() {
       if (active() && !quiescing) {
@@ -394,6 +407,7 @@ export function installTidyUi(tui: LiveTui, getTheme: () => Palette, options: In
     quiesce() { quiescing = true; spinner.reset(); },
     restore: settings => native.restore(settings),
   };
+  hashlineArguments = observeHashlineArguments();
   native.install();
   return controller;
 }

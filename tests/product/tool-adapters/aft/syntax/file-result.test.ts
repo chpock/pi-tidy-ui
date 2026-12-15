@@ -58,13 +58,16 @@ for (const kind of ['write', 'edit'] as const) test(`AFT ${kind} preview observe
   t.after(() => fixture.controller.restore());
   const rows = () => tool.render(80).map(plain).join('\n');
   rows(); await new Promise<void>(resolve => setImmediate(resolve));
-  assert.doesNotMatch(rows(), /Diagnostics available/);
+  assert.doesNotMatch(rows(), /Diagnostics available|CHANGED_DIAGNOSTIC/);
   diagnostics.push({ severity: 'error', message: 'CHANGED_DIAGNOSTIC' });
   tool.setExpanded(false);
   tool.invalidate();
-  assert.match(rows(), /Diagnostics available in the full file view/);
+  if (kind === 'write') {
+    assert.match(rows(), /Diagnostics available in the full file view/);
+    assert.doesNotMatch(rows(), /CHANGED_DIAGNOSTIC/);
+  } else assert.match(rows(), /Error: CHANGED_DIAGNOSTIC/);
   diagnostics.length = 0;
   tool.setExpanded(false);
   tool.invalidate();
-  assert.doesNotMatch(rows(), /Diagnostics available/);
+  assert.doesNotMatch(rows(), /Diagnostics available|CHANGED_DIAGNOSTIC/);
 });

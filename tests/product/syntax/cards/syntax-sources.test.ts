@@ -138,8 +138,9 @@ test('saved preview counts only projected visual rows, not hunk headers or omitt
     assert.deepEqual([...text.matchAll(/visible_(\d+)_end/gu)].map(match => Number(match[1])), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     assert.equal(text.includes('Click to expand'), count > 10);
   }
-  assert.equal(prepareFileToolCall(fromPatch('@@ -1,2 +1,2 @@\n only_one_row'), false, 'preview'), undefined,
-    'a malformed hunk is not accepted as an artificial prefix');
+  const rejected = prepareFileToolCall(fromPatch('@@ -1,2 +1,2 @@\n only_one_row'), false, 'preview');
+  assert.equal(rejected?.view.diffUnavailable, true, 'a malformed hunk is not accepted as an artificial prefix');
+  assert.deepEqual(rejected?.sources, []);
 });
 
 test('saved write preview trusts the selected diff and normalizes visible plain source', () => {
@@ -172,7 +173,9 @@ test('unsupported metadata, incomplete/failed write and failed edit never create
   assert.deepEqual(failed.sources, []);
   assert.equal(reads, 0, 'never inspect stale source on final failure');
   assert.equal(prepareFileToolCall({ ...edit(''), args: { path: '' } }), undefined);
-  assert.equal(prepareFileToolCall({ ...edit(''), result: { details: { patch: '@@ -1,2 +1,1 @@\n-old\n+new' } } }), undefined);
+  const rejected = prepareFileToolCall({ ...edit(''), result: { details: { patch: '@@ -1,2 +1,1 @@\n-old\n+new' } } });
+  assert.equal(rejected?.view.diffUnavailable, true);
+  assert.deepEqual(rejected?.sources, []);
 });
 
 test('source sanitization matches display policy without changing joining marks, tabs or malformed Unicode', () => {

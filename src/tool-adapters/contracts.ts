@@ -1,5 +1,5 @@
 import type { BashDisplayReader, FileDisplayReader } from '../cards/display-input.ts';
-import type { FileDiagnosticsObservation } from '../cards/file-model.ts';
+import type { EditResultSummary, FileDiagnosticsObservation, FileEditGroup } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 
 export interface SavedToolResult {
@@ -18,9 +18,27 @@ export interface ToolCallSnapshot {
   readonly expanded: boolean;
   readonly executionStarted: boolean;
   readonly argsComplete: boolean;
+  /** Effective presentation error; may also be a confirmed single-file edit rollback. */
   readonly resultFailed: boolean;
   readonly hasResult: boolean;
 }
+
+export interface HashlineWork {
+  readonly parsed: number;
+  readonly compared: number;
+  readonly continued: 'parser' | 'prefix' | 'reset';
+}
+
+export interface EditRequestProgress {
+  readonly recognized: boolean;
+  update(patch: string, previous: string | undefined, generation: object | undefined, final: boolean,
+    cwd: string | undefined, observe?: (work: HashlineWork) => void): EditRequestProgress;
+  finish(): void;
+  label(cwd: string | undefined, built?: () => void): string | undefined;
+}
+
+export type EditOutcome = FileEditGroup | { readonly state: 'unknown' | 'unavailable'; readonly operations: readonly []; readonly diffOmitted: false };
+export type EditResultFacts = { readonly outcome: EditOutcome; readonly summary?: EditResultSummary } | { readonly denied: true };
 
 export interface FileDetailSource {
   readonly prefix: string;
@@ -38,6 +56,7 @@ export interface FileToolReader extends FileDisplayReader {
   readonly call: ToolCallSnapshot;
   readonly argsRef: Record<string, unknown>;
   readonly resultRef?: SavedToolResult;
+  readonly editOutcome?: EditOutcome;
   readonly diffOmitted?: true;
   path(): string | undefined;
   /** Edit/Write identify saved body inputs independently of the selected view. Read can select different inputs. */

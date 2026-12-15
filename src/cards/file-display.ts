@@ -1,11 +1,20 @@
 import { stripVTControlCharacters } from 'node:util';
 import { stripTerminalSequences } from '@earendil-works/pi-tui';
-import type { FileDiagnostic, FileDisplayLine } from './file-model.ts';
+import type { FileDisplayCursor, FileDisplayUnit } from '../rendering/measured-rows.ts';
+import type { FileDiagnostic, FileDisplayLine, FileLineCounts } from './file-model.ts';
 
 // Display-only maximum on each side of a change; metadata may supply fewer rows.
 const DIFF_CONTEXT_LINES = 3;
 
 const unsafeUnit = /[\p{Bidi_Control}\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b\u2060-\u206f]/u;
+function diffControlProjection(unit: string): string | undefined {
+  switch (unit) {
+    case '\0': return '␀';
+    case '\u0085': return '\\u0085';
+    case '\u2028': return '\\u2028';
+    case '\u2029': return '\\u2029';
+  }
+}
 
 /** Display-only cleaning. Preserve code whitespace; no file reads or proposal diffing. */
 export function cleanFileDisplayText(value: string): string {
@@ -82,19 +91,36 @@ function fileControlSkipper(value: string): (start: number) => number {
   };
 }
 
-/** Read visible units on demand. Resume at an original offset after a proven grapheme boundary. */
-export function* fileDisplayUnits(value: string, start: number): Generator<{ unit: string; end: number }, void> {
+/** Read visible units on demand. Resume at an original offset and any pending replacement. */
+export function* fileDisplayUnits(value: string, start: number | FileDisplayCursor, projectDiffControls = false): Generator<FileDisplayUnit, void> {
   const skip = fileControlSkipper(value);
-  let i = start;
-  while (i < value.length) {
-    const unit = value[i]!;
-    if (unsafeUnit.test(unit)) i = skip(i);
-    else yield { unit, end: ++i };
+  let rawEnd = typeof start === 'number' ? start : start.rawEnd;
+  let projectionEnd = typeof start === 'number' ? 0 : start.projectionEnd;
+  while (rawEnd < value.length) {
+    const unit = value[rawEnd]!;
+    const projection = projectDiffControls ? diffControlProjection(unit) : undefined;
+    if (!projectionEnd && unsafeUnit.test(unit)) {
+      const after = skip(rawEnd);
+      if (after !== rawEnd + 1 || !projection) { rawEnd = after; continue; }
+    }
+    if (projection) {
+      for (let part = projectionEnd; part < projection.length; part++) {
+        const complete = part + 1 === projection.length;
+        yield { unit: projection[part]!, rawEnd: complete ? rawEnd + 1 : rawEnd, projectionEnd: complete ? 0 : part + 1 };
+      }
+      projectionEnd = 0;
+      rawEnd++;
+    } else yield { unit, rawEnd: ++rawEnd, projectionEnd: 0 };
   }
 }
-
-/** Consume a complete successful file row, copying safe spans rather than yielding each unit. */
-export function cleanFileBodyText(value: string): string {
+/** Consume a complete successful file row through the same diff projection as previews. */
+export function cleanFileBodyText(value: string, projectDiffControls = false): string {
+  if (projectDiffControls) {
+    if (!unsafeUnit.test(value) && !/[\u2028\u2029]/u.test(value)) return value;
+    let text = '';
+    for (const { unit } of fileDisplayUnits(value, 0, true)) text += unit;
+    return text;
+  }
   const unsafe = new RegExp(unsafeUnit, 'gu');
   let match = unsafe.exec(value);
   if (!match) return value;
@@ -105,6 +131,26 @@ export function cleanFileBodyText(value: string): string {
     unsafe.lastIndex = start = skip(match.index);
   } while ((match = unsafe.exec(value)));
   return text + value.slice(start);
+}
+
+export function describeFileLineCounts(counts?: FileLineCounts): string | undefined {
+  if (!counts) return;
+  const { additions, deletions } = counts;
+  const part = (count: number, action: string) => `${count} ${count === 1 ? 'line' : 'lines'} ${action}`;
+  const added = additions ? part(additions, 'added') : undefined;
+  const removed = deletions ? part(deletions, 'removed') : undefined;
+  return added && removed ? `${added}, ${removed}` : added ?? removed;
+}
+
+/** Bound retained text before materialization; terminal sequences can only reduce this bound. */
+export function estimateSavedText(text: string, diff = false): { units: number; breaks: number } {
+  let units = text.length, breaks = 0;
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 10 || code === 13) breaks++;
+    else if (diff && (code === 0x85 || code === 0x2028 || code === 0x2029)) units += 5;
+  }
+  return { units, breaks };
 }
 
 export function fileRowNumber(row: FileDisplayLine): number {
@@ -171,9 +217,26 @@ export function* projectContext<T extends ContextRow>(lines: Iterable<T>, retain
 export function contextRows<T extends ContextRow>(lines: Iterable<T>): (T | Gap)[] { return Array.from(projectContext(lines, true)); }
 
 
+function diagnosticPrefix(diagnostic: FileDiagnostic): string {
+  const location = Number.isSafeInteger(diagnostic.line) && diagnostic.line! > 0 ? ` [${diagnostic.line}]` : '';
+  return `Error${location}: `;
+}
+
 export function fileDiagnosticText(input: readonly FileDiagnostic[]): string[] {
-  return input.map(diagnostic => {
-    const location = Number.isSafeInteger(diagnostic.line) && diagnostic.line! > 0 ? ` [${diagnostic.line}]` : '';
-    return `Error${location}: ${cleanFileDisplayText(diagnostic.message).replace(/\s+/gu, ' ')}`;
-  });
+  return input.map(diagnostic => diagnosticPrefix(diagnostic) + cleanFileDisplayText(diagnostic.message).replace(/\s+/gu, ' '));
+}
+
+export function diagnosticProjection(diagnostic: FileDiagnostic) {
+  const prefix = diagnosticPrefix(diagnostic);
+  return { start: -prefix.length, units: function* (cursor: number | FileDisplayCursor): Generator<FileDisplayUnit, void> {
+    let rawEnd = typeof cursor === 'number' ? cursor : cursor.rawEnd;
+    while (rawEnd < 0) yield { unit: prefix[rawEnd++ + prefix.length]!, rawEnd, projectionEnd: 0 };
+    let space: FileDisplayUnit | undefined;
+    for (const item of fileDisplayUnits(diagnostic.message, rawEnd)) {
+      if (/\s/u.test(item.unit)) { space = { ...item, unit: ' ' }; continue; }
+      if (space) { yield space; space = undefined; }
+      yield item;
+    }
+    if (space) yield space;
+  } };
 }

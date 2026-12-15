@@ -147,7 +147,7 @@ function liveToolName(tool: ToolExecutionComponent): string {
 }
 
 function completeLiveFile(h: ReturnType<typeof fixture>, tool: ToolExecutionComponent,
-  result: { content: []; isError: false; details?: { diff: string } } = { content: [], isError: false }) {
+  result: { content: { type: string; text: string }[]; isError: false; details?: { diff: string } | { files: readonly unknown[] } } = { content: [], isError: false }) {
   tool.markExecutionStarted();
   h.events.get('tool_execution_end')!({ type: 'tool_execution_end', toolCallId: liveToolCallId(tool),
     toolName: liveToolName(tool), result, isError: false }, h.ctx);
@@ -156,9 +156,9 @@ function completeLiveFile(h: ReturnType<typeof fixture>, tool: ToolExecutionComp
 
 function completeLiveWrite(h: ReturnType<typeof fixture>, tool: ToolExecutionComponent) { completeLiveFile(h, tool); }
 
-function clickFile(tool: ToolExecutionComponent, y = 2, width = 80) {
+function clickFile(tool: ToolExecutionComponent, y = 2, width = 80, height = 40) {
   return tool.handleMouse({ type: 'click', button: 'left', x: 5, y, screenX: 5, screenY: y,
-    width, height: 40, shift: false, alt: false, ctrl: false });
+    width, height, shift: false, alt: false, ctrl: false });
 }
 
 async function settled() { for (let i = 0; i < 5; i++) await turn(); }

@@ -79,6 +79,10 @@ Consider a newly completed successful **full-view** `write` with path `demo.ts`,
 
 Read uses the same file pipeline, but begins body preparation only on explicit expansion and takes source from saved result text rather than submitted write arguments. It has no diff or latest-ten membership. Collapse releases its derived full representation while retaining the saved result. Host-owned images are borrowed as opaque rows outside the text/geometry cache, not reconstructed by the syntax service. See the [read contract](read-card-spec.md).
 
+For Hashline, the [host observer](edit-card-spec.md#hashline-request-label) supplies evidence about argument delivery; the adapter owns the patch grammar and interprets saved file outcomes once per observation.
+Routing and recent-card membership use those same outcomes. A single card prepares separate file sections, so line numbers, source language and pane decisions do not cross file boundaries.
+The compact group still validates the evidence and the selected formats. It avoids constructing or highlighting hidden bodies, not checking which operations are safe to present.
+
 The selected-file-view and complete representation paths are in [rendering](rendering.md), [edit](edit-card-spec.md#metadata-and-scope), [write](write-card-spec.md#saved-source-and-classification), and [prepared cards](syntax/prepared-cards.md). [Client requests](syntax/requests.md) and [native requests/resources](occipital/requests-and-resources.md) explain the two sides of step 4. [Follow Pi](syntax/follow-pi.md), [owned palette preparation](syntax/palettes.md) and the [color model](color-model.md) own step 5's exact algorithms.
 
 ## Why these boundaries exist
@@ -96,6 +100,7 @@ The selected-file-view and complete representation paths are in [rendering](rend
 | Ownership determines retention | Component row caches, local semantic/geometry storage and native request credits protect different lifetimes. An accounting entry disappearing is not necessarily physical storage becoming free. |
 | Extension hooks are borrowed | Restore only still-owned descriptors and slots. A later extension owner must never be overwritten by cleanup. Weak maps alone are insufficient if a shared closure still captures the first component. |
 | Shared protocol, different schedulers | Both transports use bounded JSON v4 envelopes and decoded admission. The client prioritizes useful cards; the daemon fairly rotates routes and retains per-route ordering. No private binary carrier or second painter is needed. |
+| A file operation is not a card owner | AFT interpretation identifies effects before routing. One result can supply independent file sections to the selected view without joining unrelated diffs or granting each section a new renderer, palette publication or place in the recent-card window. |
 
 These are design constraints, not claims that every constant is uniquely optimal. Exact chosen limits and their protected costs are documented at their owning layer. Where historic rationale is recorded, the manual explains it; source behavior alone is not presented as evidence of an unrecorded motive.
 

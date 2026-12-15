@@ -10,7 +10,7 @@ export function measureFileCard(input: FileCardInput, cwd: string | undefined, w
   if (!input.path) return undefined;
   if (!width) return { framed: false, height: 0 };
   const view = filePresentation(input, false);
-  if (!view) return undefined;
+  if (!view) return input.establishedEdit && input.saved && !input.failed ? { framed: true, height: 3 } : undefined;
   if (view.mode !== 'inline') return { framed: true, height: 3 };
   const geometry = cardGeometry(width, outputPad);
   const inset = Math.min(geometry.contentX, Math.max(0, width - geometry.marginRight - 1));

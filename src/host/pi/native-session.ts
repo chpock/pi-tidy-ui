@@ -10,7 +10,6 @@ import type { CardTheme } from '../../rendering/frame/card-theme.ts';
 
 interface SessionPorts {
   tool: Omit<ToolComponentPorts, 'fail'> & {
-    restorePreview(owner: object): void;
     remove(owner: object): void;
     pause(owner: object): void;
   };
@@ -176,10 +175,8 @@ export class NativeSession {
     // Renderer transfers keep the parent entry; ordinary removal deletes it.
     const revisitingTool = tool && this.parents.has(node);
     if (parent) this.parents.set(node, { parent, index });
-    if (tool) {
-      this.ports.tool.restorePreview(node);
-      this.tools.install(node, revisitingTool);
-    } else if (this.users.isUser(node)) this.users.install(node);
+    if (tool) this.tools.install(node, revisitingTool);
+    else if (this.users.isUser(node)) this.users.install(node);
     else if (this.editor.isEditor(node)) this.editor.install(node);
     if (node instanceof Container) node.children.forEach((child, index) => this.visit(child, node, index));
   }

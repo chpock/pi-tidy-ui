@@ -2,12 +2,12 @@ import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { filePreviewText } from '../../../../src/cards/file-input.ts';
-import { cleanFileDisplayText } from '../../../../src/cards/file-display.ts';
+import { cleanFileBodyText, fileDisplayUnits } from '../../../../src/cards/file-display.ts';
 import { prepareFilePreview } from '../../../../src/cards/file-preparation.ts';
 import { fileSources } from '../../../../src/cards/file-sources.ts';
 import { DataBudget } from '../../../../src/resources/data-budget.ts';
 import { cardGeometry } from '../../../../src/rendering/frame/card-frame.ts';
-import { measureFilePrefix } from '../../../../src/rendering/measured-rows.ts';
+import { measureFilePrefix, type FileDisplayCursor } from '../../../../src/rendering/measured-rows.ts';
 import { fileToolReaderFixture } from '../../../fixtures/tool-adapters/reader-fixture.ts';
 
 type Shape = 'content' | 'truncated' | 'numbered' | 'unified';
@@ -25,10 +25,18 @@ function reader(shape: Shape, first: string, next = first) {
 function previewOf(input: ReturnType<typeof fileToolReaderFixture>) {
   const raw = input.prepareFile('preview')!;
   const budget = new DataBudget(1_000_000);
-  const prepared = prepareFilePreview(raw, { width: 120, padding: 1, contentWidth: cardGeometry(120, 1).contentWidth }, undefined, (line, width, remaining) => {
-    const text = cleanFileDisplayText(line.text), part = measureFilePrefix(text, width, remaining, budget)!;
-    return { ...part, region: { text: text.slice(0, part.end), measured: part.measured, rawEnd: part.end, partial: !part.complete } };
-  }, () => assert.fail('fixtures have no hidden preceding context'), { lines: 8192, bytes: 64 * 1024 });
+  const prepared = prepareFilePreview(raw, { width: 120, padding: 1, contentWidth: cardGeometry(120, 1).contentWidth }, undefined,
+    (line, width, remaining, previous, diffControls) => {
+      const reusable = previous?.diffControls === diffControls ? previous : undefined;
+      let text = reusable?.text ?? '';
+      const start: number | FileDisplayCursor = reusable ? { rawEnd: reusable.rawEnd, projectionEnd: reusable.projectionEnd } : 0;
+      const part = measureFilePrefix(line.text, width, remaining, budget, undefined, reusable?.measured, {
+        units: cursor => fileDisplayUnits(line.text, cursor, diffControls), start, append: segment => { text += segment; },
+      })!;
+      const region = { text, measured: part.measured, rawEnd: part.complete ? line.text.length : part.rawEnd,
+        projectionEnd: part.complete ? 0 : part.projectionEnd, diffControls, partial: !part.complete };
+      return { ...part, region };
+    }, () => assert.fail('fixtures have no hidden preceding context'), { lines: 8192, bytes: 64 * 1024 });
   try { return { ...prepared.file, sources: fileSources(prepared.file.view) }; }
   finally { for (const region of prepared.measured.visible.values()) region.measured.dispose(); }
 }
@@ -43,13 +51,29 @@ const candidates = [
 for (const shape of shapes) for (const candidate of candidates) test(`preview original-row hint: ${shape}, ${candidate.label}`, () => {
   const input = reader(shape, candidate.original), full = input.prepareFile('full')!, preview = previewOf(input);
   const count = shape === 'content' || shape === 'truncated' ? 1 : 2;
+  const projected = shape === 'numbered' || shape === 'unified';
+  const first = cleanFileBodyText(candidate.original, projected);
   assert.equal(full.sources.length, count);
   assert.equal(preview.sources.length, count);
   assert.deepEqual(full.sources.map(source => source.languageHint), Array(count).fill(candidate.hint));
   assert.deepEqual(preview.sources.map(source => source.languageHint), Array(count).fill(candidate.hint),
     'preview recognizes the original source row, not a shebang manufactured by deleting controls');
-  assert.deepEqual(preview.sources.map(source => source.text), Array(count).fill(`${python}\n${body}`),
-    'the displayed/parser source still removes unsafe controls');
+  assert.deepEqual(preview.sources.map(source => source.text), Array(count).fill(`${first}\n${body}`),
+    'diff controls are projected for display without changing raw-row language detection');
+});
+test('plain write bodies retain their existing control handling instead of diff-only projection', () => {
+  for (const [label, control, expected] of [
+    ['NUL', '\0', 'ab'], ['NEL', '\u0085', 'ab'], ['LS', '\u2028', 'a\u2028b'], ['PS', '\u2029', 'a\u2029b'],
+  ] as const) {
+    const input = fileToolReaderFixture({ name: 'write', args: { path: 'file.txt', content: `a${control}b` }, result: { content: [] } });
+    const full = input.prepareFile('full')!, preview = previewOf(input);
+    const first = (file: typeof full) => {
+      const line = file.view.lines[0];
+      return line?.kind !== 'gap' ? line?.logical : undefined;
+    };
+    assert.equal(first(full), expected, `${label}: full plain body`);
+    assert.equal(first(preview), expected, `${label}: bounded plain body`);
+  }
 });
 
 for (const shape of ['numbered', 'unified'] as const) for (const sides of [
@@ -95,8 +119,11 @@ for (const saved of [
   { label: 'numbered', diff: '\u001b[31m-1 old\n+1 new' },
 ]) test(`preview does not manufacture a valid ${saved.label} envelope by deleting controls`, () => {
   const input = fileToolReaderFixture({ name: 'edit', args: { path: 'script.txt' }, result: { content: [], details: saved } });
-  assert.equal(input.prepareFile('full'), undefined, 'the original saved envelope is unsupported');
-  assert.equal(input.prepareFile('preview'), undefined, 'preview uses that same raw envelope grammar');
+  for (const mode of ['full', 'preview'] as const) {
+    const file = input.prepareFile(mode);
+    assert.equal(file?.view.diffUnavailable, true, `${mode} must reject the raw envelope`);
+    assert.deepEqual(file?.sources, [], `${mode} must not classify source manufactured by cleaning the envelope`);
+  }
 });
 
 for (const patch of [false, true]) test(`preview preserves physical source rows across multiline terminal sequences, patch=${patch}`, () => {

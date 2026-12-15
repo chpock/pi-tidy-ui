@@ -7,16 +7,45 @@ export type FileLimitNotice = {
   readonly explanation?: string;
   readonly noBody: boolean;
 };
-export type FileDiagnosticsObservation = readonly unknown[] | boolean;
+export interface FileDiagnosticPreview {
+  readonly total: number;
+  readonly candidates: readonly FileDiagnostic[];
+}
+export type FileDiagnosticsObservation = readonly unknown[] | boolean | FileDiagnosticPreview;
 export interface FileDiagnostic {
   readonly line?: number;
   readonly message: string;
 }
 export interface FileServiceMetadata {
   readonly limitation?: FileLimitNotice;
+  readonly editCounts?: FileLineCounts;
   diagnosticText(): readonly FileDiagnostic[];
   note(view: Pick<FileView, 'label' | 'mode'>): string | undefined;
 }
+
+export interface EditResultSummary {
+  readonly label?: string;
+  readonly suffix: string;
+}
+
+export interface FileLineCounts {
+  readonly additions: number;
+  readonly deletions: number;
+}
+export type FileEditOperation =
+  | { readonly action: 'edit'; readonly path: string; readonly diff?: string | false; readonly counts?: FileLineCounts }
+  | { readonly action: 'delete' | 'unchanged'; readonly path: string }
+  | { readonly action: 'move'; readonly path: string; readonly destination: string };
+export type FileEditStop = {
+  readonly action: 'edit' | 'write' | 'delete' | 'move';
+  readonly path: string;
+  readonly destination?: string;
+  readonly reason: 'source-removal' | 'destination-write' | 'uncertain-write' | 'backup' | 'file-state' | 'unspecified';
+};
+export type FileEditGroup = { readonly operations: readonly FileEditOperation[]; readonly diffOmitted: boolean } & (
+  | { readonly state: 'complete'; readonly unknownOperations: boolean }
+  | { readonly state: 'stopped'; readonly stop?: FileEditStop }
+);
 
 export type FileCardInput = {
   readonly kind: 'read' | 'write' | 'edit';
@@ -26,6 +55,7 @@ export type FileCardInput = {
   readonly viewMode: 'full' | 'preview';
   readonly content?: unknown;
   readonly saved?: { readonly format: 'numbered' | 'unified' | 'detect'; readonly value: unknown };
+  readonly establishedEdit?: true;
   readonly truncated?: boolean;
   readonly noOp?: boolean;
   readonly note?: string;
@@ -42,8 +72,8 @@ export type FilePreviewRow = (FileCodeLine & FileContinuity & { index?: number; 
 export type FileLogicalLine = (FileCodeLine & FileContinuity & { logical: string; languageHint?: string; partial?: boolean;
   sourceOnly?: boolean; origins?: Partial<Record<FileSide, FilePreviewOrigin>>;
   unknownSources?: readonly FileSide[] }) | { kind: 'gap'; displayOnly?: boolean };
-export type FileView = { label: FileChangeClass | 'Edit' | 'Write' | 'Read'; mode: 'inline' | 'diff' | 'code';
-  lines: readonly FileDisplayLine[]; note?: string; preview?: boolean; omitted?: boolean };
+export type FileView = { label: FileChangeClass | 'Edit' | 'Write' | 'Read'; mode: 'inline' | 'diff' | 'code' | 'service';
+  lines: readonly FileDisplayLine[]; note?: string; preview?: boolean; omitted?: boolean; diffUnavailable?: true };
 export type SourceFileView = Omit<FileView, 'lines'> & { lines: FileLogicalLine[]; languageHints?: { old?: string; next?: string } };
 export interface FileSource {
   readonly side: FileSide;
@@ -70,6 +100,7 @@ export interface FileSyntaxRun {
   readonly first: number;
   last: number;
   terminated: boolean;
+  mayClip?: true;
 }
 export interface FileSyntaxProjection {
   readonly runs: readonly FileSyntaxRun[];

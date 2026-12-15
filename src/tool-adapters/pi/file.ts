@@ -1,6 +1,7 @@
 import { getLanguageFromPath } from '@earendil-works/pi-coding-agent';
 import { FILE_PREVIEW_MAX_ROWS, FILE_PREVIEW_MAX_UNITS, filePreviewText, literalReadRows, prepareFileCard } from '../../cards/file-input.ts';
 import { FILE_CARD_PREVIEW_ROWS } from '../../rendering/file-geometry.ts';
+import { estimateSavedText } from '../../cards/file-display.ts';
 import type { FileCardInput, FileChangeClass, FileGeometryFacts } from '../../cards/file-model.ts';
 import type { FilePreviewMode } from '../../cards/file-preview-mode.ts';
 import type { ReaderEstimateContext } from '../../cards/display-input.ts';
@@ -14,7 +15,7 @@ type FileKind = FileToolReader['kind'];
 function savedParts(call: ToolCallSnapshot): string[] {
   return call.result?.content?.filter(part => part.type === 'text' && typeof part.text === 'string').map(part => part.text!) ?? [];
 }
-function pathOf(args: Record<string, unknown>): string | undefined {
+export function fileArgumentPath(args: Record<string, unknown>): string | undefined {
   const path = args.path ?? args.file_path ?? args.filePath;
   return typeof path === 'string' && path.length ? path : undefined;
 }
@@ -35,13 +36,16 @@ function source(call: ToolCallSnapshot, kind: FileKind, mode: FilePreviewMode, p
   return [kind, path, kind === 'write' ? 'content' : diff !== undefined ? 'diff' : 'newText', value,
     call.partial, call.resultFailed];
 }
-function estimateBytes(call: ToolCallSnapshot, context: ReaderEstimateContext, kind: FileKind): number {
+export function estimatePiFileBytes(call: ToolCallSnapshot, context: ReaderEstimateContext, kind: FileKind,
+  savedEdit?: { readonly path?: string; readonly diff?: string | false }): number {
   let rows = 1;
-  const size = (text: string) => {
-    for (let index = 0; index < text.length; index++) if (text.charCodeAt(index) === 10 || text.charCodeAt(index) === 13) rows++;
-    return text.length;
+  const size = (text: string, diff = false) => {
+    const { units, breaks } = estimateSavedText(text, diff);
+    rows += breaks;
+    return units;
   };
   let units = (context.cwd?.length ?? 0) + (context.directory?.length ?? 0) + (context.language?.length ?? 0);
+  units += savedEdit?.path?.length ?? 0;
   for (const key of ['command', 'description', 'content', 'path', 'file_path', 'filePath']) {
     if (context.mode === 'preview' && key === 'content') continue;
     const value = call.args[key];
@@ -56,8 +60,8 @@ function estimateBytes(call: ToolCallSnapshot, context: ReaderEstimateContext, k
     const note = readImageNotice(call);
     if (note) { units += note.length; rows++; }
   }
-  const diff = kind === 'edit' ? fileData(call).diff : undefined;
-  if (typeof diff === 'string' && context.mode !== 'preview') units += size(diff);
+  const diff = kind === 'edit' ? savedEdit ? savedEdit.diff : fileData(call).diff : undefined;
+  if (typeof diff === 'string' && context.mode !== 'preview') units += size(diff, true);
   if (context.mode === 'preview' && kind !== 'read') rows += FILE_CARD_PREVIEW_ROWS * 4;
   return 4096 + units * 6 + rows * 1024;
 }
@@ -141,7 +145,7 @@ export function pendingPiFile(call: ToolCallSnapshot, kind: FileKind, mode: File
 function behavior(kind: FileKind): FileReaderBehavior {
   return {
     kind,
-    path: call => pathOf(call.args),
+    path: call => fileArgumentPath(call.args),
     source: (call, mode, path) => source(call, kind, mode, path),
     diagnostics: (_call, mode) => mode === 'preview' ? false : [],
     diagnosticText: () => [],
@@ -153,7 +157,7 @@ function behavior(kind: FileKind): FileReaderBehavior {
     },
     language: path => path ? getLanguageFromPath(path) : undefined,
     summaryArgs: call => (kind === 'write' || kind === 'edit') && typeof call.args.path === 'string' && call.args.path.length ? { path: call.args.path } : call.args,
-    estimateBytes: (call, context) => estimateBytes(call, context, kind),
+    estimateBytes: (call, context) => estimatePiFileBytes(call, context, kind),
     prepareFile: (call, mode, logicalOnly, path, knownChange, knownGeometry) => prepare(call, kind, mode, logicalOnly, path, knownChange, knownGeometry),
     pendingDetail: (call, mode) => pendingPiFile(call, kind, mode),
   };

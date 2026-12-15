@@ -12,7 +12,27 @@ Given the explicitly supplied argument object:
 4. Empty strings and all other types (including arrays, null, numbers, booleans and structured objects) remain named parameters; they are not discarded or interpreted as primary locations. A primary location must be a primitive string with supplied length greater than zero; no implicit trimming is performed.
 5. If neither generic primary rule applies, omit the primary description. Do not invent an ellipsis placeholder. `query` and `paths` remain named parameters; `paths` never becomes a primary object.
 
+The [Hashline request label](edit-card-spec.md#hashline-request-label) is a separate bounded description for recognized patch-only `edit` arguments.
+It uses the same path quoting, wrapping and execution/error roles rather than showing patch text as an ordinary parameter.
+
 Primary strings are unquoted unless empty or containing whitespace, double quotes, backslashes, square brackets or commas; such strings use JSON quoting. Pattern strings always use JSON quoting. Formatting operates within the budgets below, not on the complete unbounded input.
+
+### Hashline result summaries
+
+Confirmed deletion-only, move-only and unchanged-only calls use a bounded result list and one muted suffix. Examples:
+
+| Outcome | Summary |
+| --- | --- |
+| One deletion | `← edit a.txt [file deleted]` |
+| Several deletions | `← edit a.txt, b.txt [files deleted]` |
+| One move | `← edit a.txt → x.txt [file moved]` |
+| Several moves | `← edit a.txt → x.txt, b.txt → y.txt [files moved]` |
+| Only unchanged updates | `← edit a.txt, b.txt [no changes]` |
+
+Unlike the streaming request, the result lists operations in returned order. One move counts as one operation and includes both names. Matching display labels do not merge completed operations.
+Allow 64 operations, 4,096 UTF-16 units per raw path, 8,192 across raw paths and 8,192 for the formatted list including punctuation and quotes.
+Keep the longest fitting prefix of whole operations on overflow, then `… [list incomplete]` and the original outcome suffix. Neither the tool prefix nor the outcome suffix uses the list budget.
+A summary may wrap, but neither clicking nor Ctrl+O opens a card. A mixture of effects uses a [grouped card](edit-card-spec.md#one-card-with-multiple-sections) instead of applying one suffix to unlike operations.
 
 ### Filesystem path display
 
@@ -94,7 +114,8 @@ Use current theme roles at render time:
 | Optional success `✓`, failure `✗` | `success`, `error` |
 | Every segment of a completed failed summary, including its leading glyph, name, primary description, connector and parameters | `error` (overrides the ordinary roles above) |
 
-Only a completed result with `isError` marks a summary failed; a partial result does not. Compact summaries never append result/error content, not even a first-line preview. Clicking a completed summary exposes the available result/error: read uses its owned full card; failed read/write/edit calls use the shared [expanded error panel](read-card-spec.md#expanded-file-errors), without proposed file contents. Ordinary tools delegate to their native information. Result bodies, metadata, model context and session data are unchanged.
+A completed result with `isError` marks a summary failed, as does a [confirmed default AFT rollback](edit-card-spec.md#metadata-and-scope). An interim result does not.
+Compact summaries never append result/error content, not even a first-line preview. Opening a supported completed summary exposes its details: read uses its owned full card; failed read/write/edit calls use the [expanded error panel](read-card-spec.md#expanded-file-errors), without proposed file contents. Ordinary tools delegate to native. Result bodies, metadata, model context and session data are unchanged.
 
 The source constant `SHOW_COMPLETION_MARKERS = false` in `src/presentation/tool-summary-presenter.ts` disables all trailing status indicators: pending/partial `…`, success `✓`, and failure `✗`. Their code remains available: changing this one constant to `true` restores them, without restoring error-body previews. The leading execution spinner is independent of this constant. A hidden indicator adds no separator space and occupies no layout column. There is no runtime setting or command for this source-level policy.
 
@@ -126,7 +147,7 @@ A content row is a row belonging to the tool visualization, excluding an extensi
 
 ## 7. Input and native delegation
 
-A fullscreen primary click on **any content row** of a completed compact call expands that call. Separator rows, pending/partial calls and wheel events do not trigger expansion. Read additionally rejects toggles during active text selection and opens its [owned full presentation](read-card-spec.md); ordinary expanded tools keep native delegation. Coordinates forwarded to native handlers account for any added separator. Ctrl+O, collapse, reload, enable/disable and history reconstruction continue to use Pi's existing mechanisms.
+A fullscreen primary click on **any content row** of an expandable completed compact call expands that call. [Terminal Hashline summaries](#hashline-result-summaries) and [unavailable outcomes](edit-card-spec.md#hashline-file-outcomes) have no expanded view. Separator rows, pending/partial updates and wheel events do not trigger expansion. Read additionally rejects toggles during active text selection and opens its [owned full presentation](read-card-spec.md); ordinary expanded tools keep native delegation. Coordinates forwarded to native handlers account for any added separator. Ctrl+O, collapse, reload, enable/disable and history reconstruction continue to use Pi's existing mechanisms.
 
 Custom rows and neighbor metadata follow the [component-owned render-cache contract](render-cache-spec.md). Unchanged UI frames reuse formatting/wrapping; width/Output-padding/state/theme changes rebuild affected content without a multi-width history. Visibility remains native-authoritative, including the verified stock-edit fast path described in [architecture](host-integration.md#native-visibility).
 

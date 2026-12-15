@@ -85,7 +85,8 @@ test("edit preview selects raw context rows and rejects unsupported saved diff",
   assert.ok(full.view.lines.some(line => line.kind !== "gap" && line.logical.includes("old_20")));
 
   const unsupported = prepareFileToolCall({ ...node, result: { details: { patch: "not a unified patch\nUNAVAILABLE_SUFFIX" } } }, true, "preview");
-  assert.equal(unsupported, undefined, "unsupported saved metadata does not produce prepared preview rows; the host owns its bounded placeholder");
+  assert.equal(unsupported?.view.diffUnavailable, true);
+  assert.deepEqual(unsupported?.view.lines, [], 'a rejected edit keeps its section without exposing any supplied rows');
 });
 
 function savedFileRows(input: ToolCallFixture, viewMode: 'preview' | 'full', width: number) {
@@ -286,7 +287,7 @@ test("edit context projection preserves syntax opened on the omitted fourth cont
   } finally { terminal.dispose(); }
 });
 
-test("edit compact pending/error states, metadata updates, native/compact overrides and malformed fallback", () => {
+test("edit compact pending/error states, metadata updates, native/compact overrides and unsupported diff", () => {
   const edit = new Tool("edit", { path: "example.ts" }); edit.updateResult(undefined, edit.isPartial); edit.executionStarted = false;
   const { controller, original } = setup([edit]);
   try {
@@ -302,7 +303,10 @@ test("edit compact pending/error states, metadata updates, native/compact overri
     edit.updateResult({ content: [], details: { diff: editDiff } });
     assert.match(edit.render(80).map(plain).join(""), /┃/);
     edit.updateResult({ content: [], details: { diff: "UNSUPPORTED_DIFF_FORMAT" } });
-    assert.deepEqual(edit.render(80), original.call(edit, 80));
+    const unsupported = edit.render(80).map(plain).join("\n");
+    assert.match(unsupported, /← Edited example\.ts/);
+    assert.match(unsupported, /Diff unavailable: unsupported format/);
+    assert.doesNotMatch(unsupported, /FULL_OUTPUT|UNSUPPORTED_DIFF_FORMAT/);
     edit.updateResult({ content: [], details: { diff: "" } });
     assert.match(edit.render(80).map(plain).join(""), /┃.*← Edit/);
   } finally { controller.restore(); }
@@ -457,9 +461,11 @@ test("edit metadata formats preserve numbered contexts, multiple hunks and no-ne
   const unified = render({ diff, patch })!.rows.map(plain).join("\n");
   assert.match(unified, /32 - TAIL.*33 \+ NEW_TAIL/);
   assert.doesNotMatch(unified, /@@|---|No newline/);
-  assert.equal(render({ patch: "@@ -1,2 +1,1 @@\n-one\n+two\n" }), undefined, "inconsistent hunk counts delegate to native");
-  assert.equal(render({ patch: "@@ -0,1 +1,1 @@\n-one\n+two\n" }), undefined, "a real line cannot have number zero");
-  assert.equal(render({ diff: "+NaN junk" }), undefined);
+  for (const details of [{ patch: "@@ -1,2 +1,1 @@\n-one\n+two\n" }, { patch: "@@ -0,1 +1,1 @@\n-one\n+two\n" }, { diff: "+NaN junk" }]) {
+    const rejected = render(details)!.rows.map(plain).join("\n");
+    assert.match(rejected, /Diff unavailable: unsupported format/);
+    assert.doesNotMatch(rejected, / - one| \+ two|NaN|junk/, 'invalid rows cannot enter a known edit section');
+  }
   assert.match(render({ diff: '+1 const text = "@@ -not a patch";' })!.rows.map(plain).join(""), /@@ -not a patch/);
   const diagnostics = render({ diff, diagnostics: [{ severity: "error", line: 2, message: "Typed error" }, { severity: "warning", message: "Warning" }] })!.rows.map(plain).join("\n");
   assert.match(diagnostics, /Error \[2\]: Typed error/); assert.doesNotMatch(diagnostics, /Warning/);
@@ -742,10 +748,11 @@ test("metadata-only edit measurement preserves render classification and separat
   for (const { details: value, saved } of cases) for (const isError of [false, true]) for (const width of [0, 1, 5, 24, 100, 140]) {
     const node = { args: { path: "/project/" + "long-folder/".repeat(8) + "example.ts" }, isPartial: false,
       result: { details: value, isError } };
-    const measured = measureFileCard({ kind: 'edit', path: node.args.path, complete: true, failed: isError, viewMode: 'full', saved }, "/project", width);
+    const measured = measureFileCard({ kind: 'edit', path: node.args.path, complete: true, failed: isError, viewMode: 'full', saved,
+      establishedEdit: value ? true : undefined }, "/project", width);
     if (!width) { assert.equal(measured?.height, 0); continue; }
     const layout = renderFileCard(node, "/project", width, nativeTheme);
-    assert.equal(!!measured, !!layout, "unsupported metadata has exactly the same native fallback");
+    assert.equal(!!measured, !!layout, "the same known outcomes and native fallbacks contribute to spacing");
     if (!measured || !layout || !width) continue;
     assert.equal(measured.framed, layout.framed);
     assert.equal(measured.height > 1, layout.rows.length > 1, "framed spacing needs only the multirow predicate");
@@ -803,24 +810,25 @@ test('successful truncated Edit without a saved diff has one warning view', asyn
   } finally { controller.restore(); }
 });
 
-test("edit spacing and rejected events keep native delegation for malformed metadata", () => {
+test("edit spacing and rejected events use the same owned view for a known edit with a rejected diff", () => {
   const edit = new Tool("edit", { path: "example.ts" }), next = new Tool();
   edit.updateResult({ content: [], details: { patch: "@@ -1 +1 @@\n-old\n" } }, edit.isPartial);
   edit.setExpanded(true);
   const { root, controller } = setup([edit, next]);
   try {
     const initialRows = root.render(80).map(plain);
-    assert.ok(initialRows.some(row => row.includes("NATIVE edit")) && initialRows.some(row => row.includes(" → read a.txt")), `unsupported full metadata keeps its native renderer and the ordinary read summary: ${JSON.stringify(initialRows)}`);
-    assert.equal(next.render(80)[0], "", "native multirow predecessor still owns separation");
+    assert.ok(initialRows.some(row => row.includes("Diff unavailable: unsupported format")) && initialRows.some(row => row.includes(" → read a.txt")));
+    assert.ok(!initialRows.some(row => row.includes("NATIVE edit")));
+    assert.equal(next.render(80)[0], "", "the framed predecessor still owns separation");
     const builds = controller.cacheStats().builds;
     assert.equal(edit.handleMouse({ ...mouse(1), button: "right" }), undefined);
-    assert.equal(controller.cacheStats().builds, builds, "ignored native event needs no custom body either");
-    assert.equal(edit.handleMouse(mouse(1))?.handled, true, "native primary click remains delegated");
-    assert.equal(edit.expanded, false, "native click collapses its unsupported full view");
+    assert.equal(controller.cacheStats().builds, builds, "an ignored event does not build another body");
+    assert.equal(edit.handleMouse(mouse(1)), undefined, "the full and preview cards have no differing content");
+    assert.equal(edit.expanded, true, "an inert click preserves the selection");
+    edit.setExpanded(false);
     const collapsed = edit.render(80).map(plain).join("");
-    assert.match(collapsed, /No saved file change details are available; expand for full validation/);
-    assert.match(collapsed, /Click to expand/);
-    assert.doesNotMatch(collapsed, /NATIVE edit|FULL_OUTPUT/);
+    assert.match(collapsed, /Diff unavailable: unsupported format/);
+    assert.doesNotMatch(collapsed, /Click to expand|NATIVE edit|FULL_OUTPUT/);
   } finally { controller.restore(); }
 });
 

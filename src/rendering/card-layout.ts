@@ -57,7 +57,16 @@ function region(display: PreparedCard, entry: Pick<Entry, 'kind' | 'index'>): Pr
       case 'heading': return display.heading;
       case 'note': return display.note;
       case 'footer': return display.footer;
+      case 'statistics': return display.statistics;
+      case 'diffNotice': return display.diffNotice;
       case 'diagnostic': return display.diagnostics[entry.index];
+      case 'sectionHeading': return display.group?.sections[entry.index]?.heading;
+      case 'sectionStatistics': return display.group?.sections[entry.index]?.statistics;
+      case 'sectionExplanation': return display.group?.sections[entry.index]?.explanation;
+      case 'groupStatus': return display.group?.status;
+      case 'groupExplanation': return display.group?.explanation;
+      case 'groupAdditional': return display.group?.additional;
+      case 'groupHint': return display.group?.hint;
       case 'file': return display.rows[entry.index]?.region;
     }
   }
@@ -82,7 +91,7 @@ class SceneBuilder implements SceneConstruction {
     const locator = { kind, index }, r = region(this.#display, locator); if (!r) throw refused;
     this.#ledger.add(funding, 256);
     const layout = reflow(r.measured, { mode, width, prompt, maxRows,
-      wrap: kind === 'heading' && mode === 'file' ? 'fragments' : undefined }, funding.grant); if (!layout) throw refused;
+      wrap: mode === 'file' && (kind === 'heading' || kind === 'sectionHeading' || kind === 'groupHint') ? 'fragments' : undefined }, funding.grant); if (!layout) throw refused;
     current.children.push(layout.cleanupReceipt());
     this.#ledger.add(funding, 128 + layout.rowCount * 16);
     const cells: number[] = [], blank: boolean[] = [];
@@ -105,8 +114,8 @@ class SceneBuilder implements SceneConstruction {
     const id = current.entries.length;
     current.entries.push({ ...locator, role, side, measured: new WeakRef(r.measured), layout, cells, blank }); return id;
   }
-  lines(kind: RegionKind, index: number, role: CardRole, mode: 'file' | 'bash' = 'file', prompt = false): void {
-    const id = this.entry(kind, index, role, this.available, mode, prompt), e = this.scene.entries[id]!;
+  lines(kind: RegionKind, index: number, role: CardRole, mode: 'file' | 'bash' = 'file', prompt = false, maxRows?: number): void {
+    const id = this.entry(kind, index, role, this.available, mode, prompt, maxRows ?? region(this.#display, { kind, index })?.maxRows), e = this.scene.entries[id]!;
     for (let row = 0; row < e.layout.rowCount; row++) this.append({ ...this.empty(), entry: id, row });
   }
 }
@@ -164,7 +173,7 @@ export function layoutCard(display: PreparedCard, options: CardLayoutOptions, fu
     const inset = inline ? Math.min(geometry.contentX, Math.max(0, geometry.width - geometry.marginRight - 1)) : 0;
     const available = inline ? geometry.width - inset - geometry.marginRight : geometry.contentWidth;
     scene = { kind: display.kind, stamp: display.geometryStamp, geometry, framed: !inline, inset,
-      expandable: false, sameFileViews: false, digits: 1, entries: [], rows: [], children: [] };
+      expandable: false, sameFileViews: false, entries: [], rows: [], children: [] };
     const current = scene;
     if (geometry.width && available) {
       const build = new SceneBuilder(display, current, available, ledger, funding);
@@ -221,6 +230,8 @@ function paintScene(scene: Scene, display: PreparedCard, paint: ReadyCardPaint, 
   try {
     scratch.add(funding, 1024 + scene.entries.length * 128); output.add(funding, 512 + (scene.rows.length + 2) * 8);
     const roles = paint.roles, projections = new Map<string, Projection[]>(), projected = new Map<number, Projected[]>();
+    const groupComment = paint.groupComment;
+    if (display.kind === 'file' && display.group?.explanation && !groupComment) throw refused;
     if (display.kind === 'file') {
       // Each key/surface is read once. Sparse rows retain full-source byte starts;
       // a moving cursor skips omitted context without rescanning a source per row.
@@ -260,7 +271,7 @@ function paintScene(scene: Scene, display: PreparedCard, paint: ReadyCardPaint, 
       if (!r || e.measured.deref() !== r.measured || !valid()) throw refused;
       const ranges = projected.get(i);
       const reader: FlatRangeReader = e.kind === 'command' ? proof?.ranges ?? neutralReader : cb => { for (const range of ranges ?? []) cb(range.start, range.end, range.style); return valid(); };
-      const flat = paintFlat(r.text, r.measured, e.layout, reader, roles[e.role], roles.prompt,
+      const flat = paintFlat(r.text, r.measured, e.layout, reader, e.kind === 'groupExplanation' ? groupComment! : roles[e.role], roles.prompt,
         e.kind === 'command' ? proof?.eligibleBytes ?? 0 : Number.MAX_SAFE_INTEGER, funding.budget, funding.grant);
       if (!flat) throw refused; flats.push(flat);
       scratch.add(funding, 64 + flat.rowCount * 8);
@@ -281,15 +292,18 @@ function paintScene(scene: Scene, display: PreparedCard, paint: ReadyCardPaint, 
       let gutter = '';
       if (c.gutter && display.kind === 'file') {
         const r = display.rows[c.line]!, plain = display.mode === 'code';
-        const number = c.row === 0 ? String(r[c.side] ?? '').padStart(scene.digits) : ' '.repeat(scene.digits);
+        const digits = c.digits!;
+        const number = c.row === 0 ? String(r[c.side] ?? '').padStart(digits) : ' '.repeat(digits);
         const g = plain ? roles.numbers : r.kind === '+' ? roles.addedGutter : r.kind === '-' ? roles.removedGutter : roles.contextGutter;
         const sign = r.kind === '+' ? roles.addedSign : roles.removedSign;
         gutter = styled(g, ' ' + number) + (plain ? '' : c.row === 0 && (r.kind === '+' || r.kind === '-') ? styled(sign, ' ' + r.kind) : styled(g, '  ')) + styled(g, ' ');
       }
-      return gutter + text + (scene.framed ? styled(roles[e.role], ' '.repeat(c.width - c.gutter - e.cells[c.row]!)) : '');
+      const role = e.kind === 'groupExplanation' ? groupComment! : roles[e.role];
+      return gutter + text + (scene.framed ? styled(role, ' '.repeat(c.width - c.gutter - e.cells[c.row]!)) : '');
     };
     const shellPaint = { panel: (s: string) => styled(roles.padding, s), border: (s: string) => {
-      const role = display.kind === 'bash' && display.service.error ? roles.errorFrame : roles.frame;
+      const role = display.kind === 'bash' && display.service.error ? roles.errorFrame
+        : display.kind === 'file' && display.group?.warning ? roles.warning : roles.frame;
       // The stripe is outside the panel regardless of the complete role's surface.
       return role.open + '\x1b[49m' + s + role.close;
     } };
@@ -301,7 +315,8 @@ function paintScene(scene: Scene, display: PreparedCard, paint: ReadyCardPaint, 
       } finally { temporary.release(); }
     };
     // Complete prepared styles make length bounds exact upper bounds without ANSI scans.
-    const maxRole = Math.max(...Object.values(roles).map(s => s.open.length + s.close.length));
+    const maxRole = Math.max(groupComment ? groupComment.open.length + groupComment.close.length : 0,
+      ...Object.values(roles).map(s => s.open.length + s.close.length));
     const shellBound = scene.geometry.width + maxRole * 8 + 16;
     if (scene.framed && scene.rows.length) emit(() => frameMeasuredRow(scene.geometry, '', 0, { ...shellPaint, panel: s => styled(roles.panel, s) }), shellBound);
     for (const row of scene.rows) {

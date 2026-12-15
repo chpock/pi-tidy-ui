@@ -2,6 +2,8 @@
 export interface SourcePreparation {
   readonly keys: ReadonlySet<string>;
   prepare(): void;
+  /** Exact finite input already painted by the card. Never grants source-work authority. */
+  carriedStyleVersion?(key: string): number | undefined;
   acceptsSelection?(palette: string, rules: string): boolean;
   needsRefresh?(newest: boolean): boolean;
   requiresCredit?(): boolean;

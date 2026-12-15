@@ -4,9 +4,10 @@ import type { StyleExpression } from '../occipital/wire/style-types.ts';
 import type { DataCharge, GeometryFunding } from '../resources/data-budget.ts';
 import type { PiInputRead } from './pi-input.ts';
 
-export type Coverage = { readonly charge: DataCharge; readonly runs: Uint32Array; readonly version: number;
+export type Coverage = { readonly charge: DataCharge; readonly runs: Uint32Array; readonly version: number; readonly sourceVersion: number;
   readonly text?: string; readonly literals: readonly ConcreteStyle[]; readonly effect: string };
-export type NativeCoverage = Coverage & { readonly text: string; readonly expressions: readonly (StyleExpression | undefined)[]; readonly bindingCharge?: DataCharge };
+export type NativeCoverage = Coverage & { readonly text: string; readonly expressions: readonly (StyleExpression | undefined)[];
+  readonly bindingCharge?: DataCharge; readonly origin?: SourceDisplayBasis['origin'] };
 
 export function fund(funding: GeometryFunding, bytes: number): DataCharge | undefined {
   const grant = funding.grant(bytes); if (!grant) return undefined;
@@ -24,7 +25,7 @@ export function bindCoverage(expressions: NativeCoverage['expressions'], read: P
   return expressions.map(expression => expression ? materializeStyle(expression, read.bindings, neutral, read.roles.code.background) : read.roles.code);
 }
 
-export function captureNative(basis: SourceDisplayBasis, read: PiInputRead, bash: boolean, version: number,
+export function captureNative(basis: SourceDisplayBasis, read: PiInputRead, bash: boolean, version: number, sourceVersion: number,
   funding: GeometryFunding): NativeCoverage | undefined {
   let charge: DataCharge | undefined, result: NativeCoverage | undefined;
   try {
@@ -44,7 +45,7 @@ export function captureNative(basis: SourceDisplayBasis, read: PiInputRead, bash
         }
         coordinates[offset++] = from; coordinates[offset++] = to; coordinates[offset++] = index;
       }) || offset !== coordinates.length || !read.isValid) return;
-      result = { charge, text, version, runs: coordinates, expressions,
+      result = { charge, text, version, sourceVersion, origin: basis.origin, runs: coordinates, expressions,
         literals: bindCoverage(expressions, read, bash), effect: `${basis.generation}:${basis.paintStamp}` };
     });
     if (!accepted || !result) return;
@@ -52,8 +53,8 @@ export function captureNative(basis: SourceDisplayBasis, read: PiInputRead, bash
   } finally { charge?.release(); }
 }
 
-export function capturePi(projection: PiProjectionReader, funding: GeometryFunding): Coverage | undefined {
-  const { rangeCount, styleCount, version } = projection;
+export function capturePi(projection: PiProjectionReader, version: number, funding: GeometryFunding): Coverage | undefined {
+  const { rangeCount, styleCount, version: sourceVersion } = projection;
   const charge = fund(funding, 512 + 12 * rangeCount + 320 * styleCount);
   if (!charge) return;
   let accepted = false;
@@ -64,7 +65,7 @@ export function capturePi(projection: PiProjectionReader, funding: GeometryFundi
       runs[offset++] = from; runs[offset++] = to; runs[offset++] = index;
     }) || offset !== runs.length) return;
     accepted = true;
-    return { charge, version, runs, literals, effect: `${projection.generation}/${projection.revision}/${projection.palette}` };
+    return { charge, version, sourceVersion, runs, literals, effect: `${projection.generation}/${projection.revision}/${projection.palette}` };
   } finally { if (!accepted) charge.release(); }
 }
 

@@ -1,6 +1,7 @@
 import type { FileChangeClass, FileGeometryFacts } from '../cards/file-model.ts';
 import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
-import type { ToolCallSnapshot, ToolReader, ToolCardKind } from '../tool-adapters/contracts.ts';
+import type { EditRequestProgress, EditResultFacts, ToolCallSnapshot, ToolReader, ToolCardKind } from '../tool-adapters/contracts.ts';
+import type { DataCleanupReceipt } from '../resources/data-budget.ts';
 
 export interface FilePreviewCandidate<Owner extends object> {
   owner: Owner;
@@ -11,7 +12,12 @@ export interface FilePreviewCandidate<Owner extends object> {
 export type ToolCallState = {
   input?: { name: string; args: ToolCallSnapshot['args']; valid: boolean; kind?: ToolCardKind };
   snapshot?: ToolCallSnapshot;
+  editResultFailed?: boolean;
+  editEffects?: { cwd: string | undefined; facts?: EditResultFacts; receipt?: DataCleanupReceipt };
   reader?: ToolReader | null;
+  editRequest?: EditRequestProgress;
+  editInput?: { args: ToolCallSnapshot['args']; patch: string | undefined; final: boolean };
+  requestLabel?: { cwd: string | undefined; text: string | undefined };
   hasImage?: boolean;
   fileChange?: { key: readonly unknown[]; value: FileChangeClass | null };
   fileGeometry?: { key: readonly unknown[]; value: FileGeometryFacts };
@@ -30,10 +36,15 @@ type RecordEntry<Owner extends object> = { membership: OwnerRecord<Owner>; state
 
 export class ToolCallStates<Owner extends object> {
   private records = new WeakMap<Owner, RecordEntry<Owner>>();
+  private readonly receipts = new Set<DataCleanupReceipt>();
+  private readonly collected = new FinalizationRegistry<DataCleanupReceipt>(receipt => {
+    if (this.receipts.delete(receipt)) receipt.release();
+  });
   // The rolling window tracks owners, never their observations or resources.
   private automatic: OwnerRecord<Owner>[] = [];
   private current: OwnerRecord<Owner>[] = [];
   private pending = new Set<string>();
+  private awaitingCompletion = new Map<string, OwnerRecord<Owner>>();
   private turn: object | undefined;
   private nextOrder = 0;
 
@@ -49,18 +60,40 @@ export class ToolCallStates<Owner extends object> {
 
   peek(owner: Owner): ToolCallState | undefined { return this.records.get(owner)?.state; }
 
+  replaceEditEffects(owner: Owner, value?: ToolCallState['editEffects']): void {
+    const state = this.records.get(owner)?.state;
+    if (!state) { value?.receipt?.release(); return; }
+    const old = state.editEffects?.receipt;
+    if (old) { this.collected.unregister(old); this.receipts.delete(old); old.release(); }
+    state.editEffects = value;
+    if (value?.receipt) {
+      this.receipts.add(value.receipt);
+      this.collected.register(owner, value.receipt, value.receipt);
+    }
+  }
+
   beginTurn(): void {
     this.clearCurrentTurn();
     this.turn = {};
   }
 
-  completed(toolCallId: string): void {
-    if (this.turn) this.pending.add(toolCallId);
+  completed(toolCallId: string): Owner | undefined {
+    if (!this.turn) return;
+    this.pending.add(toolCallId);
+    const waiting = this.awaitingCompletion.get(toolCallId);
+    this.awaitingCompletion.delete(toolCallId);
+    const owner = waiting?.reference.deref();
+    if (owner && this.records.get(owner)?.membership === waiting) return owner;
   }
 
   finalize(owner: Owner, toolCallId: string): boolean {
     const record = this.records.get(owner);
-    if (!this.turn || !record || record.membership.toolCallId !== toolCallId || !this.pending.delete(toolCallId)) return false;
+    if (!this.turn || !record || record.membership.toolCallId !== toolCallId || record.state.currentTurn === this.turn) return false;
+    if (!this.pending.delete(toolCallId)) {
+      this.awaitingCompletion.set(toolCallId, record.membership);
+      return false;
+    }
+    this.awaitingCompletion.delete(toolCallId);
     record.state.currentTurn = this.turn;
     this.current.push(record.membership);
     return true;
@@ -110,12 +143,16 @@ export class ToolCallStates<Owner extends object> {
   detach(owner: Owner): void {
     const record = this.records.get(owner)?.membership;
     if (!record) return;
+    this.replaceEditEffects(owner);
     this.automatic = this.automatic.filter(entry => entry !== record);
     this.current = this.current.filter(entry => entry !== record);
+    if (this.awaitingCompletion.get(record.toolCallId) === record) this.awaitingCompletion.delete(record.toolCallId);
     this.records.delete(owner);
   }
 
   reset(): void {
+    for (const receipt of this.receipts) { this.collected.unregister(receipt); receipt.release(); }
+    this.receipts.clear();
     this.automatic = [];
     this.current = [];
     this.records = new WeakMap();
@@ -127,5 +164,6 @@ export class ToolCallStates<Owner extends object> {
   private clearCurrentTurn(): void {
     this.current = [];
     this.pending.clear();
+    this.awaitingCompletion.clear();
   }
 }

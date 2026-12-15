@@ -12,6 +12,7 @@ type ReadPaint = Pick<ReadyCardPaint, 'publication' | 'paintStamp' | 'origin' | 
   readonly holds: readonly ReadPin[];
   readonly table: ReadonlyMap<ConcreteStyle, LiteralPaint>;
   readonly roles: Readonly<Record<CardRole, AnsiStyle>>;
+  readonly groupComment?: AnsiStyle;
   readonly native: ReadonlyMap<string, ReadCoverage>;
   readonly pi: ReadonlyMap<string, ReadCoverage>;
 };
@@ -95,6 +96,6 @@ function cardReader(display: PreparedCard | undefined, paint: ReadPaint | undefi
   const readDisplay = new Proxy({} as PreparedCard, { get: (_target, key) => { stale(); return Reflect.get(display!, key); },
     set: () => false, defineProperty: () => false, deleteProperty: () => false });
   const readPaint = Object.freeze<ReadyCardPaint>({ publication: paint!.publication, paintStamp: paint!.paintStamp, origin: paint!.origin, mode: paint!.mode,
-    bashPrefixBytes, get roles() { stale(); return paint!.roles; }, ranges, basis });
+    bashPrefixBytes, get roles() { stale(); return paint!.roles; }, get groupComment() { stale(); return paint!.groupComment; }, ranges, basis });
   return { display: readDisplay, paint: readPaint, clear() { display = paint = current = undefined; } };
 }

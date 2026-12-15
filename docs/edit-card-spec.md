@@ -26,7 +26,9 @@ Each selected row records its fragment key, UTF-16 start and UTF-8 byte start fr
 
 Example: if supplied new-file positions are 40, 41 and 45, rows 40–41 share one source and row 45 starts another. Hiding row 40 for display does not remove it from that supplied source; a gap between 41 and 45 cannot be bridged by pretending those missing lines are empty. Wrapped row numbers, source bytes and expanded-tab cells remain distinct coordinates.
 
-Both views pair changed rows within each hunk and wrap at the current pane widths. Mixed diffs split above 120 columns in both views. A collapsed card shows the first ten visual body rows of the full view at the same width and padding. It adds `… (Click to expand)` only when more body rows remain. The title, diagnostic notice and other service text do not use that budget. Occipital highlights the selected preview fragments with finite requests, without reserving a parser continuation for later expansion. On a width change, reuse prepared glyphs and measure more only when the new view needs them. Theme changes replace paint without repeating diff parsing. See [prepared cards](syntax/prepared-cards.md) and [shared rendering](rendering.md).
+Both views pair changed rows within each hunk and wrap at the current pane widths. Mixed diffs split above 120 columns in both views.
+The preview uses the first ten visual rows of the selected diff at the same width and padding; a [group](#one-card-with-multiple-sections) shows a body only for its first operation. Titles and service text have separate limits.
+Occipital highlights the selected preview fragments with finite requests, without reserving a parser continuation for later expansion. Width changes reuse prepared glyphs and measure more only when needed. Theme changes replace paint without repeating diff parsing. See [prepared cards](syntax/prepared-cards.md) and [shared rendering](rendering.md).
 
 This specification defines the interactive presentation of the exact tool name `edit`. Tool execution, arguments, result bodies and saved session data remain unchanged.
 
@@ -54,23 +56,174 @@ An empty or wrong-type non-nullish earlier field blocks later aliases; this is n
 Card titles and compact summaries use the [shared path-display rule](tool-summary-spec.md#filesystem-path-display) with the native component's `cwd`.
 Source arguments are unchanged.
 The compact edit/write shortcut recognizes only a nonempty primitive `path`.
+For a patch-only Hashline request, use the [Hashline request label](#hashline-request-label) instead of generic arguments.
 Use persisted result metadata only:
 
 1. `details.patch !== undefined` takes precedence and must be a string single-file unified patch. Null and other non-string values are unsupported, not absent; never fall through to `diff`. Empty string is supported empty metadata. Write has a separate [explicit-truncation override](write-card-spec.md#saved-source-and-classification) before this selection.
 2. Otherwise accept string `details.diff` as a unified patch or Pi/AFT's numbered diff.
-3. Validate patch hunk counts and numbers. In bounded preview mode, unsupported or malformed metadata remains an owned unavailable summary stating that saved change details are unavailable; the preview does not imply a geometry refusal or invent an inline change view. Diagnostic policy follows the selected view: a preview may show one fixed notice that diagnostics exist without traversing messages, even when saved patch metadata cannot form rows; only the full view formats and measures saved diagnostics. The explicit full view delegates unsupported/malformed metadata to the existing native renderer rather than inventing edits, including native mouse handling.
+3. Validate patch hunk counts and numbers, including the tail beyond a bounded preview.
+   For a recognized successful AFT edit with a known file outcome, an unreadable supplied diff does not invalidate the outcome.
+   Keep the edit heading, show any reliable nonzero count pair and explain that the diff format is unsupported.
+   Keep other file sections and diagnostics. An empty supported diff still gives a framed view.
+   Unsupported metadata from other producers retains its owned unavailable preview and native full view.
 
 The host adapter selects presentation by lifecycle state. Before a final result (argument streaming, actual execution, or any partial result), use the compact `edit <path>` summary and its shared execution-only spinner when `path` is a nonempty string, without inspecting any other argument. Otherwise use generic argument formatting. Both follow the [compact preview budgets](tool-summary-spec.md#3-values-budgets-masking-and-sanitization), not the diff-card rules. Expanded pending details show string fields already received from each streaming edit entry; a missing `oldText` or `newText` is not itself reported as truncated content. The omission note is reserved for source-unit, row or entry limits that actually cut the bounded view. A final `isError` uses the same compact summary with every visible segment in the active `error` role, never a stale/proposed diff or result-body preview. Its explicit expanded details remain an owned, funded presentation. They show all saved text error content, not proposed `args.edits[]` or legacy `oldText`/`newText`. Submitted edits are not applied source and remain unchanged in session data. The expanded failure uses the [shared file-error panel](read-card-spec.md#expanded-file-errors). Final-error details do not use the pending excerpt limit: construction and measured geometry must obtain ordinary funding before the complete body is retained; refusal shows a bounded unavailable-details message without retaining partial text. This is saved data only: it does not re-read files or parse proposed edits as a successful diff. A failed summary may be expanded by an in-panel primary click; a still-pending call requires Ctrl+O and ignores mouse expansion. Pending and collapsed failed file owners use this owned compact presentation, preserving the shared spinner and error styling without constructing full card details or invoking the verified stock file renderers. A compatible third-party self-shell callback may still run at the actual width when native visibility must be established. Results carrying image content remain native even when marked failed. The image decision is weakly cached by result identity and invalidated at Pi's `updateResult` notification boundary, so warm paint and predecessor-spacing checks do not reread result content. Only a final result without `isError` can enter the edit-card presenter. This policy is shared by rendering, predecessor spacing and mouse handling; final updates stop summary animation immediately.
 
-Do not infer success from output or derive a proposed patch from input edits. Do not reread a file that might have changed since the tool completed. For successful full views, empty supported diff metadata still gives a titled block; missing metadata retains the inline success title and unsupported metadata delegates to native. A valid full view refused before logical-display construction is funded remains owned and shows a bounded limitation message; unadopted partial work is released without invoking native preparation. A later width-dependent geometry-only refusal drops that scene but retains the accepted logical display and measurements for an ordinary geometry retry. This differs from an accepted full-to-preview demotion, which adopts a newly funded bounded display and releases the prior full representation. Bounded preview stays owned and shows an unavailable summary when its selected saved metadata cannot be validated. The adapter never inspects partial/failure diff metadata as a successful custom diff.
+A confirmed final default AFT rollback (`rolledBack: true`) uses those same failure views even when Pi did not mark the result as an error.
+The change did not survive, so it does not open automatically or occupy the recent-card window.
+Preserve the saved response and show its explanation through the normal error panel.
+An interim flag, empty diff, zero counts, diagnostic text or invalid syntax alone does not prove a rollback.
 
-Image results and intentionally hidden native components remain native. Before custom rendering/spacing/input, the adapter may skip native row construction only for the verified Pi `ToolExecutionComponent` with the exact stock edit call/result function pair from public `createEditToolDefinition` and its current plain call `Box` using stock `render`/`clear`/`addChild`. The native factory can reuse an earlier custom Box even after switching renderers, so the function pair alone is insufficient. Proof is rechecked on every visit without traversing rows; an edit name, schema or execution identity is not proof. Missing getters/component, custom/mixed/replaced renderers, reused custom Boxes and other component implementations remain outside the lazy-owner optimization and retain native width-dependent visibility checks. Compatible third-party saved edit data still uses the same prepared card, but its callbacks and state are not wrapped, retired or cleared; no native-work savings are claimed for it. `--tidy-ui-card edit` explicitly restores native presentation; `--tidy-ui-compact edit` uses ordinary compact rules and takes precedence. Supported expanded edit calls use the owned prepared full view; unsupported/missing full saved metadata delegates through the existing renderer. If valid full metadata cannot be funded for preparation or geometry, the owned full state shows its bounded limitation message and retries on the next eligible render without invoking the stock native preparation. A bounded preview remains owned even when its selected metadata cannot produce a validated preview. Bash, user cards, [write cards](write-card-spec.md), other tools and noninteractive modes retain their existing policy.
+Do not infer success from output, derive a patch from proposed edits or reread the file.
+Empty supported diff metadata gives a titled block. Missing metadata for an established ordinary edit gives an inline success heading.
+An ordinary glob with no saved body stays `← Edited <pattern>` in both views. Its zero counts do not prove that no files changed.
+Do not expand the glob or interpret the tool's textual report as source.
+Rejected metadata on an established edit uses the owned replacement described above, whereas unrecognized full results retain native delegation.
+A construction-budget refusal stays owned, shows a bounded limitation and releases any unadopted work.
+A later geometry-only refusal drops that scene but retains the logical display and measurements for retry.
+An accepted demotion adopts its bounded display and releases the prior full representation.
+
+Image results and deliberately hidden components remain native.
+Native row construction is skipped only for the verified Pi `ToolExecutionComponent` with the exact public stock edit renderer pair and a plain current call `Box` using stock methods.
+The pair alone is insufficient because Pi can reuse a custom box after the renderer changes.
+Recheck proof at each visit without traversing rows. Unrecognized, foreign and mixed renderers retain native visibility checks at the actual width.
+A compatible third-party result can use the shared card without wrapping or clearing the producer's callbacks.
+`--tidy-ui-card edit` restores native presentation. `--tidy-ui-compact edit` takes precedence and uses ordinary compact rules.
+
+Diff rejection on an established edit does not change ownership on expansion.
+Native fallback here is for results without a supported presentation, not a second attempt to decode the same rejected body.
 
 ### Successful edit with an omitted diff
 
-If the AFT-compatible result is final and successful, reports `truncated: true`, has neither `patch` nor `diff`, and does not report `noOp: true`, show a framed `← Edited` service panel. Its neutral background and padding match the [shared file frame](card-frame-spec.md#paint). The active Pi UI theme supplies a `warning` stripe, `error` foreground for the truncation notice, and `syntaxComment` foreground for the explanation that the edit succeeded but a file or diff size limit can prevent the tool from returning a diff. The notice and explanation wrap independently with one blank row between them. Render usable saved diagnostics separately below the explanation with ordinary detail funding. The call remains successful, with no failure footer.
+For a final successful default edit, `truncated: true` with neither `patch` nor `diff` and without `noOp: true` selects the omission panel.
+The corresponding Hashline case is one confirmed ordinary edit with `diffPreviewOmitted: true` and no saved diff.
+Even `0/0` does not turn this explicitly omitted body into `[no changes]`.
+Show a framed `← Edited` heading with the neutral [file frame](card-frame-spec.md#paint).
+The Pi UI theme supplies the `warning` stripe, `error` foreground for the truncation notice and `syntaxComment` foreground for the explanation.
+Wrap the notice and explanation separately, with a blank row between them.
+Show eligible saved diagnostics below with ordinary detail funding. The call remains successful, with no failure footer.
 
 This panel does not prepare source or wait for syntax. It has one view after execution or replay; neither a primary click nor Ctrl+O changes it. Explicit native and compact overrides remain authoritative. A present patch or diff, including a valid empty representation, stays on the existing path. Do not infer truncation from absent unflagged metadata or reconstruct the missing diff from arguments or the current file.
+
+When the result also supplies nonnegative integer addition and deletion counts, show the nonzero pair under the heading.
+Do not print counts beside a valid diff. An absent or zero pair adds no rows.
+
+### Hashline request label
+
+For `edit` with a single string argument named `patch`, read intended paths while Pi receives the argument.
+Recognize a bracketed source directly, or after a `*** Begin Patch` line; a still-possible prefix shows `← edit …`.
+A mismatched prefix, non-string `patch` or additional argument restores ordinary formatting immediately.
+The request label does not establish execution or the format of a successful result.
+
+Use only line-context source headers and the first `MV` per displayed source.
+Ignore addresses, inserted lines and other directives so an edit to a patch example does not manufacture another target.
+Keep unfinished paths in their supplied form until line end or argument completion.
+Within a header, the last `#` separates the name from its tag. Keep earlier `#` characters as part of the name.
+For example, `[/project/foo#bar#1234]` shows provisional `/project/foo#bar`; the newline completes it to `foo#bar` when the working directory is `/project`.
+The tag can be missing or invalid without hiding an identifiable filename; validity is AFT's decision.
+Normalize completed paths with the [shared formatter](tool-summary-spec.md#filesystem-path-display), group equal source labels in first-seen order, and show moves as `source → destination`.
+Quote path labels as in ordinary summaries. Changing directory can regroup the bounded supplied paths; it never rereads the patch.
+If normalization leaves only whitespace, the name is unavailable. Use `…` when no source is visible or a move has no visible destination.
+For a move, take the rest of the directive line and strip one matching pair of outer quotes.
+`MV x y`, `MV 'x y'` and `MV "x y"` all describe `→ "x y"`; the label does not validate the directive.
+Use the earliest move in a shared display slot rather than predicting which destination would win.
+Keep the bounded supplied paths and their moves so a different working directory can separate previously grouped entries.
+
+Bound scanning to 1,048,576 UTF-16 units of the patch, including ignored directives and data. Appending or repainting does not restart this allowance.
+Allow 4,096 units per source or destination and 8,192 across retained names, including those needed to regroup. Limit the display to 64 distinct source labels and 8,192 formatted units including quotes and separators.
+These limits are inclusive. On overflow, keep the longest fitting prefix of whole entries and reserve space for `… [list incomplete]`; never guess the hidden count.
+If scanning stops inside the first `MV` destination, omit the entire move, including its source. Keep any earlier complete move for the same displayed source.
+The ordinary compact budgets would hide valid targets. The larger limits still protect presentation without changing what AFT receives or Pi saves.
+
+Before a final result, Ctrl+O shows the same updating label and `Waiting for file content.`
+It never shows a projected change. Mouse clicks do not expand a pending edit.
+Actual execution animates the prefix in both views. A final error colors the compact label red and uses the ordinary expanded error panel, without taking a path from the patch for the panel heading.
+
+The optional [Pi host observer](../src/host/pi/hashline-arguments.ts) uses the bundled streaming parser introduced in Pi 1.5.0. It marks snapshots only when it can identify their decoded `patch` generation.
+The [request reader](../src/tool-adapters/aft/edit-request.ts) advances over new units for a confirmed append.
+A new decoded string resets progress even if its length is unchanged. Keep evidence weakly attached to the exact Pi snapshot and progress separate for each call.
+Pi 1.0.1 and newer hosts without usable evidence use an exact comparison of the previously read prefix on live updates.
+Continue only after an exact prefix match; a shorter value, mismatch or unusable previous value resets progress. Do not assume an object mutated in place still contains the previous argument.
+Borrow the current immutable string when observing the arguments. Never read the previous value back from the live object: it may already have changed before Pi supplies a copy.
+Recheck the argument shape and value on explicit invalidation, argument completion and final results, even if the object is unchanged.
+This avoids silently showing old names after replacement, though the comparisons can cost more than incremental parsing.
+A final correction or a restored call is read from its authoritative arguments, never reconstructed from provider events.
+Body-only updates keep the layout when the label is unchanged. Warm rendering, resizing and spinner frames do not rescan the patch.
+The compatibility tests check both the current path and work counters: correct labels alone would not show that a newer Pi silently fell back to comparing the old prefix.
+
+### Hashline file outcomes
+
+Interpret final file results against the AFT 0.73.3 result contract.
+Classifications establish edits, deletions, moves and attempted failures; the returned file list supplies the order and individual diffs.
+Associate paths with the [same normalization used for display](tool-summary-spec.md#filesystem-path-display), independently of quoting and wrapping.
+Match effects and multiplicity, including the two endpoints of a move. Neither array indices nor the proposed patch prove an association.
+If AFT changes the path spelling so the normalized paths no longer match, do not guess a substitute path ([AFT #1953](https://github.com/cortexkit/aft/issues/1953)).
+Old saved results with mismatched paths remain unknown after an AFT update; replay uses their saved evidence, not the installed tool version.
+
+Conflicting call-wide claims take precedence (`complete: true` with `partial: true`, for example). Keep the request and add `[outcome unknown]`.
+A complete result with an unusable file list shows `[file details unavailable]` if work is independently confirmed and `[outcome unknown]` otherwise.
+Both summaries preserve the suffix and show no frame, diff, counts, diagnostics or expansion. Neither enters the recent-card window.
+If the list is intact but some outcomes are unknown, show only the confirmed sections and `Some file outcomes are unknown.` in both views.
+Use a group even when only one operation is confirmed: a simple success line would describe the entire call. Unconfirmed operations use no preview places. When none is confirmed, use `[outcome unknown]`.
+In a final partial result, an independently established stop can still be shown without the unusable file details.
+Neither the request nor an aggregate diff can replace a damaged association. A deletion and a surviving empty file can have identical minus rows.
+Editing GitHub comments is outside the supported file-result view.
+
+A single ordinary edit uses the shared edit card. A confirmed no-change Hashline edit shows `[no changes]` instead.
+Calls consisting entirely of deletions, entirely of moves or entirely of unchanged updates use ordered one-line outcomes, with no diff and no place in the recent-card window.
+A mix of these actions needs separate titles so one suffix does not misdescribe some of the files.
+Use the [bounded result-list format](tool-summary-spec.md#hashline-result-summaries), not request grouping, for these outcomes.
+An unchanged edit among other outcomes gets an `Unchanged` heading. Zero counts identify an unchanged edit only in the context of a confirmed ordinary update without a diff and without contrary evidence.
+
+### One card with multiple sections
+
+One call uses one frame, one expansion choice and one place in the recent-card window regardless of the number of files.
+Keep operations in result order. Separate sections with a blank row; each diff keeps its own path, language, line numbers, context and pane selection.
+An ordinary edit gets its own diff. Do not show diff or count rows for `Deleted`, `Moved` or `Unchanged` sections.
+A valid diff with no added or removed rows uses the ordinary title-only projection: context is visible only around a change, so it does not make a later section expandable.
+When `diffPreviewOmitted: true` removed the saved bodies, substitute reliable per-file counts for lost edit diffs, not for moves, deletions or unchanged text.
+Show counts only for a nonnegative integer pair with at least one positive side: `1 line added, 1 line removed` or `17 lines added`, for example.
+Give the card a warning stripe and explain the omission once after the operations, in both views, when any operation lost a normally visible diff.
+For example, unchanged `a` and edited `b` with `1/1` show a warning and `← Edited b (…)` in preview. If `b` is ninth, the warning still shows even though the operation does not.
+By contrast, an omitted move or deletion alongside `Unchanged a` needs neither counts nor a truncation warning: neither operation would show a diff.
+A move may exhaust the tool's size budget, but its own counts still describe the destination and do not belong in the card.
+For a partial result, put the same notice after the stop: `Diff unavailable: the tool reported truncation.`
+Use the neutral explanation `The tool did not return the file diffs because the response size limit was exceeded.` rather than saying the call succeeded.
+An absent, unflagged body does not establish an omission. A rejected body gets `Diff unavailable: unsupported format.` in its own section without changing the others.
+Reject the affected diff completely, preserving its heading and any independently reliable counts. Do not switch to native rendering or try the other saved representation on expansion.
+
+In preview, take at most eight sections, and show a diff or counts only for the first.
+Put ` (…)` on a later visible heading when its diff or counts are hidden, not when its explanation is still visible.
+If `Deleted a` comes first, a later `Edited b (…)` still hides its body in preview. Do not move the edit forward to fill the available rows.
+Pair and wrap the first diff before limiting it to ten screen rows, followed by `…` if cut.
+Wrap each heading and the final hint to at most four screen rows, without middle shortening or special space for the suffix.
+Expand only when details are hidden. `… N more operations (Click to expand)` counts entirely hidden operations, not clipped headings or hidden diff bodies.
+The separate limits prevent a long title or a large operation list from using the whole preview and preserve the order across resizes.
+
+A final non-error Hashline result with `complete: false` and `partial: true` describes stopped execution, not an interim Pi update.
+Its card has the warning stripe, muted completed headings and an error-colored failed heading when a stop is identified.
+Keep confirmed operations before the failure and omit operations that were not attempted.
+Reserve one of the eight preview sections for a known failure so the stopping point is never hidden.
+For example, eight applied operations and a named stop show the first seven operations and the stop, with one hidden operation in the hint.
+Keep its explanation outside the title and diff limits. If the failed operation cannot be identified, show `Execution stopped.` without a fabricated title or operation slot.
+For a failed ordinary write, use `Failed to write` and `Execution stopped. The file may have been modified.`
+A failed standalone deletion uses `Failed to delete` and `Execution stopped.` No outcome of the attempted deletion is inferred.
+For a failed move, use `Failed to move <source> → <destination>` and explain the failed step.
+A failed destination write still identifies one attempted move by its two paths, even if removal of the source was never attempted.
+A failed destination write may have modified the destination; a failed source removal confirms a destination write, not the current presence of either file.
+Do not show the incomplete move's destination again as an edit. A completed move before that stop stays a separate `Moved` section.
+Backup and file-state check failures use the intended edit, delete or move in the title, with the producer-confirmed reason below it.
+A backup failure does not establish which endpoint was inaccessible; a file-state check may have failed to read a file rather than found changed contents.
+
+### Diagnostic preview
+
+Both edit views show only eligible errors. Preview gives their text four screen rows in total, separate from the diff, title and operation limits.
+Scan the full diagnostic list in saved order, skipping warnings and malformed values. Read message text only as needed for the visible prefix at the available width.
+Use no separate raw text cutoff. Unread input alone does not establish overflow: trailing stripped controls need not contribute any visible text or an expansion hint.
+Count all eligible errors so the diagnostics service can append `… N more errors` for entirely hidden errors.
+A partially visible last error still enables expansion but does not increase the count. Expanded view shows all eligible errors under ordinary funding limits.
+Diagnostic and operation counts are separate. A change in diagnostics alone does not require a new diff or syntax source.
+Write cards and one-line edit outcomes do not use this preview.
 
 ### Accepted saved formats
 
@@ -78,7 +231,17 @@ This panel does not prepare source or wait for syntax. It has one view after exe
 
 **Unified patch.** Hunk headers have `@@ -start[,count] +start[,count] @@` with an optional trailing label. An omitted count means one. Starts/counts and nonempty-range endpoints must be nonnegative safe integers; nonempty ranges start at one or greater. Context consumes both counts, removal only the old count, and addition only the new count. Counts must be exhausted before another hunk and at end of input. Skip the exact `\ No newline at end of file` annotation. Preamble/file-header rows before the first hunk are not display content; their filenames are not checked against the argument path. The parser validates supplied ranges, not file identity or current filesystem contents.
 
-Empty string is accepted as empty metadata. Normalize CRLF and standalone CR to LF. Unified input tolerates one final newline; numbered input does not discard a final empty row and rejects a terminal newline. `patch` always selects the unified parser. For string `diff`, a matching unified hunk header selects unified parsing; otherwise use numbered parsing. Unsupported input is never repaired or interpreted as proposed edits: the explicit full view stays native, while bounded preview shows an owned unavailable summary.
+Empty string is accepted as empty metadata. Normalize CRLF and standalone CR to LF.
+Unified input tolerates one final newline; numbered input does not discard a final empty row and rejects a terminal newline.
+`patch` always selects the unified parser. For string `diff`, a matching unified hunk header selects unified parsing; otherwise use numbered parsing.
+Unsupported input is never repaired or interpreted as proposed edits.
+
+In diff bodies, show NUL as `␀` and NEL, LS and PS as `\u0085`, `\u2028` and `\u2029`.
+Otherwise inserting NUL between `a` and `b` would display `ab` on both sides. The Unicode separators are row payload, not physical diff line breaks; keep CR and LF as the existing boundaries.
+Strip terminal sequences before projecting the remaining text. A NUL or separator inside a stripped sequence does not appear in the diff.
+Convert these characters before measuring or assigning syntax offsets, including restored context. Count three UTF-8 bytes for `␀` and six for each escape under the syntax budget.
+A preview can stop inside an escape and resume after resizing without copying the hidden suffix or repeating part of the escape.
+This applies to every owned numbered and unified diff, not plain file bodies, diagnostics or path labels. Keep saved text exact; literal visible notation can look identical.
 
 The same decoder validates saved metadata for both views. A collapsed card can validate the whole diff to establish its title, pane count and gutter width. It does not build the full body. It selects context and pairs before wrapping, and cleans and measures only the text needed for the visual cut. Patch headers do not use the visual budget; there is no raw UTF-16 limit for successful previews. A malformed tail rejects the metadata even when the first rows could be displayed. The call record retains the validated type until its result dependencies change. Pending excerpts keep their separate raw bound.
 
@@ -107,7 +270,17 @@ The [color model](color-model.md#derived-diff-backgrounds) owns Follow Pi's four
 
 Skipping native row construction can leave native self-render height stale while custom output is active. Custom hit testing uses custom row counts and frame geometry; before delegating mouse handling to native, the adapter first renders the native component at the event width to refresh its geometry.
 
-A selection-safe fullscreen primary click inside a completed framed edit toggles its owned bounded/full view unless the accepted layout proves the views are identical. Pending details expose a bounded saved excerpt, while failed summaries expose complete available saved details only after funding succeeds. Exterior margins, selection, wheel and secondary events are not new click targets. Ctrl+O remains Pi's global flag but supported completed edit cards use Tidy UI's prepared full view rather than invoking stock work; unsupported saved metadata and missing-path success preserve the native renderer path. A valid supported full edit refused during initial preparation remains owned with the bounded limitation message; if only later width-dependent scene/geometry funding refuses after its logical display is accepted, the failed scene is dropped while the display and measurements remain available for ordinary retry. The automatic full window is a rolling set of the latest ten successful attached write/edit owners in component first-seen order across turns, independent of completion order. During an active turn, an observed owner remains in preview until its matching completion token is finalized for that owner; only then may it enter the current full window. Each `turn_end` folds in the eligible batch and demotes older automatic owners together, while an empty or non-file turn leaves the window unchanged. Filter actual final-success candidates before applying the ten-owner ceiling; removing a recent owner does not promote an older demoted card. Restored cards start bounded and explicit per-owner choices remain separate. No hover behavior.
+A selection-safe fullscreen primary click inside a completed framed edit toggles its owned bounded/full view unless the accepted layout proves the views are identical.
+Ctrl+O remains Pi's global flag. Explicit compact and native modes, unavailable outcomes without a frame, and the one-view omission panel retain their own routing.
+An owned full view refused during preparation shows a bounded limitation, not a native fallback; a later geometry refusal can retry using retained measurements.
+
+The automatic window retains the latest ten eligible write/edit owners in first-seen order, not completion order.
+During a live turn, a matching successful completion and an accepted final file outcome reveal the card, in either arrival order.
+Eligible final partial groups reveal on the same matching live completion. Each group occupies one slot even if its views are identical; one-line outcomes and errors do not enter the window.
+`turn_end` applies the ceiling and demotes older automatic owners. Empty turns do not alter it, and removal does not promote a demoted owner.
+Restored cards start in preview unless globally expanded. A manual choice stays separate from the automatic window and Pi's global setting.
+Under global expansion, a direct click can collapse just this card. Clearing the global flag restores its manual choice, or the automatic view if unset.
+The single-card policy avoids making a large edit ineligible for the window merely because it touched many files.
 
 Retain only the latest rendered rows and frame/native classification in weak component-owned state, without byte/count eviction. Native argument/result updates, expansion, invalidation, width, Output padding, theme and `cwd` changes rebuild the affected custom layout. Warm frames perform no additional custom syntax highlighting or wrapping. Explicit layout-cache clear, off, shutdown and reload release custom retention; lifecycle teardown restores only owned hooks. Same-owner renderer transfer follows the exception below.
 
@@ -115,7 +288,12 @@ Computational performance: prepare logical diff pairing once, retain color-free 
 
 Successful framed diff layouts belong to the `cards` accounting group with Bash and successful write cards. Compact edit lifecycle states, metadata-free headings and native fallback rows belong to `ordinary`. A weak tool state owns just one current layout/group/entry; lifecycle/kind/width invalidation releases its old entry before replacement. Neither group imposes admission, count, byte or recency limits. Ordinary detached removal/nested clear or owner collection releases the component's presentation. Current-renderer clear preserves synchronous same-owner transfer under the [shared lifecycle rule](render-cache-spec.md#invalidation-and-ownership), rather than discarding ready data before the final transcript. No duplicate widths or extra height/visibility cache is introduced in presentation; logical source/colors use the separate shared bounded syntax pool; see the [cache contract](render-cache-spec.md).
 
-Neighbor spacing and rejected mouse events read the already prepared file display. An exact retained scene supplies its row count; otherwise a framed mode needs only its multiline classification, while an inline heading temporarily reflows its existing measured text and immediately releases that reflow. This path neither reparses saved metadata nor constructs/highlights/paints an unretained source body. The metadata-only `measureFileCard` reference in `tests/fixtures/presentation/file-card-reference.ts` is not a runtime API or the live spacing path; see [prepared-file measurement](rendering.md#neighbor-spacing-without-another-body-build). Pending/failed details share measured summary heights. Detail text is prepared at input/result/expansion transitions rather than during render: collapsed views do not traverse result text, pending full details retain only a bounded excerpt, and final-error result text is retained complete only after ordinary construction funding succeeds and its geometry is measured. Warm rendering and spacing read the retained measured detail; refusal retains no copied body and never invokes stock write/edit preparation. Malformed metadata in an owned bounded preview is represented by a bounded refusal summary; explicitly requested unsupported full metadata uses native rendering. Return existing body rows directly when no outside separator is required. Unknown self-render visibility remains native; the verified stock edit pair needs no native visibility render in any custom lifecycle state or predecessor query. Explicit native presentation, images, hidden guards and unsupported full-view fallback still render natively. Completed compact summaries return their retained rows directly without a separator and can [reuse the separated projection](render-cache-spec.md#work-per-frame) while Pi retains it. No extra height/visibility cache, owner references or invalidation rule is added. Width changes rebuild required presentation but reuse exact classification; a changed code theme resolves only missing styles/palette, never reparses retained source. The presentation cache retains only the latest rendered layout.
+Neighbor spacing and rejected mouse events read the same prepared classification as rendering.
+Use the retained scene when available. Otherwise a framed mode needs only its multirow classification, while an inline title temporarily reflows its existing measured text.
+The test-only `measureFileCard` reference is not the live spacing API; see [prepared-file measurement](rendering.md#neighbor-spacing-without-another-body-build).
+Do not reparse a body or start syntax work to measure a predecessor or reject an event.
+Unknown self-render visibility, explicit native presentation, hidden and image guards, and unsupported foreign results still route to native.
+One-line outcomes reuse the [separated summary projection](render-cache-spec.md#work-per-frame) without adding a transcript separator.
 
 ### Clicking equivalent file views
 

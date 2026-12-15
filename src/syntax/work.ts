@@ -31,7 +31,7 @@ export interface SyntaxResolution extends SyntaxIdentity {
 export interface SyntaxSourceSnapshot {
   readonly enabled: boolean;
   readonly effective?: ThemeDescription;
-  readonly provider: Pick<ProviderSnapshot, 'availability' | 'generation'>;
+  readonly provider: Pick<ProviderSnapshot, 'availability' | 'generation' | 'description'>;
 }
 export interface SyntaxSourceClient {
   readonly sourceWork: SourceWorkPort;

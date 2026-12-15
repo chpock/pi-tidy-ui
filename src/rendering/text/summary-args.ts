@@ -87,6 +87,11 @@ function objectText(text: string, limit: number, cwd?: string, pathValue = false
   const value = cleanPrefix(text, limit, cwd, pathValue);
   return !value.text || /[\s"\\\[\],]/u.test(value.text) ? quotedPrefix(value, limit) : plainPrefix(value, limit);
 }
+
+/** Quote an already cleaned path whose caller owns the text budget. */
+export function quoteSummaryPath(text: string): string {
+  return !text || /[\s"\\\[\],]/u.test(text) ? JSON.stringify(text) : text;
+}
 export function summaryName(name: string): string {
   const value = cleanPrefix(name, VALUE_TEXT_LIMIT);
   value.text = value.text.trim();

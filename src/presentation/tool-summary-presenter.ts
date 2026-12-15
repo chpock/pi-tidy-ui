@@ -7,8 +7,9 @@ import type { FilePreviewMode } from '../cards/file-preview-mode.ts';
 import type { LayoutKind, RenderCache } from './cache/render-cache.ts';
 import type { ToolPresentationLayout, ToolPresentationSessions } from './tool-sessions.ts';
 import { wrapText } from '../rendering/text/text-wrap.ts';
-import type { FileCardInput, FileLimitNotice } from '../cards/file-model.ts';
+import type { EditResultSummary, FileCardInput, FileLimitNotice, FileLineCounts } from '../cards/file-model.ts';
 import type { ToolProducerPresenter } from './tool-producers.ts';
+import { describeFileLineCounts } from '../cards/file-display.ts';
 
 export interface SummaryPresentationLayout extends ToolPresentationLayout {
   prefixLength: number;
@@ -62,12 +63,14 @@ export class ToolSummaryPresenter<Owner extends object> {
   }
 
   fileDiffOmitted(path: string | undefined, width: number, theme: CardTheme, padding: number, cwd: string | undefined,
-    detail?: FileDetailView): ToolPresentationLayout {
+    counts?: FileLineCounts, detail?: FileDetailView): ToolPresentationLayout {
     const geometry = cardGeometry(width, padding);
     const service = (text: string, role: SummaryColor) => wrapText(text, geometry.contentWidth, { wide: 'replace' }).map(row => theme.fg(role, row));
     const location = path ? argumentParts('write', { path }, cwd).object : undefined;
+    const statistics = describeFileLineCounts(counts);
     const body = [
       ...service(`← Edited${location ? ` ${location}` : ''}`, 'muted'), '',
+      ...(statistics ? [...service(statistics, 'muted'), ''] : []),
       ...service('Diff unavailable: the tool reported truncation.', 'error'), '',
       ...service('The edit succeeded, but the tool did not return a diff. This can happen when the file or the diff exceeds a size limit.', 'syntaxComment'),
     ];
@@ -88,24 +91,27 @@ export class ToolSummaryPresenter<Owner extends object> {
     return { rows: frameRows(geometry, rows, toolCardPaint(theme, 'borderMuted')), framed: true };
   }
 
-  layout(owner: Owner, width: number, theme: CardTheme, padding: number, cwd: string | undefined, mode?: FilePreviewMode): SummaryPresentationLayout {
+  layout(owner: Owner, width: number, theme: CardTheme, padding: number, cwd: string | undefined, mode?: FilePreviewMode,
+    result?: EditResultSummary): SummaryPresentationLayout {
     const call = this.producer.capture(owner);
-    const signature = ['summary', width, padding, theme, theme.fg, call.args, call.result, call.expanded, call.partial, cwd, mode];
+    const request = result?.label === undefined ? this.producer.requestLabel(owner, cwd) : undefined;
+    const signature = ['summary', width, padding, theme, theme.fg, result?.label ?? request ?? call.args,
+      call.result, call.expanded, call.partial, cwd, mode, result?.suffix];
     const reusable = this.sessions.reusableLayout(owner, signature);
     if (reusable && isSummaryPresentationLayout(reusable)) return reusable;
     this.sessions.dropLayout(owner);
-    const value = this.buildRows(owner, width, theme, padding, undefined, cwd, call);
+    const value = this.buildRows(owner, width, theme, padding, undefined, cwd, call, request, mode, result);
     const kind: LayoutKind = 'summary';
     this.sessions.publishLayout(owner, signature, this.cache, kind, value);
     return value;
   }
 
   rows(owner: Owner, width: number, theme: CardTheme, padding: number, title?: string, cwd?: string): SummaryPresentationLayout {
-    return this.buildRows(owner, width, theme, padding, title, cwd, this.producer.capture(owner));
+    return this.buildRows(owner, width, theme, padding, title, cwd, this.producer.capture(owner), this.producer.requestLabel(owner, cwd));
   }
 
   private buildRows(owner: Owner, width: number, theme: CardTheme, padding: number, title: string | undefined, cwd: string | undefined,
-    call: ReturnType<ToolProducerPresenter<Owner>['capture']>): SummaryPresentationLayout {
+    call: ReturnType<ToolProducerPresenter<Owner>['capture']>, request?: string, mode?: FilePreviewMode, result?: EditResultSummary): SummaryPresentationLayout {
     if (width < 1) return { rows: [], prefixLength: 0, prefixLeft: 0, prefixSpace: false };
     const available = width - padding, indent = padding + 2;
     const failed = !call.partial && call.resultFailed;
@@ -118,20 +124,24 @@ export class ToolSummaryPresenter<Owner extends object> {
       return { rows: [prefix], prefixLength: prefix.length, prefixLeft: left, prefixSpace: false };
     }
     const reader = this.producer.reader(owner);
-    const prefix = theme.fg(failed ? 'error' : 'dim', `${' '.repeat(padding)}${summaryGlyph(reader?.kind)} `);
+    const prefix = theme.fg(failed ? 'error' : 'dim', `${' '.repeat(padding)}${summaryGlyph(this.producer.kind(owner))} `);
     const parts: { color?: SummaryColor; text: string }[] = [{ color: 'toolTitle', text: title ?? summaryName(call.name) }];
-    const { pattern, object, params } = argumentParts(call.name, reader?.summaryArgs() ?? call.args, cwd);
+    const label = result?.label ?? request;
+    const { pattern, object, params } = label === undefined ? argumentParts(call.name, reader?.summaryArgs() ?? call.args, cwd)
+      : { pattern: undefined, object: label, params: '' };
     if (pattern) {
       parts.push({ color: 'muted', text: ` ${pattern}` });
       if (object) parts.push({ color: 'dim', text: ' in ' }, { color: 'muted', text: object });
     } else if (object) parts.push({ color: 'muted', text: ` ${object}` });
     const parameterStart = parts.reduce((length, part) => length + part.text.length, 0) + 1;
     if (params) parts.push({ color: 'dim', text: ` ${params}` });
+    if (result) parts.push({ color: 'muted', text: ` ${result.suffix}` });
     const limitation = reader?.kind === 'read' ? reader.limitation : undefined;
     if (limitation) parts.push({ text: ' ' }, { color: 'warning', text: limitation.summaryStatus ?? limitation.status });
     if (marker) parts.push({ text: ' ' }, { color: statusColor, text: marker });
     const plain = parts.map(part => part.text).join('');
     let end = 0;
+    if (request !== undefined) this.producer.wrapRequest();
     const spans = parts.map(part => { const start = end; end += part.text.length; return { ...part, start, end }; });
     let cursor = 0;
     const rows = wrapText(plain, available - indent, { json: true, parameterStart, parameterLength: params.length }).map((rawLine, index) => {
@@ -148,6 +158,8 @@ export class ToolSummaryPresenter<Owner extends object> {
       return (index === 0 ? prefix : ' '.repeat(indent)) + styled;
     });
     if (reader?.kind === 'read' && !limitation) appendNotice(rows, reader.compactNotice?.(), theme, indent, available - indent);
+    if (request !== undefined && pending && mode === 'full')
+      appendNotice(rows, 'Waiting for file content.', theme, indent, available - indent);
     return { rows, prefixLength: prefix.length, prefixLeft: padding, prefixSpace: true };
   }
 }

@@ -1,7 +1,7 @@
 import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { highlightingPrefix } from '../../../../src/syntax/highlighting-prefix.ts';
+import { highlightingPrefix, sameHighlightingPrefix } from '../../../../src/syntax/highlighting-prefix.ts';
 import { HIGHLIGHT_LIMITS } from '../../../../src/highlighting/limits.ts';
 
 for (const [text, cap, end, bytes] of [
@@ -37,4 +37,37 @@ test('highlighting prefix visits no visible suffix beyond the bounded scalar end
   visits = 0;
   highlightingPrefix('\n'.repeat(HIGHLIGHT_LIMITS.sourceLines) + text, HIGHLIGHT_LIMITS.sourceBytes);
   assert.equal(visits, HIGHLIGHT_LIMITS.sourceLines);
+});
+
+function rows(parts: readonly string[]) {
+  let i = 0;
+  return () => parts[i++];
+}
+
+for (const [label, before, after, limit, equal] of [
+  ['empty input', [], [''], 4, true],
+  ['empty input versus LF', [], ['', ''], 4, false],
+  ['LF beyond the byte limit', ['abc'], ['abc', ''], 3, true],
+  ['LF within the byte limit', ['abc'], ['abc', ''], 4, false],
+  ['last LF uses the remaining byte', ['abc', ''], ['abc', 'd'], 4, true],
+  ['neither next scalar fits', ['ab', '😀'], ['ab', 'é'], 4, true],
+  ['only one next scalar fits', ['ab', '😀'], ['ab', 'é'], 5, false],
+  ['paired versus unpaired high surrogate', ['ab😀'], ['ab\ud83d'], 5, false],
+  ['both surrogate forms beyond limit', ['ab😀'], ['ab\ud83d'], 4, true],
+  ['same complete astral scalar', ['a😀x'], ['a😀y'], 5, true],
+] as const) test(`joined-row prefix equality: ${label}`, () => {
+  assert.equal(sameHighlightingPrefix(rows(before), rows(after), limit), equal);
+  assert.equal(sameHighlightingPrefix(rows(after), rows(before), limit), equal);
+});
+
+test('joined-row prefix equality stops at the LF limit without reading subsequent rows', () => {
+  const max = HIGHLIGHT_LIMITS.sourceLines;
+  let a = 0, b = 0;
+  const left = () => { assert.ok(a <= max); return a++ === max ? 'left' : ''; };
+  const right = () => { assert.ok(b <= max); return b++ === max ? 'right' : ''; };
+  assert.equal(sameHighlightingPrefix(left, right), true);
+  assert.equal(a, max + 1);
+  assert.equal(b, max + 1);
+  const noLastLf = Array<string>(max).fill('');
+  assert.equal(sameHighlightingPrefix(rows(noLastLf), rows([...noLastLf, 'tail'])), false);
 });

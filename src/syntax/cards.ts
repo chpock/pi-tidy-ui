@@ -3,7 +3,7 @@ import { diagnose, type DiagnosticFields, type DiagnosticSink } from '../diagnos
 import type { PreviewRegions } from '../cards/file-preparation.ts';
 import { cardSourceKey as sourceKey } from '../cards/preparation.ts';
 import type { FilePreparationFacts, PreparedFileCard } from '../cards/file-model.ts';
-import { fileSources, projectedFileSources } from '../cards/file-sources.ts';
+import { fileSources, projectedFileSources, visitMatchingFileSources } from '../cards/file-sources.ts';
 import { CONTROLLER_LIMITS } from '../highlighting/controller-limits.ts';
 import type { CardSourcePort, GroupDisplayBasis, GroupDisplayMember } from '../highlighting/source-ports.ts';
 import type { SourceWorkGroup } from '../highlighting/work-registry.ts';
@@ -15,12 +15,14 @@ import type { PreparedCard, ReadyCardPaint } from '../rendering/card-values.ts';
 import { visitPreparedCard } from './card-read.ts';
 import { bindCoverage, captureNative, capturePi, fund, matchingPrefixBytes, type Coverage, type NativeCoverage } from './card-coverage.ts';
 import { beginDisplayBuild, displayEntry, reuseFileDescriptor, type BuiltDisplay, type DisplayEntry } from './card-display.ts';
+import { sameHighlightingPrefix } from './highlighting-prefix.ts';
 import { compileCardStyles, type LiteralPaint } from '../rendering/card-styles.ts';
 import type { PaletteInputLease, PiInputRead } from './pi-input.ts';
 import { CardPaletteSelection, followPiPalette, groupKey, matchesLease } from './card-palette.ts';
 import type { ThemeDescription } from '../themes/selection.ts';
 import type { AnsiStyle } from '../appearance/style-ansi.ts';
-import type { ConcreteStyle } from '../appearance/style-materialization.ts';
+import { materializeStyle, type ConcreteStyle } from '../appearance/style-materialization.ts';
+import { SEMANTIC_REGIONS } from '../appearance/semantic-regions.ts';
 import { requestSyntax, resolveSyntax, type PiClassifier, type SyntaxIdentity, type SyntaxSourceClient, type SyntaxWorkResult } from './work.ts';
 
 import type { CardDisplayInput } from '../cards/display-input.ts';
@@ -40,22 +42,27 @@ export interface CardSourceHost<Owner extends object> {
   preparation?(owner: Owner, receipt: CardPreparation): void;
   revealChanged?(owner: Owner): boolean;
 }
-type Slot = SyntaxIdentity & { outcome: SyntaxWorkResult['outcome'] };
+type Slot = SyntaxIdentity & { paintVersion: number; path?: string; carried?: true; outcome: SyntaxWorkResult['outcome'] };
 const noSlots: ReadonlyMap<string, Slot> = new Map();
 type Compiled = { charge: DataCharge; table: Map<ConcreteStyle, LiteralPaint>; roles: Record<CardRole, AnsiStyle>;
   groupStamp?: number; groupPaint?: number; rules?: string; native: ReadonlyMap<string, NativeCoverage>;
+  groupComment?: AnsiStyle;
   pi: ReadonlyMap<string, Coverage>; holds: readonly DataCharge[]; palette: string; paletteRevision: number;
   publication: number; paintStamp: number; origin: 'owned' | 'pi'; mode: TerminalColorMode;
   token: string; effects: string; eligibility: string; signature: string };
 type PaintTarget = { group?: GroupDisplayBasis; identity: string; isOwned: boolean; paletteReady: boolean;
+  description?: ReturnType<SyntaxSourceClient['snapshot']>['provider']['description'];
   token: string; effects: string; eligibility: string };
 type PaintAttempt = { charge?: DataCharge; holds: DataCharge[] };
 type State = { input?: CardDisplayInput; revision: number; sourceRevision: number; serviceRevision: number;
   version: number; slots: ReadonlyMap<string, Slot>; sourceEligible?: boolean; display?: PreparedCard; file?: PreparedFileCard; previewRegions?: PreviewRegions;
+  diagnosticPrefixes?: BuiltDisplay['diagnosticPrefixes'];
+  groupBodies?: BuiltDisplay['groupBodies'];
   paletteInput?: PaletteInputLease; paletteFallback?: string; paint?: Compiled; ticket?: RecordTicket; paused?: boolean; frozen?: boolean; expanded?: boolean;
   useful?: boolean; processed?: string; preparedTheme?: number; preparedPalette?: string; mutation: number; geometry: number; bashPrefix?: number };
 type RecordTicket = { id: number; owner: WeakRef<object>; state: WeakRef<State>; keys: Set<string>; bytes: number;
   consumer: WeakRef<CardSources<object>>; prepare(): void; acceptsSelection(palette: string, rules: string): boolean;
+  carriedStyleVersion(key: string): number | undefined;
   needsRefresh(newest: boolean): boolean; requiresCredit(): boolean; work?: SourceWorkGroup;
   measured: Set<DataCleanupReceipt>; textCharges: Set<DataCharge>; descriptorCharge?: DataCharge; paletteCleanup?: DataCleanupReceipt; compiledCharge?: DataCharge; coverage?: readonly DataCharge[] };
 type Release = { consumer: WeakRef<CardSources<object>>; sources: WeakRef<CardSourcePort>; ticket: RecordTicket };
@@ -80,10 +87,16 @@ function releaseCardResources(ticket: RecordTicket): void {
 }
 function prepareTicket(this: RecordTicket) { this.consumer.deref()?.prepare(this); }
 function acceptsTicket(this: RecordTicket, palette: string, rules: string) { return this.consumer.deref()?.acceptsSelection(this, palette, rules) ?? false; }
+function carriedTicket(this: RecordTicket, key: string) {
+  const state = this.state.deref(), slot = state?.slots.get(key);
+  return slot?.carried && slot.paintVersion === state?.version && state.paint?.native.get(key)?.sourceVersion === slot.version
+    ? slot.version : undefined;
+}
 function refreshTicket(this: RecordTicket, newest: boolean) { return this.consumer.deref()?.needsRefresh(this, newest) ?? false; }
 function creditTicket(this: RecordTicket) { return this.consumer.deref()?.requiresCredit(this) ?? false; }
 function renderNotice(owner: WeakRef<CardSources<object>>) { return () => owner.deref()?.renderPrepared(); }
 const keyBytes = (key: string) => RETENTION_LIMITS.entryAllowance + 2 * key.length;
+const commentSlot = SEMANTIC_REGIONS.indexOf('syntax-comment');
 function wireHint(value: string | undefined, cap: number) {
   return value && value.length <= cap && Buffer.byteLength(value) <= cap && !/[\p{Cc}\p{Cs}]/u.test(value) ? value : undefined;
 }
@@ -127,7 +140,8 @@ export class CardSources<Owner extends object> {
     if (state.ticket) return state.ticket;
     if (this.bytes + RETENTION_LIMITS.entryAllowance > this.maxBytes) return undefined;
     const ticket: RecordTicket = { id: ++sequence, owner: new WeakRef(owner), state: new WeakRef(state), keys: new Set(), bytes: RETENTION_LIMITS.entryAllowance,
-      consumer: this.owner, prepare: prepareTicket, acceptsSelection: acceptsTicket, needsRefresh: refreshTicket, requiresCredit: creditTicket, measured: new Set(), textCharges: new Set() };
+      consumer: this.owner, prepare: prepareTicket, acceptsSelection: acceptsTicket, carriedStyleVersion: carriedTicket,
+      needsRefresh: refreshTicket, requiresCredit: creditTicket, measured: new Set(), textCharges: new Set() };
     ticket.work = this.client.cardSource.registerPreparation(ticket); if (!ticket.work) return undefined;
     state.ticket = ticket; this.records.set(ticket.id, ticket); this.groups.set(ticket.work.id, ticket); this.bytes += ticket.bytes;
     collected.register(owner, { consumer: this.owner, sources: new WeakRef(this.client.cardSource), ticket }, ticket);
@@ -191,6 +205,7 @@ export class CardSources<Owner extends object> {
         ticket.descriptorCharge?.release(); ticket.descriptorCharge = charge.retain();
       }
       const syntaxChanged = entry.nextView === 'preview' && entry.previousView === 'preview' ? built.previewSourceChanged === true : sourceChanged;
+      if (syntaxChanged && input.kind === 'file') this.promoteGroupSlots(state, ticket.id, input, built.groupBodies);
       this.installDisplay(state, input, entry.expanded, built, syntaxChanged);
       this.reconcileSelection(state, funding);
       if (!this.owned(owner, state, ticket) || state.mutation !== mutation) return false;
@@ -214,9 +229,29 @@ export class CardSources<Owner extends object> {
     return false;
   }
 
+  private promoteGroupSlots(state: State, ticket: number, input: Extract<CardDisplayInput, { kind: 'file' }>, next: State['groupBodies']): void {
+    // Prove continuity from the prepared inputs before the first paint of the new view.
+    if (!next || !state.groupBodies || !state.slots.size) return;
+    const slots = state.slots;
+    for (let i = 0; i < next.length; i++) {
+      const old = state.groupBodies[i]?.file, file = next[i]?.file;
+      if (!old || !file || !old.syntax || !file.syntax) continue;
+      const piLanguage = wireHint(input.reader.language(file.path), 128);
+      visitMatchingFileSources(old, file, sameHighlightingPrefix, (ordinal, hint) => {
+        const key = sourceKey(ticket, ordinal), slot = slots.get(key);
+        if (!slot || slot.paintVersion !== state.version || slot.piLanguage !== piLanguage || slot.language !== wireHint(hint, 128)) return;
+        slot.paintVersion = state.version + 1;
+        slot.carried = undefined;
+      });
+    }
+  }
+
   private installDisplay(state: State, input: CardDisplayInput, expanded: boolean, built: BuiltDisplay, sourceChanged: boolean): void {
     state.display = built.display; state.file = built.file; state.input = input; state.expanded = expanded; state.previewRegions = built.previewRegions;
-    state.sourceEligible = input.kind === 'bash' ? built.bashSourceEligible ?? state.sourceEligible : !!built.file && !input.reader.failed;
+    state.diagnosticPrefixes = built.diagnosticPrefixes;
+    state.groupBodies = built.groupBodies;
+    state.sourceEligible = input.kind === 'bash' ? built.bashSourceEligible ?? state.sourceEligible : !input.reader.failed &&
+      (!!built.file || built.groupBodies?.some(body => !!body?.file?.syntax?.runs.length) === true);
     if (sourceChanged) { state.version++; this.updateBashPrefix(state); }
     state.sourceRevision = input.sourceRevision; state.serviceRevision = input.serviceRevision; state.revision = input.revision;
   }
@@ -282,7 +317,12 @@ export class CardSources<Owner extends object> {
     if (!this.current(owner, state, ticket) || !state.useful) return false;
     if (state.frozen) return !this.selectionConsidered(state, state.input!);
     if (state.processed !== sourceStamp(state.input!, state) || !this.selectionConsidered(state, state.input!)) return true;
+    let paintTarget: PaintTarget | undefined;
     for (const slot of state.slots.values()) {
+      if (slot.carried) {
+        if (!this.retainedNative(state, paintTarget ??= this.paintTarget(state, state.input!, ticket.work!), slot)) return true;
+        continue;
+      }
       if (slot.fallback === 'pi' && (newest || slot.outcome === 'waiting') && !this.retainedPi(state, state.input!, slot)
         && resolveSyntax(this.client.sourceWork, this.client.pi, slot).needsPi) return true;
       // Every eligible Pi FILE needs its first native SOURCE; retained semantic
@@ -324,9 +364,32 @@ export class CardSources<Owner extends object> {
       if (!owner || !state) { this.release(ticket); continue; }
       if (!this.owned(owner, state, ticket)) continue;
       this.refreshPaint(owner, state);
+      if (this.current(owner, state, ticket)) this.resealEvictedFragments(state, ticket);
       this.notifyReveal(owner);
       if (this.needsPiAfterSourceChange(state)) this.enqueue(ticket, true);
     }
+  }
+
+  private resealEvictedFragments(state: State, ticket: RecordTicket): void {
+    const input = state.input, group = ticket.work, paint = state.paint;
+    if (!state.groupBodies || !state.useful || state.frozen || !input || !group || !paint?.native.size
+      || state.processed !== sourceStamp(input, state) || !this.selectionConsidered(state, input)) return;
+    if (this.allFragmentsPainted(state, paint)) return;
+    const target = this.paintTarget(state, input, group);
+    if (target.group) return;
+    // A sibling can still be waiting for STYLE when storage removes a painted fragment.
+    // Reseal the live subset without rebuilding or observing the source inputs again.
+    let changed = false;
+    for (const slot of state.slots.values()) if (!slot.carried && this.carryEvicted(state, target, slot)) changed = true;
+    if (changed && !this.client.cardSource.updatePreparation(group)) this.enqueue(ticket, true);
+  }
+
+  private allFragmentsPainted(state: State, paint: Compiled): boolean {
+    if (paint.native.size !== state.slots.size) return false;
+    for (const slot of state.slots.values()) {
+      if (slot.paintVersion !== state.version || paint.native.get(slot.key)?.sourceVersion !== slot.version) return false;
+    }
+    return true;
   }
 
   private needsPiAfterSourceChange(state: State): boolean {
@@ -353,6 +416,10 @@ export class CardSources<Owner extends object> {
     if (state.frozen) this.markConsideredSelection(state, input);
     else if (!this.preparedGroupIsCurrent(state, input, ticket.work!)) {
       if (state.sourceEligible || !ticket.keys.size) return false;
+      if (state.groupBodies) {
+        this.commitSlots(owner, state, ticket, input, noSlots, state.mutation, 0);
+        return true;
+      }
       this.pause(owner);
     }
     this.refreshPaint(owner, state);
@@ -360,14 +427,19 @@ export class CardSources<Owner extends object> {
   }
 
   private preparedGroupIsCurrent(state: State, input: CardDisplayInput, group: SourceWorkGroup): boolean {
-    return state.processed === sourceStamp(state.input!, state) && state.preparedTheme === this.paletteSelection.revision
-      && [...state.slots.values()].every(slot => input.kind === 'file' || slot.complete === input.complete)
-      && this.inputConsidered(state, input) && !!this.client.cardSource.groupPresentation(group);
+    if (state.processed !== sourceStamp(input, state) || !this.selectionConsidered(state, input)) return false;
+    let paintTarget: PaintTarget | undefined;
+    for (const slot of state.slots.values()) {
+      if (input.kind === 'bash' && slot.complete !== input.complete || slot.carried &&
+        !this.retainedNative(state, paintTarget ??= this.paintTarget(state, input, group), slot)) return false;
+    }
+    return !!this.client.cardSource.groupPresentation(group);
   }
 
   private sourceScratch(state: State, input: CardDisplayInput): number {
     const display = state.display!;
     if (input.kind === 'bash' && display.kind === 'bash') return 1024 + display.command.text.length * 2;
+    if (state.groupBodies) return 1024 + state.groupBodies.reduce((bytes, body) => bytes + (body?.file?.syntax?.scratchBytes ?? 0), 0);
     const file = state.file;
     return 1024 + (file?.syntax?.scratchBytes ?? file?.view.lines.reduce((n, line) => n + (line.kind === 'gap' ? 0 : line.logical.length * 2 + 128), 0) ?? 0);
   }
@@ -382,14 +454,15 @@ export class CardSources<Owner extends object> {
       const lease = state.paletteInput;
       const piFallback = input.kind === 'file' && palette.kind === 'pi' && !!state.input && !!lease?.isValid
         && matchesLease(lease, palette, state.input);
+      const paintTarget = state.groupBodies ? this.paintTarget(state, input, ticket.work!) : undefined;
       let refused = 0;
       for (let index = 0; index < demands.length; index++) {
         const demand = demands[index]!;
         const key = sourceKey(ticket.id, demand.ordinal ?? index);
         if (!this.admitKey(ticket, key)) { refused++; continue; }
-        const slot = this.makeSlot(key, input, state, demand.languageHint, piFallback);
+        const slot = this.makeSlot(key, input, state, demand.languageHint, piFallback, demand.path);
         slots.set(key, slot);
-        this.requestSlot(owner, state, input, slot, demand.text, piFallback, funding);
+        if (!paintTarget || !this.carryEvicted(state, paintTarget, slot)) this.requestSlot(owner, state, input, slot, demand.text, piFallback, funding);
         if (!this.current(owner, state, ticket) || state.mutation !== mutation) {
           if (!this.owned(owner, state, ticket)) this.removeAttemptedSlots(slots);
           return;
@@ -399,9 +472,13 @@ export class CardSources<Owner extends object> {
     } finally { scratch.release(); }
   }
 
-  private sourceDemands(state: State, input: CardDisplayInput): readonly { text: string; languageHint?: string; ordinal?: number }[] {
+  private sourceDemands(state: State, input: CardDisplayInput): readonly { text: string; languageHint?: string; ordinal?: number; path?: string }[] {
     const display = state.display!;
     if (state.sourceEligible && input.kind === 'bash' && display.kind === 'bash') return [{ text: display.command.text }];
+    if (state.groupBodies && input.kind === 'file' && !input.reader.failed) return state.groupBodies.flatMap(body => {
+      const file = body?.file;
+      return file?.syntax ? projectedFileSources(file.view, file.syntax).map(source => ({ ...source, path: file.path })) : [];
+    });
     const file = state.file;
     if (!file || input.kind !== 'file' || input.reader.failed) return [];
     // Native and Pi must classify this same excerpt. A later hidden line can
@@ -417,16 +494,19 @@ export class CardSources<Owner extends object> {
     return true;
   }
 
-  private makeSlot(key: string, input: CardDisplayInput, state: State, hint: string | undefined, piFallback: boolean): Slot {
+  private makeSlot(key: string, input: CardDisplayInput, state: State, hint: string | undefined, piFallback: boolean, path?: string): Slot {
     const language = wireHint(input.kind === 'bash' ? input.reader.language() : hint, 128);
-    const piLanguage = input.kind === 'file' ? wireHint(input.reader.language(), 128) : undefined;
+    const piLanguage = input.kind === 'file' ? wireHint(input.reader.language(path), 128) : undefined;
     // A file excerpt is a finite snapshot. Only a growing command needs a continuation.
-    return { key, version: state.version, language, piLanguage, complete: input.kind === 'file' || input.complete,
+    const previous = state.slots.get(key), wirePath = wireHint(path ?? state.file?.path, 4096);
+    const version = state.groupBodies && previous?.paintVersion === state.version && previous.path === wirePath
+      && previous.language === language && previous.piLanguage === piLanguage ? previous.version : state.version;
+    return { key, version, paintVersion: state.version, path: wirePath, language, piLanguage, complete: input.kind === 'file' || input.complete,
       palette: input.palette, fallback: piFallback ? 'pi' : 'neutral', outcome: 'refused' };
   }
 
   private requestSlot(owner: Owner, state: State, input: CardDisplayInput, slot: Slot, text: string, piFallback: boolean, funding: GeometryFunding): void {
-    const demand = { ...slot, text, path: wireHint(state.file?.path, 4096), neutral: input.kind === 'bash' ? 'title' as const : 'code' as const };
+    const demand = { ...slot, text, neutral: input.kind === 'bash' ? 'title' as const : 'code' as const };
     if (input.kind === 'file' && piFallback && state.paletteInput) state.paletteInput.visit(read => {
       Object.assign(slot, requestSyntax(this.client, { ...demand, fallback: 'pi', piNeutral: read.roles.code }, this.host.classify));
     }, funding.grant);
@@ -443,7 +523,7 @@ export class CardSources<Owner extends object> {
   }
 
   private commitSlots(owner: Owner, state: State, ticket: RecordTicket, input: CardDisplayInput,
-    slots: Map<string, Slot>, mutation: number, refused: number): void {
+    slots: ReadonlyMap<string, Slot>, mutation: number, refused: number): void {
     for (const key of ticket.keys) if (!slots.has(key)) {
       ticket.keys.delete(key); this.keys.delete(key); this.client.cardSource.remove(key);
       const bytes = keyBytes(key); ticket.bytes -= bytes; this.bytes -= bytes;
@@ -515,33 +595,60 @@ export class CardSources<Owner extends object> {
   private paintTarget(state: State, input: CardDisplayInput, work: SourceWorkGroup): PaintTarget {
     const selected = this.paletteSelection.effective(state.input, state.paletteFallback), identity = groupKey(selected, input);
     const available = this.client.cardSource.groupPresentation(work);
-    const group = available?.palette === identity ? available : undefined;
+    const group = available?.palette === identity && (!state.groupBodies ||
+      this.paletteSelection.accepts(identity, available.rules, available.bindingRevision)) ? available : undefined;
     const isOwned = selected.kind === 'theme', paletteReady = matchesLease(state.paletteInput, selected, input);
     const previous = state.paint;
     const keptNative = this.paletteSelection.enabled && !!previous?.native.size;
     const publication = group?.stamp ?? (keptNative ? previous.groupStamp : undefined) ?? -(input.palette + 1);
+    const description = state.groupBodies ? this.client.snapshot().provider.description : undefined;
     const effects = isOwned || group || keptNative && previous?.pi.size === 0
-      ? `${input.mode}:` : this.paintEffects(state, input), eligibility = this.fileEligibility(state, input);
-    return { group, identity, isOwned, paletteReady, effects, eligibility, token: `${identity}:${publication}:${effects}:${eligibility}` };
+      ? `${input.mode}:` : this.paintEffects(state, input), eligibility = this.fileEligibility(state, input, description);
+    return { group, identity, isOwned, paletteReady, description, effects, eligibility, token: `${identity}:${publication}:${effects}:${eligibility}` };
+  }
+
+  private carryEvicted(state: State, target: PaintTarget, slot: Slot): boolean {
+    if (!this.retainedNative(state, target, slot)) return false;
+    const native = this.client.sourceWork.status(slot.key);
+    if (!native || native.version !== slot.version || native.generation !== undefined) return false;
+    slot.carried = true;
+    slot.outcome = 'native';
+    return true;
+  }
+
+  private retainedNative(state: State, target: PaintTarget, slot: Slot): NativeCoverage | undefined {
+    const previous = state.paint;
+    if (!this.paletteSelection.enabled || !previous?.rules || !this.paletteSelection.accepts(target.identity, previous.rules)) return;
+    const coverage = previous.native.get(slot.key);
+    if (!coverage || state.input?.kind === 'bash') return coverage;
+    if (slot.paintVersion !== state.version || coverage.sourceVersion !== slot.version) return;
+    if (state.groupBodies && coverage.text.length) {
+      const origin = coverage.origin, description = target.description;
+      // During route discovery, existing ranges are display-only. Missing metadata is not a classifier change.
+      if (!origin || description && (origin.assets !== description.assets || origin.vocabulary !== description.vocabulary.fingerprint)) return;
+    }
+    return coverage;
   }
 
   private retainedPi(state: State, input: CardDisplayInput, slot: Slot): Coverage | undefined {
     const previous = state.paint, coverage = previous?.pi.get(slot.key);
-    if (coverage?.version === state.version && previous?.paletteRevision === input.palette) return coverage;
+    if (slot.paintVersion === state.version && coverage?.sourceVersion === slot.version && previous?.paletteRevision === input.palette) return coverage;
   }
 
   private paintEffects(state: State, input: CardDisplayInput): string {
     const effects = Array.from(state.slots.values(), slot => {
-      if (slot.version !== state.version || slot.palette !== input.palette) return '';
+      if (slot.paintVersion !== state.version || slot.palette !== input.palette) return '';
       const projection = this.client.pi.piProjection(slot.key, slot.version, slot.palette);
       return projection ? `${projection.generation}/${projection.revision}/${projection.palette}` : this.retainedPi(state, input, slot)?.effect ?? '';
     });
     return `${input.mode}:${effects.filter(Boolean).join(',')}`;
   }
 
-  private fileEligibility(state: State, input: CardDisplayInput): string {
+  private fileEligibility(state: State, input: CardDisplayInput, description?: PaintTarget['description']): string {
     if (input.kind !== 'file') return '';
-    return `${state.version}:${Array.from(state.slots.values(), slot => `${slot.key}/${slot.version}/${slot.version === state.version ? 1 : 0}`).join(',')}`;
+    const comment = state.display?.kind === 'file' && !!state.display.group?.explanation;
+    const origin = state.groupBodies ? `${description?.assets ?? ''}/${description?.vocabulary.fingerprint ?? ''}:` : '';
+    return `${state.version}:${comment ? 'comment:' : ''}${origin}${Array.from(state.slots.values(), slot => `${slot.key}/${slot.version}/${slot.paintVersion === state.version ? 1 : 0}/${slot.carried ? 1 : 0}`).join(',')}`;
   }
 
   private keepPreviousPaint(state: State, input: CardDisplayInput, previous: Compiled | undefined, target: PaintTarget): boolean {
@@ -596,36 +703,37 @@ export class CardSources<Owner extends object> {
     funding: GeometryFunding, attempt: PaintAttempt, read: PiInputRead, member?: (key: string) => GroupDisplayMember | undefined) {
     const native = new Map<string, NativeCoverage>(), pi = new Map<string, Coverage>();
     const bash = input.kind === 'bash';
-    const reuseNative = this.paletteSelection.enabled && previous?.rules && this.paletteSelection.accepts(target.identity, previous.rules);
     for (const slot of state.slots.values()) {
-      if (!bash && slot.version !== state.version) continue;
+      if (!bash && slot.paintVersion !== state.version) continue;
       const published = member?.(slot.key), basis = published && this.client.cardSource.displayBasis(slot.key);
       if (basis && published.generation === basis.generation && published.version === basis.version && published.stamp === basis.stamp
         && basis.language === slot.language && (bash || (basis.complete || !slot.complete)
            && (basis.version === slot.version || basis.exactVersion === slot.version))) {
-        const coverage = captureNative(basis, read, bash, slot.version, funding);
+        const coverage = captureNative(basis, read, bash, state.version, slot.version, funding);
         if (!coverage) return;
         attempt.holds.push(coverage.charge); native.set(slot.key, coverage); continue;
       }
-      const oldNative = reuseNative ? previous!.native.get(slot.key) : undefined;
-      if (oldNative && (bash || oldNative.version === slot.version)) {
+      const oldNative = this.retainedNative(state, target, slot);
+      if (oldNative) {
         const rebind = previous!.palette !== target.identity || previous!.paletteRevision !== input.palette;
         const bindingCharge = rebind ? fund(funding, oldNative.expressions.length * 320) : oldNative.bindingCharge?.retain();
         if (bindingCharge) attempt.holds.push(bindingCharge);
         if (rebind && (!bindingCharge || !read.isValid)) return;
         attempt.holds.push(oldNative.charge.retain());
-        native.set(slot.key, rebind ? { ...oldNative, bindingCharge, literals: bindCoverage(oldNative.expressions, read, bash) } : oldNative);
+        native.set(slot.key, rebind ? { ...oldNative, version: state.version, bindingCharge, literals: bindCoverage(oldNative.expressions, read, bash) }
+          : oldNative.version === state.version ? oldNative : { ...oldNative, version: state.version });
         continue;
       }
+      if (slot.carried && target.group) return;
       if (bash || target.isOwned || slot.palette !== input.palette) continue;
       const projection = this.client.pi.piProjection(slot.key, slot.version, slot.palette);
       const oldPi = this.retainedPi(state, input, slot);
       if (projection && oldPi?.effect !== `${projection.generation}/${projection.revision}/${projection.palette}`) {
-        const coverage = capturePi(projection, funding);
+        const coverage = capturePi(projection, state.version, funding);
         if (!coverage) return;
         attempt.holds.push(coverage.charge); pi.set(slot.key, coverage);
       } else if (oldPi) {
-        attempt.holds.push(oldPi.charge.retain()); pi.set(slot.key, oldPi);
+        attempt.holds.push(oldPi.charge.retain()); pi.set(slot.key, oldPi.version === state.version ? oldPi : { ...oldPi, version: state.version });
       }
     }
     if (read.isValid) return { native, pi };
@@ -637,32 +745,37 @@ export class CardSources<Owner extends object> {
     if (!coverage) return;
     const roles = target.group ? groupRoles(target.group) : read.roles;
     if (!roles) return;
+    const comment = state.display?.kind === 'file' && state.display.group?.explanation
+      ? materializeStyle({ foreground: { kind: 'binding', slot: commentSlot }, background: { kind: 'inherit' }, attributes: 0, attribute_mask: 0 },
+        read.bindings, roles.output, roles.panel.background) : undefined;
     const stage = compileCardStyles(roles, consume => {
       for (const role of CARD_ROLES) consume(roles[role]);
+      if (comment) consume(comment);
       for (const member of coverage.native.values()) for (const style of member.literals) consume(style, true);
       for (const member of coverage.pi.values()) for (const style of member.literals) consume(style);
       return read.isValid;
-    }, input.mode, count => this.fundTerminalPaint(funding, attempt, count, state.slots.size), target.group ? undefined : read.compiledRoles);
+    }, input.mode, count => this.fundTerminalPaint(funding, attempt, count, state.slots.size, !!comment), target.group ? undefined : read.compiledRoles);
     if (!stage) return;
-    const signature = CARD_ROLES.map(role => stage.roles[role].open).join('|');
+    const groupComment = comment && stage.table.get(comment)!.normal;
+    const signature = [...CARD_ROLES.map(role => stage.roles[role].open), ...(groupComment ? [groupComment.open] : [])].join('|');
     const publication = ++this.publication;
     const { group, identity, isOwned, token, effects, eligibility } = target;
     const groupStamp = group?.stamp ?? (coverage.native.size ? previous?.groupStamp : undefined);
     const groupPaint = group?.paintStamp ?? (coverage.native.size ? previous?.groupPaint : undefined);
     const same = previous && samePaintEffects(previous, target, signature, groupPaint);
-    return { charge: stage.charge, holds: attempt.holds, table: stage.table, roles: Object.freeze(stage.roles), ...coverage,
+    return { charge: stage.charge, holds: attempt.holds, table: stage.table, roles: Object.freeze(stage.roles), groupComment, ...coverage,
       groupStamp, groupPaint, rules: group?.rules ?? (coverage.native.size ? previous?.rules : undefined), palette: identity,
       paletteRevision: input.palette, publication, paintStamp: same ? previous.paintStamp : publication,
       origin: isOwned ? 'owned' : 'pi', mode: input.mode, token, effects, eligibility, signature };
   }
-  private fundTerminalPaint(funding: GeometryFunding, attempt: PaintAttempt, styles: number, slots: number): DataCharge | undefined {
+  private fundTerminalPaint(funding: GeometryFunding, attempt: PaintAttempt, styles: number, slots: number, comment: boolean): DataCharge | undefined {
     const total = 4096 + styles * 2560 + slots * 512;
     const grant = funding.grant(total);
     if (!grant) return;
     try {
       if (grant.budget !== funding.budget) throw new Error('foreign card funding');
       // Off keeps one normal style per role, not the range lookup or its diff variants.
-      const roles = 4096 + CARD_ROLES.length * (2560 / 4);
+      const roles = 4096 + (CARD_ROLES.length + Number(comment)) * (2560 / 4);
       attempt.charge = grant.consume(roles);
       attempt.holds.push(grant.consume(total - roles));
       return attempt.charge;
@@ -680,13 +793,13 @@ export class CardSources<Owner extends object> {
   filePreparationOutcome(owner: Owner): 'supported' | 'unsupported' | undefined {
     const state = this.states.get(owner);
     if (!state?.ticket?.descriptorCharge || state.input?.kind !== 'file' || state.display?.kind !== 'file') return;
-    return state.file ? 'supported' : 'unsupported';
+    return state.file || state.display.group ? 'supported' : 'unsupported';
   }
   fileRevealStatus(owner: Owner, revision: number): 'pending' | 'ready' | 'unavailable' {
     const state = this.states.get(owner), input = state?.input;
     const selection = this.paletteSelection;
     if (this.disposed || !this.client.cardSource.active || !selection.enabled || !selection.providerReady
-      || !state?.file || state.revision !== revision || input?.kind !== 'file' || !state.sourceEligible) return 'unavailable';
+      || !state || state.revision !== revision || input?.kind !== 'file' || !state.sourceEligible) return 'unavailable';
     if (state.processed !== sourceStamp(input, state)) return 'pending';
     if (!state.slots.size) return 'unavailable';
     const effective = selection.effective(input, state.paletteFallback), paint = state.paint;
@@ -719,14 +832,14 @@ export class CardSources<Owner extends object> {
     collected.unregister(ticket); if (ticket.work) { this.groups.delete(ticket.work.id); this.client.cardSource.unregisterPreparation(ticket.work); }
     for (const key of ticket.keys) this.keys.delete(key); ticket.keys.clear(); this.bytes -= ticket.bytes;
     releaseCardResources(ticket);
-    const s = ticket.state.deref(); if (s) { s.mutation++; s.ticket = undefined; s.display = s.file = s.input = s.paint = s.paletteInput = s.previewRegions = undefined; s.slots = noSlots; }
+    const s = ticket.state.deref(); if (s) { s.mutation++; s.ticket = undefined; s.display = s.file = s.input = s.paint = s.paletteInput = s.previewRegions = s.diagnosticPrefixes = s.groupBodies = undefined; s.slots = noSlots; }
   }
   private discardFileDisplay(owner: Owner, state: State, ticket: RecordTicket, revision: number): void {
     if (!this.owned(owner, state, ticket) || state.input?.kind !== 'file') return;
     state.mutation++;
     if (ticket.work) this.client.cardSource.pausePreparation(ticket.work);
     releaseCardResources(ticket);
-    state.display = state.file = state.input = state.paint = state.paletteInput = state.previewRegions = undefined;
+    state.display = state.file = state.input = state.paint = state.paletteInput = state.previewRegions = state.diagnosticPrefixes = state.groupBodies = undefined;
     state.sourceEligible = false; state.paused = true; state.useful = false; state.processed = undefined;
     state.preparedTheme = state.preparedPalette = state.paletteFallback = undefined;
     state.expanded = false; state.revision = revision;

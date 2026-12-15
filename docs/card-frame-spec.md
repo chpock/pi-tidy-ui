@@ -43,6 +43,12 @@ Expanded failed read/write/edit details are non-syntax service panels, not prepa
 
 A successful Edit with explicitly omitted diff data also uses a non-syntax service panel and the active Pi UI theme. Its stripe uses the `warning` foreground over the terminal-default background. Error-colored text can explain the unavailable diff without marking the tool call as failed. See [successful edit with an omitted diff](edit-card-spec.md#successful-edit-with-an-omitted-diff).
 
+A grouped edit uses the prepared painter, including for a partial result or a shared diff-limit notice.
+The Pi-following palette derives its warning stripe from Pi's `warning` role; an owned palette supplies its corresponding role.
+The failed operation heading uses the prepared error role, distinct from the stripe and surrounding text.
+This marks where execution stopped without giving completed changes the appearance of a full failure.
+See [grouped edit sections](edit-card-spec.md#one-card-with-multiple-sections).
+
 ### Opaque read-image blocks
 
 For a framed read, including expanded failures with images, the adapter reuses Pi's public image children between its text and final padding. An unframed detail/limitation view appends its image block after those details. Native image protocol rows and literal empty height-reservation rows bypass both framing APIs: adding a stripe, background or ordinary suffix padding can break Pi's placement/cropping and cursor accounting. Only safe horizontal anchor positioning is added. These rows are outside panel click targets; the actual surrounding text/border remains clickable. Image payload/cache ownership stays with Pi. See the [read image contract](read-card-spec.md#images-a-host-owned-opaque-block).
