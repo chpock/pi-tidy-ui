@@ -90,13 +90,14 @@ A spinner distinguishes an executing call from one whose arguments are still arr
 
 ### Native support for AFT tools
 
-Use [AFT](https://github.com/cortexkit/aft)? **Its tools are supported out of the box**, alongside Pi's built-ins:
+Use [AFT](https://github.com/cortexkit/aft) **0.74.0 or later** for live tool support alongside Pi's built-ins:
 
 - AFT-backed **`bash`**, **`edit`** and **`write`** use the same command, diff and source cards, including compatible saved diffs and supplied error diagnostics.
 - Exploration tools such as **`aft_search`**, **`aft_outline`** and **`aft_zoom`** use compact summaries with relevant targets and arguments.
 - AFT's tool reminders and output-truncation notices remain visible.
 
 AFT is optional, not a dependency. Other extensions' text-only tools also receive compact summaries. Unsupported edit/write diff formats fall back to the tool's native view.
+Older saved sessions still use the results they recorded; upgrading AFT does not rewrite them.
 
 ### A coherent conversation and input area
 

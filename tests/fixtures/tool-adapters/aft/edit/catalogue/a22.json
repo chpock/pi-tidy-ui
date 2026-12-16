@@ -27,7 +27,7 @@
         "deletions": 1,
         "files": [
           {
-            "path": "single/lone/f.txt",
+            "path": "single/lone\\f.txt",
             "diff": "-1 one\n+1 first\n 2 two\n 3 three",
             "additions": 1,
             "deletions": 1
@@ -77,13 +77,13 @@
         }
       ],
       "details": {
-        "diff": "pair/u/e.txt (+1/-1)\n-1 one\n+1 first\n 2 two\n 3 three\npair/u/e.txt (+1/-1)\n-1 one\n+1 second\n 2 two\n 3 three",
+        "diff": "pair/u\\e.txt (+1/-1)\n-1 one\n+1 first\n 2 two\n 3 three\npair/u/e.txt (+1/-1)\n-1 one\n+1 second\n 2 two\n 3 three",
         "firstChangedLine": 1,
         "additions": 2,
         "deletions": 2,
         "files": [
           {
-            "path": "pair/u/e.txt",
+            "path": "pair/u\\e.txt",
             "diff": "-1 one\n+1 first\n 2 two\n 3 three",
             "additions": 1,
             "deletions": 1
@@ -151,7 +151,7 @@
         }
       ],
       "details": {
-        "diff": "reverse/v/e.txt (+1/-1)\n-1 one\n+1 first\n 2 two\n 3 three\nreverse/v/e.txt (+1/-1)\n-1 one\n+1 second\n 2 two\n 3 three",
+        "diff": "reverse/v/e.txt (+1/-1)\n-1 one\n+1 first\n 2 two\n 3 three\nreverse/v\\e.txt (+1/-1)\n-1 one\n+1 second\n 2 two\n 3 three",
         "firstChangedLine": 1,
         "additions": 2,
         "deletions": 2,
@@ -163,7 +163,7 @@
             "deletions": 1
           },
           {
-            "path": "reverse/v/e.txt",
+            "path": "reverse/v\\e.txt",
             "diff": "-1 one\n+1 second\n 2 two\n 3 three",
             "additions": 1,
             "deletions": 1
@@ -198,8 +198,8 @@
       }
     },
     "after": {
-      "v/e.txt": "7fdeacb0d578cb5f9628dd74e95e418a14551852346542d007484afdac4b7a74",
-      "v\\e.txt": "a77a6a32551bcb29b62b8f029b4d377bacbba04920b7439b9ed3fa835e2ecd98"
+      "v\\e.txt": "a77a6a32551bcb29b62b8f029b4d377bacbba04920b7439b9ed3fa835e2ecd98",
+      "v/e.txt": "7fdeacb0d578cb5f9628dd74e95e418a14551852346542d007484afdac4b7a74"
     }
   },
   {
@@ -225,13 +225,13 @@
         }
       ],
       "details": {
-        "diff": "delete/y/d.txt (+0/-3)\n-1 one\n-2 two\n-3 three\ndelete/y/d.txt (+0/-3)\n-1 one\n-2 two\n-3 three",
+        "diff": "delete/y\\d.txt (+0/-3)\n-1 one\n-2 two\n-3 three\ndelete/y/d.txt (+0/-3)\n-1 one\n-2 two\n-3 three",
         "firstChangedLine": 1,
         "additions": 0,
         "deletions": 6,
         "files": [
           {
-            "path": "delete/y/d.txt",
+            "path": "delete/y\\d.txt",
             "diff": "-1 one\n-2 two\n-3 three",
             "additions": 0,
             "deletions": 3
@@ -296,13 +296,13 @@
         }
       ],
       "details": {
-        "diff": "mixed/y/d.txt (+0/-3)\n-1 one\n-2 two\n-3 three\nmixed/y/d.txt (+0/-3)\n-1 one\n-2 two\n-3 three",
+        "diff": "mixed/y\\d.txt (+0/-3)\n-1 one\n-2 two\n-3 three\nmixed/y/d.txt (+0/-3)\n-1 one\n-2 two\n-3 three",
         "firstChangedLine": 1,
         "additions": 0,
         "deletions": 6,
         "files": [
           {
-            "path": "mixed/y/d.txt",
+            "path": "mixed/y\\d.txt",
             "diff": "-1 one\n-2 two\n-3 three",
             "additions": 0,
             "deletions": 3

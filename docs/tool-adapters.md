@@ -58,14 +58,19 @@ For Hashline, `complete` and `partial` describe the call; the operation classifi
 If those claims conflict, neither a per-file nor an aggregate diff establishes what survived. The neutral request summary is preferable to a card that implies success.
 For example, a claimed rollback conflicts with independently established surviving work.
 
-For the AFT 0.73.3 contract, require `mutation_state: applied` together with `applied`, `applied_tag_unavailable` or `applied_with_validation_failure` as the classification. An applied mutation state alone is not proof of success.
+For the AFT 0.74.0 contract, require `mutation_state: applied` together with `applied`, `applied_tag_unavailable` or `applied_with_validation_failure` as the classification. An applied mutation state alone is not proof of success.
 An applied `primary` classification with `remove_file: true` confirms deletion; `false` identifies an ordinary update.
 Completed moves require an applied `mv_destination` followed by its applied `mv_source` with confirmed removal in the classification stream.
 Associate that pair with the returned file row by both normalized paths, not by matching indices across the two arrays.
 The source of a move is not a second deletion. A missing continuation tag cannot reverse an applied operation or change the UI; it tells the agent whether it can refer to the new version in a later edit.
-Move counts compare with the previous destination in this producer. A pure move to a new path and a move that changes a line can both show `+3/−0`; neither yields an additional edited section.
+In AFT 0.74.0, completed moves compare the final destination with the original source: a pure move has zero changed lines and an edited move counts only its changes.
+AFT 0.73.3 compared the final destination with its previous contents, counting the whole file as added when the destination was a new path.
+Neither form yields an additional edited section.
 Two file rows with the same normalized name can both remain if the classifications prove two instances of the same effect.
 One matching classification for two rows, or competing effects such as editing and deleting that name, establishes neither association. The result does not merge repeated labels.
+AFT 0.74.0 refuses a move to a distinct occupied destination before writing anything unless an earlier tagged `REM` removes that destination.
+A case-only alias of the source is not a distinct occupied destination.
+The refusal takes the ordinary tool-error path, not the partial-result path.
 
 An applied destination paired with `failed_source_unlink` and `partial_mv` establishes an incomplete move, even if only the destination has a file entry.
 A failed destination write paired with `not_attempted` and `unmutated` on the source describes a different stopping point.

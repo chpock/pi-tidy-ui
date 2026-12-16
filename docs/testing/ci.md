@@ -135,7 +135,7 @@ It runs the [Read](https://github.com/chpock/pi-tidy-ui/blob/main/tests/integrat
 It does not load AFT into the installed-extension CLI profile or establish extension coexistence.
 Renderer tests continue to consume saved data without running AFT.
 
-Ordinary and extension-tag runs use the exact Pi and AFT versions shared by both catalogue indexes
+Ordinary and extension-tag runs use the pinned AFT 0.74.0 / Pi 1.10.0 pair shared by both catalogue indexes
 and the captured AFT binary and adapter SHA-256 digests.
 Pi preparation records a coherent, isolated dependency graph without pinning its entire transitive closure in the repository.
 The ordinary and extension-tag planner never queries AFT `latest`.

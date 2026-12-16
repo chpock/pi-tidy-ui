@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hashlineEditEnvelope, decodeHashlineEdit } from '../../../../../src/tool-adapters/aft/edit-outcomes.ts';
 import { contract, detailsFor } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
-import { applied, unixPathDetails } from '../../../../fixtures/tool-adapters/aft/edit/group.ts';
+import { applied, foldedUnixPathDetails } from '../../../../fixtures/tool-adapters/aft/edit/group.ts';
 import { loadCatalogue } from '../../../../fixtures/tool-adapters/aft/edit/catalogue.ts';
 import type { ToolCallSnapshot } from '../../../../../src/tool-adapters/contracts.ts';
 
@@ -39,8 +39,8 @@ test('A12 identifies a written destination and failed source removal without a f
 });
 
 test('A22 / A28 do not assign an action to multiple rows with one matching classification', () => {
-  assert.equal(decode('a22:delete', unixPathDetails('a22:delete', 'folded')).state, 'unknown');
-  assert.equal(decode('a22:delete', unixPathDetails('a22:delete', 'literal')).operations.filter(row => row.action === 'delete').length, 2);
+  assert.equal(decode('a22:delete', foldedUnixPathDetails('a22:delete')).state, 'unknown');
+  assert.equal(decode('a22:delete').operations.filter(row => row.action === 'delete').length, 2);
 });
 
 test('A25 incomplete classification does not erase independently matched work', () => {
@@ -120,7 +120,7 @@ test('baseline operation envelopes keep the saved file order and identify partia
   let checked = 0;
   for (const { id, mode, result } of loadCatalogue().contracts.values()) {
     const details = result.details;
-    if (mode !== 'hashline' || !details || !Array.isArray(details.files) || id.startsWith('a22:')) continue;
+    if (mode !== 'hashline' || !details || !Array.isArray(details.files)) continue;
     const facts = decode(id, details);
     const stopped = details.partial === true;
     if (facts.state !== (stopped ? 'stopped' : 'complete') || (facts.state === 'stopped' && !facts.stop)) {
@@ -133,4 +133,25 @@ test('baseline operation envelopes keep the saved file order and identify partia
   }
   assert.ok(checked > 300, `only ${checked} selected catalogue entries`);
   assert.deepEqual(uncovered, []);
+});
+
+test('the current producer can remove a destination and then move to it in one request', () => {
+  const facts = decode('v074:replace');
+  assert.equal(facts.state, 'complete');
+  assert.deepEqual(facts.operations, [
+    { action: 'delete', path: 'replace/b.txt' },
+    { action: 'move', path: '/project/replace/a.txt', destination: 'replace/b.txt' },
+  ]);
+});
+
+for (const [id, completed, omitted] of [
+  ['dest-mixed', ['edit', 'move', 'delete'], false],
+  ['dest-omitted', ['move', 'delete', 'move', 'delete', 'move', 'delete', 'move', 'delete', 'edit'], true],
+  ['dest-unchanged', ['unchanged', 'edit'], false],
+] as const) test(`an absent destination can still stop a partial ${id} request`, () => {
+  const facts = decode(`v074:${id}`);
+  assert.equal(facts.state, 'stopped');
+  assert.deepEqual(facts.stop, { action: 'move', path: `/project/${id}/source.txt`, destination: `${id}/ro/absent.txt`, reason: 'destination-write' });
+  assert.deepEqual(facts.operations.map(operation => operation.action), completed);
+  assert.equal(facts.diffOmitted, omitted);
 });

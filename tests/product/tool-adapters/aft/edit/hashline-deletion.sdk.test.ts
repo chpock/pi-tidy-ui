@@ -1,7 +1,7 @@
 import '../../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { captures, contract, detailsFor, group, omitted } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
-import { applied, literalPaths, unixPathDetails } from '../../../../fixtures/tool-adapters/aft/edit/group.ts';
+import { captures, contract, detailsFor, group, historicalResponse, omitted } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
+import { applied, literalPaths, foldedUnixPathDetails } from '../../../../fixtures/tool-adapters/aft/edit/group.ts';
 import test from 'node:test';
 import { ToolExecutionComponent, type ToolRenderers } from '@earendil-works/pi-coding-agent';
 import { Text, visibleWidth } from '@earendil-works/pi-tui';
@@ -27,9 +27,8 @@ function deletion(path: string, diff: string | undefined) {
     files: [{ path, diff, ...counts }], diff, ...counts };
 }
 function inspect(id: string, details: Record<string, unknown>, check: (tool: ToolExecutionComponent) => void,
-  state: 'success' | 'error' | 'interim' = 'success', cwd = captures.cwd) {
+  state: 'success' | 'error' | 'interim' = 'success', cwd = captures.cwd, saved = contract(id)) {
   const root = new Root();
-  const saved = contract(id);
   assert.ok(typeof saved.args.patch === 'string');
   const patch = saved.args.patch.replaceAll(`${captures.cwd}/`, `${cwd}/`);
   const tool = new ToolExecutionComponent('edit', id, { patch }, undefined, renderers, root as never, cwd);
@@ -48,7 +47,8 @@ function inspect(id: string, details: Record<string, unknown>, check: (tool: Too
 }
 
 type SummaryRule = 'X01' | 'M01' | 'G05' | 'G06' | 'G08' | 'B02' | 'B05' | 'B07' | 'A21' | 'A22' | 'A24' | 'A26' | 'A27' | 'A28';
-function oneLine(rule: SummaryRule, id: string, label: string | string[], suffix: string, details: Record<string, unknown>, scenario = id) {
+function oneLine(rule: SummaryRule, id: string, label: string | string[], suffix: string, details: Record<string, unknown>, scenario = id,
+  saved?: ReturnType<typeof contract>) {
   for (const expanded of [false, true]) test(`${rule} ${scenario} ${expanded ? 'expanded' : 'compact'} one-line ${suffix}`, () => {
     inspect(id, details, tool => {
       tool.setExpanded(expanded);
@@ -66,7 +66,7 @@ function oneLine(rule: SummaryRule, id: string, label: string | string[], suffix
         assert.ok(wrapped.every(row => visibleWidth(row) <= 24));
         assert.equal(wrapped.map(plain).join('').replace(/\s/g, ''), lines[0]!.replace(/\s/g, ''));
       }
-    });
+    }, 'success', captures.cwd, saved);
   });
 }
 
@@ -77,10 +77,10 @@ for (const id of ['HR1', 'HR2', 'HI22', 'HS5', 'SAME-ER', 'SAME-CR', 'SAME-NR', 
 
 for (const id of ['a22:single', 'a22:pair', 'a22:reverse', 'a22:delete', 'a22:mixed'] as const) {
   const names = literalPaths[id].map(path => path.includes('\\') ? JSON.stringify(path) : path);
-  oneLine('A22', id, names, '[outcome unknown]', unixPathDetails(id, 'folded'), `${id} mismatched names`);
+  oneLine('A22', id, names, '[outcome unknown]', foldedUnixPathDetails(id), `${id} mismatched names`);
 }
 oneLine('A22', 'a22:delete', [JSON.stringify('delete/y\\d.txt'), 'delete/y/d.txt'], '[files deleted]',
-  unixPathDetails('a22:delete', 'literal'), 'a22:delete matching names');
+  detailsFor('a22:delete'), 'a22:delete matching names');
 
 function moved(source: string, path: string, diff: string | undefined, tag: string, cwd = captures.cwd) {
   const sourcePath = `${cwd}/${source}`;
@@ -92,14 +92,18 @@ function moved(source: string, path: string, diff: string | undefined, tag: stri
   return { complete: true, partial: false, files: [{ path, sourcePath, diff, ...counts }], classifications, diff, ...counts };
 }
 for (const [id, name] of [
-  ['HM1', 'b.txt'], ['HM2', 'b.txt'], ['HM3', 'b.txt'], ['HM4', 'new/b.txt'], ['HM6', 'b.txt'],
-  ['HM7', 'b.txt'], ['HM8', 'b.txt'], ['HS4', 'out.txt'], ['HC12', 'newname.txt'], ['HI29', 'b.txt'],
+  ['HM1', 'b.txt'], ['HM2', 'b.txt'], ['HM4', 'new/b.txt'], ['HM6', 'b.txt'],
+  ['HM8', 'b.txt'], ['HS4', 'out.txt'], ['HC12', 'newname.txt'], ['HI29', 'b.txt'],
   ['HW26', 'ro/new.txt'], ['HW27', 'new.ts'], ['SAME-EM', 'out.txt'], ['SAME-EV', 'out.txt'],
   ['SAME-CM', 'out.txt'], ['SAME-NM', 'out.txt'], ['SAME-NV', 'out.txt'], ['HTX13', 'out.txt'], ['HTX17', 'out.txt'],
 ] as const) {
   oneLine('M01', id, `${id}/a.txt → ${id}/${name}`, '[file moved]', detailsFor(id));
 }
-oneLine('M01', 'b05:HM2', 'HM2/a.txt → HM2/b.txt', '[file moved]', detailsFor('b05:HM2'), 'HM2+overwrite');
+oneLine('M01', 'HI10', 'HI10/a.txt → "HI10/x y"', '[file moved]', detailsFor('HI10'));
+for (const [id, folder] of [['HM3', 'HM3'], ['HM7', 'HM7'], ['b05:HM2', 'HM2']] as const) {
+  const saved = historicalResponse(id);
+  oneLine('M01', id, `${folder}/a.txt → ${folder}/b.txt`, '[file moved]', saved.details, `${id} saved overwrite`, saved);
+}
 
 function combine(results: Array<ReturnType<typeof deletion> | ReturnType<typeof moved>>) {
   const files = results.flatMap(result => result.files);
@@ -448,7 +452,7 @@ oneLine('A27', 'HG2', ['HG2/a.txt', 'HG2/b.txt'], '[outcome unknown]', {
 }, 'unusable list and no recognized applied role');
 
 // The two file entries are indistinguishable, but only one operation removed a file.
-const mixed = unixPathDetails('a22:mixed', 'folded');
+const mixed = foldedUnixPathDetails('a22:mixed');
 const mixedPaths = [JSON.stringify('mixed/y\\d.txt'), 'mixed/y/d.txt'];
 oneLine('A28', 'a22:mixed', mixedPaths, '[outcome unknown]', {
   ...mixed, classifications: (detailsFor('a22:mixed').classifications as unknown[]).toReversed(),

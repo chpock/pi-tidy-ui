@@ -46,10 +46,15 @@ The gate does not alter the saved inputs or require AFT for SDK rendering tests.
 If it fails, repeat with only Pi or only AFT changed to separate schema, producer and harness drift.
 Never update snapshots from the check, including when a new field looks harmless.
 
-For [AFT #1953](https://github.com/cortexkit/aft/issues/1953), compare the five `a22` results, including file names and aggregate diff headings, against the files on disk.
-When a release preserves literal Unix backslashes, review the changed contracts rather than accepting either spelling in the runner.
-Keep [both UI inputs](../../fixtures/tool-adapters/aft/edit/group.ts) for each case: old sessions can still contain mismatched paths after an upgrade.
-The UI checks must exercise both outcomes on every run, regardless of which spelling is in the catalogue.
+The baseline requires the AFT 0.74.0 outcomes for [source-relative completed moves](https://github.com/cortexkit/aft/issues/1919), [occupied destinations](https://github.com/cortexkit/aft/issues/1898), [quoted spaces](https://github.com/cortexkit/aft/issues/1890) and [literal POSIX backslashes](https://github.com/cortexkit/aft/issues/1953).
+HI10 moves to `HI10/x y` relative to the session root so that both the case and whole-session checks verify the file and hash.
+The fresh-destination cases leave the target absent initially and use a non-writable directory to exercise real partial write failures rather than the earlier occupied-destination refusal.
+The changed-move budget case keeps a real omitted ordinary edit alongside the recovered bodies in the small-edit controls.
+
+The five `a22` contracts check literal paths, aggregate diff headings and files on disk.
+The UI checks also [reproduce the previous ambiguous spelling](../../fixtures/tool-adapters/aft/edit/group.ts) without replacing the current producer response.
+The [saved AFT 0.73.3 responses](../../fixtures/tool-adapters/aft/edit-history-0733.json) exercise UI replay only; they are not a second allowed result for any live contract.
+They preserve overwritten destinations, partial results, and representative omitted previews from moves that no longer exhaust the budget.
 
 ## Adding a case
 

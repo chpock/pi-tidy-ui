@@ -153,11 +153,12 @@ The compatibility tests check both the current path and work counters: correct l
 
 ### Hashline file outcomes
 
-Interpret final file results against the AFT 0.73.3 result contract.
+Interpret final file results against the AFT 0.74.0 result contract while retaining support for compatible saved results from earlier versions.
 Classifications establish edits, deletions, moves and attempted failures; the returned file list supplies the order and individual diffs.
 Associate paths with the [same normalization used for display](tool-summary-spec.md#filesystem-path-display), independently of quoting and wrapping.
 Match effects and multiplicity, including the two endpoints of a move. Neither array indices nor the proposed patch prove an association.
-If AFT changes the path spelling so the normalized paths no longer match, do not guess a substitute path ([AFT #1953](https://github.com/cortexkit/aft/issues/1953)).
+AFT 0.74.0 preserves literal Unix backslashes in file rows and classifications ([AFT #1953](https://github.com/cortexkit/aft/issues/1953)).
+If the saved normalized paths do not match, do not guess a substitute path.
 Old saved results with mismatched paths remain unknown after an AFT update; replay uses their saved evidence, not the installed tool version.
 
 Conflicting call-wide claims take precedence (`complete: true` with `partial: true`, for example). Keep the request and add `[outcome unknown]`.
@@ -186,7 +187,8 @@ Show counts only for a nonnegative integer pair with at least one positive side:
 Give the card a warning stripe and explain the omission once after the operations, in both views, when any operation lost a normally visible diff.
 For example, unchanged `a` and edited `b` with `1/1` show a warning and `← Edited b (…)` in preview. If `b` is ninth, the warning still shows even though the operation does not.
 By contrast, an omitted move or deletion alongside `Unchanged a` needs neither counts nor a truncation warning: neither operation would show a diff.
-A move may exhaust the tool's size budget, but its own counts still describe the destination and do not belong in the card.
+A completed move compares the final destination with the original source.
+A move with sufficiently large changes may still exhaust the tool's size budget, but its own counts and diff do not belong in the card.
 For a partial result, put the same notice after the stop: `Diff unavailable: the tool reported truncation.`
 Use the neutral explanation `The tool did not return the file diffs because the response size limit was exceeded.` rather than saying the call succeeded.
 An absent, unflagged body does not establish an omission. A rejected body gets `Diff unavailable: unsupported format.` in its own section without changing the others.

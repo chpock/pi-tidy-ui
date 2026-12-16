@@ -31,7 +31,7 @@ function plainLines(row: NonNullable<ReturnType<typeof prepareFileToolCall>>) {
 }
 
 test('captured AFT Read catalogue is paired, immutable and carries both baseline identities', () => {
-  assert.deepEqual(catalogue.baseline, { aft: '0.73.3', pi: '1.10.0' });
+  assert.deepEqual(catalogue.baseline, { aft: '0.74.0', pi: '1.10.0' });
   assert.deepEqual(catalogue.byMode, { default: 23, hashline: 23 });
   for (const id of ['full', 'span', 'offset', 'digit-boundary', 'special', 'empty', 'blank', 'trailing-blank', 'crlf', 'window', 'past-eof', 'many', 'cap', 'capstart', 'large', 'literal-suffix', 'literal-output-tail', 'negative-literal-truncated', 'directory', 'bad-range', 'empty-range', 'beyond-eof', 'scan-before-range']) {
     assert.ok(catalogue.contracts.has(`D-${id}`) && catalogue.contracts.has(`H-${id}`), `missing paired ${id}`);

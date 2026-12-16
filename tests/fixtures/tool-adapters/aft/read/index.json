@@ -1,11 +1,11 @@
 {
   "baseline": {
-    "aft": "0.73.3",
+    "aft": "0.74.0",
     "pi": "1.10.0"
   },
   "identity": {
-    "engine": "d914425067ff03858816a852234d2d45ad858ce7e0a8fab32ddba4d30892949f",
-    "adapter": "be8ec25bc68cac22af92faf00fdcf38f1a8ac94f1aa065aa68ea6204387fec68"
+    "engine": "05d41578dfe340b57839a1ae9cde4a8d8b6aa90728971a92cdfca5daf8dfe24f",
+    "adapter": "86ebe27cc33695f42464971563a663b3820c2d06ea1bbe1876b248a90321f195"
   },
   "caseCount": 46,
   "byMode": {

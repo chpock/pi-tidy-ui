@@ -1,12 +1,12 @@
 import '../../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { captures, contract, detailsFor, group as fixtureGroup, historical, omitted } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
+import { captures, contract, detailsFor, group as fixtureGroup, historical, historicalResponse, omitted } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
 import test from 'node:test';
 import { initTheme } from '../../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
 import { plain } from '../../../../fixtures/contracts/sdk-contract-support.ts';
 import { clickFile, completeLiveFile, fixture, settled, writeOwner, writeSource } from '../../../syntax/entry/support/entry-fixture.ts';
 import { resultFrames, rawResult, renderResult, frame, type LiveFixture, attachEdit, addWrite, restoredEdit, readyRows, checkFramePaint } from '../../../../fixtures/presentation/edit-card-fixture.ts';
-import { applied, type GroupFile, groupDetails, literalPaths, unixPathDetails } from '../../../../fixtures/tool-adapters/aft/edit/group.ts';
+import { applied, type GroupFile, groupDetails, literalPaths, foldedUnixPathDetails } from '../../../../fixtures/tool-adapters/aft/edit/group.ts';
 
 initTheme('dark', false);
 
@@ -258,7 +258,7 @@ for (const id of ['a22:single', 'a22:pair', 'a22:reverse'] as const) {
   for (const width of [120, 121]) for (const expanded of [false, true]) {
     test(`A22 ${id} matching names preserve each edit and its body at ${width}, expanded=${expanded}`, async () => {
       const { args, content } = contract(id);
-      const details = unixPathDetails(id, 'literal');
+      const details = detailsFor(id);
       const paths = literalPaths[id];
       const rows = (await renderResult(id, args, details, width, expanded, content)).map(row => row.trim());
       frame(rows);
@@ -277,7 +277,7 @@ for (const expanded of [false, true]) {
   test(`A22 matching names distinguish deletion from clearing, expanded=${expanded}`, async () => {
     const id = 'a22:mixed';
     const { args, content } = contract(id);
-    const rows = (await renderResult(id, args, unixPathDetails(id, 'literal'), 120, expanded, content)).map(row => row.trim());
+    const rows = (await renderResult(id, args, detailsFor(id), 120, expanded, content)).map(row => row.trim());
     frame(rows);
     assert.deepEqual(rows.filter(row => row.includes('←')), [
       '┃ ← Deleted mixed/y\\d.txt', `┃ ← Edited mixed/y/d.txt${expanded ? '' : ' (…)'}`,
@@ -288,7 +288,7 @@ for (const expanded of [false, true]) {
   test(`A22 matching duplicate keys preserve distinct edit bodies, expanded=${expanded}`, async () => {
     const id = 'a22:pair';
     const { args, content } = contract(id);
-    const { files } = unixPathDetails(id, 'folded');
+    const { files } = foldedUnixPathDetails(id);
     const rows = (await renderResult(id, args, groupDetails(files, () => false), 120, expanded, content)).map(row => row.trim());
     frame(rows);
     assert.deepEqual(rows.filter(row => row.includes('←')), [
@@ -836,9 +836,10 @@ const omittedGroups: Record<'HZ2' | 'HL5', Record<string, unknown>> =
 const omissionNotice = 'Diff unavailable: the tool reported truncation.';
 const omissionReason = 'The edits succeeded, but the tool did not return any diffs. The combined diff exceeded the response size limit.';
 
-async function checkOmission(raw: string[]) {
+async function checkOmission(raw: string[], unchanged = false) {
   const rows = raw.map(row => plain(row).trim());
-  assert.doesNotMatch(rows.join('\n'), /NATIVE_CALL|NATIVE_RESULT|RESULT_BODY|\[error:|\[no changes\]|← Unchanged/u);
+  assert.doesNotMatch(rows.join('\n'), /NATIVE_CALL|NATIVE_RESULT|RESULT_BODY|\[error:|\[no changes\]/u);
+  assert.equal(rows.some(row => row.includes('← Unchanged')), unchanged);
   frame(rows);
   await checkFramePaint(raw, 'warning', [[omissionNotice, 'error'], [omissionReason, 'syntaxComment']]);
   const text = rows.map(row => row.slice(1)).join('').replace(/\s+/gu, '');
@@ -959,10 +960,14 @@ for (const id of ['DZ1', 'HZ1']) {
   });
 }
 
-// The probe uses the #1919 response. Other fixtures model a shared size limit on recorded operations.
+function cardBlocks(rows: string[]) {
+  return rows.slice(1, -1).map(row => row.trim().slice(1).trim()).join('\n').split('\n\n');
+}
+
+// Only the historical result records actual omission for this small mixed move.
 const replacementCount = '1 line added, 1 line removed';
 const mixedSections: Record<string, [string, string?][]> = {
-  probe: [['Moved move/a.txt → move/c.txt'], ['Edited move/b.txt', replacementCount]],
+  'b05:move': [['Moved move/a.txt → move/c.txt'], ['Edited move/b.txt', replacementCount]],
   HG2: [['Edited HG2/a.txt', replacementCount], ['Deleted HG2/b.txt']],
   'PAIR-RE': [['Deleted PAIR-RE/in0.txt'], ['Edited PAIR-RE/in1.txt', replacementCount]],
   'PAIR-EV': [['Edited PAIR-EV/in0.txt', replacementCount], ['Moved PAIR-EV/in1.txt → PAIR-EV/new1.txt']],
@@ -973,9 +978,10 @@ const mixedSections: Record<string, [string, string?][]> = {
   ],
 };
 for (const [id, sections] of Object.entries(mixedSections)) {
-  const { patch, details } = omitted(id);
+  const saved = id === 'b05:move' ? historicalResponse(id) : undefined;
+  const { patch, details } = saved ? { patch: saved.args.patch, details: saved.details } : omitted(id);
   for (const expanded of [false, true, 'live'] as const) test(`B05 ${id} mixed omission, expanded=${expanded}`, async () => {
-    const rows = await checkOmission(await rawResult(id, { patch }, details, 140, expanded));
+    const rows = await checkOmission(await rawResult(id, { patch }, details, 140, expanded, 1, saved?.content));
     const expected = ['┃'];
     for (const [i, [title, counts]] of sections.entries()) {
       const hidden = counts && !expanded && i > 0;
@@ -989,12 +995,20 @@ for (const [id, sections] of Object.entries(mixedSections)) {
 }
 
 for (const expanded of [false, true]) {
-  test(`B05 #1919 narrow warning, expanded=${expanded}`, async () => {
-    const { patch, details } = omitted('probe');
-    const rows = await checkOmission(await rawResult('probe', { patch }, details, 24, expanded, 1, contract('b05:move').content));
-    const text = rows.map(row => row.slice(1)).join('').replace(/\s+/gu, '');
-    assert.doesNotMatch(text, /100[12]lines/u);
-    assert.equal(text.includes('1lineadded,1lineremoved'), expanded);
+  test(`B05 actual shared budget exhausted by a changed move, narrow, expanded=${expanded}`, async () => {
+    const id = 'v074:move-budget';
+    const { args, details, content } = contract(id);
+    const rows = await checkOmission(await rawResult(id, args, details!, 24, expanded, 1, content), true);
+    const expected = [
+      '← Unchanged move-budget/f0.txt',
+      '← Moved move-budget/f1.txt → move-budget/new1.txt',
+      '← Edited move-budget/f2.txt' + (expanded ? '' : ' (…)'),
+      ...(expanded ? [replacementCount] : []),
+      omissionNotice, omissionReason,
+      ...(expanded ? [] : [hint.slice(1).trim()]),
+    ];
+    const unwrap = (blocks: string[]) => blocks.map(block => block.replace(/\s+/gu, ''));
+    assert.deepEqual(unwrap(cardBlocks(rows)), unwrap(expected));
   });
   for (const id of ['PAIR-RM', 'PAIR-VR']) test(`B05 ${id} title-only card unchanged, expanded=${expanded}`, async () => {
     const { patch, details } = omitted(id);
@@ -1035,10 +1049,12 @@ const omittedTitles = {
   MoveAndDeleteSame: ['Moved MoveAndDeleteSame/f0.txt → MoveAndDeleteSame/new0.txt', 'Deleted MoveAndDeleteSame/f1.txt', 'Unchanged MoveAndDeleteSame/f2.txt'],
 };
 for (const [id, titles] of Object.entries(omittedTitles)) {
-  const { patch, details } = omittedWithUnchanged[id]!;
+  const saved = id === 'MoveSame' || id === 'SameMoveEdit' ? historicalResponse(id) : undefined;
+  const { patch, details } = saved ? { patch: saved.args.patch, details: saved.details } : omittedWithUnchanged[id]!;
+  const content = saved?.content ?? contract(id).content;
   const edit = titles.findIndex(title => title.startsWith('Edited '));
   for (const expanded of [false, true, 'live'] as const) test(`B08 ${id} unchanged under shared omission, expanded=${expanded}`, async () => {
-    const raw = await rawResult(id, { patch }, details, 140, expanded, 1, contract(id).content);
+    const raw = await rawResult(id, { patch }, details, 140, expanded, 1, content);
     const rows = raw.map(row => plain(row).trim());
     frame(rows);
     const hidden = !expanded && edit > 0;
@@ -1056,7 +1072,7 @@ for (const [id, titles] of Object.entries(omittedTitles)) {
     const h = fixture();
     try {
       await h.ready; await h.start();
-      const tool = restoredEdit(h, id, { patch }, details, contract(id).content);
+      const tool = restoredEdit(h, id, { patch }, details, content);
       const before = await readyRows(tool, 140);
       const title = before.findIndex(row => row.includes('← Unchanged '));
       assert.ok(title > 0);
@@ -1067,6 +1083,21 @@ for (const [id, titles] of Object.entries(omittedTitles)) {
         assert.ok(after.includes(`┃ ${replacementCount}`));
       } else assert.deepEqual(after, before);
     } finally { await h.stop(); }
+  });
+}
+
+for (const [id, path, titles] of [
+  ['b05:move', 'move/b.txt', ['Moved move/a.txt → move/c.txt', 'Edited move/b.txt']],
+  ['SameMoveEdit', 'SameMoveEdit/f2.txt', omittedTitles.SameMoveEdit],
+] as const) for (const view of [false, true, 'live'] as const) {
+  test(`B05/B08 ${id} restored ordinary diff, view=${view}`, async () => {
+    const { args, content } = contract(id);
+    const rows = (await renderResult(id, args, detailsFor(id), 140, view, content)).map(row => row.trim());
+    frame(rows);
+    const headings = titles.map((title, i) => `← ${title}${!view && i === titles.length - 1 ? ' (…)': ''}`);
+    const ordinary = await renderResult('reference', { path }, { diff: change }, 140, true);
+    const body = view ? cardBlocks(ordinary).slice(1) : [hint.slice(1).trim()];
+    assert.deepEqual(cardBlocks(rows), [...headings, ...body]);
   });
 }
 

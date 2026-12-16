@@ -1,13 +1,13 @@
 import '../../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { captures, contract, group } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
+import { captures, contract, group, historicalResponse, stoppedReplayGroup } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
 import test from 'node:test';
 import xterm from '@xterm/headless';
 import { initTheme } from '../../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
 import { cardInputTheme, plain } from '../../../../fixtures/contracts/sdk-contract-support.ts';
 import { clickFile, completeLiveFile, fixture, settled } from '../../../syntax/entry/support/entry-fixture.ts';
 import { resultFrames, renderResult, frame, attachEdit, addWrite, restoredEdit, readyRows, checkFramePaint } from '../../../../fixtures/presentation/edit-card-fixture.ts';
-import { applied, groupDetails } from '../../../../fixtures/tool-adapters/aft/edit/group.ts';
+import { groupDetails } from '../../../../fixtures/tool-adapters/aft/edit/group.ts';
 
 initTheme('dark', false);
 
@@ -18,7 +18,7 @@ const hint = '┃ … (Click to expand)';
 
 type StoppedEdit = {
   args: { patch: string };
-  details: { classifications: { requested_path: string; role?: string }[]; partialSummary: string };
+  details: { classifications: { requested_path: string; role?: string }[]; partialSummary: string; files: readonly unknown[] };
   content: { type: string; text: string }[];
 };
 const stopped: Record<'HF2' | 'HL8' | 'STOP-write-mid' | 'STOP-write-last', StoppedEdit> =
@@ -128,7 +128,8 @@ async function checkStopPaint(rows: string[], width: number, checkText: boolean,
       }
       if (!stop.earlierEdit) return;
     }
-    check(`← Edited ${id}/${id.startsWith('STOP') ? 'pre' : 'a'}.txt`, 'muted');
+    const edited = typeof stop === 'object' || id.startsWith('STOP') ? 'pre.txt' : 'a.txt';
+    check(`← Edited ${id}/${edited}`, 'muted');
     if (stop === 'write' || stop === 'delete') {
       check(`← Failed to ${stop} ${id}/ro/a.txt`, 'error');
       check(stop === 'delete' ? 'Execution stopped.' : stopExplanation, 'toolOutput');
@@ -445,9 +446,10 @@ const moveExplanation = 'Execution stopped. The destination was written, but the
 const incompleteMoves: Record<'HF3' | `STOP-unlink-${'first' | 'mid' | 'last' | 'only'}`, StoppedEdit> =
   group('A12');
 const destinationExplanation = 'Execution stopped while writing the destination. It may have been modified.';
-const destinationFailures: Record<'STOP-dest-mid' | 'STOP-dest-last', StoppedEdit> &
-  Record<'STOP-dest-first' | 'STOP-dest-only', { args: { patch: string }; error: string }> =
-  group('A13');
+const destinationFailures = {
+  'STOP-dest-mid': historicalResponse('STOP-dest-mid') as StoppedEdit,
+  'STOP-dest-last': historicalResponse('STOP-dest-last') as StoppedEdit,
+};
 
 function checkWriteOrMoveFailure(id: string, input: StoppedEdit, label: string, title: string, explanation: string, earlierEdit: boolean) {
   for (const expanded of [false, true]) for (const width of [34, 120, 121]) {
@@ -516,17 +518,29 @@ for (const id of ['STOP-dest-mid', 'STOP-dest-last'] as const) {
     `← Failed to move ${id}/a.txt → ${id}/ro/a.txt`, destinationExplanation, true);
 }
 
-for (const id of ['STOP-dest-first', 'STOP-dest-only'] as const) test(`A13 ${id} stays a final Pi error`, async () => {
+checkWriteOrMoveFailure('dest-fresh', contract('v074:dest-fresh') as StoppedEdit, 'A13 absent destination in a read-only directory',
+  '← Failed to move dest-fresh/a.txt → dest-fresh/ro/absent.txt', destinationExplanation, true);
+
+function checkOccupiedError(rows: string[], error: string) {
+  assert.match(error, /MV destination already exists/u);
+  assert.equal(rows[1], '┃ ← Edit');
+  assert.ok(rows.includes('┃ [error: tool call failed]'));
+  const body = rows.slice(3, -3).map(row => row.slice(1).trim()).join(' ');
+  assert.equal(body, error);
+  assert.doesNotMatch(rows.join('\n'), /Failed to move|Execution stopped|← Moved/u);
+}
+
+for (const id of ['STOP-dest-first', 'STOP-dest-mid', 'STOP-dest-last', 'STOP-dest-only'] as const) test(`A13 ${id} occupied destination is a final Pi error`, async () => {
   const h = fixture();
   try {
     await h.ready; await h.start();
-    const { args, error } = destinationFailures[id];
+    const { args, error } = contract(id);
+    assert.ok(error);
     const tool = attachEdit(h, id, args, '/project');
     tool.updateResult({ content: [{ type: 'text', text: error }], isError: true }, false);
     tool.setExpanded(true);
     const rows = await readyRows(tool);
-    assert.ok(rows.includes('┃ edit failed') && rows.includes('┃ [error: tool call failed]'));
-    assert.doesNotMatch(rows.join('\n'), /Failed to move|Execution stopped|← Moved/u);
+    checkOccupiedError(rows, error);
   } finally { await h.stop(); }
 });
 
@@ -631,8 +645,8 @@ for (const [rule, build, incompleteTitle, explanation] of [
   });
 }
 
-const mixedStops: Record<string, StoppedEdit & { details: { files: readonly unknown[] } }> =
-  group('A14');
+const mixedStops: Record<string, StoppedEdit> =
+  stoppedReplayGroup('A14');
 
 // These are the operations submitted in the capture, independent of the returned path records.
 const sequences = ['D', 'M', 'MD', 'DE', 'EMD', 'MDMDMDMD'];
@@ -715,7 +729,7 @@ for (const id of ['MD-write', 'MDMDMDMD-dest', 'DE-unlink']) {
 const omissionNotice = 'Diff unavailable: the tool reported truncation.';
 const omissionReason = 'The tool did not return the file diffs because the response size limit was exceeded.';
 const stats = '1 line added, 1 line removed';
-const omittedStops: typeof mixedStops = group('A15');
+const omittedStops: typeof mixedStops = stoppedReplayGroup('A15');
 
 // L replaces one line with a 76,000-character line. E replaces it with one character.
 const omittedCases = ['L', 'DL', 'LE', 'EL', 'D', 'M', 'MDMDMDMDL'].flatMap(sequence =>
@@ -760,9 +774,10 @@ for (const id of ['HZ7', 'DL-remove', 'MDMDMDMDL-dest', 'M-unlink']) {
     try {
       await h.ready; await h.start();
       h.events.get('turn_start')!({ type: 'turn_start' }, h.ctx);
-      const { args, details } = omittedStops[id]!;
+      const { args, details } = id === 'M-unlink' ? contract('a15:M-unlink') : omittedStops[id]!;
+      assert.ok(details && Array.isArray(details.files));
       const tool = attachEdit(h, id, args);
-      completeLiveFile(h, tool, { content: [], isError: false, details });
+      completeLiveFile(h, tool, { content: [], isError: false, details: { ...details, files: details.files } });
       const full = await readyRows(tool);
       assert.ok(full.some(row => row.includes('← Failed to')));
       const warning = id !== 'M-unlink';
@@ -783,7 +798,7 @@ for (const id of ['HZ7', 'DL-remove', 'MDMDMDMDL-dest', 'M-unlink']) {
   });
 }
 
-const unchangedStops: typeof mixedStops = group('A16');
+const unchangedStops: typeof mixedStops = stoppedReplayGroup('A16');
 
 // In the last seven controls, empty deletions and moves to identical text also have zero counts.
 const unchangedCases = ['N', 'NN', 'NE', 'EN', 'ND', 'MN', 'NNNNNNNE', 'NL', 'LN'].flatMap(sequence =>
@@ -867,12 +882,12 @@ for (const id of ['NN-write', 'NE-remove', 'NNNNNNNE-dest', 'NL-unlink']) {
 const backupStops: {
   partial: typeof mixedStops;
   errors: Record<string, { args: { patch: string }; error: string }>;
-} = { partial: group('A17partial'), errors: group('A17errors') };
+} = { partial: stoppedReplayGroup('A17partial'), errors: group('A17errors') };
 const backupExplanation = 'Execution stopped. The tool could not prepare a backup.';
 const backupKinds = ['write', 'remove', 'existing', 'new', 'source', 'sourceExisting'];
 const backupCases = ['edit', 'same'].flatMap(prefix => backupKinds.map(kind => `${prefix}-${kind}`));
 
-const driftStops = group<typeof mixedStops>('A18');
+const driftStops = stoppedReplayGroup<typeof mixedStops>('A18');
 const driftExplanation = 'Execution stopped. The tool could not confirm the expected file state.';
 const driftCases = ['edit-write', 'edit-remove', 'edit-source', 'edit-existing', 'edit-sourceExisting', 'eight-source', 'large-source'];
 
@@ -930,7 +945,8 @@ for (const kind of backupKinds) test(`A17 first-${kind} uses the ordinary Pi err
     tool.updateResult({ content: [{ type: 'text', text: error }], isError: true }, false);
     tool.setExpanded(true);
     const rows = await readyRows(tool);
-    assert.ok(rows.includes('┃ edit failed') && rows.includes('┃ [error: tool call failed]'));
+    if (kind === 'existing' || kind === 'sourceExisting') checkOccupiedError(rows, error);
+    else assert.ok(rows.includes('┃ edit failed') && rows.includes('┃ [error: tool call failed]'));
     assert.doesNotMatch(rows.join('\n'), /Failed to |Execution stopped|prepare a backup/u);
   } finally { await h.stop(); }
 });

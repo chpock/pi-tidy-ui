@@ -21,7 +21,7 @@ export function groupDetails(files: GroupFile[], deleted: (path: string) => bool
   };
 }
 
-// Keep both saved Unix path shapes independent of which spelling the current AFT catalogue contains.
+// These paths describe the distinct POSIX filesystem names, independent of either producer response.
 export const literalPaths = {
   'a22:single': ['single/lone\\f.txt'],
   'a22:pair': ['pair/u\\e.txt', 'pair/u/e.txt'],
@@ -30,12 +30,10 @@ export const literalPaths = {
   'a22:mixed': ['mixed/y\\d.txt', 'mixed/y/d.txt'],
 } as const;
 
-export function unixPathDetails(id: keyof typeof literalPaths, spelling: 'literal' | 'folded') {
+// Reproduce the old saved path ambiguity without changing the classification evidence.
+export function foldedUnixPathDetails(id: keyof typeof literalPaths) {
   const details = detailsFor(id);
-  const files = (details.files as GroupFile[]).map((file, i) => {
-    const path = literalPaths[id][i]!;
-    return { ...file, path: spelling === 'literal' ? path : path.replaceAll('\\', '/') };
-  });
+  const files = (details.files as GroupFile[]).map(file => ({ ...file, path: file.path.replaceAll('\\', '/') }));
   const diff = files.length === 1 ? files[0]!.diff : files.map(file =>
     `${file.path} (+${file.additions}/-${file.deletions})\n${file.diff}`).join('\n');
   return { ...details, files, diff };

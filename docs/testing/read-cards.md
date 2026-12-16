@@ -24,8 +24,9 @@ For byte-capped reads, oversized first lines and complete AFT ranges marked trun
   envelope, inclusive returned coordinates, padding/digit boundaries, blank/indented/Unicode
   source (including interior and trailing U+2028/U+2029), literal inner numeric prefixes, actual
   saved Markdown before classification, unnumbered notices and literal fallback for malformed or
-  undercounted metadata. The AFT 0.73.3 card fixtures supply the saved `content` and `details` only;
+  undercounted metadata. Results captured with AFT 0.73.3 supply the saved `content` and `details` only;
   synthetic conflicts separately prove that `structuredContent` cannot substitute for them.
+  The producer's Read catalogue was reverified unchanged under AFT 0.74.0.
 
   Independent boundary controls preserve raw stock text for null metadata, reject coherent
   zero-based coordinates and equal-length mismatched metadata content, and accept a source block
