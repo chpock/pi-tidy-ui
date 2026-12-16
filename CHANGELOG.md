@@ -7,13 +7,22 @@ been reconstructed.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+### Breaking changes
+
+- Live AFT tool support requires AFT 0.74.0 or later.
+  If you use an older AFT version, update it before upgrading pi-tidy-ui.
+  Compatible results saved with earlier AFT versions still render from the saved data.
+  The minimum Pi version remains 1.0.1.
+
 ### Added
 
 - Show AFT Hashline file edits in one Pi card per call, with a separate
   syntax-highlighted diff for each file when available.
+  The pending summary shows target paths as the patch arrives.
   The card distinguishes edits, moves and deletions.
   If execution stops, it shows completed operations and where it stopped when known.
-  Pi 1.0.1 remains supported.
 - Show syntax-highlighted file contents in expanded AFT `read` cards for
   Hashline results without treating the header or line numbers as code.
   Default and Hashline results can appear together in live and restored sessions.
@@ -21,10 +30,9 @@ been reconstructed.
 
 ### Changed
 
-- Set AFT 0.74.0 as the minimum supported live producer for AFT tool cards.
-  AFT compares each completed move with its original source instead of its previous destination.
-  This can leave room for ordinary edit diffs in the same card.
-  Older saved sessions keep their original results.
+- Use AFT's corrected move counts.
+  Moving a file to a new path without edits no longer counts every line as added.
+  An edited move counts only the changes relative to its original source.
 
 ### Fixed
 
