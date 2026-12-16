@@ -92,7 +92,9 @@ test('capture off creates a disabled run without filesystem work and same-sessio
     assert.equal(status.scans, 0); assert.equal(status.timer, false);
     assert.equal(debugLoggingDiagnostics()!.run, original.run);
     await release(binding);
-    assert.equal(debugLoggingDiagnostics()!.state, 'closed', 'debug status stays weakly attached to the outgoing run');
+    const closed = debugLoggingDiagnostics();
+    assert.equal(closed?.run, journal.status().run, 'debug status stays weakly attached to the outgoing run');
+    assert.equal(closed?.state, 'closed');
     await assert.rejects(fs.stat(unused), { code: 'ENOENT' });
   } finally { await release(binding); await fs.rm(root, { recursive: true, force: true }); }
 });
