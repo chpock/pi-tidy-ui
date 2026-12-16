@@ -885,11 +885,12 @@ test('expanded read image rows remain during reload cleanup until hooks are rest
 test('entry diagnostic journal remains open until actual syntax disposal settles', async () => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'tidy-cleanup-journal-'));
   const dispose = SyntaxRuntime.prototype.dispose, close = SessionLogging.prototype.close, healthSink = RuntimeHealth.prototype.sink;
-  let h: ReturnType<typeof fixture> | undefined, outgoing: DiagnosticSink | undefined, closes = 0, stopping: Promise<void> | undefined;
+  let h: ReturnType<typeof fixture> | undefined, outgoing: DiagnosticSink | undefined, stopping: Promise<void> | undefined;
+  const journalCloseCalls: SessionLogging[] = [];
   let release!: () => void, entered!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; }), entering = new Promise<void>(resolve => { entered = resolve; });
   RuntimeHealth.prototype.sink = function (journal) { outgoing = healthSink.call(this, journal); return outgoing; };
-  SessionLogging.prototype.close = function (reason) { closes++; return close.call(this, reason); };
+  SessionLogging.prototype.close = function (reason) { journalCloseCalls.push(this); return close.call(this, reason); };
   try {
     h = fixture('tui', { root: directory }); await h.ready;
     const wrapper = Reflect.get(writeOwner(h, 'cleanup-reporter-window', 'const phaseControl = 1;'), 'callRendererComponent');
@@ -908,17 +909,17 @@ test('entry diagnostic journal remains open until actual syntax disposal settles
     stopping = h.events.get('session_shutdown')!({ type: 'session_shutdown', reason: 'reload' }, h.ctx) as Promise<void>;
     await Promise.race([entering, stopping.then(() => { throw Error('Shutdown did not await the actual syntax owner'); })]);
     await turn();
-    assert.equal(closes, 0, 'the outgoing journal must not close while actual syntax cleanup is held');
+    assert.equal(journalCloseCalls.length, 0, 'the outgoing journal must not close while actual syntax cleanup is held');
     assert.equal(typeof provider(), 'undefined', 'native reporting stops while the combined sink can still write to the outgoing journal');
     release(); await stopping;
     assert.equal(typeof provider(), 'undefined', 'final release does not restore native reporting');
-    assert.equal(closes, 1);
+    assert.equal(journalCloseCalls.length, 1);
     const closed = (await fs.readdir(directory)).filter(name => name.endsWith('.closed.log'));
     assert.equal(closed.length, 1);
     const body = await fs.readFile(join(directory, closed[0]!), 'utf8');
     assert.match(body, /Syntax runtime disposing; current source owners are retired/u);
     assert.match(body, /Cleanup journal ordering sentinel/u, 'records after the held cleanup still reach the outgoing run');
-    assert.equal(debugLoggingDiagnostics()!.state, 'closed');
+    assert.equal(journalCloseCalls[0]!.status().state, 'closed');
   } finally {
     release(); await stopping?.catch(() => {});
     SyntaxRuntime.prototype.dispose = dispose; SessionLogging.prototype.close = close; RuntimeHealth.prototype.sink = healthSink;
