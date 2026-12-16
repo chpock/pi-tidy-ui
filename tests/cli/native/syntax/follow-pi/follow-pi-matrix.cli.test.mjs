@@ -5,10 +5,9 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { colorToRgb, indexedColor, rgbColor, colorToOklch } from '@earendil-works/pi-tui';
 import { PiTerminal } from '../../../../fixtures/terminal/terminal-harness.mjs';
-import { closeTerminals } from '../../../../fixtures/terminal/terminal-cleanup.mjs';
 import { semanticPhaseReady } from '../../../../fixtures/syntax/syntax-observation.mjs';
 import { paintProof, publications, delimiterCells, followPiMarkers, spans, publicInk } from '../../../../fixtures/syntax/palettes/follow-pi-physical.mjs';
-import { prepareSyntaxNative, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady } from '../../../../fixtures/syntax/syntax-cli-support.mjs';
+import { prepareSyntaxNative, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady, withSyntaxTerminal } from '../../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const same = (a, b) => a.fg === b.fg && a.fgMode === b.fgMode;
@@ -65,7 +64,7 @@ for (const mode of ['fullscreen', 'regular']) for (const output of ['truecolor',
     extraEnv: { ...descriptor, PI_TRUE_COLOR: output === 'truecolor' ? '1' : '0', TIDY_UI_TEST_CARD_OBSERVE: '1',
       TIDY_UI_TEST_PALETTE_OBSERVE: '1', TIDY_UI_TEST_PALETTE_THEMES: '1',
       TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'pi' } }) } });
-  try {
+  await withSyntaxTerminal(terminal, async () => {
     await terminal.ready(); await syntaxReady(terminal); terminal.send('run follow-pi-palette\r'); await terminal.event('agent_end');
     const original = await captureThenRenderDiagnostics(terminal, 'matrix-original'), cold = original.sample;
     assert.ok(await semanticPhaseReady(() => cold, () => terminal.events(), followPiMarkers, 'pi'), 'complete actual source/style matrix');
@@ -112,5 +111,5 @@ for (const mode of ['fullscreen', 'regular']) for (const output of ['truecolor',
       numericallyEvaluatedAuthoredCells: cases.flatMap(c => c.cells.flatMap(w => w.probes)).filter(p => p.evaluated).length,
       sourceReparseDelta: 0, styleResolveDelta: 0, warmDelta: 0 } }));
     await finish(terminal);
-  } finally { await closeTerminals([terminal]); }
+  });
 });

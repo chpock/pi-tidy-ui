@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import type { EventEmitter } from 'node:events';
+import { constants as osConstants } from 'node:os';
 import type { ReplySize } from './wire/data-json.ts';
 import { SEMANTIC_PROTOCOL_VERSION, SEMANTIC_OPERATIONS, type SemanticTransportRequest } from './wire/semantic-protocol.ts';
 import { OCCIPITAL_LIMITS } from './limits.ts';
@@ -43,11 +44,15 @@ export interface StdioRequestOptions {
   waitOnly?: boolean;
 }
 type StdioSpawnFailure = Readonly<{ phase: 'throw' | 'error'; code: string }>;
+type StdioChildExit = Readonly<{ code: number } | { signal: NodeJS.Signals }>;
 export interface StdioStats {
   childState: 'running' | 'retiring' | 'exited';
   pid: number | undefined;
   spawnCount: number;
   spawnFailure?: StdioSpawnFailure;
+  /** What ended this transport, not a disposition for each pending request. */
+  retirementTrigger?: 'request-deadline' | 'process-error' | 'pipe-io' | 'stdout-eof' | 'reply-protocol' | 'child-exit';
+  childExit?: StdioChildExit;
   unsettledData: number;
   unsettledControl: number;
   /** Request/reply/cancel credit plus any settled writer; not JS heap/RSS. */
@@ -195,6 +200,8 @@ export class StdioTransport {
   private pid: number | undefined;
   private spawns = 0;
   private spawnFailure?: StdioSpawnFailure;
+  private retirementTrigger?: StdioStats['retirementTrigger'];
+  private childExit?: StdioChildExit;
 
   private readonly dataBytes: number;
   private readonly retainedLimit: number;
@@ -217,20 +224,27 @@ export class StdioTransport {
       this.pid = this.child.pid;
       this.listen(this.child, 'error', error => {
         if (this.pid === undefined) this.recordSpawnFailure(diagnostic, 'error', error);
-        this.retire(new StdioError('stdio spawn/process failure'), 'lost');
+        this.retire(new StdioError('stdio spawn/process failure'), 'lost', 'process-error');
       });
       this.listen(this.child, 'spawn', () => {
         // close may precede the asynchronous spawn notification.
         if (this.state === 'retiring') this.child?.kill('SIGTERM');
       });
-      this.listen(this.child, 'exit', () => this.exited());
+      this.listen(this.child, 'exit', (code: number | null, signal: NodeJS.Signals | null) => {
+        if (this.state === 'running' && this.ending === undefined) {
+          this.retirementTrigger = 'child-exit';
+          if (code !== null && Number.isSafeInteger(code)) this.childExit = Object.freeze({ code });
+          else if (signal !== null && Object.hasOwn(osConstants.signals, signal)) this.childExit = Object.freeze({ signal });
+        }
+        this.exited();
+      });
       this.listen(this.child, 'close', () => this.cleanup());
       // Node can report an async spawn error without creating the requested pipes.
       if (this.pid === undefined) return;
-      this.listen(this.child.stdin, 'error', () => this.retire(new StdioError('stdio input pipe failure'), 'lost'));
-      this.listen(this.child.stdout, 'error', () => this.retire(new StdioError('stdio output pipe failure'), 'lost'));
-      this.listen(this.child.stderr, 'error', () => this.retire(new StdioError('stdio stderr pipe failure'), 'lost'));
-      this.listen(this.child.stdout, 'end', () => this.retire(new StdioError('stdio EOF or truncated frame'), 'lost'));
+      this.listen(this.child.stdin, 'error', () => this.retire(new StdioError('stdio input pipe failure'), 'lost', 'pipe-io'));
+      this.listen(this.child.stdout, 'error', () => this.retire(new StdioError('stdio output pipe failure'), 'lost', 'pipe-io'));
+      this.listen(this.child.stderr, 'error', () => this.retire(new StdioError('stdio stderr pipe failure'), 'lost', 'pipe-io'));
+      this.listen(this.child.stdout, 'end', () => this.retire(new StdioError('stdio EOF or truncated frame'), 'lost', 'stdout-eof'));
       this.listen(this.child.stdout, 'data', (chunk: Buffer) => this.read(chunk));
       this.listen(this.child.stderr, 'data', (chunk: Buffer) => {
         // Drain, never save or emit raw diagnostics. Counter itself is bounded.
@@ -289,7 +303,9 @@ export class StdioTransport {
   private expire(ticket: string) {
     const call = this.pending.get(ticket);
     if (!call || this.state !== 'running') return;
-    if (!call.waitOnly) { this.retire(new StdioError('stdio request deadline')); return; }
+    if (!call.waitOnly) {
+      this.retire(new StdioError('stdio request deadline'), 'uncertain', 'request-deadline'); return;
+    }
     call.timer = undefined;
     this.cancel(ticket, call);
     call.reject(new StdioError('stdio control wait deadline'));
@@ -328,6 +344,8 @@ export class StdioTransport {
     return {
       childState: this.state, pid: this.pid, spawnCount: this.spawns,
       ...(this.spawnFailure && { spawnFailure: this.spawnFailure }),
+      ...(this.retirementTrigger && { retirementTrigger: this.retirementTrigger }),
+      ...(this.childExit && { childExit: this.childExit }),
       unsettledData: data, unsettledControl: control, retainedBytes: bytes,
       queuedFrames: this.outgoing.length + (this.writing ? 1 : 0),
       backpressureEvents: this.backpressure, stderrBytes: this.stderrCount,
@@ -367,7 +385,7 @@ export class StdioTransport {
       if (!frame.cancel) this.pending.get(frame.ticket)!.handedToWrite = true;
       const writable = this.child.stdin.write(frame.bytes!, error => {
         frame.bytes = undefined;
-        if (error) { this.retire(new StdioError('stdio input pipe failure'), 'lost'); return; }
+        if (error) { this.retire(new StdioError('stdio input pipe failure'), 'lost', 'pipe-io'); return; }
         flushed = true; done();
       });
       drained = writable;
@@ -383,7 +401,7 @@ export class StdioTransport {
         input.once('drain', onDrain); this.removers.push(remove);
       }
       done();
-    } catch { this.retire(new StdioError('stdio input pipe failure'), 'lost'); }
+    } catch { this.retire(new StdioError('stdio input pipe failure'), 'lost', 'pipe-io'); }
   }
 
   private read(chunk: Buffer) {
@@ -401,7 +419,7 @@ export class StdioTransport {
         // Its own allowance is enforced again after resolving the ticket.
         let cap=0;
         for(const call of this.pending.values()) cap=Math.max(cap,call.control?CONTROL_REPLY_BYTES:this.dataBytes);
-        if (!this.pending.size || !length || length > cap) { this.retire(new StdioError('stdio frame length/correlation')); return; }
+        if (!this.pending.size || !length || length > cap) { this.retire(new StdioError('stdio frame length/correlation'), 'uncertain', 'reply-protocol'); return; }
         this.incoming = Buffer.allocUnsafe(length); this.incomingUsed = 0;
       }
       const size = Math.min(this.incoming.length - this.incomingUsed, chunk.length - offset);
@@ -418,20 +436,20 @@ export class StdioTransport {
   private reply(bytes: Buffer) {
     let reply: unknown;
     try { reply = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)); }
-    catch { this.retire(new StdioError('stdio invalid UTF8/JSON reply')); return; }
+    catch { this.retire(new StdioError('stdio invalid UTF8/JSON reply'), 'uncertain', 'reply-protocol'); return; }
     if (!record(reply) || reply.v !== SEMANTIC_PROTOCOL_VERSION || !identifier(reply.ticket) || !identifier(reply.instance)
       || !identifier(reply.assets, 256) || (reply.status !== 'ok' && reply.status !== 'error')) {
-      this.retire(new StdioError('stdio invalid reply header')); return;
+      this.retire(new StdioError('stdio invalid reply header'), 'uncertain', 'reply-protocol'); return;
     }
     const call = this.pending.get(reply.ticket);
-    if (!call || !call.handedToWrite) { this.retire(new StdioError('stdio reply correlation')); return; }
+    if (!call || !call.handedToWrite) { this.retire(new StdioError('stdio reply correlation'), 'uncertain', 'reply-protocol'); return; }
     if (bytes.length > (call.control ? CONTROL_REPLY_BYTES : this.dataBytes)) {
-      this.retire(new StdioError(call.control ? 'stdio control reply byte limit' : 'stdio data reply byte limit')); return;
+      this.retire(new StdioError(call.control ? 'stdio control reply byte limit' : 'stdio data reply byte limit'), 'uncertain', 'reply-protocol'); return;
     }
     if (reply.status === 'ok' ? !Object.hasOwn(reply, 'body') || Object.hasOwn(reply, 'error')
       : Object.hasOwn(reply, 'body') || !record(reply.error) || !identifier(reply.error.code)
         || (reply.error.execution !== 'not_started' && reply.error.execution !== 'started')) {
-      this.retire(new StdioError('stdio invalid reply outcome')); return;
+      this.retire(new StdioError('stdio invalid reply outcome'), 'uncertain', 'reply-protocol'); return;
     }
     if (call.replySize) { call.replySize.ticket = reply.ticket; call.replySize.bytes = bytes.length; }
     this.pending.delete(reply.ticket); this.release(call);
@@ -458,8 +476,9 @@ export class StdioTransport {
     this.ending = reason; this.resolveEnded(reason);
   }
 
-  private retire(reason: RequestFailure, ending: TransportEnd = 'uncertain') {
+  private retire(reason: RequestFailure, ending: TransportEnd, trigger?: StdioStats['retirementTrigger']) {
     if (this.state !== 'running') return;
+    this.retirementTrigger = trigger;
     this.state = 'retiring'; this.reason = reason; this.end(ending);
     this.outgoing = []; this.incoming = undefined;
     // Still counted until exit; only the shutdown timer remains useful now.

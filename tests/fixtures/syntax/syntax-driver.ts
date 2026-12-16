@@ -1,5 +1,6 @@
 // Copied with the source into a real-version fixture package; only controlled helper bytes are seeded.
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from '@earendil-works/pi-coding-agent';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { createEventRecorder } from '../terminal/terminal-output.ts';
@@ -16,10 +17,17 @@ import { SyntaxClient } from '../../../src/application/syntax-client.ts';
 import { SyntaxRuntime } from '../../../src/application/syntax-runtime.ts';
 import { ExtensionSettings } from '../../../src/application/settings.ts';
 import { matchesKey } from '@earendil-works/pi-tui';
+import { diagnosticError } from '../../../src/diagnostics/diagnostics.ts';
 import { observeSyntaxLocalWork, observeSyntaxCards, observePiPaletteWork } from './syntax-local-work.ts';
 import { syntaxSuspendProbe } from './syntax-suspend-probe.ts';
 import { registerCaptureProducer } from '../terminal/terminal-capture.mjs';
 import { observeDeferredNativePreparation } from '../pi-drivers/presentation-driver.ts';
+
+type OwnedStage = 'mkdir' | 'copy' | 'acquire';
+type OwnedStartup = { driverRun: string; session: string | null; controller: number; attempt: number; brokerAttempt: number; transport?: number;
+  offlineFetchBlocked?: true;
+  failure?: { stage: OwnedStage; code: string; cancelled: boolean };
+  factoryFailure?: { code: string; cancelled: boolean; integrity?: 'downloaded-content'; cacheDigestMismatch?: true } };
 
 export default function syntaxDriver(pi: ExtensionAPI) {
   const output = process.env.TIDY_UI_TEST_OUTPUT!, binary = process.env.TIDY_UI_TEST_OCCIPITAL_BIN!;
@@ -69,7 +77,7 @@ export default function syntaxDriver(pi: ExtensionAPI) {
   }
   const attached = SyntaxRuntime.prototype.attach, captured = PiFallbackCoordinator.prototype.capturePiSource,
     bridged = PiFallbackCoordinator.prototype.adoptPiFlat, fetch = globalThis.fetch;
-  const brokerStats = () => client?.deref()?.broker.stats();
+  const currentBroker = () => client?.deref()?.broker;
   const clientSnapshot = SyntaxClient.prototype.snapshot, clientStart = SyntaxClient.prototype.start;
   SyntaxClient.prototype.snapshot = function () {
     client = new WeakRef(this);
@@ -98,13 +106,23 @@ export default function syntaxDriver(pi: ExtensionAPI) {
     return accepted;
   };
   PiFallbackCoordinator.prototype.adoptPiFlat = function (...args) { counts.piBridges++; return bridged.apply(this, args); };
-  globalThis.fetch = async () => { counts.downloads++; throw new Error('No network in the syntax fixture'); };
+  const callingAttempt = new AsyncLocalStorage<OwnedStartup>();
+  globalThis.fetch = async () => {
+    counts.downloads++;
+    const startup = callingAttempt.getStore();
+    if (startup) startup.offlineFetchBlocked = true;
+    throw new Error('No network in the syntax fixture');
+  };
+  let ownedStartup: OwnedStartup | undefined;
   const snapshot = () => {
     const current = runtime?.deref();
     client = undefined;
     const currentClient = current?.snapshot();
-    return { node: process.version, controller, suspend: suspendProbe?.snapshot(), counts: { ...counts }, localWork: { ...localWork.snapshot(), ...paletteWork?.snapshot() }, pendingHeldReplies, client: currentClient, broker: brokerStats(),
-      source: current?.sourceStatistics.stats(), transports: transports.map(t => t.stats()), sharedTransports: sharedTransports.map(t => t.stats()) };
+    const broker = currentBroker();
+    return { node: process.version, controller, suspend: suspendProbe?.snapshot(), counts: { ...counts }, localWork: { ...localWork.snapshot(), ...paletteWork?.snapshot() }, pendingHeldReplies, client: currentClient, broker: broker?.stats(),
+      ownedStartup: ownedStartup?.controller === controller ? { ...ownedStartup } : undefined,
+      brokerStartupFailure: broker?.ownedStartupFailure(), source: current?.sourceStatistics.stats(),
+      transports: transports.map(t => ({ ...t.stats(), endReason: t.endReason })), sharedTransports: sharedTransports.map(t => t.stats()) };
   };
   const uiNotices = new Map<ExtensionContext['ui'], ExtensionContext['ui']['notify']>();
   pi.on('session_start', (event, ctx) => {
@@ -132,7 +150,16 @@ export default function syntaxDriver(pi: ExtensionAPI) {
   });
   const ready = tidyUi(pi, { logging: process.env.TIDY_UI_TEST_RUNTIME_HEALTH === '1' ? false : undefined, syntax(ctx: ExtensionContext) {
     counts.constructions++;
-    const options = createSyntaxOptions(ctx, release), acquire = options.provider.acquireOwned;
+    let brokerAttempt = 0;
+    const options = createSyntaxOptions(ctx, release, (level, area, _explanation, fields) => {
+      const startup = callingAttempt.getStore();
+      if (startup && level === 'WARN' && area === 'occipital' && typeof fields?.cancelled === 'boolean') {
+        startup.factoryFailure = { code: diagnosticError({ code: fields.code }), cancelled: fields.cancelled,
+          ...(fields.integrity === 'downloaded-content' && { integrity: fields.integrity }),
+          ...(fields.cacheDigestMismatch === true && { cacheDigestMismatch: true }) };
+      }
+    });
+    const acquire = (signal: AbortSignal, startup: OwnedStartup) => callingAttempt.run(startup, options.provider.acquireOwned, signal);
     return { ...options, provider: { ...(process.env.TIDY_UI_TEST_SYNTAX_SHARED === '1' ? { clock } : {}),
       async tryShared(signal, negotiate) {
         if (process.env.TIDY_UI_TEST_SYNTAX_SHARED !== '1') return undefined;
@@ -158,6 +185,8 @@ export default function syntaxDriver(pi: ExtensionAPI) {
       },
       async acquireOwned(signal: AbortSignal) {
         const attempt = ++counts.acquisitions, session = sessionStart;
+        const startup: OwnedStartup = { driverRun, session, controller, attempt, brokerAttempt: ++brokerAttempt };
+        ownedStartup = startup;
         if (process.env.TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE === '1') {
           record({ type: 'syntax_acquire_gate' });
           while (!existsSync(join(output, 'syntax-acquire-go'))) await pause(20, undefined, { signal });
@@ -165,14 +194,21 @@ export default function syntaxDriver(pi: ExtensionAPI) {
         // Only test-controlled bytes are seeded; the real bootstrap then verifies them.
         const cache = join(getAgentDir(), 'extensions', 'pi-tidy-ui', 'occipital', release.version, artifact.target);
         const command = join(cache, 'occipital');
-        await mkdir(cache, { recursive: true }); await copyFile(binary, command);
-        let transport: StdioTransport;
-        if (busyLaunch && existsSync(busyLaunch)) {
-          unlinkSync(busyLaunch);
-          const writer = await open(command, 'r+');
-          try { transport = await acquire(signal) as StdioTransport; }
-          finally { await writer.close(); }
-        } else transport = await acquire(signal) as StdioTransport;
+        let stage: OwnedStage = 'mkdir', transport: StdioTransport;
+        try {
+          await mkdir(cache, { recursive: true });
+          stage = 'copy'; await copyFile(binary, command);
+          stage = 'acquire';
+          if (busyLaunch && existsSync(busyLaunch)) {
+            unlinkSync(busyLaunch);
+            const writer = await open(command, 'r+');
+            try { transport = await acquire(signal, startup) as StdioTransport; }
+            finally { await writer.close(); }
+          } else transport = await acquire(signal, startup) as StdioTransport;
+        } catch (error) {
+          startup.failure = { stage, code: diagnosticError(error), cancelled: signal.aborted };
+          throw error;
+        }
         if (transport.stats().pid === undefined) transport.afterCleanup(() => {
           const failure = transport.stats().spawnFailure;
           if (failure) appendFileSync(join(output, 'syntax-spawn-failures.jsonl'), JSON.stringify({ driverRun, session, attempt, ...failure }) + '\n');
@@ -215,7 +251,12 @@ export default function syntaxDriver(pi: ExtensionAPI) {
               while (!existsSync(join(output, `syntax-order-go-${ordinal}`))) await pause(20, undefined, { signal: opts?.signal });
             } finally { pendingHeldReplies--; }
           }
-          if (payload.op === 'describe') counts.describeReplies++;
+          if (payload.op === 'describe') {
+            const fault = process.env.TIDY_UI_TEST_SYNTAX_DESCRIBE_FAULT;
+            if (fault === 'reject') throw new Error('CONTROL_PRIVATE_DESCRIBE_PAYLOAD');
+            counts.describeReplies++;
+            if (fault === 'invalid') return { ...reply as object, body: { canary: 'CONTROL_PRIVATE_DESCRIBE_PAYLOAD' } };
+          }
           if (payload.op === 'stream.append' && process.env.TIDY_UI_TEST_BASH_REPLY_GATE === '1') {
             const ordinal = ++counts.heldBashReplies; pendingHeldReplies++;
             record({ type: 'bash_contract_reply_held', ordinal, payload, reply });
@@ -233,7 +274,8 @@ export default function syntaxDriver(pi: ExtensionAPI) {
           }
           return reply;
         };
-        transports.push(transport); record({ type: 'syntax_acquired', pid: transport.stats().pid }); return transport;
+        startup.transport = transports.push(transport) - 1;
+        record({ type: 'syntax_acquired', pid: transport.stats().pid }); return transport;
       } } };
   } });
   pi.registerCommand('tidy-ui-syntax-stats', { description: 'Capture actual client/helper work counters', handler: async (name, ctx) => {

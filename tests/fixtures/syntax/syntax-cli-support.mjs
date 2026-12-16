@@ -9,6 +9,7 @@ import { PiTerminal } from '../terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../terminal/terminal-cleanup.mjs';
 import { createSyntaxStockReferences } from './syntax-stock-reference.mjs';
 import { readPendingJson, nativeReady, themePhaseReady, semanticStyle, semanticPhaseReady } from './syntax-observation.mjs';
+import { cleanupEvidence, readinessEvidence } from './syntax-failure-evidence.mjs';
 import { PI_REGION_ROLES } from '../../../src/syntax/pi-adapter.ts';
 import { SEMANTIC_REGIONS } from '../../../src/appearance/semantic-regions.ts';
 import { samplePiPrefix } from '../../../src/appearance/terminal-ink.ts';
@@ -119,6 +120,32 @@ export function ownedSpawnFailureSummary(terminal) {
   if (failures.length) return `Occipital launch failed before PID assignment (${failures.length} attempt(s); first: ${JSON.stringify(failures[0])})`;
 }
 
+const writeSyntaxDiagnostic = (label, value) => console.log(`${label} ${JSON.stringify(value)}`);
+
+function reportSyntaxDiagnostic(report, label, evidence) {
+  try { report(label, evidence()); }
+  catch { /* Diagnostics must not replace the original test failure. */ }
+}
+
+export async function withSyntaxTerminal(terminal, run, report = writeSyntaxDiagnostic) {
+  let failed = false;
+  try { return await run(); }
+  catch (error) { failed = true; throw error; }
+  finally {
+    if (!failed) await closeTerminals([terminal]);
+    else {
+      const failures = [];
+      let spawnFailures = [];
+      try { await terminal.close(); } catch (error) { failures.push({stage:'close', error}); }
+      try { spawnFailures = ownedSpawnFailures(terminal); } catch (error) { failures.push({stage:'spawn-receipt', error}); }
+      try { terminal.dispose(); } catch (error) { failures.push({stage:'dispose', error}); }
+      if (failures.length || spawnFailures.length) {
+        reportSyntaxDiagnostic(report, 'syntax-cleanup', () => cleanupEvidence(failures, spawnFailures));
+      }
+    }
+  }
+}
+
 async function finish(terminal) {
   let closed = false, launchFailure;
   await runCleanupSteps(async () => { await terminal.close(); closed = true; }, () => {
@@ -143,10 +170,14 @@ async function intermediateStats(terminal, name, condition) {
   }, name);
 }
 
-async function settledStats(terminal, name, condition = () => true) {
-  const { sample } = await terminal.captureSettled(name, { screen: false });
-  assert.ok(condition(sample), `${name}: completed syntax result`);
-  return sample;
+async function settledStats(terminal, name, condition = () => true, report = writeSyntaxDiagnostic) {
+  const capture = await terminal.captureSettled(name, { screen: false });
+  try { assert.ok(condition(capture.sample), `${name}: completed syntax result`); }
+  catch (error) {
+    reportSyntaxDiagnostic(report, name === 'startup' ? 'syntax-startup' : 'syntax-settled-result', () => readinessEvidence(capture));
+    throw error;
+  }
+  return capture.sample;
 }
 
 async function captureThenRenderDiagnostics(terminal, name) {
@@ -158,11 +189,13 @@ async function captureThenRenderDiagnostics(terminal, name) {
   return { ...diagnostic, ...capture };
 }
 
-async function syntaxReady(terminal) {
-  const ready = await settledStats(terminal, 'startup', nativeReady);
-  assert.equal(ready.node, inputs.node.version);
-  assert.equal(ready.counts.describeReplies, 1); assert.equal(ready.counts.downloads, 0);
-  return ready;
+function syntaxReady(terminal, report) {
+  return settledStats(terminal, 'startup', ready => {
+    if (!nativeReady(ready)) return false;
+    assert.equal(ready.node, inputs.node.version);
+    assert.equal(ready.counts.describeReplies, 1); assert.equal(ready.counts.downloads, 0);
+    return true;
+  }, report);
 }
 
 async function scenario(terminal, native, awaitClassification = true, { ownedFallback = false } = {}) {

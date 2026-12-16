@@ -1,7 +1,7 @@
 import '../../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { mkdtemp, rm, writeFile, chmod, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, chmod, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate as turn } from 'node:timers/promises';
@@ -119,6 +119,35 @@ test('owned startup health: verified release download failure is abnormal, not o
   assert.equal(f.health.snapshot().errors, 1); assert.equal(f.notifications.length, 1);
   assert.equal(JSON.stringify(f.health.snapshot()).includes('PRIVATE_URL_TOKEN'), false);
   await f.value.dispose(); brokerCleanup(f.value);
+});
+
+test('owned startup diagnostic separates verified delivery integrity failure from other acquisition rejection', async t => {
+  const root = await directory(t), observations: { cancelled: unknown; integrity: unknown; cacheDigestMismatch: unknown }[] = [];
+  for (const fault of ['checksum', 'fetch', 'staged-cache']) {
+    const cacheDir = join(root, fault);
+    if (fault === 'staged-cache') {
+      const target = join(cacheDir, release.version, release.target);
+      await mkdir(target, { recursive: true }); await writeFile(join(target, 'occipital'), 'nonmatching cache bytes');
+    }
+    const f = client(t, createOwnedFactory({ cacheDir, release, requestDeadlineMs: 500, terminateGraceMs: 30,
+      diagnostic(_level, _area, _explanation, fields) {
+        if (typeof fields?.cancelled === 'boolean') observations.push({ cancelled: fields.cancelled, integrity: fields.integrity,
+          cacheDigestMismatch: fields.cacheDigestMismatch });
+      },
+      fetcher: async () => {
+        if (fault !== 'checksum') throw new Error('PRIVATE_FETCH');
+        return new Response('definitely not the declared bytes');
+      } }));
+    await awaitFixture(f.value.start());
+    assert.equal(f.value.snapshot().provider.reason, 'optional_unavailable');
+    assert.equal(f.health.snapshot().errors, 1);
+    await f.value.dispose(); brokerCleanup(f.value);
+  }
+  assert.deepEqual(observations, [
+    { cancelled: false, integrity: 'downloaded-content', cacheDigestMismatch: undefined },
+    { cancelled: false, integrity: undefined, cacheDigestMismatch: undefined },
+    { cancelled: false, integrity: undefined, cacheDigestMismatch: true },
+  ]);
 });
 
 test('owned startup health: actual acquisition deadline reports failure and cancels late response body', async t => {

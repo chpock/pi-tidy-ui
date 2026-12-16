@@ -1,5 +1,5 @@
 import { diagnose, diagnosticError, type DiagnosticSink } from '../diagnostics/diagnostics.ts';
-import { acquireNative, type NativeRelease } from './native.ts';
+import { acquireNative, type NativeAcquisitionEvidence, type NativeRelease } from './native.ts';
 import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
@@ -93,9 +93,9 @@ function reserve(): OwnedSlot {
  * Shared discovery composition is separate and broker-negotiated. */
 export function createOwnedFactory(input: OwnedFactoryOptions): ProviderOptions['acquireOwned'] {
   const options = { ...input, release: { ...input.release } };
-  return ownedFactory(options, async signal => {
+  return ownedFactory(options, async (signal, evidence) => {
     const acquired = await acquireNative({ cacheDir: options.cacheDir, release: options.release,
-      installedPath: options.installedPath, fetcher: options.fetcher, signal });
+      installedPath: options.installedPath, fetcher: options.fetcher, signal, evidence });
     diagnose(options.diagnostic, 'INFO', 'occipital', 'Exact native artifact acquired and validated',
       { version: options.release.version, target: options.release.target, downloaded: acquired.downloaded, installed: acquired.path === options.installedPath });
     return acquired.path;
@@ -123,16 +123,17 @@ export function createLocalOwnedFactory(input: LocalOwnedFactoryOptions): Provid
   });
 }
 
-function ownedFactory(options: OwnedLaunchOptions, acquire: (signal: AbortSignal) => Promise<string>): ProviderOptions['acquireOwned'] {
+function ownedFactory(options: OwnedLaunchOptions, acquire: (signal: AbortSignal, evidence: NativeAcquisitionEvidence) => Promise<string>): ProviderOptions['acquireOwned'] {
   const ms = Math.min(duration(options.attemptDeadlineMs ?? PROVIDER_LIMITS.ownedFactoryMs), PROVIDER_LIMITS.ownedFactoryMs);
   duration(options.requestDeadlineMs); duration(options.terminateGraceMs);
   return async caller => {
     const budget = attempt(caller, ms);
+    const evidence: NativeAcquisitionEvidence = {};
     try {
       budget.check();
       let previous: OwnedSlot | undefined;
       while ((previous = currentOwned())) { await wait(previous.settled, budget.signal); budget.check(); }
-      const command = await wait(acquire(budget.signal), budget.signal);
+      const command = await wait(acquire(budget.signal, evidence), budget.signal);
       budget.check();
       // Another owner can have acquired while this one was awaiting delivery.
       while ((previous = currentOwned())) { await wait(previous.settled, budget.signal); budget.check(); }
@@ -149,7 +150,12 @@ function ownedFactory(options: OwnedLaunchOptions, acquire: (signal: AbortSignal
       if (transport.stats().pid !== undefined)
         diagnose(options.diagnostic, 'INFO', 'occipital', 'Owned stdio transport created; broker compatibility check still pending');
       return transport;
-    } catch (error) { diagnose(options.diagnostic, 'WARN', 'occipital', 'Owned acquisition or launch attempt did not complete', { cancelled: budget.signal.aborted, code: diagnosticError(error) }); throw error instanceof ExpectedOwnedUnavailable ? new ExpectedOwnedUnavailable() : unavailable(); }
+    } catch (error) {
+      diagnose(options.diagnostic, 'WARN', 'occipital', 'Owned acquisition or launch attempt did not complete', {
+        cancelled: budget.signal.aborted, code: diagnosticError(error), ...evidence,
+      });
+      throw error instanceof ExpectedOwnedUnavailable ? new ExpectedOwnedUnavailable() : unavailable();
+    }
     finally { budget.dispose(); }
   };
 }

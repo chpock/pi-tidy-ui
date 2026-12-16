@@ -11,6 +11,9 @@ export type NativeAcquisition = Readonly<{ path: string; downloaded: boolean }>;
 export class NativeDeliveryError extends Error {
   constructor(message = 'Could not acquire the declared occipital artifact.') { super(message); this.name = 'NativeDeliveryError'; }
 }
+
+/** Bounded evidence from the existing verifier, independent of the delivery error. */
+export type NativeAcquisitionEvidence = { cacheDigestMismatch?: true; integrity?: 'downloaded-content' };
 const MAX_BYTES = 64 * 1024 * 1024;
 const DEADLINE_MS = 15_000;
 const CHUNK_BYTES = 64 * 1024;
@@ -39,7 +42,7 @@ function absolutePath(path: string): string {
   return appendPath(root ? resolve(root) : process.cwd(), path.slice(root.length));
 }
 
-async function exact(path: string, release: NativeRelease, signal: AbortSignal): Promise<boolean> {
+async function exact(path: string, release: NativeRelease, signal: AbortSignal, evidence?: NativeAcquisitionEvidence): Promise<boolean> {
   let file;
   try {
     signal.throwIfAborted();
@@ -57,7 +60,10 @@ async function exact(path: string, release: NativeRelease, signal: AbortSignal):
       if (total > release.maxBytes) return false;
       hash.update(bytes.subarray(0, bytesRead));
     }
-    return total > 0 && hash.digest('hex') === release.sha256;
+    if (!total) return false;
+    const matches = hash.digest('hex') === release.sha256;
+    if (!matches && evidence) evidence.cacheDigestMismatch = true;
+    return matches;
   } finally { await file?.close(); }
 }
 
@@ -106,7 +112,8 @@ async function pruneVersions(cacheDir: string, keep: string, signal: AbortSignal
  * Successful acquisition best-effort prunes other downloaded versions, without tracking users.
  * The caller supplies trusted release metadata, not a user-selected download override.
  */
-export async function acquireNative(options: { cacheDir: string; release: NativeRelease; installedPath?: string; signal?: AbortSignal; fetcher?: typeof fetch }): Promise<NativeAcquisition> {
+export async function acquireNative(options: { cacheDir: string; release: NativeRelease; installedPath?: string; signal?: AbortSignal;
+  fetcher?: typeof fetch; evidence?: NativeAcquisitionEvidence }): Promise<NativeAcquisition> {
   let temporary: string | undefined, file, reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
   try {
     const release = checkedRelease(options.release);
@@ -131,7 +138,7 @@ export async function acquireNative(options: { cacheDir: string; release: Native
     }
     const directory = appendPath(appendPath(cacheDir, release.version), release.target);
     const path = appendPath(directory, release.target.startsWith('windows-') ? 'occipital.exe' : 'occipital');
-    if (await exact(path, release, signal)) {
+    if (await exact(path, release, signal, options.evidence)) {
       await chmod(path, 0o700); signal.throwIfAborted();
       await pruneVersions(cacheDir, release.version, signal);
       return { path, downloaded: false };
@@ -162,7 +169,10 @@ export async function acquireNative(options: { cacheDir: string; release: Native
         offset += result.bytesWritten;
       }
     }
-    if (!total || (header !== null && total !== Number(header)) || hash.digest('hex') !== release.sha256) throw new NativeDeliveryError('Occipital artifact checksum or size mismatch.');
+    if (!total || (header !== null && total !== Number(header)) || hash.digest('hex') !== release.sha256) {
+      if (options.evidence) options.evidence.integrity = 'downloaded-content';
+      throw new NativeDeliveryError('Occipital artifact checksum or size mismatch.');
+    }
     await file.close(); file = undefined;
     await chmod(temporary, 0o700); signal.throwIfAborted();
     // Do not replace an already valid published executable, including one in use.

@@ -80,7 +80,27 @@ a test also requires component rows, branch or palette metadata, `captureThenRen
 takes the natural-frame counter/cell capture first and only then executes the explicitly rendered
 component dump.
 
-Its diagnostic fields describe that separate action, not another passive snapshot. Keep the
+When a settled predicate fails, the helper writes one bounded record to the test log.
+The startup capture uses `syntax-startup`; later captures use `syntax-settled-result`.
+Both project the failed receipt, readiness terms, provider counters and the matching owned
+attempt. They do not request another sample, show the caller's label or expose the full snapshot.
+A fixture-owned directory creation, copy or acquisition failure identifies its stage and any
+allowlisted code. The broker distinguishes its own deadline or abort from request rejection,
+metadata preflight rejection, and descriptor decoding. A describe count is not proof that the
+broker accepted its reply. A stdio trigger describes why the transport retired. A deadline
+trigger does not mean each pending request reached its own deadline. A verified cache digest
+mismatch is evidence about the earlier cache check, not proof of what made acquisition fail.
+A cache miss alone proves no mismatch. An offline fetch rejection is marked only for the
+attempt that reached the fixture's network block. When a child exit is the first terminal event,
+its exit code or recognized signal can be shown. This does not identify the OS-level cause.
+If an EOF or deliberate shutdown came first, a later exit cannot replace that origin.
+
+The Follow Pi matrix uses syntax-scoped cleanup. If readiness already failed, cleanup still runs
+and any secondary failure or post-close spawn receipt is reported as `syntax-cleanup`. The
+original assertion remains the test failure. When there is no primary failure, cleanup failures
+still fail the test. The diagnostics remain in the existing CI job log; no capture is uploaded.
+
+The component dump describes that separate action, not another passive snapshot. Keep the
 natural sample as the cold work baseline and assert subsequent diagnostic/warm work against it;
 metadata rendering must not prewarm first adoption. Owned and shared shebang split/unified checks
 retain that cold sample across resize and compare the entire native/local-work vector, rather than

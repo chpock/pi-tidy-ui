@@ -1,12 +1,12 @@
 import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
-import { prepareSyntaxNative, savedThemeSession, themeMarkers, work, finish, inputs } from '../../../fixtures/syntax/syntax-cli-support.mjs';
+import { prepareSyntaxNative, savedThemeSession, themeMarkers, work, finish, inputs, syntaxReady, withSyntaxTerminal } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 
@@ -87,3 +87,68 @@ for (const mode of ['fullscreen', 'regular']) test(`settled capture CLI: ${mode}
       await terminal.quit('\x04'); await finish(terminal);
     } finally { await closeTerminals([terminal]); }
   });
+
+for (const fault of ['mkdir', 'copy', 'acquire', 'spawn', 'invalid', 'reject']) {
+  test(`settled capture CLI: first owned ${fault} failure retains evidence`, { timeout: 30000 }, async () => {
+    const terminal = new PiTerminal(`settled-startup-${fault}`, { mode: 'fullscreen', extensions: [fixture],
+      extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1', TIDY_UI_TEST_SYNTAX_BUSY_LAUNCH: '1',
+        ...(fault === 'acquire' && { TIDY_UI_TEST_OCCIPITAL_SHA: '0'.repeat(64) }),
+        TIDY_UI_TEST_SYNTAX_DESCRIBE_FAULT: fault } });
+    const reports = [], report = (label, value) => reports.push({label,value});
+    if (fault === 'spawn') {
+      const close = terminal.close.bind(terminal);
+      terminal.close = async () => {
+        await close();
+        throw Object.assign(new Error('CONTROL_PRIVATE_SHUTDOWN_TEXT'), {code:'EIO'});
+      };
+    }
+    await assert.rejects(withSyntaxTerminal(terminal, async () => {
+      await terminal.ready(); await terminal.event('syntax_acquire_gate');
+      const cache = join(terminal.agent, 'extensions/pi-tidy-ui/occipital', descriptor.TIDY_UI_TEST_OCCIPITAL_VERSION, 'linux-x64-gnu');
+      if (fault === 'mkdir') {
+        const version = dirname(cache);
+        mkdirSync(dirname(version), { recursive: true }); writeFileSync(version, 'obstruct directory creation');
+      } else if (fault === 'copy') mkdirSync(join(cache, 'occipital'), {recursive:true});
+      else if (fault === 'spawn') writeFileSync(join(terminal.output, 'syntax-busy-next-launch'), 'go');
+      writeFileSync(join(terminal.output, 'syntax-acquire-go'), 'go');
+      await syntaxReady(terminal, report);
+    }, report), { code: 'ERR_ASSERTION', message: 'startup: completed syntax result' });
+
+    const [startup, cleanup] = reports;
+    assert.equal(startup?.label, 'syntax-startup');
+    const { ownedStartup, readiness, counters } = startup.value;
+    assert.deepEqual(readiness, {providerReady:false, effectiveTheme:true, unsettledSourceJobs:0});
+    const describe = fault === 'invalid' || fault === 'reject';
+    assert.equal(counters.acquisitions, 1);
+    assert.equal(counters.controls, Number(describe));
+    assert.equal(counters.describeReplies, Number(fault === 'invalid'));
+    assert.equal(counters.downloads, Number(fault === 'acquire'));
+    assert.equal(counters.accepted, 0); assert.equal(counters.rejected, 1);
+    assert.equal(ownedStartup.session, 'startup'); assert.equal(ownedStartup.attempt, 1);
+    if (fault === 'spawn') {
+      assert.equal(ownedStartup.transport.pidAssigned, false);
+      assert.deepEqual(ownedStartup.transport.spawnFailure, {phase:'throw', code:'ETXTBSY'});
+      assert.equal(ownedStartup.brokerFailure.stage, 'factory'); assert.equal(ownedStartup.brokerFailure.reason, 'ended');
+      assert.equal(cleanup?.label, 'syntax-cleanup');
+      assert.deepEqual(cleanup.value.failures, [{stage:'close', code:'EIO'}]);
+      assert.deepEqual(cleanup.value.spawnFailures, [{driverRun:ownedStartup.driverRun, session:'startup', attempt:1, phase:'throw', code:'ETXTBSY'}]);
+    } else if (describe) {
+      assert.equal(ownedStartup.transport.pidAssigned, true);
+      assert.equal(ownedStartup.transport.state, 'exited');
+      assert.deepEqual(ownedStartup.brokerFailure, fault === 'invalid'
+        ? {stage:'metadata', reason:'invalid', code:'invalid_descriptor', end:null}
+        : {stage:'describe', reason:'rejected', code:null, end:null});
+    } else {
+      const code = fault === 'mkdir' ? 'ENOTDIR' : fault === 'copy' ? 'EISDIR' : 'unknown';
+      assert.deepEqual(ownedStartup.failure, {stage:fault, code, cancelled:false});
+      assert.equal(ownedStartup.transport, null); assert.equal(cleanup, undefined);
+      assert.equal(ownedStartup.offlineFetchBlocked, fault === 'acquire');
+      assert.deepEqual(ownedStartup.factoryFailure, fault === 'acquire'
+        ? {code:'unknown', cancelled:false, integrity:null, cacheDigestMismatch:true} : null);
+      assert.deepEqual(ownedStartup.brokerFailure, {stage:'factory', reason:'rejected', code:null, end:null});
+    }
+    const shutdown = JSON.parse(readFileSync(join(terminal.output, 'syntax-shutdown.json'), 'utf8'));
+    assert.equal(shutdown.counts.acquisitions, 1, 'cleanup did not warm or retry the failed attempt');
+    assert.doesNotMatch(JSON.stringify(reports), /CONTROL_PRIVATE_|pi-tidy-ui-terminal-/);
+  });
+}

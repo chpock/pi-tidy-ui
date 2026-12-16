@@ -9,6 +9,7 @@ import type { TransportEnd } from '../../../../src/occipital/transport-end.ts';
 import { StdioTransport } from '../../../../src/occipital/stdio.ts';
 import { SharedTransport, type SharedClient } from '../../../../src/occipital/shared.ts';
 import { ProviderBroker, PROVIDER_LIMITS, DEFAULT_PROVIDER_CLOCK, type ProviderClock, type ProviderTransport, type ProviderOptions, type SharedNegotiator } from '../../../../src/occipital/provider.ts';
+import { ExpectedOwnedUnavailable } from '../../../../src/occipital/owned-startup.ts';
 
 function deferred<T>() { let resolve!: (value:T)=>void; let reject!: (error:Error)=>void; const promise=new Promise<T>((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject}; }
 async function flush() { for(let i=0;i<50;i++) await Promise.resolve(); }
@@ -75,6 +76,54 @@ for(const fault of ['denied','malformed','oversized']) test(`${fault} shared can
 test('optional factory rejection does not escape startup; owned refusal leaves unavailable',async()=>{
   const clock=new Clock(),broker=new ProviderBroker({clock,tryShared:async()=>{throw Error('SECRET');},acquireOwned:async()=>{throw Error('SECRET');}});await broker.start();assert.equal(broker.snapshot().availability,'unavailable');assert.equal(JSON.stringify(broker.snapshot()).includes('SECRET'),false);await broker.dispose();released(broker,clock);
 });
+
+test('owned startup observation distinguishes factory deadlines and expected absence without accepting late results', async () => {
+  const clock = new Clock(), held = deferred<ProviderTransport>();
+  let calls = 0;
+  const broker = new ProviderBroker({ clock, tryShared: async () => undefined, acquireOwned: () => {
+    if (++calls === 1) return held.promise;
+    return Promise.reject(new ExpectedOwnedUnavailable());
+  } });
+  try {
+    const startup = broker.start(); await flush();
+    await clock.advance(PROVIDER_LIMITS.ownedFactoryMs); await startup;
+    assert.equal(broker.snapshot().reason, 'optional_unavailable');
+    assert.deepEqual(broker.ownedStartupFailure(), { attempt: 1, stage: 'factory', reason: 'deadline' });
+    await broker.recover();
+    assert.deepEqual(broker.ownedStartupFailure(), { attempt: 2, stage: 'factory', reason: 'expected-unavailable' });
+    const late = new Transport(); held.resolve(late); await flush();
+    assert.equal(late.closes, 1);
+    assert.deepEqual(broker.ownedStartupFailure(), { attempt: 2, stage: 'factory', reason: 'expected-unavailable' });
+  } finally { await broker.dispose(); released(broker, clock); }
+});
+
+for (const fault of ['deadline', 'cancelled', 'rejected', 'preflight-rejected', 'invalid', 'remote-refused'] as const) {
+  test(`owned describe observation distinguishes ${fault} at its origin`, async () => {
+    const transport = new Transport(), held = deferred<unknown>();
+    transport.reply = r => {
+      if (fault === 'deadline' || fault === 'cancelled') return held.promise;
+      if (fault === 'rejected') return Promise.reject(Error('PRIVATE_STARTUP_DETAIL'));
+      if (fault === 'preflight-rejected') return Promise.resolve({ payload: 'x'.repeat(PROVIDER_LIMITS.metadataBytes) });
+      if (fault === 'remote-refused') return Promise.resolve({ v: 4, status: 'error', ticket: r.ticket, instance: 'i', assets: 'a',
+        error: { code: 'PRIVATE_REMOTE_CODE', execution: 'not_started' } });
+      return Promise.resolve({ ...descriptor(r.ticket), body: { payload: 'PRIVATE_STARTUP_DETAIL' } });
+    };
+    const { broker, clock } = setup(async () => undefined, transport);
+    try {
+      const startup = broker.start(); await flush();
+      if (fault === 'deadline') await clock.advance(PROVIDER_LIMITS.controlMs);
+      if (fault === 'cancelled') await broker.setEnabled(false);
+      await startup;
+      const metadata = fault === 'preflight-rejected' || fault === 'invalid' || fault === 'remote-refused';
+      const code = fault === 'invalid' ? 'invalid_descriptor' : fault === 'remote-refused' ? 'unknown' : undefined;
+      const observation = broker.ownedStartupFailure();
+      assert.deepEqual(observation, { attempt: 1, stage: metadata ? 'metadata' : 'describe', reason: fault, ...(code && { code }) });
+      assert.doesNotMatch(JSON.stringify(observation), /PRIVATE_/u);
+      assert.equal(broker.snapshot().availability, fault === 'cancelled' ? 'disabled' : 'unavailable');
+      assert.equal(transport.closes, 1);
+    } finally { await broker.dispose(); released(broker, clock); }
+  });
+}
 test('proven shared loss performs exactly two bounded reconnects before takeover',async()=>{
   const shared=new Transport(),owned=new Transport();let count=0;const pending=deferred<ProviderTransport|undefined>();const s=setup(async()=>++count===1?shared:pending.promise,owned);await s.broker.start();await s.broker.provenLoss(s.broker.snapshot().generation);assert.equal(s.broker.snapshot().availability,'unavailable');assert.equal(count,1);const recovery=s.broker.recover();await flush();await s.clock.advance(PROVIDER_LIMITS.factoryMs*2);await recovery;
   assert.equal(count,3);assert.equal(s.acquisitions(),1);assert.equal(shared.closes,1);assert.equal(s.broker.stats().reconnectAttempts,2);const late=new Transport();pending.resolve(late);await flush();assert.equal(late.closes,1);await s.broker.dispose();released(s.broker,s.clock);

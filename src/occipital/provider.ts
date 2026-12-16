@@ -5,6 +5,7 @@ import { decodeSemanticDescription as decodeDescription, SEMANTIC_PROTOCOL_VERSI
 import { RequestFailure } from './request-failure.ts';
 import type { TransportEnd } from './transport-end.ts';
 import { ExpectedOwnedUnavailable } from './owned-startup.ts';
+import { ProtocolError, RemoteFault } from './wire/protocol.ts';
 
 /** Local engineering bounds, not native parser/usefulness deadlines. Factories must
  * bound their underlying import/connect/acquire work and dispose aborted late work.
@@ -74,6 +75,13 @@ export interface ProviderStats {
   activeProbes: number; recoveryTimers: number; liveTimers: number; abortListeners: number;
   handoffsSucceeded: number; handoffsFailed: number; sourceDispatches: number; styleDispatches: number; staleReplies: number;
 }
+
+type WaitFailure = 'deadline' | 'cancelled' | 'rejected' | 'expected-unavailable';
+type WaitObservation = { failure?: WaitFailure };
+type StartupFailure =
+  | { stage: 'factory' | 'describe'; reason: WaitFailure | 'ended' | 'retired'; end?: TransportEnd }
+  | { stage: 'metadata'; reason: 'preflight-rejected' | 'invalid' | 'remote-refused' | 'decoder-rejected'; code?: string };
+type OwnedAttempt = { attempt?: number; failure?: StartupFailure };
 interface Candidate { transport: ProviderTransport; kind: Kind; description: Description }
 type SelectionSeed = 'initial' | 'previous_shared' | 'previous_owned' | 'handoff';
 type AcquisitionPurpose = 'initial' | 'working_resume' | 'automatic_failure';
@@ -114,19 +122,24 @@ function closeLate(transport: ProviderTransport | undefined) { if (transport) vo
  * not a claim that underlying factory work or shared source parsing stopped.
  */
 function bounded<T>(promise: Promise<T>, clock: ProviderClock, ms: number,
-  signal: AbortSignal | undefined, owner: WeakRef<ProviderBroker>, late?: (value: T) => void): Promise<T> {
+  signal: AbortSignal | undefined, owner: WeakRef<ProviderBroker>, late?: (value: T) => void, observed?: WaitObservation): Promise<T> {
   return new Promise((resolve, reject) => {
     let done = false;
-    const finish = (ok: boolean, value?: T, error?: unknown) => {
-      if (done) { if (ok) late?.(value as T); return; }
+    const finish = (failure?: Exclude<WaitFailure, 'expected-unavailable'>, value?: T, error?: unknown) => {
+      if (done) { if (failure === undefined) late?.(value as T); return; }
       done = true; timer.cancel(); owner.deref()?.metric('liveTimers', -1);
       if (signal) { signal.removeEventListener('abort', abort); owner.deref()?.metric('abortListeners', -1); }
-      if (ok) resolve(value as T); else reject(error instanceof ExpectedOwnedUnavailable ? new ExpectedOwnedUnavailable() : new Error('occipital control unavailable'));
+      if (failure === undefined) resolve(value as T);
+      else {
+        const expected = error instanceof ExpectedOwnedUnavailable;
+        if (observed) observed.failure = expected ? 'expected-unavailable' : failure;
+        reject(expected ? new ExpectedOwnedUnavailable() : new Error('occipital control unavailable'));
+      }
     };
-    const abort = () => finish(false);
-    const timer = clock.setTimeout(abort, ms); timer.unref(); owner.deref()?.metric('liveTimers', 1);
+    const abort = () => finish('cancelled');
+    const timer = clock.setTimeout(() => finish('deadline'), ms); timer.unref(); owner.deref()?.metric('liveTimers', 1);
     if (signal) { signal.addEventListener('abort', abort, { once: true }); owner.deref()?.metric('abortListeners', 1); }
-    promise.then(value => finish(true, value), error => finish(false, undefined, error));
+    promise.then(value => finish(undefined, value), error => finish('rejected', undefined, error));
     if (signal?.aborted) abort();
   });
 }
@@ -213,6 +226,7 @@ export class ProviderBroker {
   /** Last transferred owned child: bounded close failure is not actual exit proof. */
   private owned?: ProviderTransport;
   private ownedGeneration?: number;
+  private lastOwnedAttempt?: OwnedAttempt;
   private readonly candidates = new Set<ProviderTransport>();
   private readonly cleanup = new WeakMap<ProviderTransport, Promise<boolean>>();
   private readonly pendingCloses = new Set<Promise<boolean>>();
@@ -260,6 +274,11 @@ export class ProviderBroker {
     return this.failureNotBefore ?? this.clock.now();
   }
   stats(): ProviderStats { return { ...this.counters }; }
+  /** Internal observation: one attempt, no raw errors or execution authority. */
+  ownedStartupFailure() {
+    const observed = this.lastOwnedAttempt;
+    return observed?.attempt !== undefined && observed.failure ? { attempt: observed.attempt, ...observed.failure } : undefined;
+  }
   /** Primitive internal accounting, also read through stats() without raw data. */
   metric(key: keyof ProviderStats, amount: number) { this.counters[key] += amount; }
   isReady(generation: number): boolean { return !this.suspended && this.availability === 'ready' && this.generation === generation && !!this.active; }
@@ -624,6 +643,8 @@ export class ProviderBroker {
     const attempt = new AbortController();
     const cancel = () => attempt.abort(); signal.addEventListener('abort', cancel, { once: true }); this.metric('abortListeners', 1);
     let transport: ProviderTransport | undefined;
+    const observed: OwnedAttempt | undefined = kind === 'owned' ? {} : undefined;
+    const factoryWait: WaitObservation | undefined = observed && {};
     const selection: SharedSelection = { deadline: this.clock.now() + PROVIDER_LIMITS.factoryMs, closed: false, busy: false, seen: new WeakSet(), signal: attempt.signal };
     const owner = new WeakRef(this), negotiate = sharedNegotiator(owner, epoch, selection);
     try {
@@ -635,17 +656,25 @@ export class ProviderBroker {
         }
         if (cycle?.selection === 'previous_owned' && kind === 'owned') this.metric('ownedRestarts', 1);
         this.metric(kind === 'shared' ? 'sharedAttempts' : 'ownedAttempts', 1);
+        if (observed) { observed.attempt = this.counters.ownedAttempts; this.lastOwnedAttempt = observed; }
         return kind === 'shared' ? this.options.tryShared(attempt.signal, negotiate) : this.options.acquireOwned(attempt.signal);
       }), this.clock,
         kind === 'shared' ? PROVIDER_LIMITS.factoryMs : PROVIDER_LIMITS.ownedFactoryMs, signal, owner,
-        ProviderBroker.lateCandidateCloser(owner, kind));
+        ProviderBroker.lateCandidateCloser(owner, kind), factoryWait);
       if (!transport) return undefined;
-      if (!this.current(epoch)) { this.closeLateCandidate(transport, kind); return undefined; }
+      if (!this.current(epoch)) {
+        if (observed) observed.failure = { stage: 'factory', reason: signal.aborted ? 'cancelled' : 'retired' };
+        this.closeLateCandidate(transport, kind); return undefined;
+      }
       if (kind === 'owned') {
         if (this.owned && this.owned !== transport) { await this.close(transport); this.unavailable('unproved_exit'); return undefined; }
         this.owned = transport; this.ownedGeneration = undefined;
       }
-      if (transport.endReason !== undefined) throw new Error('candidate ended');
+      const end = transport.endReason;
+      if (end !== undefined) {
+        if (observed) observed.failure = { stage: 'factory', reason: 'ended', end };
+        throw new Error('candidate ended');
+      }
       if (kind === 'shared') {
         if (this.clock.now() >= selection.deadline) throw new Error('attempt expired');
         if (selection.selected && selection.selected.transport !== transport) throw new Error('candidate mismatch');
@@ -654,8 +683,9 @@ export class ProviderBroker {
         if (!selected || attempt.signal.aborted || !this.current(epoch) || this.clock.now() >= selection.deadline || transport.endReason !== undefined) throw new Error('retired');
         selection.transferred = new WeakRef(transport); return selected;
       }
-      return await this.describeCandidate(transport, kind, epoch, attempt.signal, PROVIDER_LIMITS.controlMs);
+      return await this.describeCandidate(transport, kind, epoch, attempt.signal, PROVIDER_LIMITS.controlMs, observed);
     } catch (error) {
+      if (observed && factoryWait?.failure) observed.failure = { stage: 'factory', reason: factoryWait.failure };
       attempt.abort();
       this.metric('candidatesRejected', 1);
       if (transport) {
@@ -673,18 +703,53 @@ export class ProviderBroker {
       if (unused && selection.transferred?.deref() !== unused) await this.close(unused);
     }
   }
-  private async describeCandidate(transport: ProviderTransport, kind: Kind, epoch: number, signal: AbortSignal, ms: number): Promise<Candidate> {
-    if (ms <= 0 || signal.aborted || !this.current(epoch) || transport.endReason !== undefined) throw new Error('retired');
+  private async describeCandidate(transport: ProviderTransport, kind: Kind, epoch: number, signal: AbortSignal, ms: number,
+    observed?: OwnedAttempt): Promise<Candidate> {
+    if (ms <= 0 || signal.aborted || !this.current(epoch)) {
+      if (observed) observed.failure = { stage: 'describe', reason: signal.aborted ? 'cancelled' : 'retired' };
+      throw new Error('retired');
+    }
+    const initialEnd = transport.endReason;
+    if (initialEnd !== undefined) {
+      if (observed) observed.failure = { stage: 'describe', reason: 'ended', end: initialEnd };
+      throw new Error('retired');
+    }
     this.candidates.add(transport); this.counters.activeCandidates = this.candidates.size;
     const ticket = `broker:${this.id}:${++this.ticket}`, owner = new WeakRef(this);
-    const raw = await bounded(Promise.resolve().then(() => {
-      if (signal.aborted) throw new Error('cancelled');
-      owner.deref()?.metric('controls', 1);
-      return transport.request({ v: PROTOCOL_VERSION, op: 'describe', ticket }, { signal, deadlineMs: ms });
-    }), this.clock, ms, signal, owner);
-    if (!this.current(epoch) || signal.aborted || transport.endReason !== undefined) throw new Error('retired');
-    if (!metadataFits(raw)) throw new Error('metadata allowance');
-    const description = decodeDescription(raw, ticket); this.metric('candidatesAccepted', 1);
+    const wait: WaitObservation | undefined = observed && {};
+    let raw: unknown;
+    try {
+      raw = await bounded(Promise.resolve().then(() => {
+        if (signal.aborted) throw new Error('cancelled');
+        owner.deref()?.metric('controls', 1);
+        return transport.request({ v: PROTOCOL_VERSION, op: 'describe', ticket }, { signal, deadlineMs: ms });
+      }), this.clock, ms, signal, owner, undefined, wait);
+    } catch (error) {
+      if (observed && wait?.failure) observed.failure = { stage: 'describe', reason: wait.failure };
+      throw error;
+    }
+    if (!this.current(epoch) || signal.aborted) {
+      if (observed) observed.failure = { stage: 'describe', reason: signal.aborted ? 'cancelled' : 'retired' };
+      throw new Error('retired');
+    }
+    const end = transport.endReason;
+    if (end !== undefined) {
+      if (observed) observed.failure = { stage: 'describe', reason: 'ended', end };
+      throw new Error('retired');
+    }
+    if (!metadataFits(raw)) {
+      if (observed) observed.failure = { stage: 'metadata', reason: 'preflight-rejected' };
+      throw new Error('metadata allowance');
+    }
+    let description;
+    try { description = decodeDescription(raw, ticket); }
+    catch (error) {
+      if (observed) observed.failure = error instanceof ProtocolError || error instanceof RemoteFault
+        ? { stage: 'metadata', reason: error instanceof RemoteFault ? 'remote-refused' : 'invalid', code: diagnosticError(error) }
+        : { stage: 'metadata', reason: 'decoder-rejected' };
+      throw error;
+    }
+    this.metric('candidatesAccepted', 1);
     return { transport, kind, description };
   }
   /** Internal module-scoped weak factory only; no source or publication authority. */

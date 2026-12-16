@@ -1,6 +1,10 @@
 import '../../../fixtures/test-guard.mjs';
 import type { SemanticDataRequest, SemanticTransportRequest } from '../../../../src/occipital/wire/semantic-protocol.ts';
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
+import { PassThrough } from 'node:stream';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -476,12 +480,39 @@ test('stdio lifetime reports actual idle process loss and late subscribers see t
   assert.equal(p.endReason, 'lost');
 });
 
+test('stdio retains only termination evidence from the event that ended the live child', async t => {
+  for (const sample of [
+    { code: 7, signal: null, eof: false, status: { code: 7 } },
+    { code: null, signal: 'SIGTERM', eof: false, status: { signal: 'SIGTERM' } },
+    { code: null, signal: 'SIGTERM', eof: true, status: undefined },
+  ] as const) {
+    const child = Object.assign(new EventEmitter(), {
+      pid: 1234, stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: () => true,
+    });
+    const mock = t.mock.method(childProcess, 'spawn', () => child as unknown as ReturnType<typeof childProcess.spawn>);
+    syncBuiltinESMExports();
+    let transport: StdioTransport;
+    try { transport = peer(); }
+    finally { mock.mock.restore(); syncBuiltinESMExports(); }
+    if (sample.eof) child.stdout.emit('end');
+    child.emit('exit', sample.code, sample.signal);
+    child.emit('close', sample.code, sample.signal);
+    await transport.close(); empty(transport);
+    assert.equal(await transport.ended, 'lost');
+    assert.equal(transport.stats().retirementTrigger, sample.eof ? 'stdout-eof' : 'child-exit');
+    assert.deepEqual(transport.stats().childExit, sample.status);
+    assert.equal(transport.stats().spawnFailure, undefined);
+  }
+});
+
 test('stdio deadline-driven child exit never becomes unexpected loss', async t => {
   const p = peer('hold', 40); t.after(() => p.close());
   await assert.rejects(p.request(data('deadline')), disposition('unknown'));
   await p.close(); empty(p);
   assert.equal(await p.ended, 'uncertain');
   assert.equal(p.endReason, 'uncertain');
+  assert.equal(p.stats().retirementTrigger, 'request-deadline');
+  assert.equal(p.stats().childExit, undefined);
 });
 
 test('stdio owner close and malformed-reply retirement retain different lifetime origins', async t => {
@@ -489,10 +520,12 @@ test('stdio owner close and malformed-reply retirement retain different lifetime
   await owned.request(control('ready'));
   await owned.close(); empty(owned);
   assert.equal(await owned.ended, 'closed');
+  assert.equal(owned.stats().childExit, undefined);
   const malformed = peer('json'); t.after(() => malformed.close());
   await assert.rejects(malformed.request(data('bad')), disposition('unknown'));
   await malformed.close(); empty(malformed);
   assert.equal(await malformed.ended, 'uncertain');
+  assert.equal(malformed.stats().retirementTrigger, 'reply-protocol');
 });
 
 
@@ -506,6 +539,7 @@ test('wait-only descriptor expiry keeps the process, source requests and control
   const refused = assert.rejects(descriptor, { message: 'stdio control wait deadline', execution: 'unknown' });
   t.mock.timers.tick(5); await refused;
   process.kill(pid, 0); assert.equal(p.stats().childState, 'running'); assert.equal(p.endReason, undefined);
+  assert.equal(p.stats().retirementTrigger, undefined);
   assert.equal(p.stats().unsettledControl, 1); assert.equal(p.stats().unsettledData, 1);
   assert.ok(p.stats().retainedBytes >= STDIO_LIMITS.controlReplyBytes); assert.equal(p.stats().liveTimers, 1);
   assert.equal(sourceSettled, false);
