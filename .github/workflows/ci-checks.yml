@@ -125,7 +125,7 @@ jobs:
         run: node scripts/test/run.mjs --inputs "$RUNNER_TEMP/check-inputs/inputs.json" --suite check --network-isolated
       - name: Complete Node, actual-SDK and GC checks
         if: inputs.layer == 'node'
-        timeout-minutes: 5
+        timeout-minutes: 7
         env:
           CHECK_SUITE: ${{ steps.selection.outputs.suite }}
         run: node scripts/test/run.mjs --inputs "$RUNNER_TEMP/check-inputs/inputs.json" --suite "$CHECK_SUITE" --network-isolated

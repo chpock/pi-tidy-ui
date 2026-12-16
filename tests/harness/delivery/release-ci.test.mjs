@@ -290,7 +290,7 @@ test('every executable workflow job has an explicit bounded timeout, including r
     'occipital.yml/build': 60, 'occipital-consumer.yml/consumer': 25,
   });
   const checks = await readFile(join(directory, 'ci-checks.yml'), 'utf8');
-  assert.match(checks, /- name: Complete Node, actual-SDK and GC checks\n        if: inputs.layer == 'node'\n        timeout-minutes: 5\n/);
+  assert.match(checks, /- name: Complete Node, actual-SDK and GC checks\n        if: inputs.layer == 'node'\n        timeout-minutes: 7\n/);
 });
 
 test('CI retains only same-run native transfers, never diagnostics, results or development packages', async()=>{

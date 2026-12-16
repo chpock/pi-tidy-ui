@@ -141,7 +141,8 @@ Every runner job has an explicit `timeout-minutes`; matrix entries each receive 
 | Extension release admission, packing and npm publication | 15 |
 | Post-npm extension GitHub release notes | 5 |
 
-The unit/SDK/GC and offline AFT execution steps each have a five-minute limit within their respective ten-minute jobs.
+The unit/SDK/GC execution step has a seven-minute limit within its ten-minute job.
+The offline AFT execution step keeps its five-minute limit within its separate ten-minute job.
 Current-source and extension-release-only published-consumer steps have fifteen minutes each within the twenty-five-minute platform/Node consumer job; npm commands have a five-minute bound, not relaxed native source/classification deadlines.
 Time limits are configured bounds, not evidence that required jobs passed.
 Expiry stops the process or cancels the job; it does not bypass assertions or trigger a successful retry.
