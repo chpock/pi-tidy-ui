@@ -68,9 +68,16 @@ They preserve overwritten destinations, partial results, and representative omit
 2. Keep register dependencies in order within one batch and mode. Declare `setup.requires` when an earlier call supplies state.
    Use a fresh folder for each case. The index lists the expected count per batch.
    `label` is an independent UI expectation. `groups` can reference multiple decisions without duplicating the response.
-3. Normalize only the reserved project root to `/project/`, generated numeric `backup_id` values and generated `op_id` lines in report text.
+3. Use `/project/` for the session root only at the start of a Default target path or a Hashline target header path.
+   The runner substitutes the actual root in those arguments and in the corresponding path positions in the expected result.
+   These positions include `requested_path`, `sourcePath`, classification and tag lines, move source headings and the final path in supported diagnostics.
+   Keep `/project/` literal in search strings, replacements, diff bodies, context and quoted user input in errors.
+   For a new variable path position, add a focused check and a binding rule rather than replacing text across the response.
+
+   Compare the actual JSON after serialization, normalizing only generated numeric `backup_id` values and generated `op_id` lines in report text.
+   A literal `/project/` in the actual response cannot stand in for the concrete session root.
    Keep types, array order, relative paths, absent versus null fields, diff text, counters, outcome flags and errors.
-   Compare the actual JSON after serialization; JS-only prototypes and undefined object properties are not saved fields.
+   JS-only prototypes and undefined object properties are not saved fields.
 4. Model presentation-only extremes, streaming fragments, corrupt data and diagnostic overlays locally.
    Label those builders or mutations as synthetic. Saved non-contract controls belong in `synthetic.json` with `kind: synthetic` and a reason.
    They cannot establish support for a real producer response. Do not reclassify a failing contract to silence drift.

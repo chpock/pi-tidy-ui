@@ -1,6 +1,6 @@
 // Compare persisted JSON, not VM prototypes, undefined properties or object key order.
-export function normalize(value, root) {
-  const result = JSON.parse(JSON.stringify(value).replaceAll(`${root}/`, '/project/'));
+export function normalize(value) {
+  const result = JSON.parse(JSON.stringify(value));
   for (const entry of result.details?.classifications ?? []) {
     if (typeof entry.backup_id === 'string' && /^backup-\d+$/.test(entry.backup_id)) entry.backup_id = 'backup-<id>';
   }

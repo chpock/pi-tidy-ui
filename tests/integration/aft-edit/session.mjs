@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { chmodSync, linkSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
+import { bindArguments, bindExpected } from './bind.mjs';
 import { compare, normalize } from './compare.mjs';
 
 const session = 'matrix';
@@ -60,9 +61,10 @@ async function prepare({ setup, folder, mode }, call) {
   }
 }
 
-async function exercise(row, edit, ctx, validateToolArguments, executedIds) {
+export async function exercise(row, edit, root, validateToolArguments, executedIds) {
   const { folder, id } = row;
-  const args = JSON.parse(JSON.stringify(row.args).replaceAll('/project/', `${ctx.cwd}/`));
+  const args = bindArguments(row.args, row.mode, root);
+  const ctx = { cwd: root, hasUI: true, sessionManager: { getSessionId: () => session } };
   let stage = 'prepare';
   let result;
   if (row.setup.readOnly) {
@@ -84,7 +86,7 @@ async function exercise(row, edit, ctx, validateToolArguments, executedIds) {
   }
   compare(row.stage, stage, 'stage');
   compare(row.after, snapshot(folder), 'disk');
-  compare(row.result, normalize(result, ctx.cwd), `${stage}.result`);
+  compare(bindExpected(row.result, root), normalize(result), `${stage}.result`);
 }
 
 export async function runSession({ executable, adapter, sdk, rows, root, failures, executedIds }) {
@@ -126,12 +128,11 @@ export async function runSession({ executable, adapter, sdk, rows, root, failure
       { pool: { getBridge: () => bridge }, config, hashlineEffective: mode === 'hashline' },
       { hoistRead: true, hoistWrite: false, hoistEdit: true, hoistGrep: false, restrictToProjectRoot: true });
     assert.ok(edit, 'AFT did not register edit');
-    const ctx = { cwd: root, hasUI: true, sessionManager: { getSessionId: () => session } };
     for (const row of rows) {
       current = row.id;
       try {
         await prepare(row, bridge.toolCall);
-        await exercise(row, edit, ctx, sdk.validateToolArguments, executedIds);
+        await exercise(row, edit, root, sdk.validateToolArguments, executedIds);
       } catch (error) {
         if (!transportError) failures.push({id:row.id, phase:'case', message:error.message});
       }
