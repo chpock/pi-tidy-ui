@@ -540,6 +540,12 @@ test('host Bash fallback stays full-command toolTitle with zero Pi during startu
     assert.deepEqual(f.render(tool), cold);
     assert.deepEqual(plain(cold), plain(renderBashCard(tool, undefined, 60, themes.theme).rows));
     assert.equal(f.env.pi.length, 0); assert.equal(f.sources.stats().piSourceRecords, 0);
+    const expected = (await hostCells([themes.theme.fg('toolTitle', 'a')]))[0]![0]!;
+    const glyphs = (await hostCells(cold)).flat().filter(cell => /^[abc]$/u.test(cell.text));
+    assert.equal(glyphs.map(cell => cell.text).join(''), 'abc', `${mode}: both command lines`);
+    for (const { text, fg, fgMode } of glyphs) {
+      assert.deepEqual([fg, fgMode], [expected.fg, expected.fgMode], `${mode}: toolTitle for ${text}`);
+    }
     f.adapter.restore();
   }
 });
@@ -562,16 +568,31 @@ test('host keyed notices retire only affected layout while metadata upgrades eve
   assert.equal(f.env.pi.length, 2);
 });
 
-test('host real public Pi colors plus bare Pi font styles survive exact toolOutput neutral projection', async () => {
+test('host preserves public Pi keyword color and applies toolOutput to a glyph with only Pi bold', async () => {
+  const text = 'unclassified + 1;\nconst x = "s";';
   const f = fixture(); f.env.boldPi = true;
-  const tool = written(f, 'unclassified + 1;\nconst x = "s";');
+  const tool = written(f, text);
   tool.setExpanded(true);
   f.render(tool); await settled();
   const expected = fileCardOracle(tool, '/tmp', 60, themes.theme, (code, path) => highlightCode(code, getLanguageFromPath(path)))!;
   const rows = f.render(tool);
   assert.deepEqual(plain(rows), plain(expected.rows));
-  assert.ok(rows.join('').includes('\x1b[1m'), 'bare public Pi bold is not discarded when foreground is neutral');
   assert.ok(await hasHostInk(rows, themes.theme, 'syntaxKeyword', 'const', true));
+
+  const bare = fixture(); bare.env.boldPi = true; bare.env.plainPi = true;
+  const bareTool = written(bare, text); bareTool.setExpanded(true);
+  bare.render(bareTool); await settled();
+  assert.deepEqual(bare.env.pi, [text]);
+  const neutral = (await hostCells([themes.theme.fg('toolOutput', 'u')]))[0]![0]!;
+  const token = 'unclassified';
+  const cells = (await hostCells(bare.render(bareTool))).flatMap(row => {
+    const x = row.map(cell => cell.text).join('').indexOf(token);
+    return x < 0 ? [] : row.slice(x, x + token.length);
+  });
+  assert.equal(cells.map(cell => cell.text).join(''), token);
+  for (const { text: glyph, fg, fgMode, bold } of cells) {
+    assert.deepEqual([fg, fgMode, bold], [neutral.fg, neutral.fgMode, true], `neutral bold on ${glyph}`);
+  }
 });
 
 test('host default classifier uses explicit public file language outside render and no-client adapter is unchanged', async () => {
@@ -895,11 +916,13 @@ test('collected prior Pi colors still trigger retained-card recolor without new 
   } finally { CardSources.prototype.updateDisplay = original; themes.initTheme('dark', false); }
 });
 
-test('prepared host owned palette paints every card surface without Pi on warm repaint resize and output updates', async () => {
+for (const separated of [true, false]) test(`prepared host paints ${separated ? 'an owned Bash reminder' : 'a Bash reminder lookalike as owned output'} and removes it on output replacement`, async () => {
   const f = fixture(true);
   f.env.selected = { kind: 'theme', id: 'catppuccin', variant: 'dark' }; f.adapter.syntaxMetadataChanged();
   const tool = f.tool('bash', { command: 'echo native', description: 'description', workdir: '/tmp' });
-  tool.setArgsComplete(); tool.updateResult({ content: [{ type: 'text', text: 'stdout\n<system-reminder>\nreminder\n</system-reminder>' }], isError: false }, false);
+  const reminder = 'REMINDER_BODY';
+  const result = ['stdout', ...(separated ? [''] : []), '<system-reminder>', reminder, '</system-reminder>'].join('\n');
+  tool.setArgsComplete(); tool.updateResult({ content: [{ type: 'text', text: result }], isError: false }, false);
   const first = f.render(tool); await settled();
   for (let i = 0; i < f.calls.length; i++) { const q = f.calls[i]!.request; if (q.op === 'highlight') answer(f, i, 'echo native'); }
   await settled();
@@ -910,8 +933,27 @@ test('prepared host owned palette paints every card surface without Pi on warm r
   assert.deepEqual(counts(f), baseline); assert.equal(f.adapter.cacheStats().builds, builds);
   for (const width of [24, 121, 60]) f.render(tool, width);
   tool.updateResult({ content: [{ type: 'text', text: 'new stdout' }], isError: false }, false);
-  const changed = f.render(tool); assert.match(plain(changed).join('\n'), /new stdout/);
-  const cells = await hostCells(changed), selected = sampleOwnedPalette('catppuccin-dark', 'truecolor');
+  const changed = f.render(tool), changedText = plain(changed).join('\n');
+  assert.match(changedText, /new stdout/u);
+  assert.doesNotMatch(changedText, /REMINDER_BODY|<\/?system-reminder>/u);
+
+  const selected = sampleOwnedPalette('catppuccin-dark', 'truecolor');
+  const role = separated ? 'reminder' : 'output', ink = selected.roles[role].foreground;
+  assert.notDeepEqual(selected.roles.reminder.foreground, selected.roles.output.foreground, 'fixture distinguishes reminder ink from output ink');
+  if (ink.kind !== 'rgb') throw new Error(`expected owned RGB ${role} foreground`);
+  const expected = (await hostCells([`\x1b[38;2;${ink.r};${ink.g};${ink.b}mR`]))[0]![0]!;
+  const readyCells = await hostCells(ready);
+  for (const text of ['<system-reminder>', reminder, '</system-reminder>']) {
+    const marker = readyCells.flatMap(row => {
+      const x = row.map(cell => cell.text).join('').indexOf(text);
+      return x < 0 ? [] : row.slice(x, x + text.length);
+    });
+    assert.equal(marker.map(cell => cell.text).join(''), text);
+    for (const { fg, fgMode } of marker) {
+      assert.deepEqual([fg, fgMode], [expected.fg, expected.fgMode], `owned ${role} foreground for ${text}`);
+    }
+  }
+  const cells = await hostCells(changed);
   const background = selected.roles.panel.background, binding = selected.bindings[3]!.ink;
   if (background.kind !== 'rgb' || binding.kind !== 'rgb') throw new Error('expected owned RGB inputs');
   const expectedBg = (background.r << 16) | (background.g << 8) | background.b;
@@ -922,7 +964,7 @@ test('prepared host owned palette paints every card surface without Pi on warm r
     else assert.equal(cell.bg, expectedBg, 'all card regions use the selected owned surface');
   }
   assert.ok(cells.some(row => row.some(cell => cell.text === 'e' && cell.fg === expectedFg)), 'semantic binding uses the selected owned palette');
-   assert.equal(f.env.pi.length, 0);
+  assert.equal(f.env.pi.length, 0);
 });
 
 test('prepared host outer refusal and throw release provisional candidates without publishing or leaking funded rows', async () => {
@@ -1552,7 +1594,7 @@ for (const expanded of [false, true]) test(`bash transition: executing compact r
 
 for (const palette of ['owned', 'pi'] as const) for (const kind of ['write', 'edit', 'read'] as const)
   for (const firstRepaint of ['before', 'after'] as const)
-  test(`host native Off preserves a published ${palette} ${kind} source through its first repaint (${firstRepaint} local preparation)`, async () => {
+  test(`host native Off settles with the published ${palette} ${kind} source (first visit ${firstRepaint} local preparation)`, async () => {
     const f = fixture(true), content = '// OFF_FILE_SOURCE\nconst x=1;';
     if (palette === 'owned') { f.env.selected = palettePreference('github-dark'); f.adapter.syntaxMetadataChanged(); }
     const tool = kind === 'write' ? written(f, content) : f.tool(kind, kind === 'edit'

@@ -101,7 +101,7 @@ test('no-start refusal never loops unchanged work; untyped rejection stays unkno
   assert.equal(c.workStatus('source').fallbackEligible, false, 'new Native success cannot erase old unknown execution');
 });
 
-test('rewrite/language retire generations; theme selection preserves parser generation and lease', async () => {
+test('rewrites and language changes retire SOURCE leases; an identical visit keeps the current generation', async () => {
   const { host, controller: c } = fixture(); c.observe(demand('before')); c.flush(); const held = c.stats().transientBytes;
   c.observe(demand('after', 2)); c.flush();
   assert.equal(host.calls[0]!.signal!.aborted, true); assert.equal(host.calls.length, 1); assert.equal(c.stats().transientBytes, held);
@@ -494,7 +494,7 @@ test('full raw path hint and exact64KiB logical line are transmitted without tru
   assert.deepEqual(ranges(c), []); host.answer(1); await settle();
 });
 
-test('exact frame admission stays transport-owned rather than an escaping estimate or second stringify', async () => {
+test('controller SOURCE frame preflight admits fitting ASCII without stringifying the structured request', async () => {
   const { host, controller: c } = fixture(); host.description.limits.request_bytes = 1024; host.description.limits.reply_bytes = 1024;
   const text = 'x'.repeat(300); const stringify = JSON.stringify; let encodes = 0;
   JSON.stringify = ((...args: any[]) => { encodes++; return (stringify as any)(...args); }) as typeof JSON.stringify;
@@ -512,7 +512,7 @@ test('default source usefulness deadline is five minutes and no-start preserves 
   host.answer(1); await settle(); c.observe(demand('first waiting', 2, true)); c.flush(); assert.equal(host.calls.length, 2);
 });
 
-test('typed local no-start releases only that opening reservation, never guesses loss or clears an earlier unknown', async () => {
+test('local opening refusal frees its lease reservation; a later unknown blocks replay without provider reset', async () => {
   const { host, controller: c } = fixture(); host.description.limits.leases_per_route = 1;
   c.observe(demand('first')); c.flush(); c.observe(demand('second', 1, false, 'second')); c.flush(); assert.equal(host.calls.length, 1);
   host.calls[0]!.reject(new RequestFailure('local refusal', 'not_started')); await settle();
@@ -960,7 +960,7 @@ test('terminal shared unknown survives provider changes and later no-start; pend
   }
 });
 
-test('owned reap releases only matching source evidence, never newer job or shared terminal unknown', async () => {
+test('matching owned-stop receipt clears old unknown SOURCE without clearing a newer unsettled job', async () => {
   const packets: string[][] = [];
   const { host, controller: c } = fixture({ onChange: keys => packets.push([...keys]) });
   c.observe(demand('x', 1, true)); c.flush(); const generation = host.generation;
@@ -1142,7 +1142,7 @@ test('canonical correction F2 guards retain old unknown evidence until exact own
 });
 
 for (const guard of ['transient', 'source-limit'] as const) {
-  test(`local source admission ${guard} keeps SOURCE fallback authority independent of palette selection`, async () => {
+  test(`local ${guard} refusal allows SOURCE fallback without a request and notifies once`, async () => {
     const notices: string[][] = [];
     const { host, controller } = fixture({ ...(guard === 'transient' ? { maxTransientBytes: 128 } : {}), onChange: keys => { notices.push([...keys]); } });
     if (guard === 'source-limit') host.description.limits.source_bytes = 1;

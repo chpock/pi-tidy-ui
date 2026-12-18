@@ -26,13 +26,43 @@ test('context arena: equivalent ordered contexts share handles across replies, b
 });
 
 test('context arena: denied whole-batch growth is atomic and precedes copying owned word vectors', () => {
-  const arena = new ContextArena(), first = arena.adopt(vocabulary, decode([[[0, 1]]]), grant)!;
-  const before = arena.stats();
+  const arena = new ContextArena(), first = arena.adopt(vocabulary, decode([[[0, 1]]]), grant);
+  assert.ok(first);
+  const firstBatch = first.batches[0];
+  assert.ok(firstBatch);
+  const before = arena.stats(), beforeBudget = arena.budget.stats();
+  const input = decode([[[0, 2]], [[0, 3]]]);
+  const copies: { words: number[]; outstanding: number }[] = [];
+  const slice = Uint32Array.prototype.slice;
+  for (const path of input.flat()) Object.defineProperty(path, 'slice', { value(this: Uint32Array, ...args: Parameters<typeof slice>) {
+    const copy = slice.apply(this, args);
+    copies.push({ words: Array.from(copy), outstanding: arena.budget.stats().outstandingPeakBytes });
+    return copy;
+  } });
   let requested = 0;
-  assert.equal(arena.adopt(vocabulary, decode([[[0, 2]], [[0, 3]]]), bytes => { requested = bytes; return false; }), undefined);
+  assert.equal(arena.adopt(vocabulary, input, bytes => {
+    requested = bytes;
+    return false;
+  }), undefined);
   assert.ok(requested > 0);
-  assert.deepEqual(arena.stats(), before);
+  const deniedCopies = copies.splice(0), afterDenial = arena.stats();
+  assert.deepEqual(afterDenial, before);
+  assert.deepEqual(arena.budget.stats(), beforeBudget);
+  assert.deepEqual(arena.encode(vocabulary, firstBatch, grant), [[0, 1]]);
+
+  const allowed = arena.adopt(vocabulary, input, grant);
+  assert.ok(allowed);
+  try {
+    const admitted = allowed.batches.map(batch => arena.encode(vocabulary, batch, grant));
+    assert.deepEqual(admitted, [[[0, 2]], [[0, 3]]]);
+    assert.deepEqual(copies.map(copy => copy.words), [[2], [3]]);
+    assert.ok(copies.every(copy => copy.outstanding > 0), 'allowed context copies are funded');
+  } finally { allowed.release(); }
+  assert.deepEqual(arena.budget.stats(), beforeBudget);
   first.release();
+  assert.equal(arena.budget.stats().retainedBytes, 0);
+  assert.equal(arena.budget.stats().outstandingPeakBytes, 0);
+  assert.equal(deniedCopies.length, 0, 'denied adoption does not copy context words');
 });
 
 test('context arena: equivalent replies own their copies and old handles cannot alias a replacement or another vocabulary', () => {

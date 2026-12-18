@@ -132,20 +132,47 @@ test('Pi snapshots and native snapshots share the same byte pool and removal own
 
 test('language, palette and incarnation authority reject stale Pi results', () => {
   const { source, budget } = fixture(); const text = 'x';
-  source.pi.capturePiSource('identity', 1, text, 'javascript'); const first = source.pi.borrowPiSource('identity')!;
-  store(source, budget, 'identity', 1, ['\x1b[31mx\x1b[39m']);
+  const red = ['\x1b[31mx\x1b[39m'], green = ['\x1b[32mx\x1b[39m'];
+  assert.equal(source.pi.capturePiSource('identity', 1, text, 'javascript'), true);
+  const first = source.pi.borrowPiSource('identity');
+  assert.ok(first, 'capture initial JavaScript source');
+  const install = (capture: typeof first, palette: number, rows: readonly string[]) =>
+    installControllerProjection(source, budget, 'identity', capture.generation, capture.version, capture.text, palette, rows);
+  assert.equal(install(first, 1, red), true);
   assert.equal(bridge(source, 'identity', 1, 2).available, false);
-  store(source, budget, 'identity', 2, ['\x1b[32mx\x1b[39m']);
+  assert.equal(install(first, 2, green), true);
   assert.equal(bridge(source, 'identity', 1, 1).available, false);
-  const current = bridge(source, 'identity', 1, 2);
-  assert.equal(installControllerProjection(source, budget, 'identity', first.generation, first.version, first.text, 1, ['wrong']), false);
-  assert.deepEqual(bridge(source, 'identity', 1, 2), current);
-  source.pi.capturePiSource('identity', 1, text, 'bash');
-  assert.notEqual(source.pi.borrowPiSource('identity')!.generation, first.generation);
-  assert.equal(installControllerProjection(source, budget, 'identity', first.generation, first.version, first.text, 2, ['wrong']), false);
+  const current = source.pi.piProjection('identity', 1, 2);
+  assert.ok(current);
+  const before = budget.stats();
+  const assertCurrent = () => {
+    assert.equal(source.pi.piProjection('identity', 1, 2)?.revision, current.revision);
+    assert.deepEqual(bridge(source, 'identity', 1, 2), { available: true, ranges: [[0, 1, 0]] });
+    assert.deepEqual(budget.stats(), before);
+  };
+  assert.equal(install(first, 2, ['wrong']), false, 'reject malformed rows with current authority');
+  assertCurrent();
+  assert.equal(install(first, 1, red), false, 'reject an older palette with valid rows');
+  assertCurrent();
+
+  assert.equal(source.pi.capturePiSource('identity', 1, text, 'bash'), true);
+  const changed = source.pi.borrowPiSource('identity');
+  assert.ok(changed, 'capture source after language change');
+  assert.notEqual(changed.generation, first.generation);
+  assert.equal(install(first, 2, red), false, 'reject the prior language generation with valid rows');
   assert.equal(bridge(source, 'identity', 1, 2).available, false);
-  source.remove('identity'); source.pi.capturePiSource('identity', 1, text, 'bash');
-  assert.equal(installControllerProjection(source, budget, 'identity', first.generation, first.version, first.text, 2, ['wrong']), false);
+  assert.equal(install(changed, 2, green), true);
+
+  source.remove('identity');
+  assert.equal(source.pi.capturePiSource('identity', 1, text, 'bash'), true);
+  const recreated = source.pi.borrowPiSource('identity');
+  assert.ok(recreated, 'capture source after removal');
+  assert.notEqual(recreated.generation, first.generation, 'do not reuse the first generation after removal');
+  assert.notEqual(recreated.generation, changed.generation, 'do not reuse the last generation after removal');
+  assert.equal(install(first, 2, red), false, 'reject the first incarnation after removal with valid rows');
+  assert.equal(install(changed, 2, red), false, 'reject a removed incarnation with valid rows');
+  assert.equal(bridge(source, 'identity', 1, 2).available, false);
+  assert.equal(install(recreated, 2, green), true);
 });
 
 test('changed text retires colors; equal text aliases later source versions without recoloring', () => {

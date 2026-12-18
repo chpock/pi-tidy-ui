@@ -170,16 +170,27 @@ test('retry completes as inactive when shutdown releases its writer during initi
   try {
     assert.equal(await binding.retryJournal(), 'unavailable');
     binding.begin(context().ctx, 'startup', true);
-    await selectedWriter(t, binding).ready();
+    const writer = selectedWriter(t, binding);
+    await writer.ready();
     assert.equal(failures, 1); assert.equal(binding.journalStatus()?.state, 'failed');
+    const status = writer.status;
+    let reads = 0;
+    t.mock.method(writer, 'status', function (this: SessionLogging) {
+      reads++;
+      return status.call(this);
+    });
     holdMkdir = true;
     retry = binding.retryJournal();
     await Promise.race([entering, retry.then(() => { throw Error('Retry did not enter writer initialization'); })]);
+    const beforeLiveRead = reads;
     assert.equal(binding.journalStatus()?.state, 'starting');
+    assert.equal(reads, beforeLiveRead + 1, 'the live binding reads this writer');
     await release(binding);
     assert.equal(binding.journalStatus(), undefined);
+    const beforeResume = reads;
     resume();
     assert.equal(await retry, 'inactive');
+    assert.equal(reads, beforeResume, 'resuming the retry must not read the released writer');
     assert.equal(binding.journalStatus(), undefined);
   } finally {
     resume();

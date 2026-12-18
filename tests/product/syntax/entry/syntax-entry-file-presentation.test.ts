@@ -16,7 +16,7 @@ import { type TidyUiRuntimeOptions } from '../../../../src/index.ts';
 import { SourceExecution } from '../../../../src/highlighting/source-execution.ts';
 import { CardSources } from '../../../../src/syntax/cards.ts';
 import { createLazyNativeRendererResolver, DeferredRenderer, isDeferredStockFilePair } from '../../../../src/host/pi/lazy-native-renderers.ts';
-import { dist, themes, UI, plainRows, fixture, rendererSet, writeSource, editToolDefinition, readOwner, writeOwner, editOwner, liveToolCallId, completeLiveFile, completeLiveWrite, clickFile, settled, observeNativeRendererCalls, assertNativeRendererCold, stopEntryFixtures } from './support/entry-fixture.ts';
+import { dist, themes, UI, plainRows, fixture, rendererSet, writeSource, editToolDefinition, readOwner, writeOwner, editOwner, liveToolCallId, completeLiveFile, completeLiveRead, completeLiveWrite, clickFile, settled, observeNativeRendererCalls, assertNativeRendererCold, stopEntryFixtures } from './support/entry-fixture.ts';
 
 afterEach(stopEntryFixtures);
 
@@ -335,7 +335,7 @@ test('hidden foreign self-rendered reads preserve visible predecessor spacing be
   } finally { await h.stop(); }
 });
 
-test('collapsed foreign read hit-testing uses the current self-shell visibility', async () => {
+test('an empty collapsed foreign Read shell contributes no rows or sibling spacing', async () => {
   const h = fixture();
   try {
     await h.ready; await h.start(); h.root.addChild(new Text('visible predecessor'));
@@ -358,7 +358,7 @@ test('collapsed foreign read hit-testing uses the current self-shell visibility'
   } finally { await h.stop(); }
 });
 
-test('expanded foreign read hit-testing skips a now-empty prepared self shell', async () => {
+test('an expanded foreign Read shell that becomes empty contributes no full-card separator', async () => {
   const h = fixture();
   try {
     await h.ready; await h.start(); h.root.addChild(new Text('visible predecessor'));
@@ -391,12 +391,19 @@ test('read is excluded from the write/edit rolling automatic-full window', async
     const writes = Array.from({ length: 10 }, (_, index) => writeOwner(h, `read-window-${index}`, writeSource(`read_window_${index}`)));
     for (const owner of writes) completeLiveWrite(h, owner);
     const read = readOwner(h, 'read-window-read');
-    read.updateResult({ content: [{ type: 'text', text: 'const READ_WINDOW_ONLY = true;' }], isError: false }, false);
-    completeLiveFile(h, read);
+    completeLiveRead(h, read, { content: [{ type: 'text', text: 'const READ_WINDOW_ONLY = true;' }], isError: false });
     h.events.get('turn_end')!({ type: 'turn_end' }, h.ctx);
-    for (const [index, owner] of writes.entries())
-      assert.match(owner.render(100).join('\n'), new RegExp(`read_window_${index}_row_13`), 'read does not consume one of ten automatic write slots');
-    assert.doesNotMatch(read.render(100).join('\n'), /READ_WINDOW_ONLY/u, 'read stays a collapsed summary by default');
+    const assertWriteWindow = () => {
+      for (const [index, owner] of writes.entries())
+        assert.match(owner.render(100).join('\n'), new RegExp(`read_window_${index}_row_13`), `Read does not displace Write ${index + 1} from the ten automatic slots`);
+    };
+    assertWriteWindow();
+    assert.doesNotMatch(plainRows(read.render(100)), /READ_WINDOW_ONLY/u, 'read stays a collapsed summary at width 100');
+    assert.doesNotMatch(plainRows(read.render(80)), /READ_WINDOW_ONLY/u, 'read stays a collapsed summary by default');
+    assert.equal(clickFileSummary(read)?.handled, true, 'the final nonempty Read is expandable');
+    await settled();
+    assert.match(plainRows(read.render(80)), /41.*READ_WINDOW_ONLY/u, 'expansion displays the completed Read body');
+    assertWriteWindow();
   } finally { await h.stop(); }
 });
 
@@ -1131,7 +1138,7 @@ test('only the latest ten live successful file cards remain automatically full a
   } finally { await h.stop(); }
 });
 
-test('a real wide mixed preview pairs both sides and retains the visual cap and overflow hint', async () => {
+test('a wide mixed Edit preview pairs both sides, shows the overflow hint and keeps stock renderers cold', async () => {
   const h = fixture();
   try {
     await h.ready; await h.start();
@@ -1564,7 +1571,7 @@ test('attached successful hidden and native file calls consume the automatic pre
   } finally { await h.stop(); }
 });
 
-test('entry keeps pending and failed details bounded and lets explicit expansion reveal saved error text without stock renderers', async () => {
+test('pending file details stay bounded; final error expansion shows saved text rather than requested source', async () => {
   const h = fixture();
   try {
     await h.start();

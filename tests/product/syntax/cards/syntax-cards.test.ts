@@ -306,8 +306,8 @@ test('cards bookkeeping refusal is bounded and memoized without warm retries', a
   assert.ok(results.some(ok => !ok)); assert.equal(f.calls.length, 0); assert.equal(f.env.classifications.length, 0);
 });
 
-for (const episode of ['startup', 'connection reset']) test(`cards online wait: all demanded Bash cards resume after ${episode}, coalescing latest text`, async () => {
-  const f = fixture(), a = {}, b = {}; if (episode === 'connection reset') f.env.generation = 2;
+for (const generation of [1, 2]) test(`cards online wait: initial readiness in generation ${generation} coalesces latest Bash text`, async () => {
+  const f = fixture(), a = {}, b = {}; f.env.generation = generation;
   f.use(a, bash('a', true)); f.use(b, bash('b', true)); await settle(); f.update(a, bash('latest a', true, 2)); f.update(b, bash('latest b', true, 2)); await settle();
   assert.equal(f.calls.length, 0); f.env.ready = true; f.cards.metadataChanged(); await settle();
   assert.deepEqual(f.calls.filter(c => c.request.op === 'highlight').map(c => c.request.sources[0].text).sort(), ['latest a', 'latest b']);
@@ -408,11 +408,18 @@ test('a known edit with rejected metadata retires obsolete sources instead of bo
 
 test('cards LF display paths unsupported wire hints and independent peer preserve full glyphs', async () => {
   const f = fixture(true), a = {}, b = {}; const input = written('\t界 full', 1, 'a\nb.ts'); input.reader.language = () => 'bad\nhint';
-  f.use(a, input); f.use(b, written('peer')); await settle();
-  const native = f.calls.find(c => c.request.sources?.[0]?.text === '\t界 full')!.request.sources[0];
+  f.use(a, input); f.use(b, written('peer', 1, 'peer.ts')); await settle();
+  const primary = f.calls.find(c => c.request.sources?.[0]?.text === '\t界 full');
+  assert.ok(primary, 'the primary card still sends its source');
+  const native = primary.request.sources[0];
   assert.equal(native.path, undefined); assert.equal(native.language, undefined);
+  assert.equal(Object.hasOwn(native.hint, 'path'), false, 'omit the invalid path from the SOURCE hint');
+  assert.equal(Object.hasOwn(native.hint, 'language'), false, 'omit the invalid language from the SOURCE hint');
   inspect(f, a, d => { if (d.kind !== 'file') assert.fail('file'); assert.equal(d.rows[0]!.region!.text, '\t界 full'); assert.ok(d.heading!.text.includes('a b.ts')); });
-  assert.ok(f.calls.some(c => c.request.sources?.[0]?.text === 'peer')); assert.equal(f.env.classifications.length, 0);
+  const peer = f.calls.find(c => c.request.sources?.[0]?.text === 'peer')?.request.sources[0];
+  assert.ok(peer, 'the independent peer still sends its source');
+  assert.equal(peer.hint.path, 'peer.ts');
+  assert.equal(f.env.classifications.length, 0);
 });
 
 test('cards actual canonical local refusal enables exactly one FILE Pi fallback without manual retry', async () => {
@@ -427,7 +434,7 @@ test('cards unavailable metadata does not relabel a processed refusal as new def
   assert.equal(f.calls.length, calls); assert.equal(f.env.classifications.length, 0);
 });
 
-test('cards ready static Bash and FILE fallback do not reparse on provider recovery', async () => {
+test('cards ready static Bash does not reparse on provider recovery', async () => {
   const f = fixture(true), a = {}; await themeReady(f, a); const sourceCalls = f.calls.filter(c => c.request.op !== 'styles.resolve').length;
   f.env.ready = false; f.env.generation++; f.cards.metadataChanged(); await settle(); f.env.ready = true; f.cards.metadataChanged(); await settle();
   assert.equal(f.calls.filter(c => c.request.op !== 'styles.resolve').length, sourceCalls);
@@ -472,9 +479,32 @@ test('cards held native slots do not delay an unrelated FILE fallback while nati
 
 test('cards a ready recent result publishes independently while its recent peer remains held', async () => {
   const f = fixture(true), a = {}, b = {}; f.theme(); f.use(a, bash('a', true)); f.use(b, bash('b', true)); await settle();
-  const bCall = f.calls.findIndex(c => c.request.sources?.[0]?.text === 'b'); f.answerSource(bCall, 'b'); await settle();
-  for (let i = 0; i < f.calls.length; i++) if (!f.calls[i]!.done && f.calls[i]!.request.op === 'styles.resolve') { f.answerStyle(i, 33); await settle(); }
-  inspect(f, b, (_d, p) => assert.equal(p.origin, 'owned')); assert.ok(f.calls.some(c => !c.done && c.request.sources?.[0]?.text === 'a'));
+  const source = f.cards.identities(b)[0];
+  assert.ok(source, 'B has a prepared source identity');
+  const bCall = f.calls.findIndex(({ request, done }) => !done && request.op === 'highlight' && request.sources?.[0]?.text === 'b');
+  assert.notEqual(bCall, -1, 'B has an admitted SOURCE request');
+  f.answerSource(bCall, 'b'); await settle();
+  for (const [i, call] of f.calls.entries()) {
+    if (!call.done && call.request.op === 'styles.resolve') { f.answerStyle(i, 33); await settle(); }
+  }
+
+  assert.ok(f.calls.some(({ request, done }) => !done && request.op === 'highlight' && request.sources?.[0]?.text === 'a'), 'A’s SOURCE is still held');
+  inspect(f, b, (display, paint) => {
+    if (display.kind !== 'bash') assert.fail('expected B’s prepared Bash command');
+    assert.equal(display.command.text, 'b');
+    assert.equal(paint.origin, 'owned');
+    const ranges = paint.ranges(source.key);
+    assert.ok(ranges, 'B has prepared semantic ranges');
+    const spans: [number, number, string][] = [];
+    assert.equal(ranges((start, end, style) => {
+      const foreground = style.open.match(/\x1b\[38;2;\d+;\d+;\d+m/gu)?.join('') ?? '';
+      spans.push([start, end, foreground]);
+    }), true);
+    assert.deepEqual(spans, [[0, 1, '\x1b[38;2;33;2;3m']], 'B’s command uses the returned semantic foreground');
+    const peer = f.cards.identities(a)[0];
+    assert.ok(peer, 'A still has a prepared source identity');
+    assert.equal(f.sources.status(peer.key)?.version, peer.version, 'A’s current source remains registered while B is painted');
+  });
 });
 
 test('cards reentrant pause preserves exact Pi fallback evidence without a duplicate classifier', async () => {

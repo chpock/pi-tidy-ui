@@ -103,13 +103,35 @@ test('Pi flat: every denied allocation leaves old state intact and invalidated b
   DataBudget.prototype.reserve = function(bytes) { if (this === budget) calls++; return original.call(this, bytes); };
   try { const result = preparePiFlat(source, rows([highlighted]), neutral, budget); assert.equal(result.outcome, 'ready'); if (result.outcome === 'ready') result.projection.dispose(); }
   finally { DataBudget.prototype.reserve = original; }
-  for (let target = 1; target <= calls; target++) {
-    let at = 0;
-    DataBudget.prototype.reserve = function(bytes) { return this === budget && ++at === target ? undefined : original.call(this, bytes); };
-    try { assert.equal(preparePiFlat(source, rows([highlighted]), neutral, budget).outcome, 'refused', `allocation ${target}`); }
-    finally { DataBudget.prototype.reserve = original; }
-    assert.equal(budget.stats().retainedBytes + budget.stats().outstandingPeakBytes, 0);
+  assert.ok(calls > 0);
+  function denyEachAllocation(check: (target: number) => void) {
+    for (let target = 1; target <= calls; target++) {
+      let at = 0;
+      DataBudget.prototype.reserve = function(bytes) { return this === budget && ++at === target ? undefined : original.call(this, bytes); };
+      try { assert.equal(preparePiFlat(source, rows([highlighted]), neutral, budget).outcome, 'refused', `allocation ${target}`); }
+      finally { DataBudget.prototype.reserve = original; }
+      assert.ok(at >= target, `allocation ${target} was attempted`);
+      check(target);
+    }
   }
+  denyEachAllocation(() => assert.equal(budget.stats().retainedBytes + budget.stats().outstandingPeakBytes, 0));
+
+  const prior = preparePiFlat('old', rows(['o\x1b[31mld']), neutral, budget);
+  assert.equal(prior.outcome, 'ready');
+  const before = budget.stats();
+  try {
+    assert.ok(before.retainedBytes > 0); assert.equal(before.outstandingPeakBytes, 0);
+    const priorRanges = ranges(prior.projection), priorStyles = styles(prior.projection);
+    assert.deepEqual(priorRanges, [[0, 1, 0], [1, 3, 1]]);
+    denyEachAllocation(target => {
+      assert.deepEqual(budget.stats(), before, `preserve prior projection credit at allocation ${target}`);
+      assert.equal(prior.projection.isValid, true);
+      assert.deepEqual(ranges(prior.projection), priorRanges);
+      assert.deepEqual(styles(prior.projection), priorStyles);
+    });
+  } finally { prior.projection.dispose(); }
+  assert.equal(budget.stats().retainedBytes + budget.stats().outstandingPeakBytes, 0);
+
   const result = preparePiFlat(source, rows([highlighted]), neutral, budget);
   assert.equal(result.outcome, 'ready'); if (result.outcome !== 'ready') return;
   const held = result.projection.retain()!; assert.ok(held);
@@ -119,7 +141,7 @@ test('Pi flat: every denied allocation leaves old state intact and invalidated b
     assert.equal(budget.reserve(budget.limit), undefined, 'suspended vectors/styles cannot be spent twice');
   }), false);
   assert.equal(budget.stats().retainedBytes, 0); assert.equal(held.visitRanges(() => assert.fail('disposed')), false);
-  console.log(JSON.stringify({ piFlatDenials: calls }));
+  console.log(JSON.stringify({ piFlatDenials: calls, livePriorDenials: calls, priorRetainedBytes: before.retainedBytes }));
 });
 
 test('Pi flat: foreign conversion and staging grants are returned without changing retained data', async () => {

@@ -224,8 +224,11 @@ test('occipital CLI: owned palette renders both diff sides, mapped semantic ink 
       return found;
     };
     const rgb = ink => { assert.equal(ink.kind, 'rgb'); return ink.r * 65536 + ink.g * 256 + ink.b; };
-    const cellStyle = cell => ({ fg: cell.fg, fgMode: cell.fgMode, bg: cell.bg, bgMode: cell.bgMode,
-      bold: !!cell.bold, italic: !!cell.italic, underline: !!cell.underline, dim: !!cell.dim, inverse: !!cell.inverse });
+    const fonts = attrs => ({ bold: !!(attrs & 1), italic: !!(attrs & 2), underline: !!(attrs & 4),
+      dim: !!(attrs & 8), strike: !!(attrs & 16) });
+    const cellInk = cell => ({ fg: cell.fg, fgMode: cell.fgMode, bold: !!cell.bold, italic: !!cell.italic,
+      underline: !!cell.underline, dim: !!cell.dim, strike: !!cell.strike, inverse: !!cell.inverse });
+    const cellStyle = cell => ({ ...cellInk(cell), bg: cell.bg, bgMode: cell.bgMode });
     const ratio = (a, b) => {
       const luminance = value => {
         const channel = shift => { const component = ((value >> shift) & 255) / 255; return component <= 0.04045 ? component / 12.92 : ((component + 0.055) / 1.055) ** 2.4; };
@@ -264,8 +267,7 @@ test('occipital CLI: owned palette renders both diff sides, mapped semantic ink 
       };
       const token = marker => {
         const value = expression(marker), attrs = expressionAttributes(value, painted, paletteId);
-        return { fg: expressionForeground(value, painted, paletteId), bold: !!(attrs & 1), italic: !!(attrs & 2),
-          underline: !!(attrs & 4), dim: !!(attrs & 8), inverse: !!(attrs & 16) };
+        return { fg: expressionForeground(value, painted, paletteId), fgMode: 50331648, ...fonts(attrs), inverse: false };
       };
       const keyword = token('const x=1;'), operator = token('='), variable = token('x=1'), number = token('1;'), punctuation = token(';');
       const punctuationForeground = expression(';').foreground;
@@ -273,16 +275,11 @@ test('occipital CLI: owned palette renders both diff sides, mapped semantic ink 
       assert.equal(SEMANTIC_REGIONS[punctuationForeground.slot], 'syntax-punctuation');
       const assertVectors = dump => {
         for (const row of vectors(dump)) {
-          for (const cell of row.keyword) assert.deepEqual({ fg: cell.fg, rgb: cell.fgMode, bold: !!cell.bold, italic: !!cell.italic, underline: !!cell.underline },
-            { fg: keyword.fg, rgb: 50331648, bold: keyword.bold, italic: keyword.italic, underline: keyword.underline });
-          assert.deepEqual({ fg: row.operator.fg, rgb: row.operator.fgMode, bold: !!row.operator.bold, italic: !!row.operator.italic, underline: !!row.operator.underline },
-            { fg: operator.fg, rgb: 50331648, bold: operator.bold, italic: operator.italic, underline: operator.underline });
-          assert.deepEqual({ fg: row.variable.fg, rgb: row.variable.fgMode, bold: !!row.variable.bold, italic: !!row.variable.italic, underline: !!row.variable.underline },
-            { fg: variable.fg, rgb: 50331648, bold: variable.bold, italic: variable.italic, underline: variable.underline }, 'keyword attributes cannot leak into the next variable');
-          assert.deepEqual({ fg: row.number.fg, rgb: row.number.fgMode, bold: !!row.number.bold, italic: !!row.number.italic, underline: !!row.number.underline },
-            { fg: number.fg, rgb: 50331648, bold: number.bold, italic: number.italic, underline: number.underline });
-          assert.deepEqual({ fg: row.punctuation.fg, rgb: row.punctuation.fgMode, bold: !!row.punctuation.bold, italic: !!row.punctuation.italic, underline: !!row.punctuation.underline },
-            { fg: punctuation.fg, rgb: 50331648, bold: punctuation.bold, italic: punctuation.italic, underline: punctuation.underline }, 'punctuation retains its actual generic STYLE');
+          for (const cell of row.keyword) assert.deepEqual(cellInk(cell), keyword);
+          assert.deepEqual(cellInk(row.operator), operator);
+          assert.deepEqual(cellInk(row.variable), variable, 'keyword attributes cannot leak into the next variable');
+          assert.deepEqual(cellInk(row.number), number);
+          assert.deepEqual(cellInk(row.punctuation), punctuation, 'punctuation retains its actual generic STYLE');
           for (const cell of [...row.keyword, row.variable, row.operator, row.number, row.punctuation])
             assert.ok(ratio(cell.fg, cell.bg) >= 4.5, 'final terminal ink has accessible contrast against the rendered code surface');
         }
@@ -290,10 +287,8 @@ test('occipital CLI: owned palette renders both diff sides, mapped semantic ink 
       assertVectors(painted);
 
       const expectedStyle = role => ({ fg: rgb(palette[role].foreground), fgMode: 50331648,
-        bg: rgb(palette[role].background), bgMode: 50331648, bold: !!(palette[role].attributes & 1),
-        italic: !!(palette[role].attributes & 2), underline: !!(palette[role].attributes & 4),
-        dim: !!(palette[role].attributes & 8), inverse: false });
-      const exterior = { fg: -1, fgMode: 0, bg: -1, bgMode: 0, bold: false, italic: false, underline: false, dim: false, inverse: false };
+        bg: rgb(palette[role].background), bgMode: 50331648, ...fonts(palette[role].attributes), inverse: false });
+      const exterior = { fg: -1, fgMode: 0, bg: -1, bgMode: 0, ...fonts(0), inverse: false };
       const assertFrame = dump => {
         const rows = vectors(dump), previousRows = vectors(baselines.get(dump.width));
         for (const [index, row] of rows.entries()) {
@@ -346,6 +341,8 @@ test('occipital CLI: owned palette renders both diff sides, mapped semantic ink 
         ['wrong-card-foreground', d => { d.cells[vectors(d)[0].y][1].fg = 0xff00ff; }],
         ['lost-diff-background', d => { const row = vectors(d)[1]; row.keyword[0].bg = rgb(palette.panel.background); }],
         ['suffix-font-leak', d => { vectors(d)[0].suffix[0].italic = 1; }],
+        ['struck-keyword', d => { vectors(d)[0].keyword[0].strike = true; }],
+        ['inverted-keyword', d => { vectors(d)[0].keyword[0].inverse = true; }],
         ['painted-exterior', d => { d.cells[vectors(d)[0].y].at(-1).bg = 0xf8f8f8; }],
       ];
       for (const [name, corrupt] of negativeControls) {

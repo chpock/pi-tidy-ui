@@ -50,7 +50,7 @@ test('prepared color rows retain exact glyphs, original indexes and saved omissi
   assert.equal(JSON.stringify(node), saved);
 });
 
-test('prepared renderer takes current diagnostic/error policy explicitly, not source/result reads or classification', () => {
+test('prepared file rows format multiline diagnostics with their line number', () => {
   const code = { ...written('x'), result: { details: { diagnostics: [{ severity: 'error', line: 3, message: 'bad\ncode' }] } } };
   const rows = fileCardFixture(code, undefined, 60, theme)!.rows.map(plain).join('\n');
   assert.match(rows, /Error \[3\]: bad code/);

@@ -59,35 +59,50 @@ for (const mode of ['regular', 'fullscreen']) test(`menu keyboard bounds: real f
       tidyUiSettings: { syntaxTheme: { kind: 'pi' }, nativeHighlightingEnabled: false },
       extraEnv: { TIDY_UI_TEST_MENU_GEOMETRY: '1' } });
     const selected = () => live.tidyRows().find(row => row.startsWith('→ ')) ?? '';
-    const step = async (key, count = 1) => { live.send(key.repeat(count)); await live.settle(); await live.refreshTidyBounds(); };
+    const up = '\x1b[A', down = '\x1b[B';
+    const step = async (key, count = 1) => { live.send(key.repeat(count)); await live.refreshTidyBounds(); };
+    const moveToEdge = async (key, row, maxPresses) => {
+      for (let presses = 0; presses < maxPresses && !row.test(selected()); presses++) await step(key);
+      assert.match(selected(), row, `travel reaches the intended boundary within ${maxPresses} presses`);
+    };
+    const staysAt = async (key, row, count = 3) => {
+      assert.match(selected(), row, 'start at the boundary');
+      for (let press = 1; press <= count; press++) {
+        await step(key);
+        assert.match(selected(), row, `${key === up ? 'Up' : 'Down'} boundary press ${press} must preserve selection`);
+      }
+    };
     try {
       await live.ready(); await live.resize(100, 12); await live.openTidyMenu();
       const config = join(live.agent, 'extensions/pi-tidy-ui/config.json'), original = readFileSync(config);
-      await step('\x1b[A'); assert.match(selected(), /^→ Tidy UI appearance/u);
-      await step('\x1b[A', 3); assert.match(selected(), /^→ Tidy UI appearance/u, 'Up does not wrap to Close');
-      await step('\x1b[B', 20); assert.match(selected(), /^→ Close/u);
-      await step('\x1b[B', 3); assert.match(selected(), /^→ Close/u, 'Down does not wrap to appearance');
-      await step('\x1b[A'); assert.match(selected(), /^→ Status/u, 'inward movement remains available');
-      await step('\x1b[A', 20); await step('\x1b[B');
-      assert.match(selected(), /^→ Code color theme/u);
+      await step(up);
+      await staysAt(up, /^→ Tidy UI appearance/u);
+      await moveToEdge(down, /^→ Close/u, 20);
+      await staysAt(down, /^→ Close/u);
+      await step(up); assert.match(selected(), /^→ Status/u, 'inward movement remains available');
+      await moveToEdge(up, /^→ Tidy UI appearance/u, 20);
+      await step(down); assert.match(selected(), /^→ Code color theme/u);
       await live.selectTidyItem('Code color theme');
-      await step('\x1b[A', 3); assert.match(selected(), /^→ Follow Pi theme/u);
-      await step('\x1b[B', 45); assert.match(selected(), /^→ Back/u, 'scroll to the end of the complete family list');
-      await step('\x1b[B', 3); assert.match(selected(), /^→ Back/u);
-      await step('\x1b[A'); assert.ok(!selected().startsWith('→ Back'), 'Up leaves the final action row');
-      await step('\x1b[A', 45); assert.match(selected(), /^→ Follow Pi theme/u);
-      await step('GitHub'); assert.match(selected(), /^→ GitHub/u);
-      await step('\x1b[A', 3); assert.match(selected(), /^→ GitHub/u, 'the filtered first row is its own boundary');
-      await step('\x1b[B', 3); assert.match(selected(), /^→ Back/u);
-      await step('\x1b[A'); assert.match(selected(), /^→ GitHub/u);
+      await staysAt(up, /^→ Follow Pi theme/u);
+      await moveToEdge(down, /^→ Back$/u, 45);
+      await staysAt(down, /^→ Back$/u);
+      await step(up); assert.ok(!selected().startsWith('→ Back'), 'Up leaves the final action row');
+      await moveToEdge(up, /^→ Follow Pi theme/u, 45);
+      await step('GitHub');
+      await staysAt(up, /^→ GitHub/u);
+      await step(down);
+      await staysAt(down, /^→ Back$/u, 2);
+      await step(up); assert.match(selected(), /^→ GitHub/u);
       await step('\x1b');
       await live.resize(100, 30);
       await live.selectTidyItem('Status & troubleshooting');
-      await step('\x1b[A', 3); assert.match(selected(), /^→ Reapply Tidy UI appearance/u);
-      await step('\x1b[B', 20); assert.match(selected(), /^→ Back/u);
-      await step('\x1b[B', 3); assert.match(selected(), /^→ Back/u);
-      await live.resize(100, 4); await step('\x1b[A', 5);
-      assert.match(selected(), /^→ Use Occipital highlighting/u);
+      await staysAt(up, /^→ Reapply Tidy UI appearance/u);
+      await moveToEdge(down, /^→ Back$/u, 20);
+      await staysAt(down, /^→ Back$/u);
+      await live.resize(100, 4);
+      assert.match(selected(), /^→ Back$/u, 'compact support preserves the starting selection');
+      await step(up, 5);
+      assert.match(selected(), /^→ Use Occipital highlighting/u, 'five Up presses reach the native highlighting toggle');
       assert.ok(!live.tidyRows().some(row => /\(\d+\/\d+\)/u.test(row)), 'compact support clips the position indicator');
       await live.selectTidyItem('Reapply Tidy UI appearance', false);
       assert.match(selected(), /^→ Reapply Tidy UI appearance/u, 'the selector reverses without a visible position indicator');

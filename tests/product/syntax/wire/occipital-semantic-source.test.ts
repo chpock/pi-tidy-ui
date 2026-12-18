@@ -46,10 +46,15 @@ test('semantic sources: malformed later UTF8/range/context data reject before an
 
 test('semantic sources: retained budget includes context expansion and range vectors across the entire batch', () => {
   const raw = body(source('a'), source('b'));
-  const result = decodeSemanticSources(raw, identity, [expected('a'), expected('b')], 1 << 20, HIGHLIGHT_LIMITS);
-  assert.ok(result.policyBytes >= 2 * (2 * 128 + 3 * 16 + 6 * 4));
-  assert.equal(decodeSemanticSources(raw, identity, [expected('a'), expected('b')], result.policyBytes, HIGHLIGHT_LIMITS).policyBytes, result.policyBytes);
-  noMaterialization(() => assert.throws(() => decodeSemanticSources(raw, identity, [expected('a'), expected('b')], result.policyBytes - 1, HIGHLIGHT_LIMITS)));
+  const demands = [expected('a'), expected('b')];
+  // V4 SOURCE policy: each result has two context rows, three expanded words, and six run words.
+  const charge = 2 * (512 + 2 * 128 + 3 * 16 + 6 * 4) + 32 + 2 * 64;
+  noMaterialization(() => assert.throws(() => decodeSemanticSources(raw, identity, demands, charge - 1, HIGHLIGHT_LIMITS), { code: 'source_limit' }));
+  const result = decodeSemanticSources(raw, identity, demands, charge, HIGHLIGHT_LIMITS);
+  assert.equal(result.policyBytes, charge);
+  assert.deepEqual(result.sources.map(item => item.key), ['a', 'b']);
+  const generous = decodeSemanticSources(raw, identity, demands, 1 << 20, HIGHLIGHT_LIMITS);
+  assert.equal(generous.policyBytes, charge, 'report the decoded SOURCE charge, not the available allowance');
 });
 
 test('semantic sources: a partial suffix commits only through its last newline and finalization preserves lease authority', () => {

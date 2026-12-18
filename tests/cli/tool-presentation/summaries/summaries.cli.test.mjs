@@ -27,6 +27,7 @@ test('real CLI: complete multiline summaries, adaptive separation, continuation 
       await stock.run('multiline'); const control = await stock.capture('collapsed');
       const live = await start('multiline-tidyUi', { tidyUi: true, flags, workspace: stock.work });
       await live.run('multiline'); const wide = await live.capture('wide');
+      const session = wide.session, sessionBytes = readFileSync(session);
       multilineLayout(wide);
       assert.deepEqual(events(live), events(stock), '19 real calls/results and 20 model contexts remain exact');
       assert.deepEqual(persisted(wide), persisted(control), 'full payloads and synthetic secrets remain native session data');
@@ -137,26 +138,34 @@ test('real CLI: complete multiline summaries, adaptive separation, continuation 
       assert.deepEqual(persisted(reloaded), persisted(wide));
       const activity = events(live);
       assert.deepEqual(activity, nativeTraffic, 'UI transitions do not re-execute or rewrite model context');
-      const session = reloaded.session; await live.close();
+      assert.ok(readFileSync(session).equals(sessionBytes), 'live UI changes preserve the original session bytes');
+      await live.close();
       const replay = await start('multiline-replay', { tidyUi: true, flags, session, workspace: stock.work });
       const resumed = await replay.capture('replayed'); multilineLayout(resumed);
       assert.deepEqual(resumed.tools.map((tool) => tool.lines), reloaded.tools.map((tool) => tool.lines));
       assert.deepEqual(persisted(resumed), persisted(wide));
       const nativeReplay = await start('multiline-native-replay', { session, workspace: stock.work });
       const native = await nativeReplay.capture('replayed');
+      assert.equal(nativeReplay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'native replay executes no tools or model requests');
       await nativeReplay.close();
       await replay.appearance(false); const replayOff = await replay.capture('disabled');
       assert.deepEqual(replayOff.tools.map((tool) => tool.lines), native.tools.map((tool) => tool.lines), 'same-session off restores native rendering exactly');
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'owned replay executes no tools or model requests');
       await replay.close();
       assert.equal(replay.closed, true, 'completed multiline replay is reaped before independent regular mode');
+      assert.ok(readFileSync(session).equals(sessionBytes), 'same-session presentations preserve the original session bytes');
       const regular = await start('multiline-regular', { tidyUi: true, flags, mode: 'regular' });
       await regular.run('multiline'); const regularWide = await regular.capture('wide'); multilineLayout(regularWide);
+      const regularSession = regularWide.session, regularBytes = readFileSync(regularSession);
+      const regularTraffic = events(regular);
       await regular.resize(24, 120); const regularNarrow = await regular.capture('narrow');
       multilineLayout(regularNarrow, regularWide);
       for (const tool of regularNarrow.tools) await assertFits(tool.lines, 24);
       await regular.resize(100, 120); const regularBack = await regular.capture('wide-again');
       assert.deepEqual(regularBack.tools.map((tool) => tool.lines), regularWide.tools.map((tool) => tool.lines));
       regular.send('\x0f'); await regular.settle(); assert.ok((await regular.capture('expanded')).tools.every((tool) => tool.expanded));
+      assert.deepEqual(events(regular), regularTraffic, 'regular UI changes preserve live tool and model traffic');
+      assert.ok(readFileSync(regularSession).equals(regularBytes), 'regular UI changes preserve the original session bytes');
       writeFileSync(join(artifacts, 'multiline-coverage.json'), JSON.stringify({
         calls: 19, results: 19, modelContexts: 20, widths: [0, 1, 2, 3, 4, 5, 24, 100],
         executed: [...new Set(activity.filter((event) => event.type === 'call').map((event) => event.name))],
@@ -249,6 +258,7 @@ test('real CLI: comma wrap points preserve array members and index lists in live
       const resumed = await replay.capture('replayed'); await check(resumed, 110, true);
       assert.deepEqual(toolLines(resumed), toolLines(reloaded));
       assert.deepEqual(persisted(resumed), persisted(wide));
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'owned replay executes no tools or model requests');
       assert.deepEqual(readFileSync(wide.session), sessionBytes);
       writeFileSync(join(artifacts, 'comma-wrap-coverage.json'), JSON.stringify({
         calls: 3, results: 3, modelContexts: 4, widths: [36, 110], rightMargin: 1,
@@ -452,6 +462,7 @@ test('real CLI: failed summaries are wholly error-colored, hide bodies and final
       const resumed = await replay.capture('replayed'); await check(resumed, 80);
       assert.deepEqual(toolLines(resumed), toolLines(reloaded));
       assert.deepEqual(persisted(resumed), persisted(wide));
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'owned replay executes no tools or model requests');
       assert.deepEqual(readFileSync(wide.session), sessionBytes);
       writeFileSync(join(artifacts, 'compact-errors-coverage.json'), JSON.stringify({
         calls: 4, results: 4, modelContexts: 5, failedCalls: 3, checkedErrorCells, widths: [21, 80],
@@ -483,6 +494,7 @@ test('real CLI: width-21 colored-segment boundary preserves content and exact in
       await stock.run('boundary'); const control = await stock.capture('wide');
       const live = await start('boundary-tidyUi', { tidyUi: true, workspace: stock.work });
       await live.run('boundary'); const wide = await live.capture('wide');
+      const session = wide.session, sessionBytes = readFileSync(session);
       assert.deepEqual(activity(live), activity(stock), 'boundary execution/model context remain exact');
       assert.deepEqual(persisted(wide), persisted(control));
       await stock.resize(21); const native = await stock.capture('boundary');
@@ -523,6 +535,7 @@ test('real CLI: width-21 colored-segment boundary preserves content and exact in
       await live.resize(100); const resizedBack = await live.capture('wide-again');
       assert.deepEqual(resizedBack.tools.map((tool) => tool.lines), wide.tools.map((tool) => tool.lines), 'boundary resize restores exact wide rendering');
       assert.deepEqual(activity(live), activity(stock), 'boundary UI changes do not execute tools again');
+      assert.ok(readFileSync(session).equals(sessionBytes), 'boundary UI changes preserve the original session bytes');
       writeFileSync(join(artifacts, 'boundary-coverage.json'), JSON.stringify({
         calls: 2, results: 2, modelContexts: 3, widths: [100, 21, 22, 21, 100], rightMargin: 1,
         arguments: [{ name: 'read', path: 'abcdefghijklm', limit: 1 }, { name: 'tidy_ui_summary', path: 'abcdefghijklm', query: 'x'.repeat(40) }],

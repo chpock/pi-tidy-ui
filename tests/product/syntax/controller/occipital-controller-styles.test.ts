@@ -311,6 +311,53 @@ test('controller styles: unchanged physical/data limits fund two real captures; 
     console.log(JSON.stringify({ styleFunding: { physicalJobs: held.unsettledJobs, privateBytes: held.transientBytes, physicalLimit: CONTROLLER_LIMITS.transientBytes,
       logicalBytes: held.retention.retainedBytes, logicalLimit: 180000, sourceCalls: peer.useful, finalCaptures: owner.stats().styleCaptures } }));
   } finally { await cleanup(owner, peer); }
+
+  {
+    // General pressure can still admit STYLE. Observe a real capture refusal with one protected source.
+    const peer = new Peer(), owner = new SourceExecution(peer, { retention: { maxBytes: 180000 } });
+    const funding = owner.geometryFunding(); assert.ok(funding);
+    const { budget } = funding;
+    const data = (owner as unknown as { pool: SemanticRetentionPool }).pool, capture = data.captureDisplays;
+    const attempts: { peak: number; available: number; accepted: boolean; captured: boolean; evictions: number }[] = [];
+    try {
+      owner.setStyleSelection(compactSelection()); owner.observe(demand()); owner.flush();
+      peer.source(0, 'echo one\n'); await settled(); peer.style(1, 1); await settled();
+      const before = owner.displayBasis('source'); assert.ok(before); assert.deepEqual(color(owner), [1]);
+
+      data.captureDisplays = function(selections, reserve) {
+        let grant: DataGrant | undefined, peak = 0, available = -1;
+        try {
+          const result = capture.call(this, selections, bytes => {
+            if (!reserve(bytes)) return false; // Do not change the non-allocating size probe.
+            const usage = budget.stats();
+            grant = budget.reserve(usage.limit - usage.retainedBytes - usage.outstandingPeakBytes);
+            const held = budget.stats();
+            available = held.limit - held.retainedBytes - held.outstandingPeakBytes; peak = bytes;
+            return true;
+          });
+          if (peak) attempts.push({ peak, available, accepted: result.accepted, captured: !!result.group, evictions: result.released.length });
+          return result;
+        } finally { grant?.close(); }
+      };
+      assert.equal(owner.setStyleSelection(compactSelection(3, 'selected', 'pressure-witness')), true); await settled();
+      assert.ok(attempts.length > 0, 'a positive capture allocation must be attempted');
+      for (const { peak, available, accepted, captured, evictions } of attempts) {
+        assert.ok(peak > 0);
+        assert.deepEqual([accepted, captured, evictions], [false, false, 0], 'the allocator refuses without capturing or evicting the protected source');
+        assert.equal(available, 0, 'the allocation reaches actually exhausted capacity');
+      }
+      assert.equal(owner.displayBasis('source')?.paintStamp, before.paintStamp); assert.deepEqual(color(owner), [1]);
+      assert.equal(owner.status('source')?.acknowledgedVersion, 1);
+      assert.deepEqual(peer.calls.map(call => call.op), ['highlight', 'styles.resolve']);
+      const denied = owner.stats(), count = attempts.length;
+      assert.equal(denied.unsettledJobs, 0); assert.equal(denied.transientBytes, 0);
+      assert.equal(denied.styleCaptures, 0); assert.equal(denied.retention.outstandingPeakBytes, 0);
+      for (let i = 0; i < 100; i++) owner.flush(); await settled();
+      assert.equal(attempts.length, count); assert.equal(owner.stats().stylePreparations, denied.stylePreparations);
+      assert.deepEqual(peer.calls.map(call => call.op), ['highlight', 'styles.resolve']);
+      assert.equal(owner.displayBasis('source')?.paintStamp, before.paintStamp); assert.deepEqual(color(owner), [1]);
+    } finally { data.captureDisplays = capture; await cleanup(owner, peer); }
+  }
 });
 
 test('controller styles: two held STYLE jobs and 100 previews do not encode intermediate selections', async () => {
@@ -863,7 +910,7 @@ test('controller source neutral: fully cached rebind publishes at two occupied p
 
 
 
-test('controller source neutral: STYLE refusal does not remove locally selected card roles', async () => {
+test('controller source neutral: STYLE refusal preserves the SOURCE acknowledgement without retrying', async () => {
   const peer = new Peer(), owner = new SourceExecution(peer);
   try {
     owner.setStyleSelection(neutralSelection()); const source = demand(); owner.observe(source); owner.flush(); peer.source(0, source.text); await settled();
@@ -1245,7 +1292,7 @@ test('controller styles: empty paint does not authorize revision two from a fres
 });
 
 
-for (const [name, selection] of [['local-rules', local()], ['owned-rules', owned()]] as const) test(`completion boundary: empty ${name} presentation settles while unrelated STYLE jobs occupy capacity`, async () => {
+for (const [name, selection] of [['local-rules', local()], ['owned-rules', owned()]] as const) test(`completion boundary: empty ${name} presentation settles while two unrelated SOURCE jobs are held`, async () => {
   const peer = new Peer(), owner = new SourceExecution(peer), busyPeer = new Peer(), busyOwner = new SourceExecution(busyPeer);
   try {
     owner.observe(demand()); owner.flush(); peer.source(0, 'echo one\n'); await settled();

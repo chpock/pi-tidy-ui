@@ -223,7 +223,7 @@ test('seeded third-party archives never replace authentic full registry metadata
 });
 
 
-test('actual npm preserves satisfying selected host lock versions while authentic metadata exposes newer versions', async t => {
+test('actual npm prefers a satisfying host lock seed over newer fixture versions and replays the frozen lock', async t => {
   const { readInputs, childEnv } = await import('../../../scripts/test/context.mjs');
   const { runNpmPreparation } = await import('../../fixtures/packaging/npm-preparation.ts');
   const { seedConsumerLock, rewriteConsumerLock } = await import('../../fixtures/packaging/consumer-preparation.mjs');
@@ -263,12 +263,22 @@ test('actual npm preserves satisfying selected host lock versions while authenti
   const baseline = { lockfileVersion: 3, packages: { '': {}, ...Object.fromEntries(packages.filter(record => record.version === '1.0.0' && !record.synthetic).map(record =>
     [`node_modules/${record.name}`, { version: record.version, integrity: record.integrity, resolved: `https://registry.npmjs.org/${record.name}/-/${record.version}.tgz`,
       dev: true, ...(record.manifest.dependencies ? { dependencies: record.manifest.dependencies } : {}) }])) } };
-  const manifest = { name: 'consumer', version: '0.0.0', private: true, dependencies: { '@fixture/host': '1.0.0', '@fixture/core': '1.0.0', '@fixture/extension': '1.0.0' } };
-  const present = join(root, 'present'); await mkdir(present); await writeFile(join(present, 'package.json'), JSON.stringify(manifest));
-  await writeFile(join(present, 'package-lock.json'), JSON.stringify(seedConsumerLock(baseline, packages, manifest, prepared.url)));
-  await npm(['install', '--prefix', present, '--ignore-scripts', '--no-audit', '--no-fund'], prepared.url);
-  const lock = JSON.parse(await readFile(join(present, 'package-lock.json'), 'utf8'));
-  for (const name of ['@fixture/core', '@fixture/host']) assert.equal(lock.packages[`node_modules/${name}`].version, '1.0.0');
+  const unpinnedManifest = { name: 'consumer', version: '0.0.0', private: true, dependencies: { '@fixture/host': '1.0.0', '@fixture/extension': '1.0.0' } };
+  const manifest = { ...unpinnedManifest, dependencies: { ...unpinnedManifest.dependencies, '@fixture/core': '1.0.0' } };
+  const install = async (name, manifest, seeded) => {
+    const inside = join(root, name); await mkdir(inside);
+    await writeFile(join(inside, 'package.json'), JSON.stringify(manifest));
+    if (seeded) await writeFile(join(inside, 'package-lock.json'), JSON.stringify(seedConsumerLock(baseline, packages, manifest, prepared.url)));
+    await npm(['install', '--prefix', inside, '--ignore-scripts', '--no-audit', '--no-fund'], prepared.url);
+    return JSON.parse(await readFile(join(inside, 'package-lock.json'), 'utf8'));
+  };
+  const version = (lock, name) => lock.packages[`node_modules/@fixture/${name}`]?.version;
+  const unseeded = await install('unseeded', unpinnedManifest, false);
+  assert.equal(version(unseeded, 'core'), '1.2.0', 'without a seed, the same graph selects the newer core');
+  const seeded = await install('seeded', unpinnedManifest, true);
+  assert.equal(version(seeded, 'core'), '1.0.0', 'the seed retains the older compatible core without a direct pin');
+  const lock = await install('present', manifest, true);
+  for (const name of ['core', 'host']) assert.equal(version(lock, name), '1.0.0');
   assert.deepEqual(acquired.sort(), ['@fixture/core', '@fixture/host']); prepared.assertNoRejectedRequests();
   const replay = await registry(t, { packages, documents }), absent = join(root, 'replay'); await mkdir(absent);
   const frozen = rewriteConsumerLock(lock, prepared.url, replay.url);

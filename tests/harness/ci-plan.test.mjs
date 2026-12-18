@@ -330,11 +330,14 @@ test('malformed events, refs, SHAs and runtime flags fail before any metadata re
     {eventName:'workflow_dispatch',ref:'refs/heads/a//b'},
     {sha:'a'.repeat(39)}, {sha:'A'.repeat(40)}, {sha:'0'.repeat(40)}, {sha:null},
     {windowsArm64:'false'}, {windowsArm64:1}, {windowsArm64:null},
-    {fetchLatest:null},
   ];
   for (const extra of bad) {
-    await assert.rejects(plan({...extra,fetchLatest:extra.fetchLatest === null ? null : () => assert.fail('invalid inputs fetched metadata')}));
+    let requests = 0;
+    const fetchLatest = url => { requests++; return latest(url); };
+    await assert.rejects(plan({...extra,fetchLatest}));
+    assert.equal(requests, 0, JSON.stringify(extra));
   }
+  await assert.rejects(plan({fetchLatest:null}), /Expected fetchLatest function/);
   await assert.rejects(buildCIPlan(null));
   await assert.rejects(buildCIPlan());
 });

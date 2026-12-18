@@ -115,7 +115,7 @@ for (const revision of [1, 2]) for (const carrier of ['shared', 'owned'] as cons
 }
 
 for (const carrier of ['shared', 'owned'] as const) {
-  test(`semantic provider: ${carrier} rejects the pre-language-selection v3 descriptor before SOURCE admission`, async t => {
+  test(`semantic provider: ${carrier} rejects a v4 descriptor without source_hint_revision before SOURCE admission`, async t => {
     const transport = new Transport();
     transport.reply = async request => {
       const raw: Record<string, any> = descriptor(request.ticket); delete raw.body.source_hint_revision; return raw;

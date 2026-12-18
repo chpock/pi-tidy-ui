@@ -543,18 +543,26 @@ test('public verification cancels non-404 HTTP-error and oversized bodies withou
 
 test('npm target boundaries reject unknown, duplicate, empty and incomplete publication plans before registry access', async t => {
   const f = await fixture(t), { prepareNpmRelease, publishNpmRelease } = await publisher();
-  for (const targets of [[], ['unknown'], ['linux-x64-gnu', 'linux-x64-gnu']]) {
-    await assert.rejects(prepareNpmRelease({ ...f, targets }));
-    await assert.rejects(publishNpmRelease({ planPath: 'absent-plan', targets }));
+  const invalidTargets = [[], ['unknown'], ['linux-x64-gnu', 'linux-x64-gnu']];
+  const targetError = { message: 'Expected nonempty unique known native targets' };
+  let externalCalls = 0;
+  const forbidden = () => { externalCalls++; throw new Error('Unexpected npm or registry access'); };
+  const publication = { env: host, execute: forbidden, fetcher: forbidden };
+  for (const targets of invalidTargets) {
+    await assert.rejects(prepareNpmRelease({ ...f, targets, execute: forbidden }), targetError);
     await assert.rejects(stat(f.output), { code: 'ENOENT' });
   }
   const plan = await prepareNpmRelease(f), path = join(f.output, 'plan.json');
+  assert.deepEqual(await json(path), plan);
+  for (const targets of invalidTargets) {
+    await assert.rejects(publishNpmRelease({ ...publication, planPath: path, targets }), targetError);
+  }
   for (const packages of [plan.packages.slice(1), [...plan.packages, plan.packages[0]], [{ ...plan.packages[0], target: 'unknown' }, ...plan.packages.slice(1)]]) {
     await writeFile(path, JSON.stringify({ ...plan, packages }));
-    let calls = 0;
-    await assert.rejects(publishNpmRelease({ planPath: path, env: host, execute: async () => { calls++; } }));
-    assert.equal(calls, 0);
+    await assert.rejects(publishNpmRelease({ ...publication, planPath: path }), { message: 'Unexpected native publication plan' });
   }
+  assert.equal(externalCalls, 0);
+  await assert.rejects(stat(join(f.output, 'receipts.json')), { code: 'ENOENT' });
 });
 
 test('publication prints only safe structured receipts, including uncertain partial failure', async t => {

@@ -26,6 +26,12 @@ function paletteSwatch(name, rows, cells) {
   fragments.push('</svg>'); writeFileSync(join(artifacts, `diff-palette-${name}.svg`), fragments.join(''));
 }
 
+function assertEditReplay(terminal, dump, session, phase) {
+  assert.equal(dump.session, session, `${phase}: original session`);
+  const traffic = terminal.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type));
+  assert.equal(traffic.length, 0, `${phase}: no model or tool traffic`);
+}
+
 test('real CLI: OpenCode-style edit syntax, numbered unified/split format, errors and exact replay',
   { timeout: 180000 }, async () => {
     const terminals = [];
@@ -331,6 +337,7 @@ test('real CLI: OpenCode-style edit syntax, numbered unified/split format, error
       assert.ok(reloadOffPreparations.some(event => event.slot === 'call') && reloadOffPreparations.some(event => event.slot === 'result'), 'reloaded extension graph positively observes both native stock edit callbacks');
       const nativeReloadTerminal = await start('reload-native-control', { tidyUi: false, session: wide.session, workspace: live.work });
       const nativeReload = await nativeReloadTerminal.capture('native-reload-control');
+      assertEditReplay(nativeReloadTerminal, nativeReload, wide.session, 'native reload control');
       await nativeReloadTerminal.close();
       assert.deepEqual(reloadOff.tools.map(tool => tool.expanded), nativeReload.tools.map(tool => tool.expanded), 'reload Off and stock replay have the same Pi expansion state');
       const failedEdits = reloadOff.tools.map((tool, index) => tool.name === 'edit' && tool.isError ? index : -1).filter(index => index >= 0);
@@ -349,6 +356,7 @@ test('real CLI: OpenCode-style edit syntax, numbered unified/split format, error
        assert.equal(warmAgainStats.builds, warmStats.builds, 'warm CLI frames do not rebuild/re-highlight edit layouts');
        for (const frame of [warm, warmAgain]) assert.equal(frame.nativeRenderCalls.edit ?? 0, reloadOn.nativeRenderCalls.edit ?? 0,
          'both warm observations add exactly zero host tool-component renders after same-epoch native-to-owned recovery');
+      assert.equal(warmAgain.session, wide.session, 'live reload retains the original session');
       assert.deepEqual(traffic(live), nativeTraffic); assert.deepEqual(readFileSync(wide.session), sessionBytes);
       await live.close();
       for (const mode of ['fullscreen', 'regular']) {
@@ -387,6 +395,7 @@ test('real CLI: OpenCode-style edit syntax, numbered unified/split format, error
         await stockReplay.command('/tidy-ui-theme gruvbox-dark-hard');
         stockReplay.send('\x0f'); await stockReplay.settle();
         const stockReplayFull = await stockReplay.capture('replayed-native-full');
+        assertEditReplay(stockReplay, stockReplayFull, wide.session, `${mode} stock replay`);
         await stockReplay.close();
         const beforeReplayOff = deferredNativePreparation(replay);
         assert.deepEqual(beforeReplayOff.attempts.filter(event => event.epoch === replayEpoch), [], `${mode} replay color/layout updates remain stock-preparation free before Off`);
@@ -403,6 +412,7 @@ test('real CLI: OpenCode-style edit syntax, numbered unified/split format, error
         const replayOn = await preparedCapture(replay, 'replayed-on'); await check(replayOn, false, `gruvbox-${mode}`, true);
         assert.deepEqual(toolLines(replayOn), toolLines(finalPaletteCapture), `${mode} replay returns to the same expanded full card after native Off`);
         assert.equal(deferredNativePreparation(replay).attempts.filter(event => event.epoch === replayEpoch).length, replayOffAttemptCount, `${mode} replay returns to owned mode without new stock callbacks`);
+        assertEditReplay(replay, replayOn, wide.session, `${mode} owned replay`);
         await replay.close();
         assert.equal(replay.closed, true, 'the completed replay bridge is reaped before the next independent mode');
       }
@@ -410,12 +420,19 @@ test('real CLI: OpenCode-style edit syntax, numbered unified/split format, error
       // Compare the explicit override with unpatched Pi replaying the identical session.
       const stockReplay = await start('edit-stock-replay', { session: wide.session, workspace: stock.work });
       const nativeReplayed = await stockReplay.capture('native-replay');
+      assertEditReplay(stockReplay, nativeReplayed, wide.session, 'stock override control');
       await stockReplay.close();
       const optedOut = await start('edit-native-override', { tidyUi: true, session: wide.session, workspace: stock.work, flags: ['--tidy-ui-card', 'edit'] });
-      assert.deepEqual(toolLines(await optedOut.capture('native-override')), toolLines(nativeReplayed));
+      const override = await optedOut.capture('native-override');
+      assert.deepEqual(toolLines(override), toolLines(nativeReplayed));
+      assertEditReplay(optedOut, override, wide.session, 'native override replay');
       await optedOut.close();
       const compactEdit = await start('edit-compact-override', { tidyUi: true, session: wide.session, workspace: stock.work, flags: ['--tidy-ui-compact', 'edit'] });
-      for (const tool of (await compactEdit.capture('compact-override')).tools) compactContent(tool);
+      const compact = await compactEdit.capture('compact-override');
+      for (const tool of compact.tools) compactContent(tool);
+      assertEditReplay(compactEdit, compact, wide.session, 'compact override replay');
+      await compactEdit.close();
+      assert.equal(readFileSync(wide.session).equals(sessionBytes), true, 'normal replay preserves the original session bytes');
       writeFileSync(join(artifacts, 'edit-coverage.json'), JSON.stringify({ calls: 7, results: 7, modelContexts: 8,
         oneSidedUnified: ['addition-only', 'removal-only'],
         checkedSyntaxCells, checkedPanelCells, widths: [24, 100, 140, 141], modes: ['fullscreen', 'regular'], themes: ['dark', 'light', 'gruvbox-dark-hard'],
@@ -551,10 +568,11 @@ test('real CLI: minified edit keeps linear ANSI size, warm work, exact traffic a
         const resumed = await replay.capture('pointer-minified-replayed'); check(resumed);
         assert.deepEqual(resumed.tools[0].lines, wide.tools[0].lines, 'global expansion restores the exact complete minified edit card');
         assert.deepEqual(persisted(resumed), persisted(wide));
-        assert.equal(replay.events().filter((event) => ['call', 'result', 'model_context'].includes(event.type)).length, 0);
+        assertEditReplay(replay, resumed, wide.session, `${mode} minified replay`);
         await replay.close();
         assert.equal(replay.closed, true, 'the completed replay bridge is reaped before the next independent mode');
       }
+      assert.equal(readFileSync(wide.session).equals(bytes), true, 'minified replay preserves the original session bytes');
       writeFileSync(join(artifacts, 'edit-performance-coverage.json'), JSON.stringify({ calls: 2, results: 2, modelContexts: 3,
         componentOwnedRetention: true, warmBuildsBefore: warm.stats.builds, warmBuildsAfter: again.stats.builds,
         snapshots, workload: 'one changed digit; complete 16000-character old and new lines',

@@ -111,7 +111,7 @@ test('controller v4 source: local palette supersession neither cancels parsing n
     assert.equal(owner.status('source')!.acknowledgedVersion, 1);
     assert.equal(peer.useful, 1);
     owner.observe(demand()); owner.flush(); await settled();
-    assert.equal(peer.calls.length, 1, 'returning to the original theme must not reparse text');
+    assert.equal(peer.calls.length, 1, 'revisiting the unchanged selection must not reparse text');
   } finally { await cleanup(owner, peer); }
 });
 
@@ -410,8 +410,13 @@ test('controller v4 lifetime: abandoned owner closes its data root through exist
   }
 });
 
-for (const text of ['x'.repeat(65537), 'é'.repeat(32769), '\n'.repeat(8193), '\n'.repeat(8192) + 'x']) {
-  test(`controller volume limits: raw over-policy ${text.length} units refuse before source ownership`, async () => {
+for (const [input, text] of [
+  ['65537 ASCII bytes', 'x'.repeat(65537)],
+  ['65538 UTF-8 bytes of two-byte glyphs', 'é'.repeat(32769)],
+  ['8193 newline bytes', '\n'.repeat(8193)],
+  ['8192 newlines and a nonempty tail', '\n'.repeat(8192) + 'x'],
+] as const) {
+  test(`controller volume limits: ${input} refused before source ownership`, async () => {
     const peer = new Peer(), owner = new SourceExecution(peer);
     try {
       assert.equal(owner.observe(demand({ text })), false);

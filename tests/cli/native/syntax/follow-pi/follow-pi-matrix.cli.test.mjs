@@ -31,8 +31,9 @@ function policyProof(dump, name) {
   const floors = { heading: 0.12, inline: 0.07, string: 0, link: 0.07 };
   const panel = color(spans(dump, 'FOLLOW_PI_HEADING')[0].cells[0], true);
   for (const { family, parent, cell } of probes) {
-    const role = parentRoles[family], authoredParent = publicInk(dump, role), sameAsParent = same(cell, authoredParent);
-    assert.equal(same(parent, authoredParent), true, `${family}: physical check uses the public Pi semantic source`);
+    const role = parentRoles[family], authoredParent = publicInk(dump, role);
+    assert.equal(same(parent, authoredParent), true, `${family}: visible content must match the authored Pi role ${role}`);
+    const sameAsParent = same(cell, parent);
     if (family === 'string') assert.equal(sameAsParent, true, 'literal quote remains part of its Pi string color');
     else if (['dark', 'light', 'gruvbox', 'saturated'].includes(name) && !cell.dim)
       assert.equal(sameAsParent, false, `${family}: reference-theme marker has a role-specific derived shade`);
@@ -46,7 +47,7 @@ function policyProof(dump, name) {
     const ratio = bg => (Math.max(luminance(fg), luminance(bg)) + .05) / (Math.min(luminance(fg), luminance(bg)) + .05);
     const floor = Math.min(4.5, ratio(panel)), emitted = ratio(background);
     assert.ok(emitted + 1e-10 >= (sameAsParent ? floor : 4.5), `${family}: derived ink needs 4.5:1 contrast on this actual surface; exact fallback must not regress (${emitted})`);
-    const delta = sameAsParent ? 0 : separation(fg, color(authoredParent));
+    const delta = sameAsParent ? 0 : separation(fg, color(parent));
     if (!sameAsParent) assert.ok(delta >= floors[family], `${family}: final emitted separation ${delta} is below its role-specific floor ${floors[family]}`);
     if (family === 'link' && !sameAsParent) {
       for (const peer of ['mdLinkUrl', 'toolOutput']) {

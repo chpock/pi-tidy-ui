@@ -21,6 +21,61 @@ or fixtures. Links to checkout-only sources on GitHub show `main`, not necessari
    source, versions, command, executed coverage and gaps. Missing inputs are not a pass; neither
    are skipped or platform-inapplicable checks. A focused local run does not narrow CI.
 
+## Design a test
+
+Start with the failure the test must detect.
+Choose the smallest setup that can expose it, and derive the expected result from the requirement
+or an independent control, not from the implementation under test.
+Use the same approach for equivalent claims, even when the tests run in different suites.
+
+### Choose the input and the observation
+
+- **What does the tool return?** Run the selected tool with known arguments and inputs.
+  Compare the required results, errors, intermediate events and side effects independently of the UI.
+  For example, the [AFT Read and Edit checks](testing/ci.md#aft-read-and-edit-contracts) compare
+  real responses with reviewed data without regenerating the expected answers.
+- **How does pi-tidy-ui present that input?** Reuse a verified result for deterministic SDK
+  variants such as widths and themes without starting the producer for each variant.
+  Preserve the fields and structure the consumer receives.
+  For example, joining two Read text blocks can change whether a warning is valid even when
+  the joined text matches a single-block response.
+  Check the presentation against its own contract.
+- **What happens during execution or replay?** Keep real calls for live behavior, a real terminal
+  for cell and interaction checks, and the saved session for replay.
+  A fixture running inside Pi can exercise Pi without proving that the original tool ran.
+  A final result cannot prove update order, and replay cannot prove a live preview.
+  Follow the [strict comparisons](testing/cli.md#strict-control-comparisons).
+
+The same rule applies outside tool cards.
+A [dependency restriction](testing/architecture.md) can be checked from imports.
+To prove that a process cannot reach the public network, exercise the
+[actual isolation mechanism](testing/harness.md#sanitized-process-trees-and-network-isolation), not a mocked request.
+A [local installation](testing/delivery.md#current-source-consumer-and-external-delivery) does not prove public delivery.
+Use only the observations the claim needs, and retain all checks required by the
+[subsystem](testing/coverage.md).
+
+### Keep evidence traceable
+
+Distinguish data verified against a selected producer from historical captures and constructed examples.
+For a capture, make its origin, version, setup and arguments traceable through the case or shared catalogue.
+Identify which version was actually checked, even if the capture came from an earlier version.
+For a constructed example, make clear which condition it models.
+Do not silently substitute one source for another or claim that a synthetic example proves current behavior.
+Normalize only documented variable fields; retain meaningful whitespace, ordering and absent fields.
+
+### Change or combine tests
+
+Compare the failures each case detects, not just the output they share.
+Keep common invariants in shared tests unless an input changes the behavior.
+When similar cases need different setups, explain the distinct observation in the test name,
+fixture description or applicable guide.
+Before removing or replacing coverage, identify the surviving check for each obligation,
+show that it fails on a controlled violation, then restore the input and verify it passes.
+Compare actual [suite and feature selection](testing/selection.md#test-layers) and
+[CI profiles](testing/ci.md#sdk-and-physical-cli-profiles) before and after a move.
+Report exclusions and unresolved gaps separately.
+Measure cost independently: a faster test is not evidence of equivalent coverage.
+
 ## Choose the procedure
 
 <a name="requirements-and-commands"></a>

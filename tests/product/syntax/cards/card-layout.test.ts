@@ -77,7 +77,7 @@ async function terminal(output: CardRows, width: number) {
   await new Promise<void>(resolve => t.write(rows(output).join('\r\n'), resolve)); return t;
 }
 
-test('card layout: prepared Bash cells, metadata separator, full text, tab stops, neutral first frame and recolor', async () => {
+test('card layout: prepared Bash cells, metadata, tabs and stable text on repaint', async () => {
   const f = fixture(), d = bash(f, 'a\t界é\nlast');
   if (d.kind !== 'bash') throw Error('fixture');
   d.regions = { ...d.regions, description: f.region('# comment'), heading: f.region('# Running in /x') };
@@ -243,7 +243,7 @@ test('card layout: split threshold, matching runs/hunks, continuation gutters, n
   out.dispose(); l.dispose(); f.dispose();
 });
 
-test('card layout: narrow/zero width, inline failure, blank code, tabs and replacement geometry', () => {
+test('card layout: zero and narrow widths emit no literal tabs; inline failure stays unframed', () => {
   const f = fixture(), d = bash(f, '\t界é');
   for (const width of [0, 1, 2, 3, 4, 5, 6, 7, 12]) {
     const l = layoutCard(d, { width, outputPad: 0 }, f)!, out = l.paint(d, paint(), f)!;
@@ -256,7 +256,7 @@ test('card layout: narrow/zero width, inline failure, blank code, tabs and repla
   out.dispose(); l.dispose(); f.dispose();
 });
 
-test('card layout: warm paint/recolor and geometry-only resize do zero width, segmentation, UTF8, normalization or compilation work', () => {
+test('card layout: warm paint and geometry-only resize do zero width, segmentation, UTF8, normalization or compilation work', () => {
   const f = fixture(), d = bash(f, '界é👩‍💻\tZ'), p = paint();
   const framed = file(f, ['unchanged body']), inline = file(f, []);
   framed.heading = f.region('→ Read ' + 'long-folder/'.repeat(6) + '界é👩‍💻.ts', 'fragments');

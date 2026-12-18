@@ -131,7 +131,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: spinner shares Wor
       assert.equal(traffic.filter(event => event.type === 'result').length, 2);
       assert.equal(traffic.filter(event => event.type === 'model_context').length, 3);
       assert.deepEqual(persisted(complete), persisted(native));
-      const bytes = readFileSync(complete.session), starts = live.events().filter(event => event.type === 'start').length;
+      const session = complete.session, bytes = readFileSync(session), starts = live.events().filter(event => event.type === 'start').length;
       await live.command('/reload'); await live.event('start', starts + 1);
       const reloaded = await live.capture('reloaded'); assert.equal(reloaded.spinnerStats.starts, 0);
        assert.ok(!complete.tools[1].before.some(entry => entry.kind === 'ThemedText' && entry.lines.some(row => row.includes('pi-tidy-ui: on'))),
@@ -144,13 +144,15 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: spinner shares Wor
       assert.deepEqual(reloaded.tools[0].lines, complete.tools[0].lines);
        assert.deepEqual(reloaded.tools[1].lines, complete.tools[1].lines.slice(1),
          'history has no test-only notification; only its proven single leading gap disappears');
-      assert.deepEqual(readFileSync(complete.session), bytes);
-      const replay = await start('spinner-replay', { tidyUi: true, session: complete.session, workspace: stock.work });
+      assert.deepEqual(normalTraffic(live), traffic, 'spinner reload preserves live tool and model traffic');
+      assert.deepEqual(readFileSync(session), bytes);
+      const replay = await start('spinner-replay', { tidyUi: true, session, workspace: stock.work });
       const resumed = await replay.capture('replay'); assert.equal(resumed.spinnerStats.starts, 0); assert.equal(resumed.spinnerStats.ticks, 0);
       assert.deepEqual(toolLines(resumed), toolLines(reloaded)); assert.deepEqual(persisted(resumed), persisted(native));
-      assert.deepEqual(readFileSync(complete.session), bytes);
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'spinner replay executes no tools or model requests');
       await replay.close();
       assert.equal(replay.closed, true, 'completed spinner replay is reaped before live cancellation controls');
+      assert.deepEqual(readFileSync(session), bytes, 'spinner replay preserves the original bytes before cancellation');
       for (const terminal of [stock, live]) {
         rmSync(join(terminal.output, 'provider-go')); rmSync(join(terminal.output, 'tool-go'));
         terminal.send('run pending-abort\r'); await terminal.event('provider_gate', 2);
@@ -204,10 +206,12 @@ test('real CLI: gated pending/streaming, owned read images, hidden fallback and 
       assert.equal(lines(byName(complete, 'tidy_ui_stream')[0])[0], ' ⚙ tidy_ui_stream [query="gated"]');
       await live.run('future');
       await live.run('fallback'); const fallback = await live.capture('fallback');
+      const session = fallback.session, sessionBytes = readFileSync(session);
       assert.ok(byName(fallback, 'read').at(-1).content.some((c) => c.type === 'image'), 'real image read produced an image result');
       await live.close();
-      const native = await start('fallback-stock-replay', { session: fallback.session });
+      const native = await start('fallback-stock-replay', { session });
       const stock = await native.capture('fallback');
+      assert.equal(native.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'stock activity replay executes no tools or model requests');
       await native.close();
       await t.test('image read stays compact and preserves same-session data', () => {
         const image = byName(fallback, 'read').at(-1), nativeImage = byName(stock, 'read').at(-1);
@@ -223,16 +227,17 @@ test('real CLI: gated pending/streaming, owned read images, hidden fallback and 
         assert.ok(!fallback.screen.some((line) => line.includes('tidy_ui_hidden')));
       });
       const card = await start('flag-card', { tidyUi: true,
-        flags: ['--tidy-ui-card', 'tidy_ui_unknown,tidy_ui_stream,read'], session: fallback.session });
+        flags: ['--tidy-ui-card', 'tidy_ui_unknown,tidy_ui_stream,read'], session });
       const cards = await card.capture('cards');
       for (const name of ['tidy_ui_unknown', 'tidy_ui_stream'])
         assert.deepEqual(byName(cards, name)[0].lines, byName(stock, name)[0].lines, `comma-separated card flag: ${name}`);
       assert.deepEqual(byName(cards, 'read').at(-1).lines, byName(stock, 'read').at(-1).lines,
         'explicit native-read policy preserves the complete same-session stock image card');
+      assert.equal(card.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'card override replay executes no tools or model requests');
       await card.close();
       assert.equal(card.closed, true, 'completed card variant is reaped before independent flag overrides');
       const override = await start('flag-override', { tidyUi: true,
-        flags: ['--tidy-ui-card', 'tidy_ui_stream,tidy_ui_hidden,read', '--tidy-ui-compact', 'tidy_ui_stream,tidy_ui_hidden,read'], session: fallback.session });
+        flags: ['--tidy-ui-card', 'tidy_ui_stream,tidy_ui_hidden,read', '--tidy-ui-compact', 'tidy_ui_stream,tidy_ui_hidden,read'], session });
       const overrides = await override.capture('override');
       assert.equal(lines(byName(overrides, 'tidy_ui_stream')[0]).length, 1, 'compact override wins');
       await t.test('hidden safeguard wins over flags on replay', () => {
@@ -240,12 +245,15 @@ test('real CLI: gated pending/streaming, owned read images, hidden fallback and 
       });
       assert.deepEqual(byName(overrides, 'read').at(-1).lines, byName(fallback, 'read').at(-1).lines,
         'compact read policy wins over native policy for images too');
+      assert.equal(override.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'compact override replay executes no tools or model requests');
       await override.close();
       const exact = await start('flag-exact', { tidyUi: true,
-        flags: ['--tidy-ui-card', 'tidy_ui_strea,READ'], session: fallback.session });
+        flags: ['--tidy-ui-card', 'tidy_ui_strea,READ'], session });
       const exactDump = await exact.capture('exact');
       assert.equal(lines(byName(exactDump, 'tidy_ui_stream')[0]).length, 1, 'names are not prefixes');
       assert.equal(lines(byName(exactDump, 'read')[0]).length, 1, 'names are case-sensitive');
+      assert.equal(exact.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'exact-name replay executes no tools or model requests');
+      assert.ok(readFileSync(session).equals(sessionBytes), 'activity replays preserve the original session bytes');
     } finally {
       await closeTerminals(terminals.reverse());
     }

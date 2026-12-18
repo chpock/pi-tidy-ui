@@ -29,6 +29,39 @@
   Check malformed, foreign, ANSI-decorated, cross-block and nonterminal candidates as literal
   output. Verify native opt-out/compact precedence, selection-safe expansion and zero warm work.
 
+## Stock Bash results and replay
+
+The stock SDK checks execute real commands and need a shell that Pi can launch.
+On Windows, make Git Bash available on the prepared `PATH`.
+
+Run the stock SDK against a successful command, a command that exits with code 7 and a
+command that exceeds the model's byte limit.
+Check the shell side effect once per command and compare the responses with the fixtures in
+`tests/fixtures/tool-adapters/pi/bash.ts`.
+Check elapsed time as a finite nonnegative value rather than expecting a specific duration.
+For the two short results, exercise live and saved display inputs on separate card instances.
+Both forms carry an explicit `isError` flag, even for success.
+Only the live form carries `structuredContent`.
+
+The byte-limit case produces 60,126 bytes.
+The live `structuredContent.output` and the file named by `details.fullOutputPath` contain
+the complete output, but the model receives only the last 12 lines and a notice.
+Verify the file's location, type and bytes before using its generated path in the expected notice.
+The live `structuredContent.truncated` flag is false even though `details.truncation.truncated` is true.
+The saved message omits `structuredContent`.
+
+Use the verified responses for display checks without running the commands again.
+In the physical test, execute the byte-limit command once and reopen that session in fresh
+fullscreen and regular terminals.
+Check the notice below both the ten-row preview and the expanded tail, the original tool ID
+and session path, the unchanged session bytes and the absence of new tool or model traffic.
+Keep the separate 1,000-line untruncated case and real streaming checks.
+Do not assume a particular split into subprocess output chunks.
+
+Keep constructed AFT examples separate from observations of the published tool.
+A real foreground result with a matching task annotation does not establish background,
+timeout, reminder or truncation behavior.
+
 ## Streaming display versus work
 
 - On content frames with many ready cards, compare the number of separated row arrays and copied

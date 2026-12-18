@@ -20,9 +20,11 @@ import type { CardTheme } from "../../../../src/rendering/frame/card-theme.ts";
 import { Theme, initTheme, loadThemeFromPath, setThemeInstance, theme as nativeTheme } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { Root, Text, Tool, editDiff, installTidyUi, mouse, plain, setup, spinnerFrames, type TuiMouseEvent } from "../../../fixtures/contracts/sdk-contract-support.ts";
 import { createLazyNativeRendererResolver } from "../../../../src/host/pi/lazy-native-renderers.ts";
+import { stockEdits } from "../../../fixtures/tool-adapters/pi/edit.ts";
 
 initTheme('dark', false);
 
+// Constructed proposals and result text must not replace the saved diff.
 test("edit cards reproduce OpenCode numbered unified/split diff and cache warm frames", () => {
   const edit = new Tool("edit", { path: "src/example.ts", oldText: "PROPOSAL_OLD", newText: "PROPOSAL_NEW" });
   edit.updateResult({ content: [{ type: "text", text: "RESULT_BODY" }], details: { diff: editDiff } }, edit.isPartial);
@@ -49,6 +51,7 @@ test("edit cards reproduce OpenCode numbered unified/split diff and cache warm f
   } finally { controller.restore(); }
 });
 
+// Pi's formatting helpers generate these alternate metadata inputs; no Edit runs here.
 test("one-sided edits use full-width unified rows for numbered and unified metadata", () => {
   const before = 'const marker = "+ -";\nconst tail = 2;\n';
   const inserted = 'const added = "' + 'wide_source '.repeat(7) + '";\n';
@@ -663,13 +666,13 @@ test("edit minified wrapping has linear grapheme work and bounded ANSI output", 
     glyphsUnchanged: true, rejectedBy: 'same output envelope' } }));
 });
 
-test("edit adaptive colors are calculated once per build, not once per fragment", () => {
+test("wrapped edit fragments emit five distinct truecolor backgrounds", () => {
   const paint = paletteTheme({ toolPendingBg: parseColor('#303840'), toolSuccessBg: parseColor('#304a38'), toolErrorBg: parseColor('#4a3038') });
   const patch = `@@ -1,12 +1,12 @@\n${Array.from({ length: 12 }, () => "-" + "before ".repeat(25)).join("\n")}\n${Array.from({ length: 12 }, () => "+" + "after ".repeat(25)).join("\n")}\n`;
   const layout = renderFileCard({ args: { path: "example.ts" }, isPartial: false, result: { details: { patch } } }, undefined, 100, paint)!;
   assert.ok(layout.rows.length > 50, "exercise both signs and many wrapped fragments");
   const surfaces = new Set(layout.rows.flatMap(row => row.match(/\x1b\[48;2;[0-9;]+m/g) ?? []));
-  assert.equal(surfaces.size, 5, 'one panel plus four prepared code/gutter colors across many fragments');
+  assert.equal(surfaces.size, 5, 'one panel plus four code and gutter backgrounds across many fragments');
 });
 
 test("edit predecessor spacing never builds an unretained diff body", () => {
@@ -994,6 +997,47 @@ test("verified stock edit presentation never visits native rows for rendering, s
     assert.match(expanded, /← Edited example\.ts/);
     assert.doesNotMatch(expanded, /FULL_OUTPUT/);
     assert.equal(native.mock.calls.length, before, "Ctrl+O keeps the supported full edit card on the owned path");
+  } finally { controller.restore(); }
+});
+
+test("captured stock Edit successes render numbered changes in owned cards without executing the tool", (t) => {
+  initTheme("dark");
+  const root = new Root(), directory = process.cwd();
+  const deferred = createLazyNativeRendererResolver()("edit", () => createEditToolDefinition(directory) as unknown as ToolRenderers)!;
+  const native = t.mock.method(NativeToolExecution.prototype, "render");
+  const expected = [
+    { path: "mixed.ts", changes: ["2 - const before = 2;", "2 + const after = 20;", "3 + const extra = 21;"] },
+    { path: "addition.ts", changes: ["3 + const added = 20;"] },
+    { path: "removal.ts", changes: ["2 - const before = 2;"] },
+  ];
+  assert.deepEqual(stockEdits.map(({ args }) => args.path), expected.map(({ path }) => path));
+  const nodes = stockEdits.map(({ args }, index) => {
+    const node = new NativeToolExecution("edit", `captured-edit-${index}`, args, undefined, deferred, root as never, directory);
+    root.addChild(node);
+    return node;
+  });
+  const controller = installTidyUi(root, () => nativeTheme);
+  try {
+    for (const [index, { args, result }] of stockEdits.entries()) {
+      const node = nodes[index]!, { changes } = expected[index]!;
+      node.updateResult({ ...result, isError: false });
+      node.setExpanded(true);
+      for (const width of [120, 121]) {
+        const rows = node.render(width).map(plain);
+        assert.ok(rows.some(row => row.includes(`← Edited ${args.path}`)));
+        assert.doesNotMatch(rows.join("\n"), /Successfully replaced/);
+        const changed = rows.flatMap(row => Array.from(row.matchAll(/\d+ [+-] const \w+ = \d+;/g), match => match[0]));
+        assert.deepEqual(changed, changes, `${args.path}: numbered changes at width ${width}`);
+        if (args.path === "mixed.ts") {
+          assert.equal(rows.some(row => row.includes(changes[0]!) && row.includes(changes[1]!)), width === 121,
+            "the first replacement pair shares a row only above the split threshold");
+        }
+        const builds = controller.cacheStats().builds;
+        assert.deepEqual(node.render(width).map(plain), rows);
+        assert.equal(controller.cacheStats().builds, builds, "same width reuses the presented diff");
+      }
+    }
+    assert.equal(native.mock.calls.length, 0, "stock results retain the owned presentation path");
   } finally { controller.restore(); }
 });
 

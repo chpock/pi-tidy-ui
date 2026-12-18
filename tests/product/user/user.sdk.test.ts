@@ -260,12 +260,15 @@ for (const [name, notice, widths = [80, 18], ambiguousWidth] of [
         const end = plain.findIndex(row => row.includes('AFTER'));
         assert.ok(first >= 0 && end > first + 1);
         const cells = await hostCells(rows), native = await hostCells(control);
+        const expectedWidths = new Array<number>(control.length).fill(width);
+        assert.deepEqual(cells.map(row => row.length), expectedWidths, `user grid dimensions at width ${width}`);
+        assert.deepEqual(native.map(row => row.length), expectedWidths, `native grid dimensions at width ${width}`);
         if (width === ambiguousWidth) {
           // The literal occurrence and the real delimiter can render as identical rows.
           assert.deepEqual(cells, native, 'an ambiguous projection must keep native foregrounds');
           continue;
         }
-        for (let y = 0; y < native.length; y++) for (let x = 0; x < width; x++) {
+        for (let y = 0; y < control.length; y++) for (let x = 0; x < width; x++) {
           const old = native[y]![x]!;
           const inside = y > first && y < end && x >= geometry.contentX && x < geometry.contentX + geometry.contentWidth && !!old.text.trim();
           assert.deepEqual(cells[y]![x], inside ? { ...old, fg, fgMode } : old, `width=${width}, row=${y}, col=${x}`);

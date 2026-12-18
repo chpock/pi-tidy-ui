@@ -8,12 +8,35 @@
   final failure summaries; old/new syntax including multiline tokens and hidden opening context;
   metadata formats/hunks/numbers; context cap and omission rules; one-sided unified/mixed split;
   semantic/contrast-bounded code and number/sign backgrounds; neutral/missing hints;
-  saturated/indexed gamut edges; empty-pane/right-padding paint; native click expansion
+  saturated/indexed gamut edges; empty-pane/right-padding paint; native click expansion.
+
+  Check stock Edit against the SDK for a mixed replacement, an insertion and a removal.
+  Compare the acknowledgement, numbered diff, unified patch, first changed line and resulting file bytes.
+  For a missing match, check the exact rejection and verify that the file did not change.
+
+  Feed the three saved successes to Pi components without executing Edit again.
+  Check the numbered changes at 120 and 121 columns, the mixed replacement's split threshold
+  and reuse on repeated renders at the same width.
+  Keep constructed proposals and helper-generated patches separate: they test source selection
+  and alternate metadata formats that the stock responses do not distinguish.
+  Counting distinct emitted backgrounds on wrapped rows checks the colors, not how often they were computed.
+
+  After each restored terminal's last interaction, verify the original session path and the
+  absence of new model requests, tool calls and results.
+  Compare the original session bytes again after each replay series, including the minified case.
 
 - **Write cards**: Actual stock creation/empty-file fill/replacement/clearing/failure; isolated
   compatible metadata shapes; Created/Edited/Replaced/Wrote classification before context
   projection; no-op/truncated/malformed/hidden cases; full available numbered source without diff
   signs/tint; shared diff geometry/syntax; native expansion and lifecycle/replay controls.
+
+  Verify the four successful stock Write responses against the SDK in order: create a file,
+  fill an empty file, replace existing content, then clear the same file.
+  Check each file on disk and the absence of diff metadata independently of rendering.
+  Feed the verified responses to Pi's tool components without executing Write again.
+  Check that only the changed source rebuilds and that the owned views avoid native rendering.
+  After the last UI action in each replay, check for new tool calls, results and model requests.
+  Compare the original session bytes separately.
 
   The test-only capture gate enrolls only currently useful write owners and retires them on
   pause/removal; weak owner identity prevents a late old-owner retirement from removing a
@@ -207,9 +230,12 @@ width is not claimed by this harness.
   include regular-mode physical rendering so the stock renderer cannot throw on an overwide row.
 
   In regular mode use this real global key because Pi does not dispatch SGR mouse events there;
-  fullscreen retains the individual selection-safe click controls. An expanded custom write error
-  presents the saved request and error detail rather than Pi's native expanded layout; compare
-  unrelated/native tools separately and assert the payload plus error code.
+  fullscreen retains the individual selection-safe click controls.
+  While a write is pending, expand it with Ctrl+O and check the bounded excerpt of submitted content.
+  After a final failure, check that the expanded view shows the saved error code (such as `EISDIR`)
+  without the proposed file content.
+  If preparation or measurement is refused, check the bounded unavailable-details message instead.
+  Compare native output separately.
 
   Owned file clicks change the file-view choice without claiming to set Pi's `node.expanded`;
   stock-native expansion remains a separate control. The lifecycle smoke retains an exact
@@ -263,15 +289,25 @@ wrapping, an inert fullscreen click, and unchanged rows under Ctrl+O.
 The saved session bytes and model/tool traffic stay unchanged. This is saved-shape coverage, not
 AFT execution.
 
-The Write/Read limitation controls verify the fallback submitted text, exact warning cells in
-ordinary and fullscreen Pi, a real Pi byte-capped read with surviving text, a real oversized first
-line with no file text, and replay of the captured AFT range that has `truncated: true` but
-delivered every requested line.
+Check two stock Read responses against the SDK: a byte-capped read with surviving text and an
+oversized first line with no returned file text.
+Select the expected response by the installed SDK version, not by inspecting the returned fields.
+For these two text results, Pi 1.0.1–1.0.3 omit `structuredContent`.
+Starting with Pi 1.0.4, require it to equal the full expected text block, including the notice.
+Use the complete result for live display checks.
+Pi stores `content` and `details` but not `structuredContent` in the tool-result message.
+Seed regular and fullscreen replay with that saved form without repeating the SDK calls per mode.
+Check the exact warning cells, the submitted-text fallback for constructed Write metadata and
+the captured AFT range that delivered every requested line despite `truncated: true`.
 
 A compact Read summary shows only the warning label.
 The expanded card and the no-text panel show the reason inside the warning, which can wrap.
 The [saved-result SDK controls](https://github.com/chpock/pi-tidy-ui/blob/main/tests/product/summaries/file-truncation.sdk.test.ts)
 verify Default and Hashline scan and size limits, normal EOF, literal lookalikes and same-object changes.
+Select captured and synthetic AFT Read examples explicitly, without falling back from one catalogue to the other.
+Pass the same result object to the work observer and the SDK, including on retries.
+For the zero-row scan warning, compare the captured single text block with a constructed two-block result.
+Joining those blocks with a newline reproduces the captured text, but only the single block qualifies for the warning.
 For a warning candidate with returned rows, require a positive scratch grant before verification.
 Withhold the warning on refusal, inspect no numbered rows on that attempt, and verify the unchanged result on an eligible retry.
 Count scratch verification separately from the construction charge on expansion.

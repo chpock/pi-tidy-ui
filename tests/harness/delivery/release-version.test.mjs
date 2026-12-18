@@ -66,7 +66,7 @@ test('no native ancestor, invalid nearest tag and shallow history fail rather th
   await assert.rejects(versions.nearestDaemonTag(h.root), /shallow|complete history/i);
 });
 
-test('explicit CI daemon stamp changes only its package/lock version and rejects invalid or mismatched input atomically', async t => {
+test('CI daemon stamp validates version metadata and preserves the manifest on rejection', async t => {
   assert.equal(typeof versions.stampDaemonVersion, 'function');
   const h = await history(t);
   await mkdir(join(h.root, 'crates/occipital'), { recursive: true });
@@ -79,7 +79,8 @@ test('explicit CI daemon stamp changes only its package/lock version and rejects
   assert.match(await readFile(lock, 'utf8'), /name = "dependency"\nversion = "0.0.0"/);
   assert.equal(await readFile(join(h.root, 'package.json'), 'utf8'), '{"version":"0.0.0"}');
   const before = await readFile(cargo);
-  await assert.rejects(versions.stampDaemonVersion(h.root, '1.2'));
+  await assert.rejects(versions.stampDaemonVersion(h.root, '1.2'), /complete daemon SemVer/);
+  assert.deepEqual(await readFile(cargo), before);
   await writeFile(lock, '[[package]]\nname = "occipital"\nversion = "9.0.0"\n');
   await assert.rejects(versions.stampDaemonVersion(h.root, '0.1.5'), /do not match/);
   assert.deepEqual(await readFile(cargo), before);

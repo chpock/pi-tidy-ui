@@ -1,5 +1,6 @@
 import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
@@ -42,6 +43,7 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     assert.equal(priorPaints.size, 3); assert.equal(before.client.provider.kind, 'shared'); assert.equal(before.counts.acquisitions, 0);
     const originalTraffic = traffic(terminal), originalData = persisted(original), originalBody = body(original);
     const session = original.session, workspace = terminal.work, originalWork = work(before);
+    const originalBytes = readFileSync(session);
     assert.ok(before.counts.styleRequests > 0); assert.equal(before.counts.piCaptures, 0); assert.equal(before.counts.piBridges, 0);
 
     let latestPaint = original, expectedPaletteSamples = originalWork.localWork.paletteSamples;
@@ -134,10 +136,11 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi shared CLI: ${mode
     await replay.observeAnimation();
     const collapsedWarm = await settledStats(replay, 'shared-pi-collapsed-warm');
     assert.deepEqual(work(collapsedWarm), work(collapsedCold), 'collapsed preview warm frames add no SOURCE, STYLE or palette work');
-    assert.deepEqual(traffic(replay), []);
+    assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0);
     const replayWarmToolModelCalls = traffic(replay).length;
     const replayWarmDelta = workDelta(replayCold, replayWarm);
     await finish(replay);
+    assert.ok(readFileSync(session).equals(originalBytes), 'shared replay preserves the original session bytes');
 
     const peer = host.initialPeer; await peerSource(peer);
     assert.equal(peer.snapshot().provider.kind, 'shared'); assert.equal(peer.snapshot().provider.availability, 'ready');

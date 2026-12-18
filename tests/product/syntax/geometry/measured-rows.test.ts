@@ -402,24 +402,50 @@ test('measured rows: toggling the command prompt on retained measurements perfor
 
 
 test('measured rows: indexed row columns match declared layout cells without text measurement', () => {
-  const text = '界é\tword\n\nlast', budget = new DataBudget(100_000), measured = measure(text, budget)!;
-  for (const mode of ['file', 'bash'] as const) for (const prompt of [false, true]) for (let width = 1; width <= 6; width++) {
-    const layout = reflow(measured, { mode, width, prompt })!;
+  const text = '界é\tword\n\nlast', budget = new DataBudget(100_000);
+  const segment = Intl.Segmenter.prototype.segment;
+  let segments = 0, widths = 0, measured: Measured | undefined;
+  const textWork = () => ({ segments, widths });
+  Intl.Segmenter.prototype.segment = function(input) { segments++; return segment.call(this, input); };
+  hooks[widthKey] = () => { widths++; };
+  try {
+    measured = measure(text, budget);
+    assert.ok(measured);
+    const initial = textWork();
+    assert.ok(initial.segments > 0 && initial.widths > 0, 'initial source is measured');
+    const changed = measure(text + '🙂', budget);
+    assert.ok(changed);
     try {
-      const expected: number[] = []; layout.visitRows((_index, cells) => expected.push(cells));
-      const actual: number[] = [];
-      assert.equal(layout.withLookup(measured, read => {
-        for (let row = expected.length - 1; row >= 0; row--) actual[row] = read.rowColumns(row);
-        assert.throws(() => read.rowColumns(-1), /index/); assert.throws(() => read.rowColumns(expected.length), /index/);
-      }), true);
-      assert.deepEqual(actual, expected);
+      assert.equal(changed.glyphCount, measured.glyphCount + 1);
+      const changedWork = { segments: segments - initial.segments, widths: widths - initial.widths };
+      assert.ok(changedWork.segments > 0 && changedWork.widths > 0, 'changed source is measured');
+    } finally { changed.dispose(); }
+    for (const mode of ['file', 'bash'] as const) for (const prompt of [false, true]) for (let width = 1; width <= 6; width++) {
+      const layout: Layout = reflow(measured, { mode, width, prompt })!;
+      try {
+        const expected: number[] = []; layout.visitRows((_index, cells) => expected.push(cells));
+        const actual: number[] = [];
+        const beforeLookup = textWork();
+        assert.equal(layout.withLookup(measured, read => {
+          for (let row = expected.length - 1; row >= 0; row--) actual[row] = read.rowColumns(row);
+          assert.throws(() => read.rowColumns(-1), /index/); assert.throws(() => read.rowColumns(expected.length), /index/);
+        }), true);
+        assert.deepEqual(actual, expected);
+        assert.deepEqual(textWork(), beforeLookup, 'indexed lookup performs no text measurement');
+      } finally { layout.dispose(); }
+    }
+    const layout = reflow(measured, { mode: 'bash', width: 4, prompt: false })!;
+    try {
+      let escaped: Parameters<Parameters<typeof layout.withLookup>[1]>[0] | undefined;
+      const beforeLookup = textWork();
+      assert.equal(layout.withLookup(measured, read => { escaped = read; layout.dispose(); }), false);
+      assert.throws(() => escaped!.rowColumns(0), /stale/);
+      assert.deepEqual(textWork(), beforeLookup, 'stale lookup performs no text measurement');
     } finally { layout.dispose(); }
+  } finally {
+    delete hooks[widthKey]; Intl.Segmenter.prototype.segment = segment; measured?.dispose();
   }
-  const layout = reflow(measured, { mode: 'bash', width: 4, prompt: false })!;
-  let escaped: Parameters<Parameters<typeof layout.withLookup>[1]>[0] | undefined;
-  assert.equal(layout.withLookup(measured, read => { escaped = read; layout.dispose(); }), false);
-  assert.throws(() => escaped!.rowColumns(0), /stale/);
-  measured.dispose(); assert.equal(budget.stats().retainedBytes, 0);
+  assert.equal(budget.stats().retainedBytes, 0);
 });
 
 

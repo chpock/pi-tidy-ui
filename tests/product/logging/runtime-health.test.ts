@@ -80,7 +80,7 @@ test('runtime health: snapshots are detached and retain historical errors after 
 async function abandonedFailure(f: ReturnType<typeof fixture>) {
   const source = {}; f.fail(source); return new WeakRef(source);
 }
-test('runtime health: active failure and queued notifier do not retain a source owner', async () => {
+test('runtime health: collecting a source owner releases its active incident', async () => {
   assert.ok(global.gc, 'prepared GC context required');
   const f = fixture(), source = await abandonedFailure(f);
   let collected = false;

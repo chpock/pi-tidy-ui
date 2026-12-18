@@ -49,10 +49,12 @@ function pane(pool: SemanticRetentionPool, key: string) {
   assert.equal(pool.publishDisplay(generation, initial).accepted, true);
   return { generation, key, initial };
 }
-function painted(pool: SemanticRetentionPool, generation: number) {
+function painted(pool: SemanticRetentionPool, generation: number, intervals?: [number, number][]) {
   const status = pool.displayStatus(generation)!; assert.ok(status);
   const rows: ConcreteStyle[] = [];
-  assert.equal(pool.visitDisplay(generation, status.effectStamp, (_a, _b, _id, style) => rows.push(style)), true);
+  assert.equal(pool.visitDisplay(generation, status.effectStamp, (from, to, _id, style) => {
+    intervals?.push([from, to]); rows.push(style);
+  }), true);
   return { status, text: pool.borrowDisplay(generation, status.effectStamp)!.text,
     service: pool.displayRole(generation, status.effectStamp, 'output'), rows };
 }
@@ -78,10 +80,12 @@ test('batch display: mixed historical/current panes switch all service roles and
   const result = pool.publishDisplays([{ generation: panes[0]!.generation, candidate: historical },
     { generation: panes[1]!.generation, candidate: candidate(pool, panes[1]!.generation) }]);
   assert.equal(result.accepted, true);
-  const after = panes.map(p => painted(pool, p.generation));
+  const intervals = panes.map((): [number, number][] => []);
+  const after = panes.map((p, index) => painted(pool, p.generation, intervals[index]));
   assert.deepEqual(after.map(p => p.text), ['a\nb', 'a\nbc']);
   assert.equal(after[0]!.status.geometryStamp, before[0]!.status.geometryStamp);
   assert.notEqual(after[1]!.status.geometryStamp, before[1]!.status.geometryStamp);
+  assert.deepEqual(intervals, [[[0, 2], [2, 3]], [[0, 2], [2, 4]]], 'historical and current panes must both expose their expected syntax intervals');
   for (const p of after) { assert.deepEqual(p.service, nextStyle); assert.ok(p.rows.every(style => JSON.stringify(style) === JSON.stringify(nextStyle))); }
   pool.dispose(); assert.equal(pool.stats().retainedBytes, 0);
 });

@@ -255,6 +255,7 @@ test('belowEditor metadata and separate native status preserve physical half-blo
       writeFileSync(join(terminal.output, 'tool-go'), 'go'); await terminal.event('agent_end');
       dump = await observe(terminal, 'complete'); await check(dump); assert.equal(dump.statusIdentity, undefined);
       const complete = await terminal.capture('status-traffic'); assert.equal(complete.tools.length, 2);
+      const session = complete.session, sessionBytes = readFileSync(session);
       await terminal.command('/reload'); await terminal.event('start', 2);
       dump = await observe(terminal, 'reload'); await check(dump);
       const native = new PiTerminal(`editor-status-native-${mode}`, { mode, workspace: terminal.work });
@@ -276,15 +277,18 @@ test('belowEditor metadata and separate native status preserve physical half-blo
       writeFileSync(join(terminal.output, 'height-controls.json'), JSON.stringify(heightControls, null, 2));
       await terminal.resize(100); dump = await observe(terminal, 'height-restored'); await check(dump);
       assert.deepEqual(traffic(terminal, 2), traffic(native, 2), 'height controls add no calls/results/model contexts');
+      assert.ok(readFileSync(session).equals(sessionBytes), 'live editor UI preserves the original session bytes');
       // Keep session/workspace files for replay; only the completed processes end here.
       await runCleanupSteps(() => native.close(), () => terminal.close());
       assert.equal(native.closed && terminal.closed, true, 'completed bridges exit before saved replay starts');
-      const replay = new PiTerminal(`editor-status-replay-${mode}`, { mode, session: terminal.session, workspace: terminal.work, agentSettings: { editorPaddingX: 1 },
+      const replay = new PiTerminal(`editor-status-replay-${mode}`, { mode, session, workspace: terminal.work, agentSettings: { editorPaddingX: 1 },
         extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(replay); await replay.ready(); const replayDump = await observe(replay, 'replay'); await check(replayDump);
       const replayTraffic = await replay.capture('replay-traffic');
       assert.deepEqual(replayTraffic.branch, complete.branch, 'presentation adds no persisted/model content');
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'editor replay executes no tools or model requests');
       await replay.close();
+      assert.ok(readFileSync(session).equals(sessionBytes), 'editor replay preserves the original session bytes');
     }
   } finally { await closeTerminals(terminals); }
 });

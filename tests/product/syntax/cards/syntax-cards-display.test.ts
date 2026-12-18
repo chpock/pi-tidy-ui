@@ -1,4 +1,5 @@
 import '../../../fixtures/test-guard.mjs';
+import { hostCells } from '../../../fixtures/terminal/host-cells.ts';
 import { compileStyleAnsi } from '../../../../src/appearance/style-ansi.ts';
 import { materializeStyle } from '../../../../src/appearance/style-materialization.ts';
 import fs from 'node:fs';
@@ -381,6 +382,34 @@ test('cards show the selected owned palette for a neutral FILE while Native is O
   assert.equal(f.calls.length, 0); assert.deepEqual(f.env.classifications, []); assert.equal(f.sources.stats().dispatches, 0);
 });
 
+test('cards keep selected local title and code paint when Bash STYLE is refused', async () => {
+  const f = fixture(true), card = {}, palette = 'gruvbox-dark', text = 'echo neutral';
+  const expected = sampleOwnedPalette(palette, 'truecolor').compiledRoles;
+  f.theme(palette); f.use(card, bash(text, true)); await settle();
+  assert.equal(f.calls[0]?.request.op, 'highlight');
+  f.answerSource(0, text); await settle();
+  const member = f.cards.identities(card)[0]; assert.ok(member);
+  assert.equal(f.calls[1]?.request.op, 'styles.resolve'); assert.deepEqual(f.calls[1]?.request.contexts, [[0, 1]]);
+  const checkNeutral = () => inspect(f, card, (display, paint) => {
+    if (display.kind !== 'bash') assert.fail('Bash command expected');
+    assert.equal(display.command.text, text);
+    assert.equal(paint.origin, 'owned');
+    assert.deepEqual(paint.roles.title, expected.title, 'prepared command retains its selected local title paint');
+    assert.deepEqual(paint.roles.code, expected.code, 'prepared card retains its selected local code paint');
+    assert.equal(paint.ranges(member.key), undefined);
+  });
+  checkNeutral();
+  const before = f.sources.stats();
+  f.fault(1); await settle();
+  checkNeutral();
+  assert.equal(f.sources.status(member.key)?.acknowledgedVersion, member.version);
+  assert.equal(f.sources.displayBasis(member.key), undefined);
+  assert.equal(f.sources.stats().stylePreparations, before.stylePreparations);
+  assert.deepEqual(f.calls.map(call => call.request.op), ['highlight', 'styles.resolve']);
+  assert.equal(f.env.classifications.length, 0);
+});
+
+
 test('cards retain a complete owned-neutral paint when a selected catalogue asset is corrupt', async () => {
   const f = fixture(false), owner = {}; f.theme('gruvbox-dark'); f.use(owner, written('const value = 1;')); await settle();
   inspect(f, owner, (_display, paint) => assert.equal(paint.origin, 'owned', 'precondition: the prior complete paint uses a valid owned palette'));
@@ -669,17 +698,63 @@ test('cards file coordinates include omitted context and preserve tabs without m
 test('cards owned palette and mixed semantic segments publish atomically without Pi syntax poisoning', async () => {
   const f = fixture(true), owner = {}; f.theme(); f.use(owner, edited()); await settle();
   assert.equal(f.env.classifications.length, 0);
+  const readMembers = () => f.cards.identities(owner).map(({ key, version }) => ({ key, version }))
+    .sort((a, b) => a.key.localeCompare(b.key) || a.version - b.version);
+  const members = readMembers();
+  assert.ok(members.length > 1, 'the card has multiple semantic segments');
+  const readPaint = () => {
+    let origin: 'pi' | 'owned' | undefined;
+    const roles: string[][] = [], spans: number[] = [];
+    inspect(f, owner, (_display, paint) => {
+      assert.deepEqual(readMembers(), members, 'the same source keys and versions must remain attached between replies');
+      origin = paint.origin;
+      for (const role of CARD_ROLES) roles.push([paint.roles[role].open, paint.roles[role].close]);
+      for (const { key } of members) {
+        let count = 0;
+        const reader = paint.ranges(key);
+        if (reader) assert.equal(reader(() => { count++; }), true);
+        spans.push(count);
+      }
+    });
+    return { origin, roles, spans };
+  };
+  const initial = readPaint();
+  assert.deepEqual(initial.spans, members.map(() => 0), 'no semantic ranges before the first reply');
+  let sawPartialSourceCompletion = false;
   for (let step = 0; step < 12; step++) {
     let answered = false;
     for (let i = 0; i < f.calls.length; i++) if (!f.calls[i]!.done) { const q = f.calls[i]!.request;
       if (q.op === 'styles.resolve') f.answerStyle(i, 77);
       else { f.answerSource(i, q.sources[0].text); }
       answered = true; await settle();
+      if (f.calls.some(call => !call.done)) {
+        assert.deepEqual(readPaint(), initial, 'the card must retain its paint between replies without adopting any member early');
+        if (!sawPartialSourceCompletion && f.calls.some(call => !call.done && call.request.op === 'highlight')) {
+          let acknowledged = false, held = false;
+          for (const { key, version } of members) {
+            const status = f.sources.status(key);
+            if (status?.version !== version) continue;
+            if (status.acknowledgedVersion === version) acknowledged = true;
+            else if (status.execution === 'unsettled') held = true;
+          }
+          sawPartialSourceCompletion = acknowledged && held;
+        }
+      }
     }
     if (!answered) break;
   }
-  inspect(f, owner, (_d, p) => { assert.equal(p.origin, 'owned'); for (const role of CARD_ROLES) assert.ok(p.roles[role].open.length > 0);
-    for (const identity of f.cards.identities(owner)) { let count = 0; assert.equal(p.ranges(identity.key)!((_a, _b, s) => { count++; assert.ok(s.open.includes('77')); }), true); assert.ok(count); } });
+  assert.ok(sawPartialSourceCompletion, 'observed one segment acknowledged while a different segment still had a held SOURCE reply');
+  inspect(f, owner, (_display, paint) => {
+    assert.deepEqual(readMembers(), members, 'the final paint must cover the original source keys and versions');
+    assert.equal(paint.origin, 'owned');
+    for (const role of CARD_ROLES) assert.ok(paint.roles[role].open.length > 0);
+    for (const { key } of members) {
+      const reader = paint.ranges(key); assert.ok(reader);
+      let count = 0;
+      assert.equal(reader((_a, _b, style) => { count++; assert.ok(style.open.includes('77')); }), true);
+      assert.ok(count);
+    }
+  });
   assert.equal(f.env.classifications.length, 0); f.env.poison = true;
   const samples = f.env.samples; f.update(owner, { ...edited(), revision: 2, palette: 2 }); inspect(f, owner, () => {}); assert.equal(f.env.samples, samples);
 });
@@ -723,7 +798,7 @@ test('cards Bash service preparation preserves timeout reminder and phase policy
   assert.equal(bashToolReaderFixture({ ...node, result: { isError: true, content: [] } }).prepareService(undefined).footer, '[error: incomplete tool call]');
 });
 
-test('cards successful write and logical file preparation reuse existing saved diff continuity', () => {
+test('constructed successful Edit keeps saved diff continuity in logical-only preparation', () => {
   const input = edited(), normal = input.reader.prepareFile('full')!, logical = input.reader.prepareFile('full', true)!;
   assert.deepEqual(normal.sources.map(s => s.text), ['\tx', 'a', '\ty', 'b']); assert.deepEqual(logical.sources, []);
   assert.equal(logical.view.lines[0]!.kind === 'gap' ? '' : logical.view.lines[0]!.text, '\tx');
@@ -865,13 +940,30 @@ test('cards palette-only updates preserve logical file geometry and source ident
   assert.equal(f.cards.identities(owner)[0]!.version, identity.version); assert.equal(f.cards.identities(owner)[0]!.key, identity.key);
 });
 
-test('cards actual Pi palette replacement classifies once without logical file normalization or geometry rebuild', async () => {
-  const f = fixture(), owner = {}; f.use(owner, written('const x = 1; // palette')); await settle();
-  let measured: object | undefined; inspect(f, owner, d => { if (d.kind === 'file') measured = d.rows[0]!.region!.measured; });
-  const palette = f.piTheme('light'); f.update(owner, { ...written('const x = 1; // palette'), revision: 2, palette });
-  f.cards.useful(owner, 2); await settle(); assert.equal(f.env.classifications.length, 2);
-  inspect(f, owner, d => { if (d.kind === 'file') assert.equal(d.rows[0]!.region!.measured, measured); });
+test('cards changed Pi palette refreshes paint and classifies once while preserving source identity and measured geometry', async () => {
+  const source = 'const x = 1; // palette', f = fixture(), owner = {};
+  f.use(owner, written(source)); await settle();
+  assert.deepEqual(f.env.classifications, [source]);
+  const [before] = f.cards.identities(owner), beforeInk = style(f, owner);
+  assert.ok(before && beforeInk);
+  let measured: object | undefined;
+  inspect(f, owner, d => { if (d.kind === 'file') measured = d.rows[0]!.region!.measured; });
+  assert.ok(measured);
+  const palette = f.piTheme('light'); f.update(owner, { ...written(source), revision: 2, palette });
+  f.cards.useful(owner, 2); await settle();
+  assert.deepEqual(f.env.classifications, [source, source]);
+  const [after] = f.cards.identities(owner);
+  assert.ok(after);
+  assert.notEqual(palette, before.palette);
+  assert.equal(after.palette, palette);
+  const ink = style(f, owner);
+  assert.notEqual(ink, beforeInk);
+  assert.deepEqual([after.key, after.version], [before.key, before.version]);
+  inspect(f, owner, d => { assert.equal(d.kind, 'file'); assert.equal(d.rows[0]!.region!.measured, measured); });
   for (let i = 0; i < 100; i++) f.cards.useful(owner, 2); await settle(); assert.equal(f.env.classifications.length, 2); assert.equal(f.calls.length, 0);
+  const cells = await hostCells([`${ink}x\x1b[0m`, `${f.sampled.getFgAnsi('toolOutput')}x\x1b[0m`]);
+  const actual = cells[0]![0]!, expected = cells[1]![0]!;
+  assert.deepEqual([actual.fg, actual.fgMode], [expected.fg, expected.fgMode], 'new neutral paint uses the replacement Pi foreground');
 });
 
 for (const kind of ['bash', 'file'] as const) test(`cards every warm ${kind} owner recolors newest first without SOURCE replay`, async () => {

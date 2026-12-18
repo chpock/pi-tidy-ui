@@ -7,6 +7,7 @@ import { ExpectedOwnedUnavailable } from '../../../../src/occipital/owned-startu
 import { compactSelection } from '../../../fixtures/syntax/palettes/test-style-selection.ts';
 import { CardSources } from '../../../../src/syntax/cards.ts';
 import { PaletteInputOwner } from '../../../../src/syntax/pi-input-owner.ts';
+import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts';
 import { fileToolReaderFixture } from '../../../fixtures/tool-adapters/reader-fixture.ts';
 import { highlightCode } from '@earendil-works/pi-coding-agent';
 import { getThemeByName, initTheme, setThemeInstance } from '../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
@@ -714,7 +715,7 @@ test('a real prepared Pi card retains native acquisition interest after startup 
     assert.equal(await f.c.whenSettled(), true);
     assert.equal(f.c.snapshot().provider.availability, 'unavailable');
     const palette = paletteInputs.palette(theme, f.c.snapshot().effective!), owner = {};
-    cards = new CardSources(f.c, {
+    const currentCards = cards = new CardSources(f.c, {
       preparePaletteInput: (selection, revision, mode, funding, usePiFallback) => paletteInputs.prepare(theme, selection, revision, mode, funding, usePiFallback),
       classify(text) { classifications++; return highlightCode(text, 'typescript'); },
       invalidate() {}, requestRender() {}
@@ -726,14 +727,26 @@ test('a real prepared Pi card retains native acquisition interest after startup 
     assert.equal(cards.updateDisplay(owner, input), true); cards.useful(owner, input.revision);
     assert.equal(await f.c.whenSettled(), true);
     assert.ok(classifications > 0, 'the existing real Pi classifier prepared the first useful card');
-    assert.equal(cards.visit(owner, (display, paint) => {
-      assert.equal(display.kind, 'file'); assert.equal(paint.origin, 'pi');
-      if (display.kind === 'file') assert.ok(display.rows.some(row => row.region?.text === text));
-    }), true);
     const key = cards.identities(owner)[0]?.key;
     assert.ok(key);
+    const readPaint = () => {
+      const ranges: { from: number; to: number; ansi: string }[] = [];
+      let origin: 'owned' | 'pi' | undefined;
+      assert.ok(currentCards.visit(owner, (display, paint) => {
+        assert.equal(display.kind, 'file');
+        assert.ok(display.rows.some(row => row.region?.text === text));
+        origin = paint.origin;
+        assert.equal(paint.ranges(key)?.((from, to, style) => ranges.push({ from, to, ansi: style.open })), true);
+      }));
+      return { origin, ranges };
+    };
+    const nativeInk = '38;2;17;42;73m', piPaint = readPaint();
+    assert.equal(piPaint.origin, 'pi');
+    assert.ok(piPaint.ranges.some(({ to, from }) => to > from));
+    assert.ok(piPaint.ranges.every(({ ansi }) => !ansi.includes(nativeInk)), 'the native control color is absent from the real Pi fallback');
     assert.equal(f.c.sourceStatistics.stats().sourceRecords, 1, 'useful preparation admits native input before readiness');
-    assert.equal(f.c.sourceWork.borrowSource(key)?.text, text);
+    const retained = f.c.sourceWork.borrowSource(key);
+    assert.ok(retained); assert.equal(retained.text, text);
     assert.equal(f.c.sourceWork.status(key)?.acknowledgedVersion, undefined, 'admission is not native execution');
     assert.equal(f.c.sourceWork.workStatus(key).fallbackEligible, true, 'never-ready input does not veto the eligible Pi path');
     assert.equal(f.peer.calls.length, 0);
@@ -743,17 +756,30 @@ test('a real prepared Pi card retains native acquisition interest after startup 
     const at = Math.min(...[...clock.timers.values()].map(timer => timer.at));
     assert.equal(Number.isFinite(at), true); await clock.advance(Math.max(0, at - clock.now())); await settle();
     assert.ok(sharedAttempts > before);
-    const source = f.peer.calls.findIndex(call => call.request.op === 'highlight');
-    assert.ok(source >= 0, 'the same actual card, without terminal callbacks or text changes, reacquires SOURCE');
-    f.peer.answerSource(source); await settle();
-    const styles = f.peer.calls.findIndex(call => call.request.op === 'styles.resolve'); assert.ok(styles >= 0);
-    f.peer.answerStyle(styles); assert.equal(await f.c.whenSettled(), true);
+    const sources = f.peer.calls.filter(call => call.request.op === 'highlight');
+    assert.equal(sources.length, 1, 'the same actual card, without terminal callbacks or text changes, reacquires SOURCE');
+    const [source] = sources, submitted = source.request.sources;
+    assert.equal(submitted.length, 1);
+    assert.equal(submitted[0].text, text); assert.equal(submitted[0].source_version, retained.version);
+    f.peer.answerSource(f.peer.calls.indexOf(source)); await settle();
+    const style = f.peer.calls.find(call => call.request.op === 'styles.resolve'); assert.ok(style);
+    const request = style.request;
+    assert.equal(Object.hasOwn(request, 'text'), false); assert.equal(Object.hasOwn(request, 'sources'), false);
+    style.resolve({ v: 4, ticket: request.ticket, instance: 'instance', assets: 'assets', status: 'ok', body: {
+      kind: 'styles', vocabulary: request.vocabulary, rules: fingerprintRules(request.rules),
+      styles: [{ foreground: { kind: 'rgb', r: 17, g: 42, b: 73 }, background: { kind: 'inherit' }, attributes: 0, attribute_mask: 0 }],
+      indices: request.contexts.map(() => 1),
+    } });
+    assert.equal(await f.c.whenSettled(), true);
     assert.equal(f.c.sourceWork.status(key)?.exact, true);
-    assert.equal(cards.visit(owner, display => {
-      assert.equal(display.kind, 'file'); if (display.kind === 'file') assert.ok(display.rows.some(row => row.region?.text === text));
-    }), true);
+    assert.equal(f.c.sourceWork.status(key)?.acknowledgedVersion, retained.version);
+    assert.equal(cards.identities(owner)[0]?.key, key);
+    const recovered = readPaint();
+    assert.deepEqual(recovered.ranges.map(({ from, to, ansi }) => [from, to, ansi.includes(nativeInk)]),
+      [[0, Buffer.byteLength(text), true]], 'the same card publishes the compiled native range, not retained Pi paint');
     const calls = f.peer.calls.length, classified = classifications;
     cards.useful(owner, input.revision); await settle();
+    assert.deepEqual(readPaint(), recovered);
     assert.equal(f.peer.calls.length, calls); assert.equal(classifications, classified);
   } finally { cards?.dispose(); paletteInputs.dispose(); }
 });

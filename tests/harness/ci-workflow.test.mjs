@@ -303,11 +303,16 @@ test('actual physical role command invokes the selected suite once and propagate
  const body=step(source,'Run fixed physical CLI coverage').split('        run: |\n')[1];assert.ok(body);
  const script=body.split('\n').map(line=>line.replace(/^          /,'')).join('\n');
  const inputs=readInputs(),trace=join(root,'arguments');
- const run=(suite,shard='',status='0')=>spawnSync(inputs.tools.bash,['-c',`set -e\nnode(){ printf '%s\\n' "$@" > "$TRACE"; return "$CHILD_STATUS"; }\n${script}`],{cwd:repo,env:childEnv(root,{TRACE:trace,CHILD_STATUS:status,CLI_SUITE:suite,CLI_SHARD:shard,RUNNER_TEMP:root},inputs),encoding:'utf8',timeout:15000});
  for(const [suite,shard]of [['cli','1/4'],['cli-compatibility','']]){
-  assert.equal(run(suite,shard).status,0);
-  assert.deepEqual(readFileSync(trace,'utf8').trim().split('\n'),['scripts/test/run.mjs','--inputs',join(root,'check-inputs/inputs.json'),'--suite',suite,...(shard?['--shard',shard]:[]),'--network-isolated']);
-  assert.equal(run(suite,shard,'17').status,17);
+  const args=['scripts/test/run.mjs','--inputs',join(root,'check-inputs/inputs.json'),'--suite',suite,...(shard?['--shard',shard]:[]),'--network-isolated'];
+  // The argument count frames each call; NUL cannot occur inside argv.
+  const expected=Buffer.from([String(args.length),...args,''].join('\0'));
+  for(const status of ['0','17']){
+   writeFileSync(trace,'');
+   const result=spawnSync(inputs.tools.bash,['-c',`set -e\nnode(){ printf '%s\\0' "$#" "$@" >> "$TRACE"; return "$CHILD_STATUS"; }\n${script}`],{cwd:repo,env:childEnv(root,{TRACE:trace,CHILD_STATUS:status,CLI_SUITE:suite,CLI_SHARD:shard,RUNNER_TEMP:root},inputs),encoding:'utf8',timeout:15000});
+   assert.equal(result.status,Number(status),result.stderr);
+   assert.deepEqual(readFileSync(trace),expected,`${suite}: one invocation with child status ${status}`);
+  }
  }
 });
 

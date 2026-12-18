@@ -652,7 +652,14 @@ test('host restored interrupted Bash waits for provider readiness once, never in
 });
 
 for (const episode of ['startup', 'reconnection'] as const) test(`host online wait: both restored Bash cards color after late ${episode}`, async () => {
-  const f = fixture(false); if (episode === 'reconnection') f.env.generation++;
+  const reconnecting = episode === 'reconnection';
+  const dispatched: { source: string; provider: number }[] = [];
+  const f = fixture(reconnecting, false, { diagnostic: (_level, _area, event, fields) => {
+    if (event === 'Native job dispatched' && fields?.operation === 'highlight'
+      && typeof fields.source === 'string' && typeof fields.provider === 'number') {
+      dispatched.push({ source: fields.source, provider: fields.provider });
+    }
+  } });
   const firstText = ": 'saved unfinished", secondText = 'echo saved success';
   const first = f.tool('bash', { command: firstText }, undefined, true);
   first.updateResult({ content: [{ type: 'text', text: 'WebSocket closed 1000' }], isError: true }, false);
@@ -660,22 +667,62 @@ for (const episode of ['startup', 'reconnection'] as const) test(`host online wa
   second.setArgsComplete(); second.updateResult({ content: [{ type: 'text', text: 'saved success' }], isError: false }, false);
   const raw = JSON.stringify([first.args, first.result, first.getRenderContext(), second.args, second.result, second.getRenderContext()]);
   const cold = [f.render(first), f.render(second)]; await settled();
-  assert.equal(f.calls.length, 0); assert.deepEqual(f.env.pi, []);
-  f.env.ready = true; f.adapter.syntaxMetadataChanged(); await settled();
-  assert.equal(f.calls.length, 2, 'non-last restored demand is not forgotten');
-  for (let i = 0; i < 2; i++) {
-    assert.equal(f.calls[i]!.request.op, 'highlight');
-    answer(f, i, (f.calls[i]!.request.sources as { text: string }[])[0]!.text);
+  const requests = (start: number) => f.calls.slice(start).map(({ request }) => {
+    assert.equal(request.op, 'highlight');
+    const sources = request.sources as { text: string; source_version: number }[];
+    assert.equal(sources.length, 1);
+    return sources[0]!;
+  });
+  const byText = (start: number) => requests(start).map(({ text, source_version }) => [text, source_version] as const)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const initial = byText(0), keys = [...new Set(f.env.keys)];
+  if (reconnecting) {
+    assert.deepEqual(initial.map(([text]) => text).sort(), [firstText, secondText].sort(), 'both restored owners already have SOURCE on the ready route');
+    assert.equal(keys.length, 2);
+    assert.ok(keys.every(key => f.sources.status(key)?.availability === 'ready'));
+    assert.equal(f.sources.stats().globalUnsettledJobs, 2);
+    assert.deepEqual(new Set(dispatched.map(job => job.source)), new Set(keys));
+    assert.deepEqual(dispatched.map(job => job.provider), [f.env.generation, f.env.generation]);
+    const lost = f.env.generation;
+    f.env.ready = false; f.adapter.syntaxMetadataChanged(); await settled();
+    f.sources.ownedStopped(lost);
+    for (const [index, { text }] of requests(0).entries()) answer(f, index, text);
+    await settled();
+    assert.equal(f.calls.length, 2, 'the lost route cannot accept a replacement SOURCE');
+    assert.equal(f.sources.stats().globalUnsettledJobs, 0, 'old requests have settled');
+    assert.ok(keys.every(key => {
+      const status = f.sources.status(key);
+      return status?.availability === 'initializing' && !status.exact;
+    }), 'late replies from the lost route do not become current');
+    assert.equal(f.env.styleRequests.length, 0);
+    f.env.generation++;
+  } else {
+    assert.deepEqual(initial, [], 'startup has no previously ready route');
   }
+  assert.deepEqual(f.env.pi, []);
+  const beforeReady = f.calls.length;
+  f.env.ready = true; f.adapter.syntaxMetadataChanged(); await settled();
+  const resumed = byText(beforeReady);
+  assert.deepEqual(resumed.map(([text]) => text).sort(), [firstText, secondText].sort(), 'non-last restored demand is not forgotten');
+  const currentJobs = dispatched.slice(beforeReady);
+  assert.deepEqual(currentJobs.map(job => job.provider), [f.env.generation, f.env.generation]);
+  if (reconnecting) {
+    assert.deepEqual(resumed, initial, 'the replacement executes the same retained source versions');
+    assert.deepEqual(new Set(currentJobs.map(job => job.source)), new Set(keys));
+    assert.notEqual(currentJobs[0]?.provider, dispatched[0]?.provider, 'both owners use the replacement route');
+  }
+  for (const [index, { text }] of requests(beforeReady).entries()) answer(f, beforeReady + index, text);
   await settled();
+  assert.ok(currentJobs.every(({ source }) => f.sources.status(source)?.exact === true));
   const colored = [f.render(first), f.render(second)];
   assert.deepEqual(colored.map(plain), cold.map(plain));
   assert.ok(await hasHostInk(colored[0]!, themes.theme, 'syntaxKeyword', firstText));
   assert.ok(await hasHostInk(colored[1]!, themes.theme, 'syntaxKeyword', secondText));
-  const before = counts(f);
+  const before = counts(f), styleRequests = f.env.styleRequests.length;
   for (const width of [24, 60, 100, 60]) f.document(width);
   for (let i = 0; i < 100; i++) { f.render(first); f.render(second); }
   await settled(); assert.deepEqual(counts(f), before); assert.deepEqual(f.env.pi, []);
+  assert.equal(f.env.styleRequests.length, styleRequests);
   assert.equal(JSON.stringify([first.args, first.result, first.getRenderContext(), second.args, second.result, second.getRenderContext()]), raw);
   assert.equal(first.argsComplete, false); assert.equal(first.executionStarted, false); assert.equal(f.sources.stats().remoteLeases, 0);
 });

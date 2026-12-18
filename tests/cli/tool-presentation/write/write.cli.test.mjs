@@ -297,10 +297,16 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
       }
       assert.deepEqual(events(live), shape ? events(stock) : nativeTraffic); assert.deepEqual(readFileSync(liveFirst.session), bytes);
       await live.close();
+      const assertReplay = (terminal, dump, phase) => {
+        assert.equal(dump.session, liveFirst.session, `${phase}: reopened the original session`);
+        const traffic = terminal.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type));
+        assert.equal(traffic.length, 0, `${phase}: no model or tool traffic through the final replay action`);
+      };
       const sameSessionNative = await start('native-replay', { session: liveFirst.session, workspace: stock.work });
       const nativeReplay = await sameSessionNative.capture('pointer-write-native-replay');
       sameSessionNative.send('\x0f'); await sameSessionNative.settle();
       const sameSessionExpanded = await sameSessionNative.capture('pointer-write-native-replay-expanded');
+      assertReplay(sameSessionNative, sameSessionExpanded, 'native replay');
       await sameSessionNative.close();
       assert.equal(sameSessionNative.closed, true, 'native replay is reaped before independent write variants');
       const replay = await start('replay', { tidyUi: true, session: liveFirst.session, workspace: stock.work });
@@ -317,8 +323,9 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
       if (!shape) assert.ok(deferredNativePreparation(replay).attempts.some(event => event.epoch === replayEpoch && event.tool === 'write'), 'replay Off is a positive stock callback control');
       const replayOffAttemptCount = deferredNativePreparation(replay).attempts.filter(event => event.epoch === replayEpoch).length;
       await replay.appearance(true);
-      await checkPreview(await captureReady(replay, 'pointer-write-replay-on'));
+      const replayOn = await captureReady(replay, 'pointer-write-replay-on'); await checkPreview(replayOn);
       assert.equal(deferredNativePreparation(replay).attempts.filter(event => event.epoch === replayEpoch).length, replayOffAttemptCount, 'replay returns to the owned view without new stock materialization');
+      assertReplay(replay, replayOn, 'fullscreen Off/On replay');
       await replay.close();
       const explicit = await start('native-override', { tidyUi: true, flags: ['--tidy-ui-card', 'write'], session: liveFirst.session, workspace: stock.work });
       const explicitNative = await explicit.capture('pointer-write-explicit-native');
@@ -330,6 +337,7 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
       else assert.ok(explicitPreparation.length > 0, 'explicit native override positively materializes stock write renderers');
       assert.deepEqual(toolLines({ tools: byName(explicitNative, 'write') }), toolLines({ tools: byName(nativeReplay, 'write') }), 'write-only native override preserves every write row');
       if (shape) compactContent(byName(explicitNative, 'read')[0]);
+      assertReplay(explicit, explicitNative, 'native override replay');
       await explicit.close();
       const compactReplay = await start('compact', { tidyUi: true, flags: ['--tidy-ui-card', 'write', '--tidy-ui-compact', 'write'], session: liveFirst.session, workspace: stock.work });
       const forced = await compactReplay.capture('pointer-write-forced-compact');
@@ -341,6 +349,7 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
         if (tool.args.fixtureCase === 'hidden') assert.deepEqual(tool.lines, []);
         else { compactContent(tool); assert.equal(summaryText(tool), summaryExpected(`write ${tool.args.path}`)); }
       }
+      assertReplay(compactReplay, forced, 'compact replay');
       await compactReplay.close();
       const regular = await start('regular-replay', { tidyUi: true, mode: 'regular', session: liveFirst.session, workspace: stock.work,
         ...(shape ? { agentSettings: { outputPad: 1 } } : {}) });
@@ -379,7 +388,11 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
         const regularOn = await captureReady(regular, 'pointer-write-regular-on');
         assert.deepEqual(toolLines(regularOn), toolLines(regularExpanded), 'regular native-to-owned recovery preserves the currently expanded full file view');
         assert.equal(deferredNativePreparation(regular).attempts.filter(event => event.epoch === regularEpoch).length, regularOffAttemptCount, 'regular native-to-owned recovery adds no stock callbacks');
-      } else assertReadExpansion(regularExpanded, expectedRegularExpanded, liveFirst, 'regular global expansion');
+        assertReplay(regular, regularOn, 'regular Off/On replay');
+      } else {
+        assertReadExpansion(regularExpanded, expectedRegularExpanded, liveFirst, 'regular global expansion');
+        assertReplay(regular, regularExpanded, 'regular expanded replay');
+      }
       assert.deepEqual(readFileSync(liveFirst.session), bytes);
       writeFileSync(join(artifacts, `${scenario}-coverage.json`), JSON.stringify({
         actualStockExecuted: !shape, installedAFTExecuted: false, calls: count, results: count, modelContexts: count + 1,
@@ -563,7 +576,8 @@ test('real CLI: successful file cards roll across a batch and short turn; replay
       'full rows rebuild after release, but reuse the established type and geometry');
     assert.deepEqual(deferredNativePreparation(replay).attempts.filter(event => event.epoch === replayEpoch), [], 'restored history remains custom and cold');
     assert.deepEqual(sessionData(restored), sessionData(short), 'manual display choice is not persisted as Pi tool/session state');
-    assert.deepEqual(replay.events().filter(event => ['call', 'result', 'model_context'].includes(event.type)), []);
+    assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0,
+      'rolling replay: no model or tool traffic through the final replay action');
     assert.deepEqual(readFileSync(short.session), sessionBytes, 'replay reads the saved session without changing its bytes');
     assert.ok(lines(byName(short, 'write')[2]).some(row => row.includes('← Wrote rolling-window-02.ts')),
       'automatic demotion keeps the previously established result title in the real transcript');

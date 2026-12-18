@@ -148,7 +148,6 @@ for (const mode of ['fullscreen', 'regular']) test(`TUI palettes CLI: ${mode} au
       await live.resize(60, 100); await captureThenRenderDiagnostics(live, 'tui-narrow'); await live.resize(100, 100);
       const warm = await captureThenRenderDiagnostics(live, 'tui-warm'); assertColors(warm, 'github-dark');
       assert.deepEqual(sourceWork(warm.sample), baseline, 'warm frames and resize dispatch no syntax work');
-      assert.equal(live.events().filter(e => ['call', 'result', 'model_context'].includes(e.type)).length, 0);
       assert.deepEqual(readFileSync(saved.session), saved.bytes, 'replay rendering does not rewrite saved traffic');
       await live.openTidyMenu(); await live.selectTidyItem('Status & troubleshooting'); await live.selectTidyItem('Use Occipital highlighting');
       await until(async () => (await live.completeTidyRows()).some(text => /Use Occipital highlighting\s+Off/u.test(text)), 'native Off');
@@ -161,6 +160,7 @@ for (const mode of ['fullscreen', 'regular']) test(`TUI palettes CLI: ${mode} au
       const off = await captureThenRenderDiagnostics(live, 'tui-off-owned'); assertColors(off, 'vercel-light', false);
       assert.equal(off.sample.counts.acquisitions, disabled.counts.acquisitions, 'owned palette selection does not restart disabled native');
       assert.deepEqual(sourceWork(off.sample), sourceWork(disabled), 'native-Off recoloring performs no native or Pi classification');
+      assert.equal(live.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0);
       await finish(live);
       const replay = create('restored', { syntaxTheme: { kind: 'theme', id: 'vercel' }, syntaxThemeVariant: 'light' });
       await replay.ready();
@@ -168,7 +168,7 @@ for (const mode of ['fullscreen', 'regular']) test(`TUI palettes CLI: ${mode} au
       await settledStats(replay, 'tui-replay-ready', s => nativeReady(s) && s.client.effective.id === 'vercel-light');
       const restored = await captureThenRenderDiagnostics(replay, 'tui-restored'); assertColors(restored, 'vercel-light');
       assert.deepEqual(persisted(restored), original);
-      assert.equal(replay.events().filter(e => ['call', 'result', 'model_context'].includes(e.type)).length, 0);
+      assert.equal(replay.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0);
       assert.deepEqual(readFileSync(saved.session), saved.bytes);
       console.log(JSON.stringify({ mode, initial: live.output, replay: replay.output, sourceWork: baseline, themeSourceDelta: 0, resizeSourceDelta: 0 }));
       await finish(replay);

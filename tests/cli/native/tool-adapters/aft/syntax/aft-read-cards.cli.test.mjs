@@ -229,10 +229,6 @@ for (const mode of ['fullscreen', 'regular']) test(`captured AFT read: ${mode} s
       replay.send('\x0f');
       const replayExpanded = await captureThenRenderDiagnostics(replay, 'aft-read-replay-expanded');
       assertExpanded(replayExpanded, replay);
-      assert.equal(replay.events().filter(event => event.type === 'aft_read_fixture_disk_read').length, 0,
-        'same-session replay never invokes the fixture filesystem read');
-      assert.equal(traffic(replay).filter(event => event.type === 'call' || event.type === 'result').length, 0,
-        'same-session replay executes no tools');
 
       replay.send('\x0f');
       await replay.appearance(false);
@@ -245,6 +241,11 @@ for (const mode of ['fullscreen', 'regular']) test(`captured AFT read: ${mode} s
       assert.ok(stockText.includes('4: 1: SOURCE_LITERAL_AFT'), 'Pi presentation retains literal source text after the producer prefix');
       assert.ok(!stockText.includes(`→ Read ${file}`), 'Appearance Off selects Pi presentation rather than our card');
       assert.doesNotMatch(stockText, /unavailable/iu);
+      const replayEvents = replay.events();
+      assert.equal(replayEvents.filter(event => event.type === 'aft_read_fixture_disk_read').length, 0,
+        'replay and Appearance Off never invoke the fixture filesystem read');
+      assert.equal(replayEvents.filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0,
+        'replay and Appearance Off produce no tool traffic, model requests, or provider errors');
       assert.deepEqual(readFileSync(session), savedSession, 'replay and Appearance Off leave the source session byte-identical');
       assert.equal(readFileSync(join(replay.work, file), 'utf8'), changed);
       await finish(replay);

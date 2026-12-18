@@ -333,9 +333,11 @@ async function footerSetup(foreignEditor = false, selectorAtStartup = false,
     extensionWidgetsAbove: new Map(), extensionWidgetsBelow: new Map() });
   for (const child of [new Container(), new Container(), host.statusContainer, above, input, below, footer]) root.addChild(child);
   const handlers = new Map<string, Function[]>();
+  const rendererRegistrations: string[] = [];
   let command: Function;
   const pi = { on(name: string, fn: Function) { handlers.set(name, [...(handlers.get(name) ?? []), fn]); return () => {}; },
-    registerFlag() {}, registerToolRenderer() {}, getFlag() {}, getThinkingLevel: () => "off", getSettings: () => ({ compaction: { enabled: auto } }),
+    registerFlag() {}, getFlag() {}, getThinkingLevel: () => "off", getSettings: () => ({ compaction: { enabled: auto } }),
+    registerToolRenderer(resolver: Parameters<ExtensionAPI["registerToolRenderer"]>[0]) { rendererRegistrations.push(typeof resolver); },
     registerCommand(name: string, options: { handler: Function }) { if (name === "tidy-ui") command = options.handler; } };
   const ctx = { mode: "tui", hasUI: true, cwd: "/footer-probe", ui: { ...host.createExtensionUIContext(), notify() {} }, model, sessionManager: manager,
     modelRegistry: { isUsingOAuth: () => { authReads++; return subscription; }, getProvider: () => { authReads++; return { auth: { oauth: { isSubscription: true } } }; } },
@@ -348,7 +350,9 @@ async function footerSetup(foreignEditor = false, selectorAtStartup = false,
   if (foreignEditor) ctx.ui.setEditorComponent(footerForeignEditor);
   if (selectorAtStartup) { input.clear(); input.addChild(new Text("NATIVE_RELOAD_BOX", 0, 0)); }
   append(); tidyUi(pi as unknown as ExtensionAPI, { logging, terminalDefaults: {}, localPreferences: { appearanceEnabled: true, loggingEnabled: true },
-    settings: fixtureSettings(), syntax: fixtureSyntaxOptions }); await emit('session_start', { reason: 'startup' });
+    settings: fixtureSettings(), syntax: fixtureSyntaxOptions });
+  assert.deepEqual(rendererRegistrations, ["function"], "tidyUi must register one callable tool renderer resolver");
+  await emit('session_start', { reason: 'startup' });
   return { root, host, footer, native, ctx, manager, statuses, append, emit, editor, input,
     render: (width = 140) => footer.children[0]!.render(width), counts: () => ({ scans, contextReads }), authReads: () => authReads,
     nameReads: () => nameReads,

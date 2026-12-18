@@ -71,7 +71,9 @@ for (const mode of ['fullscreen', 'regular']) test(`display paths CLI: ${mode} c
 
       const native = create('native-replay', { session: compact.session, workspace: live.work });
       await native.ready(); native.send('\x0f'); await native.settle();
-      const nativeExpanded = await native.capture('expanded'); await native.close();
+      const nativeExpanded = await native.capture('expanded');
+      assert.equal(native.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'native replay executes no tools or model requests');
+      await native.close();
       const replay = create('replay', { tidyUi: true, session: compact.session, workspace: live.work });
       await replay.ready(); replay.send('\x0f'); await replay.settle();
       const restored = await replay.capture('expanded');
@@ -82,7 +84,7 @@ for (const mode of ['fullscreen', 'regular']) test(`display paths CLI: ${mode} c
       await replay.appearance(false);
       const off = await replay.capture('off');
       assert.deepEqual(toolLines(off), toolLines(nativeExpanded), 'Appearance Off restores the exact native replay of the same saved data');
-      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context'].includes(event.type)).length, 0);
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0);
       assert.equal(readFileSync(written, 'utf8'), 'PATH_WRITE_NEW\n');
       assert.equal(readFileSync(source, 'utf8'), sourceText);
       assert.deepEqual(readFileSync(compact.session), sessionBytes);

@@ -94,7 +94,7 @@ for (const expanded of [false, true]) {
     assert.equal(text.includes('1 + X'), expanded);
     assert.doesNotMatch(text, /Diff unavailable|lines? (added|removed)/u);
   });
-  test(`B06 historical HTX11 remains safe, expanded=${expanded}`, async () => {
+  test(`B06 constructed legacy-shaped HTX11 reply remains safe, expanded=${expanded}`, async () => {
     const { patch } = captures.cases.find(row => row.id === 'HTX11')!;
     for (const rows of await resultFrames('HTX11', { patch }, historical('legacyHTX11'), [120, 24, 121], expanded)) {
       const text = rows.map(plain).join('\n');

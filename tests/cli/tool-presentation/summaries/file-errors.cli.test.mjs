@@ -177,6 +177,7 @@ test('real CLI: expanded final read/write/edit errors use neutral physical panel
     native.send('\x0f'); await native.settle();
     const nativeExpanded = await native.capture('native-expanded');
     assert.ok(failedTools(nativeExpanded).every(tool => tool.expanded === true), 'Pi native control captures expanded failures');
+    assert.equal(native.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'native replay executes no tools or model requests');
     await native.close();
 
     const replay = await start('regular-replay', { mode: 'regular', session, workspace });
@@ -195,7 +196,6 @@ test('real CLI: expanded final read/write/edit errors use neutral physical panel
     for (const [index, tool] of failedTools(expanded).entries()) await assertErrorPanel(expanded, tool, failures[index]);
     assert.deepEqual(persisted(expanded), saved);
     await replay.resize(80, 180);
-    assert.deepEqual(observedEvents(replay), [], 'same-session replay and error expansion execute no tools or model requests');
 
     await replay.appearance(false);
     const off = await replay.capture('regular-off');
@@ -204,6 +204,7 @@ test('real CLI: expanded final read/write/edit errors use neutral physical panel
     expanded = await replay.capture('regular-on-again');
     for (const [index, tool] of failedTools(expanded).entries()) await assertErrorPanel(expanded, tool, failures[index]);
     assert.deepEqual(persisted(expanded), saved);
+    assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'same-session replay and error expansion execute no tools or model requests');
     assert.deepEqual(readFileSync(session), sessionBytes, 'replay leaves the saved session byte-for-byte unchanged');
 
     await replay.close();

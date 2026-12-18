@@ -92,11 +92,15 @@ test('read source updates and result invalidation prepare only current saved tex
   } finally { await h.stop(); }
 });
 
-test('AFT read metadata-only invalidation refreshes source numbering and preserves literal stock fallback', async () => {
-  const preparations: unknown[] = [], h = fixture('tui', false, undefined, undefined, value => preparations.push(value));
+test('AFT read metadata-only invalidation refreshes source numbering and preserves literal stock fallback', async t => {
+  const call = 'aft-read-metadata';
+  let updates = 0;
+  const h = fixture('tui', false, undefined, undefined, event => {
+    if (event.phase === 'updated' && event.call === call) updates++;
+  });
   try {
     await h.ready; await h.start();
-    const owner = readOwner(h, 'aft-read-metadata', { path: 'saved.md', startLine: '41', offset: 900 });
+    const owner = readOwner(h, call, { path: 'saved.md', startLine: '41', offset: 900 });
     const text = '41: ## Saved heading\n42: original source';
     const details: Record<string, unknown> = { success: true, content: text, text, start_line: 41, end_line: 42, lines_read: 2, total_lines: 42 };
     owner.setArgsComplete(); owner.updateResult({ content: [{ type: 'text', text }], details, isError: false }, false);
@@ -123,39 +127,40 @@ test('AFT read metadata-only invalidation refreshes source numbering and preserv
     assert.match(restored, /┃\s+41\s+## Saved heading/u);
     assert.doesNotMatch(restored, /41: ## Saved heading/u);
     const savedResult = Reflect.get(owner, 'result') as { content: { type: string; text?: string }[] };
-    const updated = () => preparations.filter(value => (value as { phase?: unknown }).phase === 'updated').length;
     const hashlineText = '[/project/saved.md#1a2b]\n41: ## Saved heading\n42: original source';
     details.hashline_tag = '1a2b'; details.requested_path = '/project/saved.md';
     details.content = hashlineText; details.text = hashlineText; savedResult.content[0]!.text = hashlineText;
-    const beforeHashline = updated(); owner.invalidate(); await settled();
+    const beforeHashline = updates; owner.invalidate(); await settled();
     const decoded = plainRows(owner.render(100));
     assert.match(decoded, /┃\s+41\s+## Saved heading/u);
     assert.doesNotMatch(decoded, /\/project\/saved\.md#1a2b|41: ## Saved heading/u);
-    const afterDecode = updated();
+    const afterDecode = updates;
     assert.ok(afterDecode > beforeHashline, 'a Hashline header and body enter the prepared source identity');
 
     details.hashline_tag = '2b3c'; owner.invalidate(); await settled();
     const mismatched = plainRows(owner.render(100));
     assert.match(mismatched, /900.*\/project\/saved\.md#1a2b/u, 'a mismatching tag does not authorize header removal');
-    assert.ok(updated() > afterDecode, 'tag-only metadata mutation invalidates decoded source');
+    assert.ok(updates > afterDecode, 'tag-only metadata mutation invalidates decoded source');
     details.hashline_tag = '1a2b'; owner.invalidate(); await settled();
     const hashlineRestored = plainRows(owner.render(100));
     assert.match(hashlineRestored, /┃\s+41\s+## Saved heading/u);
     assert.doesNotMatch(hashlineRestored, /\/project\/saved\.md#1a2b|41: ## Saved heading/u);
+    const beforeTotalInvalidation = updates;
     details.total_lines = 1; owner.invalidate(); await settled();
     const inconsistentTotal = plainRows(owner.render(100));
     assert.match(inconsistentTotal, /900.*\/project\/saved\.md#1a2b/u, 'a row beyond total_lines remains literal');
     assert.doesNotMatch(inconsistentTotal, /┃\s+41\s+## Saved heading/u);
-    const afterTotalInvalidation = updated();
-    assert.ok(afterTotalInvalidation > afterDecode, 'total_lines participates in the saved-source identity');
+    const afterTotalInvalidation = updates;
+    t.diagnostic(`total_lines preparation: ${JSON.stringify({ before: beforeTotalInvalidation, after: afterTotalInvalidation })}`);
+    assert.ok(afterTotalInvalidation > beforeTotalInvalidation, 'invalidating total_lines prepares this Read again');
     details.total_lines = 42; owner.invalidate(); await settled();
     const totalRestored = plainRows(owner.render(100));
     assert.match(totalRestored, /┃\s+41\s+## Saved heading/u);
     assert.doesNotMatch(totalRestored, /\/project\/saved\.md#1a2b|41: ## Saved heading/u);
 
-    const count = updated();
+    const count = updates;
     owner.invalidate(); await settled(); owner.render(100); owner.render(58);
-    assert.equal(updated(), count, 'unchanged valid metadata, warm frames and width changes retain prepared source');
+    assert.equal(updates, count, 'unchanged valid metadata, warm frames and width changes retain prepared source');
   } finally { await h.stop(); }
 });
 test('captured empty and blank AFT reads keep distinct SDK presentations', async t => {
@@ -593,13 +598,26 @@ test('same-prefix argument and patch replacement releases old raw guards while o
   const h = fixture();
   try {
     await h.ready; await h.start();
-    const selectedRows = Array.from({ length: 10 }, (_, i) => `const selected_row_${i} = ${i};`).join('\n') + '\\n';
-    const write = writeOwner(h, 'raw-guard-write', selectedRows + 'const old_write_tail = 1;\\n'.repeat(3));
+    const selectedRows = Array.from({ length: 10 }, (_, i) => `const selected_row_${i} = ${i};`);
+    const writeSourceWithTail = (tail: string) => [...selectedRows, tail, tail, tail].join('\n');
+    const oldSource = writeSourceWithTail('const old_write_tail = 1;');
+    const newSource = writeSourceWithTail('const new_write_tail = 2;');
+    const [oldRows, newRows] = [oldSource, newSource].map(source => source.split('\n'));
+    for (const rows of [oldRows, newRows]) {
+      assert.deepEqual(rows.slice(0, 10), selectedRows, 'both Write inputs start with ten identical physical rows');
+      assert.equal(rows.length, 13, 'each input has three further physical rows');
+    }
+    assert.notDeepEqual(newRows.slice(10), oldRows.slice(10), 'the hidden Write tails differ');
+    const write = writeOwner(h, 'raw-guard-write', oldSource);
     write.setArgsComplete(); write.updateResult({ content: [], isError: false }, false); h.root.render(120); await settled();
+    const beforePreview = plainRows(write.render(120));
+    for (const row of selectedRows) assert.ok(beforePreview.includes(row), `the Write preview displays ${row}`);
+    assert.doesNotMatch(beforePreview, /(?:old|new)_write_tail/u, 'the preview does not display the differing tail');
     let oldArgs: object | undefined = Reflect.get(write, 'args') as object;
     const oldArgsRef = new WeakRef(oldArgs);
-    write.updateArgs({ path: 'raw-guard-write.ts', content: selectedRows + 'const new_write_tail = 2;\\n'.repeat(3) });
+    write.updateArgs({ path: 'raw-guard-write.ts', content: newSource });
     h.root.render(120); await settled(); oldArgs = undefined;
+    assert.equal(plainRows(write.render(120)), beforePreview, 'the replacement preserves the visible Write preview');
 
     const patch = (tail: string) => ['@@ -1,18 +1,18 @@', '-const old = 0;', '+const next = 1;',
       ...Array.from({ length: 17 }, (_, i) => ` context_${i}${i >= 7 ? tail : ''}`)].join('\n');
@@ -615,10 +633,11 @@ test('same-prefix argument and patch replacement releases old raw guards while o
     for (let attempt = 0; attempt < 40 && (oldArgsRef.deref() || oldResultRef.deref()); attempt++) {
       await turn(); global.gc!(); await turn();
     }
-    assert.equal(oldArgsRef.deref(), undefined, 'same-preview argument replacement refreshes its weak raw-source guard');
-    assert.equal(oldResultRef.deref(), undefined, 'same-preview saved-patch replacement refreshes its weak raw-source guard');
+    assert.equal(oldArgsRef.deref() === undefined, true, 'same-preview argument replacement refreshes its weak raw-source guard');
+    assert.equal(oldResultRef.deref() === undefined, true, 'same-preview saved-patch replacement refreshes its weak raw-source guard');
     assert.equal(h.root.children.includes(write), true, 'the write owner remains attached');
     assert.equal(h.root.children.includes(edit), true, 'the edit owner remains attached');
+    assert.equal(plainRows(write.render(120)), beforePreview, 'the live Write still renders after collection');
   } finally { await h.stop(); }
 });
 
@@ -802,7 +821,7 @@ test('valid retained full file retries refused geometry without re-preparing its
   const h = fixture();
   const originalFunding = SourceExecution.prototype.geometryFunding;
   const originalUpdate = CardSources.prototype.updateDisplay;
-  let fileUpdates = 0, geometryAttempts = 0;
+  let fileUpdates = 0, geometryAttempts = 0, grantAttempts = 0;
   try {
     await h.start();
     const tool = writeOwner(h, 'full-geometry-refusal', writeSource('geometry_refusal'));
@@ -810,6 +829,13 @@ test('valid retained full file retries refused geometry without re-preparing its
     assert.match(tool.render(80).join('\n'), /geometry_refusal_row_13/u, 'the full-card precondition is accepted and visible');
     assertNativeRendererCold(tool, 'call', 'full geometry precondition');
     assertNativeRendererCold(tool, 'result', 'full geometry precondition');
+    const assertDeniedFrameRetries = (width: number, attempts: () => number, label: string) => {
+      for (let frame = 1; frame <= 4; frame++) {
+        const beforeFrame = attempts();
+        tool.render(width);
+        assert.ok(attempts() > beforeFrame, `${label}: denied frame ${frame} retries`);
+      }
+    };
 
     CardSources.prototype.updateDisplay = function (...args) {
       if (args[1].kind === 'file') fileUpdates++;
@@ -822,9 +848,8 @@ test('valid retained full file retries refused geometry without re-preparing its
     assert.equal(Reflect.get(tool, 'expanded'), true, 'geometry refusal preserves Pi’s requested full mode');
     assertNativeRendererCold(tool, 'call', 'valid full geometry refusal');
     assertNativeRendererCold(tool, 'result', 'valid full geometry refusal');
-    const updatesAfterRefusal = fileUpdates, attemptsAfterRefusal = geometryAttempts;
-    for (let frame = 0; frame < 4; frame++) tool.render(100);
-    assert.ok(geometryAttempts > attemptsAfterRefusal, 'each repeated same-width frame actually retries geometry funding');
+    const updatesAfterRefusal = fileUpdates;
+    assertDeniedFrameRetries(100, () => geometryAttempts, 'geometry funding');
     assert.equal(fileUpdates, updatesAfterRefusal, 'repeated geometry refusal does not rebuild the accepted full source');
 
     SourceExecution.prototype.geometryFunding = originalFunding;
@@ -835,17 +860,15 @@ test('valid retained full file retries refused geometry without re-preparing its
     assertNativeRendererCold(tool, 'result', 'recovered full layout remains custom');
 
     SourceExecution.prototype.geometryFunding = function (...args) {
-      geometryAttempts++;
       const funding = Reflect.apply(originalFunding, this, args);
-      return funding && { budget: funding.budget, grant: () => undefined };
+      return funding && { budget: funding.budget, grant: () => { grantAttempts++; return undefined; } };
     };
     rows = tool.render(101).join('\n');
     assert.match(rows, /Full file view unavailable within the current preparation or geometry budget/u);
     assertNativeRendererCold(tool, 'call', 'valid full geometry-grant refusal');
     assertNativeRendererCold(tool, 'result', 'valid full geometry-grant refusal');
-    const updatesAfterPaintRefusal = fileUpdates, attemptsAfterPaintRefusal = geometryAttempts;
-    for (let frame = 0; frame < 4; frame++) tool.render(101);
-    assert.ok(geometryAttempts > attemptsAfterPaintRefusal, 'each repeated same-width frame retries the denied layout geometry grant');
+    const updatesAfterPaintRefusal = fileUpdates;
+    assertDeniedFrameRetries(101, () => grantAttempts, 'geometry grant');
     assert.equal(fileUpdates, updatesAfterPaintRefusal, 'geometry-grant refusal does not discard or re-prepare the accepted full source');
 
     SourceExecution.prototype.geometryFunding = originalFunding;
@@ -1226,51 +1249,89 @@ test('queued palette refresh rechecks lifecycle and preserves the current token'
   let mode = theme.getColorMode();
   Object.defineProperty(theme, 'getColorMode', { configurable: true, value: () => mode });
   const original = CardSources.prototype.updateDisplay;
-  const inputs: CardDisplayInput[] = [];
-  let owner: ToolExecutionComponent | undefined;
-  CardSources.prototype.updateDisplay = function(node, input) {
-    if (node === owner) inputs.push(input);
-    return original.call(this, node, input);
+  const inputs: (Pick<CardDisplayInput, 'kind' | 'mode' | 'sourceRevision'> & {
+    viewMode?: Extract<CardDisplayInput, { kind: 'file' }>['viewMode']; accepted: boolean;
+  })[] = [];
+  let observedOwner: ToolExecutionComponent | undefined;
+  CardSources.prototype.updateDisplay = function (...args) {
+    const [node, input] = args;
+    const accepted = original.apply(this, args);
+    if (node === observedOwner) {
+      const { kind, mode, sourceRevision } = input;
+      inputs.push({ kind, mode, sourceRevision, viewMode: input.kind === 'file' ? input.viewMode : undefined, accepted });
+    }
+    return accepted;
   };
   let stopped = false;
   try {
     await h.ready; await h.start();
-    owner = writeOwner(h, 'queued-refresh-lifecycle', 'const QUEUED_REFRESH_LIFECYCLE = true;');
+    const owner = observedOwner = writeOwner(h, 'queued-refresh-lifecycle', 'const QUEUED_REFRESH_LIFECYCLE = true;');
     completeLiveWrite(h, owner); owner.setExpanded(true); owner.render(80); await settled();
-    assert.ok(inputs.some(input => input.kind === 'file' && input.mode === mode), 'initial full display is prepared before lifecycle probes');
 
-    for (const transition of ['hide', 'detach', 'zero-width', 'collapse'] as const) {
-      mode = '256color';
-      const beforeSchedule = inputs.length;
+    const otherMode = (current: TerminalColorMode): TerminalColorMode => current === '256color' ? 'truecolor' : '256color';
+    const requireAcceptedFile = (label: string) => {
+      const latest = inputs.at(-1);
+      assert.ok(latest?.kind === 'file' && latest.accepted, `${label}: current file input is accepted`);
+      return latest;
+    };
+    const requireFull = (label: string) => {
+      const latest = requireAcceptedFile(label);
+      assert.ok(latest.viewMode === 'full' && latest.mode === mode, `${label}: accepted full input uses ${mode}`);
+      return latest;
+    };
+    const queueChange = (next: TerminalColorMode, label: string) => {
+      const prior = requireFull(label);
+      assert.notEqual(next, prior.mode, `${label}: the requested mode differs from the accepted mode`);
+      mode = next;
+      const before = inputs.length;
       owner.render(80);
-      assert.equal(inputs.length, beforeSchedule, `${transition}: mode drift is not prepared in render`);
+      assert.equal(inputs.length, before, `${label}: mode drift is not prepared in render`);
+      return { before, prior };
+    };
+    const refreshWhileEligible = async (next: TerminalColorMode, label: string) => {
+      const { before, prior } = queueChange(next, label);
+      await settled();
+      assert.ok(inputs.length > before, `${label}: an eligible owner drains the mode change`);
+      assert.equal(requireFull(label).sourceRevision, prior.sourceRevision, `${label}: mode-only refresh keeps the source revision`);
+    };
+    requireFull('initial display');
+
+    for (const transition of ['hide', 'detach', 'zero-width', 'collapse', 'stop'] as const) {
+      const initialMode = mode, next = otherMode(initialMode);
+      await refreshWhileEligible(next, `${transition} control`);
+      await refreshWhileEligible(initialMode, `${transition} control reset`);
+      if (transition === 'collapse') assert.equal(Reflect.get(owner, 'expanded'), true, 'collapse begins with an expanded card');
+      const { before: beforeSchedule } = queueChange(next, transition);
+      if (transition === 'stop') {
+        await h.stop(); stopped = true;
+        await settled();
+        assert.equal(inputs.length, beforeSchedule, 'quiescing invalidates a queued refresh before it can prepare');
+        break;
+      }
       if (transition === 'hide') Reflect.set(owner, 'hideComponent', true);
       else if (transition === 'detach') h.root.removeChild(owner);
       else if (transition === 'zero-width') owner.render(0);
       else owner.setExpanded(false);
-      const afterLifecycle = inputs.length;
       await settled();
-      assert.equal(inputs.length, afterLifecycle, `${transition}: queued obsolete refresh adds no preparation after lifecycle change`);
+      const retirementUpdates = inputs.slice(beforeSchedule);
       if (transition === 'collapse') {
-        assert.ok(inputs.slice(beforeSchedule).every(input => input.kind === 'file' && input.viewMode === 'preview'),
-          'a real collapse may prepare only its current preview, never stale full rows');
+        assert.equal(Reflect.get(owner, 'expanded'), false, 'collapse ends with a collapsed card');
+        const obsolete = retirementUpdates.filter(input => input.kind !== 'file' || input.viewMode !== 'preview' || input.mode !== next);
+        assert.deepEqual(obsolete, [], 'collapse permits only its current preview, never a stale full or unrelated input');
         owner.setExpanded(true);
-      } else if (transition === 'hide') Reflect.set(owner, 'hideComponent', false);
-      else if (transition === 'detach') h.root.addChild(owner);
+      } else {
+        assert.deepEqual(retirementUpdates, [], `${transition}: obsolete refresh adds no preparation during or after retirement`);
+        if (transition === 'hide') Reflect.set(owner, 'hideComponent', false);
+        else if (transition === 'detach') h.root.addChild(owner);
+      }
 
-      mode = inputs.at(-1)?.mode === '256color' ? 'truecolor' : '256color';
+      mode = otherMode(requireAcceptedFile(`${transition} before recovery`).mode);
       const beforeCurrent = inputs.length;
       owner.render(80);
       await settled();
-      assert.ok(inputs.slice(beforeCurrent).some(input => input.kind === 'file' && input.mode === mode),
-        `${transition}: a later valid current token still refreshes the changed mode; observed=${JSON.stringify(inputs.map(input => input.kind === 'file' ? { mode: input.mode, viewMode: input.viewMode, revision: input.revision } : input.kind))}; expected=${mode}`);
+      assert.ok(inputs.length > beforeCurrent, `${transition}: a later valid current token still refreshes the changed mode`);
+      requireFull(`${transition} recovery`);
     }
-
-    mode = '256color'; owner.render(80);
-    const beforeStop = inputs.length;
-    await h.stop(); stopped = true;
-    await settled();
-    assert.equal(inputs.length, beforeStop, 'quiescing invalidates a queued refresh before it can prepare');
   } finally {
     CardSources.prototype.updateDisplay = original;
     if (descriptor) Object.defineProperty(theme, 'getColorMode', descriptor);

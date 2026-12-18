@@ -36,7 +36,12 @@ import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {basename, join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const root=${JSON.stringify(root)}, tool=basename(process.argv[1]), args=process.argv.slice(2), control=JSON.parse(readFileSync(${JSON.stringify(control)}));
-if(tool==='node' && args[0]==='-e') process.exit(0);
+if(tool==='node' && args[0]==='-e') {
+ if(!control.realNodeProbe) process.exit(0);
+ const result=spawnSync(${JSON.stringify(inputs.node.path)},args,{env:process.env,stdio:'inherit'});
+ if(result.error) console.error(result.error.message);
+ process.exit(result.status??72);
+}
 if(tool==='uname') {console.log(control.arch ?? 'x86_64');process.exit(0);}
 if(tool==='getconf') {console.log('glibc '+(control.baseline ?? '2.28'));process.exit(0);}
 if(tool==='node' && (args.includes('--input-type=module') || args[0]==='scripts/dev-occipital.mjs')) {
@@ -274,29 +279,41 @@ test('GNU native smoke and consumer use offline container-local preparation, not
   }
 });
 
-test('GNU native-consumer shares one complete offline preparation per Node but runs ordered separate runners', { skip }, async t => {
+test('GNU native-consumer routes both architectures offline and checks version mismatch on Node 22.19.0 and 26.7.0', { skip }, async t => {
+  const version = process.versions.node;
+  const other = version === '22.19.0' ? '26.7.0' : version === '26.7.0' ? '22.19.0' : undefined;
+  // Other harness runtimes still check routing without claiming GNU Node admission.
+  const realNodeProbe = other !== undefined;
+  if (other !== undefined) {
+    const f = await fixture(t); f.env.EXPECTED_NODE = other; await f.set({ realNodeProbe });
+    const result = f.installed('native-consumer');
+    assert.equal(result.error?.message, undefined);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /^Error: GNU gate requires the expected supported official Node distribution$/m);
+    assert.deepEqual(await f.entries(), []);
+  }
   const preparations = new Set<string>();
-  for (const version of ['22.19.0', '26.7.0']) {
-    for (const [target, arch, platform] of [['x86_64-unknown-linux-gnu', 'x86_64', 'linux/amd64'], ['aarch64-unknown-linux-gnu', 'aarch64', 'linux/arm64']]) {
-      const f = await fixture(t); f.env.EXPECTED_NODE = version; await f.set({ arch });
-      const result = f.installed('native-consumer', '', target); assert.equal(result.status, 0, result.stderr);
-      const entries = await f.entries(), containers = entries.filter(e => e.tool === 'docker' && e.args[0] === 'run');
-      assert.equal(containers.length, 1);
-      const container = containers[0]; assert.ok(container.args.includes('--network=none'));
-      assert.equal(container.args[container.args.indexOf('--platform')+1], platform);
-      for (const mount of [`${f.root}:${f.root}`, `${f.root}:${f.root}:ro`, `${join(f.root,'artifact')}:${join(f.root,'artifact')}:ro`]) assert.ok(container.args.includes(mount));
-      const preparation = join(f.root, 'gnu'), calls = entries.filter(e => e.tool === 'node');
-      assert.equal(preparations.has(preparation), false, 'Node/architecture lanes must not reuse prepared state'); preparations.add(preparation);
-      assert.deepEqual(calls.map(e => e.args), [
-        ['scripts/test/prepare.mjs', '--pi-version', '1.0.1', '--offline', '--archives',
-          '--registry-inputs', join(f.root,'inputs.json'), '--npm-cache', join(f.root,'environment/cache/npm'),
-          '--native-artifact', join(f.root,'artifact'), '--output', preparation],
-        ['scripts/test/run.mjs', '--inputs', join(preparation,'inputs.json'), '--suite', 'native', '--files', 'occipital-native.test.ts',
-          '--pattern', '^actual owned helper preserves compact UTF8 highlighting and incremental work counters$'],
-        ['scripts/test/run.mjs', '--inputs', join(preparation,'inputs.json'), '--suite', 'consumer'],
-      ]);
-      assert.deepEqual(entries.at(-1), { tool: 'consumer-diagnostics', preparation });
-    }
+  for (const [target, arch, platform] of [['x86_64-unknown-linux-gnu', 'x86_64', 'linux/amd64'], ['aarch64-unknown-linux-gnu', 'aarch64', 'linux/arm64']]) {
+    const f = await fixture(t);
+    if (realNodeProbe) f.env.EXPECTED_NODE = version;
+    await f.set({ arch, realNodeProbe });
+    const result = f.installed('native-consumer', '', target); assert.equal(result.status, 0, result.stderr);
+    const entries = await f.entries(), containers = entries.filter(e => e.tool === 'docker' && e.args[0] === 'run');
+    assert.equal(containers.length, 1);
+    const container = containers[0]; assert.ok(container.args.includes('--network=none'));
+    assert.equal(container.args[container.args.indexOf('--platform')+1], platform);
+    for (const mount of [`${f.root}:${f.root}`, `${f.root}:${f.root}:ro`, `${join(f.root,'artifact')}:${join(f.root,'artifact')}:ro`]) assert.ok(container.args.includes(mount));
+    const preparation = join(f.root, 'gnu'), calls = entries.filter(e => e.tool === 'node');
+    assert.equal(preparations.has(preparation), false, 'architecture lanes must not reuse prepared state'); preparations.add(preparation);
+    assert.deepEqual(calls.map(e => e.args), [
+      ['scripts/test/prepare.mjs', '--pi-version', '1.0.1', '--offline', '--archives',
+        '--registry-inputs', join(f.root,'inputs.json'), '--npm-cache', join(f.root,'environment/cache/npm'),
+        '--native-artifact', join(f.root,'artifact'), '--output', preparation],
+      ['scripts/test/run.mjs', '--inputs', join(preparation,'inputs.json'), '--suite', 'native', '--files', 'occipital-native.test.ts',
+        '--pattern', '^actual owned helper preserves compact UTF8 highlighting and incremental work counters$'],
+      ['scripts/test/run.mjs', '--inputs', join(preparation,'inputs.json'), '--suite', 'consumer'],
+    ]);
+    assert.deepEqual(entries.at(-1), { tool: 'consumer-diagnostics', preparation });
   }
 });
 

@@ -48,6 +48,7 @@ test('real CLI: pi-tidy-ui policy, input, lifecycle and same-session stock repla
       const terminal = new PiTerminal(name, options); terminals.push(terminal);
       await terminal.ready(); return terminal;
     };
+    const observed = terminal => terminal.events().filter(event => ['call', 'result', 'model_context'].includes(event.type));
     try {
       const stock = await start('comparison-stock', {});
       await stock.run(); const control = await stock.capture('collapsed');
@@ -55,6 +56,7 @@ test('real CLI: pi-tidy-ui policy, input, lifecycle and same-session stock repla
       const nativeExecution = execution(stock); await stock.close();
       const live = await start('tidy-ui-fullscreen', { tidyUi: true, workspace: stock.work });
       await live.run(); const collapsed = await live.capture('collapsed'); compact(collapsed);
+      const session = collapsed.session, initialBytes = readFileSync(session);
       await semanticColors(collapsed);
       simpleBashCards(collapsed);
       assert.deepEqual(execution(live), nativeExecution, 'real calls, results, and provider-visible results stay unchanged');
@@ -121,8 +123,12 @@ test('real CLI: pi-tidy-ui policy, input, lifecycle and same-session stock repla
       await live.command('/reload'); await live.event('start', starts + 1);
       await until(() => live.screen().some(row => row.includes('Reloaded keybindings, extensions,')), 'native reload completion before command capture');
       compact(await live.capture('reloaded'));
+      assert.deepEqual(execution(live), nativeExecution, 'smoke UI through reload preserves the initial tool and model traffic');
+      assert.ok(readFileSync(session).equals(initialBytes), 'smoke UI through reload preserves the initial session bytes');
       await live.run('future');
       const future = await live.capture('future-after-reload');
+      assert.equal(future.session, session, 'the future call appends to the original session');
+      const sessionBytes = readFileSync(session), futureTraffic = observed(live);
       assert.equal(byName(future, 'tidy_ui_unknown').length, 2);
       assert.equal(lines(byName(future, 'tidy_ui_unknown')[1]).length, 1, 'future attachment is compact after reload');
       assert.match(lines(byName(future, 'tidy_ui_unknown')[1])[0], /^ ⚙ tidy_ui_unknown \[query="future after reload"\]$/u);
@@ -149,13 +155,15 @@ test('real CLI: pi-tidy-ui policy, input, lifecycle and same-session stock repla
       assert.notDeepEqual(byName(light, 'read')[0].lines, byName(dark, 'read')[0].lines, 'theme colors are refreshed');
       await live.command('/tidy-ui-theme dark');
       const beforeReplay = await live.capture('before-replay');
-      const session = beforeReplay.session;
+      assert.deepEqual(observed(live), futureTraffic, 'smoke UI after the future call preserves tool and model traffic');
+      assert.ok(readFileSync(session).equals(sessionBytes), 'smoke UI after the future call preserves the session bytes');
       copyFileSync(session, join(live.output, 'session.jsonl'));
       await live.close();
       const replay = await start('tidy-ui-replay', { tidyUi: true, session, workspace: stock.work });
       const resumed = await replay.capture('collapsed'); compact(resumed); simpleBashCards(resumed);
       const nativeReplay = await start('stock-replay', { session, workspace: stock.work });
       const native = await nativeReplay.capture('collapsed');
+      assert.equal(nativeReplay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'stock smoke replay executes no tools or model requests');
       await nativeReplay.close();
       for (const [name, heading] of [['write', 'Wrote'], ['edit', 'Edited']]) {
         const rendered = byName(resumed, name)[0].lines.map(plain).join('\n');
@@ -184,13 +192,18 @@ test('real CLI: pi-tidy-ui policy, input, lifecycle and same-session stock repla
       }
       await replay.appearance(false); const disabledReplay = await replay.capture('disabled');
       assert.deepEqual(disabledReplay.tools.map((t) => t.lines), native.tools.map((t) => t.lines), 'disable restores exact same-session stock rendering');
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'owned smoke replay executes no tools or model requests');
       await replay.close();
       assert.equal(replay.closed, true, 'completed fullscreen smoke replay is reaped before independent regular mode');
+      assert.ok(readFileSync(session).equals(sessionBytes), 'smoke replays preserve the original session bytes');
       const regular = await start('tidy-ui-regular', { tidyUi: true, mode: 'regular' });
-      await regular.run(); compact(await regular.capture('collapsed'));
+      await regular.run(); const regularCollapsed = await regular.capture('collapsed'); compact(regularCollapsed);
+      const regularSession = regularCollapsed.session, regularBytes = readFileSync(regularSession), regularTraffic = execution(regular);
       regular.send('\x0f'); await regular.settle(); const regularExpanded = await regular.capture('expanded');
       assert.ok(regularExpanded.tools.every((t) => t.expanded));
       assert.ok(regularExpanded.screen.some((line) => line.includes('READ_B_CONTENT')));
+      assert.deepEqual(execution(regular), regularTraffic, 'independent regular smoke UI preserves tool and model traffic');
+      assert.ok(readFileSync(regularSession).equals(regularBytes), 'independent regular smoke UI preserves its session bytes');
     } finally {
       await closeTerminals(terminals.reverse());
     }

@@ -272,13 +272,16 @@ test('complete offline closure is preflight-only while default replay still inst
     materialized.length=0;
     const offline={...base,preparation:join(root,'offline'),registry:frozen};
     assert.deepEqual(await prepareConsumerClosure(offline,{offline:true}),frozen);
-    assert.deepEqual(materialized,[0],'offline closure must not materialize either consumer tree');
+    assert.deepEqual(materialized,[0],'neither consumer tree may exist at offline cleanup');
     const reports=join(offline.preparation,'consumer/diagnostics'),npmReports=[];
     for(const directory of await readdir(reports)){
       const file=join(reports,directory,'npm.json');if(fs.existsSync(file))npmReports.push(JSON.parse(await readFile(file,'utf8')));
     }
     assert.equal(npmReports.length,2);assert.ok(npmReports.every(report=>report.mode==='dry-run'&&report.exitCode===0));
-    assert.ok(npmReports.every(report=>report.timings.every(timing=>timing.reifyNodes.count===0)));
+    // No timing records means there is no npm timing observation, not zero unpack work.
+    for (const report of npmReports) {
+      for (const timing of report.timings) assert.equal(timing.reifyNodes.count, 0, 'observed unpack work during offline preflight');
+    }
     for(const item of immutable){assert.deepEqual(await readFile(item.record.path),item.lock);assert.deepEqual(await readFile(item.record.manifestPath),item.manifest);}
     const attempt=async(name,patch)=>prepareConsumerClosure({...offline,...patch,preparation:join(root,name)},{offline:true});
     await assert.rejects(attempt('wrong-source',{source:{...base.source,tree:'0'.repeat(64)}}),/Frozen offline consumer closure is incomplete/);

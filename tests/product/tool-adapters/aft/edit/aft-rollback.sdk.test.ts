@@ -58,7 +58,7 @@ for (const id of ['DB7', 'DS5'] as const) {
     assert.deepEqual(view(args, details, savedText, expanded, false), ordinary);
   });
 
-  test(`R01 ${id} legacy reply without the flag remains safe and does not imply failure`, () => {
+  test(`R01 ${id} removing the rollback flag from the current reply does not imply failure`, () => {
     for (const expanded of [false, true]) {
       const { rolledBack: _flag, ...unflagged } = details;
       const legacy = view(args, unflagged, savedText, expanded, false);

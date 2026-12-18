@@ -62,9 +62,18 @@ function oneLine(rule: SummaryRule, id: string, label: string | string[], suffix
       if (suffix === '[outcome unknown]' || suffix === '[file details unavailable]') assert.notEqual(click?.handled, true);
       assert.deepEqual(tool.render(140), rows);
       if (Array.isArray(label)) {
-        const wrapped = tool.render(24);
-        assert.ok(wrapped.every(row => visibleWidth(row) <= 24));
-        assert.equal(wrapped.map(plain).join('').replace(/\s/g, ''), lines[0]!.replace(/\s/g, ''));
+        const width = 24, wrapped = tool.render(width), text = wrapped.map(plain);
+        const y = text.findIndex((row, i) => i > 0 && /\S/u.test(row));
+        if (rule === 'G06' && id === 'PAIR-MM') assert.ok(y > 0, 'PAIR-MM has a visible continuation at width 24');
+        assert.ok(wrapped.every(row => visibleWidth(row) <= width));
+        assert.equal(text.join('').replace(/\s/g, ''), lines[0]!.replace(/\s/g, ''));
+        if (wrapped.length > 1) {
+          assert.ok(y > 0, 'wrapped summary has a visible continuation');
+          const row = text[y]!, x = visibleWidth(row.slice(0, row.search(/\S/u)));
+          tool.handleMouse({ type: 'click', button: 'left', x, y, screenX: x, screenY: y, width, height: 40,
+            shift: false, alt: false, ctrl: false });
+          assert.deepEqual(tool.render(width), wrapped, 'clicking visible continuation text does not expand the summary');
+        }
       }
     }, 'success', captures.cwd, saved);
   });

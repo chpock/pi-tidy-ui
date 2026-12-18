@@ -518,7 +518,7 @@ test('review: legacy negotiation cannot transfer after describe passes the absol
   } finally { await s.broker.dispose(); released(s.broker, s.clock); }
 });
 
-test('owned recovery admits two consecutive restarts, not an unlimited ready-generation chain', async () => {
+test('owned recovery admits three paced restarts without accepted classification', async () => {
   const s = setup(async () => undefined);
   try {
     await s.broker.start(); assert.equal(s.acquisitions(), 1);
@@ -536,7 +536,7 @@ test('owned recovery admits two consecutive restarts, not an unlimited ready-gen
   } finally { await s.broker.dispose(); released(s.broker, s.clock); }
 });
 
-test('only current validated classification resets owned crash budget; metadata/raw RPC/stale success do not', async () => {
+test('validated current classification is counted but does not clear the owned recovery deadline', async () => {
   const s = setup(async () => undefined);
   try {
     await s.broker.start(); const obsolete = s.broker.snapshot().generation;
@@ -556,7 +556,7 @@ test('only current validated classification resets owned crash budget; metadata/
   } finally { await s.broker.dispose(); released(s.broker, s.clock); }
 });
 
-test('a successful validated current classification allows a fresh pair of owned restarts', async () => {
+test('owned recovery admits three paced restarts after one validated current classification', async () => {
   const s = setup(async () => undefined);
   try {
     await s.broker.start();
@@ -572,7 +572,7 @@ test('a successful validated current classification allows a fresh pair of owned
   } finally { await s.broker.dispose(); released(s.broker, s.clock); }
 });
 
-test('published owned lifetime consumes automatic loss exactly once and stops after two replacements', async () => {
+test('published owned loss waits for explicit recovery, which admits three paced replacements without SOURCE', async () => {
   const clock = new Clock(), owned: Transport[] = [];
   const broker = new ProviderBroker({clock, tryShared:async()=>undefined, acquireOwned:async()=>{const t=new Transport();owned.push(t);return t;}});
   try {
@@ -591,7 +591,7 @@ test('published owned lifetime consumes automatic loss exactly once and stops af
   } finally {await broker.dispose(); released(broker,clock);}
 });
 
-test('published shared loss automatically performs two reconnects then owned takeover', async () => {
+test('published shared loss stays passive until explicit recovery tries shared twice and selects owned', async () => {
   const shared = new Transport(); let calls=0;
   const s=setup(async()=>++calls===1?shared:undefined);
   try {
@@ -784,7 +784,7 @@ test('session rapid off/on waits actual owned exit and old ending cannot retire 
   await broker.setEnabled(true);await broker.start();assert.equal(children.length,2);await broker.dispose();released(broker,clock);
 });
 
-test('session enable resets exhausted crash chain only after deliberate off',async()=>{
+test('session Off/On retains the owned recovery deadline and allows recovery when due',async()=>{
   const s=setup(async()=>undefined);await s.broker.start();
   await s.broker.provenLoss(s.broker.snapshot().generation);await s.broker.recover();assert.equal(s.acquisitions(),2);
   await s.broker.setEnabled(false);await s.broker.setEnabled(true);await flush();
@@ -1039,7 +1039,7 @@ test('intentional suspend keeps the existing crash budget and shared-return dead
   await s.broker.dispose(); released(s.broker, s.clock);
 });
 
-test('intentional suspend within proven owned-loss cleanup cannot bypass exhausted crash budget', async () => {
+test('suspend during owned-loss cleanup preserves the recovery deadline and admits replacement when due', async () => {
   const transports = [new Transport(), new Transport(), new Transport(), new Transport()], clock = new Clock(); let count = 0;
   const broker = new ProviderBroker({ clock, tryShared: async () => undefined, acquireOwned: async () => transports[count++]! });
   await broker.start();

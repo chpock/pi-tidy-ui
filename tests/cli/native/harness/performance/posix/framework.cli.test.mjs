@@ -22,8 +22,12 @@ for (const variant of ['native', 'on']) test(`performance CLI correctness: ${var
   assert.equal(target.integrity.viewport.bodyAssertion, 'verified');
   const warm = target.phases.find(value => value.id === 'warm-frames');
   assert.equal(warm.operations, 2); assert.equal(warm.counts.nativeCalls, 2); assert.equal(warm.counts.layoutPasses, 2);
-  assert.equal(warm.counts.layoutBuilds ?? 0, 0); assert.equal(warm.counts.dispatches ?? 0, 0);
-  assert.equal(warm.counts.styleDispatches ?? 0, 0);
+  if (variant === 'on') {
+    for (const counter of ['layoutBuilds', 'dispatches', 'preparedBytes', 'styleDispatches', 'styleEncodes'])
+      assert.equal(warm.counts[counter], 0, `On warm ${counter} is measured zero`);
+  } else {
+    for (const counter of ['layoutBuilds', 'dispatches', 'styleDispatches']) assert.equal(warm.counts[counter] ?? 0, 0);
+  }
   assert.equal(target.allocationProfile, null); assert.equal(target.observer.perFrameReceipts, false);
   assert.equal(target.expectedCards, 4); assert.equal(target.target.node, process.version);
 });

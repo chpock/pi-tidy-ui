@@ -85,8 +85,15 @@ test('file details: complete sources count raw units before funding and material
   const parts = [{ prefix: '1 ', text: 'A界e\u0301\r\nB' }, { prefix: '2 ', text: '\u001b[31mC\u001b[0m' }];
   let passes = 0;
   const observations: { passes: number; outstanding: number }[] = [];
+  const traversals: number[][] = [];
   const f = fixture((_bytes, budget) => observations.push({ passes, outstanding: budget.stats().outstandingPeakBytes }));
-  const node = owner(), draft: FileDetailDraft = { ...plain('', false), sources: () => { passes++; return parts; } };
+  function* readSources() {
+    const outstanding = () => f.budget.stats().outstandingPeakBytes, samples: number[] = [];
+    traversals.push(samples);
+    for (const part of parts) { samples.push(outstanding()); yield part; }
+    samples.push(outstanding());
+  }
+  const node = owner(), draft: FileDetailDraft = { ...plain('', false), sources: () => { passes++; return readSources(); } };
   f.details.prepare(node, 'full', () => draft);
   const units = parts.reduce((sum, part, index) => sum + part.prefix.length + part.text.length + (index ? 1 : 0), 0);
   assert.equal(f.grants[0], 4096 + 8 * units + 64 + 64 * parts.length);
@@ -101,6 +108,8 @@ test('file details: complete sources count raw units before funding and material
   f.details.prepare(node, 'full', () => draft, true);
   assert.equal(passes, before + 2, 'saved-error refresh does not introduce a new full-source equality algorithm');
   f.details.clear(); zero(f.budget);
+  const unfunded = Array(parts.length + 1).fill(0), funded = Array(parts.length + 1).fill(f.grants[0]);
+  assert.deepEqual(traversals, [unfunded, funded, unfunded, funded], 'source materialization holds the construction grant');
 });
 
 test('file details: denied results remain visible, retry preparation, and disappear on explicit drop or clear', () => {

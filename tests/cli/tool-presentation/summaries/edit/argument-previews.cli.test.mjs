@@ -88,12 +88,13 @@ test('real CLI: bounded argument previews, path-only edits and visible payloads 
       const resumed = await replay.capture('replayed'); await check(resumed);
       assert.deepEqual(toolLines(resumed), toolLines(reloaded));
       assert.deepEqual(persisted(resumed), persisted(wide));
-      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context'].includes(event.type)).length, 0);
       const nativeReplay = await start('bounded-native-replay', { session: wide.session, workspace: stock.work });
       const sameSessionNative = await nativeReplay.capture('replayed');
+      assert.equal(nativeReplay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'native replay executes no tools or model requests');
       await nativeReplay.close();
       await replay.appearance(false);
       assert.deepEqual(toolLines(await replay.capture('off')), toolLines(sameSessionNative), 'same-session native control includes unchanged edit details');
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'owned replay executes no tools or model requests');
       await replay.close();
       assert.equal(replay.closed, true, 'bounded-summary replay is reaped with borrowed session files retained');
       assert.deepEqual(readFileSync(wide.session), bytes);

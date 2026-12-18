@@ -405,6 +405,7 @@ for (const lifecycle of ['dispose', 'off/on'] as const) {
 test('runtime Pi input remains lazy across attachment, menu and current native selection; explicit fallback preserves selection and source authority', async () => {
   const { DataBudget } = await import('../../../../src/resources/data-budget.ts');
   const { getThemeByName } = await import('../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js');
+  const { observePaletteInput } = await import('../../../fixtures/syntax/palettes/palette-input-observer.mjs');
   const f = fixture(), view = presentation(), native = getThemeByName('dark')!;
   let fg = 0, bg = 0;
   const theme = { colors: native.colors, getFgAnsi(role: Parameters<typeof native.getFgAnsi>[0]) { fg++; return native.getFgAnsi(role); },
@@ -416,10 +417,46 @@ test('runtime Pi input remains lazy across attachment, menu and current native s
   assert.deepEqual([fg, bg, budget.stats().retainedBytes], [0, 0, 0]);
   const selected = f.runtime.snapshot().selected, stats = f.sources.stats(), calls = f.peers[0]!.calls.length;
   const palette = f.runtime.snapshot().effective!;
+  assert.deepEqual(selected, { kind: 'theme', id: 'native-selected', variant: 'dark' });
+  assert.equal(palette.kind, 'pi', 'an unknown family keeps its preference but falls back to Follow Pi');
   const lease = f.runtime.preparePaletteInput(palette, theme, f.runtime.palette(theme), 'truecolor', funding)!; assert.ok(lease); assert.ok(fg > 0 && bg > 0);
   assert.deepEqual(f.runtime.snapshot().selected, selected); assert.deepEqual(f.sources.stats(), stats);
   assert.equal(f.peers[0]!.calls.length, calls); assert.equal(f.store.writes.length, 0);
   lease.cleanupReceipt().release(); assert.equal(budget.stats().retainedBytes, 0);
+
+  const ownedChoice = { kind: 'theme', id: 'gruvbox', variant: 'dark' } as const;
+  const ownedId = 'gruvbox-dark', observed = observePaletteInput(ownedId);
+  const freeze = Object.freeze;
+  let compilations = 0, ownedLease: ReturnType<SyntaxRuntime['preparePaletteInput']>;
+  Object.freeze = ((value: unknown) => {
+    if (value && typeof value === 'object' && 'open' in value && 'close' in value
+      && typeof value.open === 'string' && typeof value.close === 'string') compilations++;
+    return freeze(value);
+  }) as typeof Object.freeze;
+  try {
+    const piSamples = [fg, bg];
+    f.runtime.previewTheme(ownedChoice);
+    const { selected: choice, effective: owned } = f.runtime.snapshot();
+    assert.deepEqual(choice, ownedChoice);
+    assert.ok(owned); assert.equal(owned.kind, 'theme'); assert.equal(owned.id, ownedId);
+    for (let i = 0; i < 20; i++) { f.runtime.snapshot(); f.runtime.palette(theme); }
+    await settled();
+    assert.equal(compilations, 0, 'owned theme preview does not compile card roles');
+    assert.deepEqual(observed.snapshot(), { opens: 0, reads: 0, ownerLookups: 0 });
+    assert.deepEqual([fg, bg], piSamples);
+    assert.equal(budget.stats().retainedBytes, 0);
+
+    ownedLease = f.runtime.preparePaletteInput(owned, theme, f.runtime.palette(theme), 'truecolor', funding, false);
+    assert.ok(ownedLease); assert.equal(ownedLease.paletteId, ownedId);
+    const cold = observed.snapshot();
+    assert.equal(cold.ownerLookups, 1); assert.equal(cold.opens, 1); assert.ok(cold.reads > 0);
+    assert.equal(compilations, CARD_ROLES.length, 'explicit owned input compiles one value per card role');
+    assert.deepEqual([fg, bg], piSamples, 'owned input does not sample Pi colors');
+    assert.equal(f.peers[0]!.calls.length, calls); assert.equal(f.store.writes.length, 0);
+  } finally {
+    Object.freeze = freeze; observed.restore(); ownedLease?.cleanupReceipt().release();
+  }
+  assert.equal(budget.stats().retainedBytes, 0);
 });
 
 test('runtime intentional suspend recovers outstanding source without destroying the source owner', async () => {

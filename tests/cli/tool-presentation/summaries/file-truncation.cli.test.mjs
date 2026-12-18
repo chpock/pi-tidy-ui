@@ -1,12 +1,13 @@
 import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { createReadTool, SessionManager } from '@earendil-works/pi-coding-agent';
+import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { PiTerminal, plain } from '../../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
 import { referenceCell } from '../../../fixtures/presentation/main-cli-support.mjs';
+import { stockReadLimits } from '../../../fixtures/tool-adapters/pi/read-limits.ts';
 
 const readWarning = '[read output truncated]';
 const readSizeLimit = '[read output truncated: output size limit reached]';
@@ -33,16 +34,8 @@ for (const mode of ['regular', 'fullscreen']) test(`Read and Write limitation st
   try {
     mkdirSync(resolve('.test-artifacts'), { recursive: true });
     const work = mkdtempSync(resolve('.test-artifacts/file-truncation-'));
-    writeFileSync(join(work, 'capped.txt'), 'RETURNED_BY_PI\n' + 'X'.repeat(70 * 1024));
-    writeFileSync(join(work, 'unreturned.txt'), 'UNRETURNED_PI_LINE' + 'X'.repeat(70 * 1024));
-    const read = createReadTool(work);
-    const capped = await read.execute('capped', { path: 'capped.txt' });
-    const unreturned = await read.execute('unreturned', { path: 'unreturned.txt' });
-    assert.equal(capped.details?.truncation?.truncatedBy, 'bytes');
-    assert.equal(unreturned.details?.truncation?.firstLineExceedsLimit, true);
     const entries = [
-      { name: 'read', args: { path: 'capped.txt' }, output: capped },
-      { name: 'read', args: { path: 'unreturned.txt' }, output: unreturned },
+      ...stockReadLimits.map(({ args, saved }) => ({ name: 'read', args, output: saved })),
       { name: 'read', args: { path: 'requested.md', ...aft.arguments }, output: aft.result },
       { name: 'write', args: { path: 'written.txt', content: 'SUBMITTED_BY_AGENT' }, output: {
         content: [{ type: 'text', text: 'Successfully wrote' }], details: { truncated: true },

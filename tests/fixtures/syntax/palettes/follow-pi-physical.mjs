@@ -105,9 +105,9 @@ export const publications = terminal => new Map(terminal.events().filter(e => e.
 
 export function delimiterCells(dump) {
   const result = [];
-  for (const found of spans(dump, 'FOLLOW_PI_HEADING')) result.push({ family: 'heading', parent: publicInk(dump, 'mdHeading'), cell: dump.cells[found.y][dump.screen[found.y].lastIndexOf('#', found.x)] });
-  for (const found of spans(dump, 'inline')) for (const x of [found.x - 1, found.x + 6]) result.push({ family: 'inline', parent: publicInk(dump, 'mdCode'), cell: dump.cells[found.y][x] });
-  for (const found of spans(dump, 'site')) for (const x of [found.x - 1, found.x + 4]) result.push({ family: 'link', parent: publicInk(dump, 'mdLink'), cell: dump.cells[found.y][x] });
-  for (const found of spans(dump, 'FOLLOW_PI_BASH', row => row.includes('printf'))) for (const x of [found.x - 1, found.x + 'FOLLOW_PI_BASH'.length]) result.push({ family: 'string', parent: publicInk(dump, 'syntaxString'), cell: dump.cells[found.y][x] });
+  for (const found of spans(dump, 'FOLLOW_PI_HEADING')) result.push({ family: 'heading', parent: found.cells[0], cell: dump.cells[found.y][dump.screen[found.y].lastIndexOf('#', found.x)] });
+  for (const found of spans(dump, 'inline')) for (const x of [found.x - 1, found.x + 6]) result.push({ family: 'inline', parent: found.cells[0], cell: dump.cells[found.y][x] });
+  for (const found of spans(dump, 'site')) for (const x of [found.x - 1, found.x + 4]) result.push({ family: 'link', parent: found.cells[0], cell: dump.cells[found.y][x] });
+  for (const found of spans(dump, 'FOLLOW_PI_BASH', row => row.includes('printf'))) for (const x of [found.x - 1, found.x + 'FOLLOW_PI_BASH'.length]) result.push({ family: 'string', parent: found.cells[0], cell: dump.cells[found.y][x] });
   return result;
 }

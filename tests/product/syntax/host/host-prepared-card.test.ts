@@ -143,15 +143,23 @@ test('an SDK preview extends on width demand without repeating settled geometry 
     return segment.call(this, value);
   });
   const view = async (width: number) => { f.render(tool, width); await tick(); return textRows(f.render(tool, width)); };
+  const assertWarm = async (width: number, rows: string, measured: number) => {
+    const counters = f.counts();
+    assert.equal(await view(width), rows);
+    assert.deepEqual(f.counts(), counters, `settled preview at width ${width} adds no preparation or classification`);
+    assert.equal(seen.length, measured, `settled preview at width ${width} adds no glyph work`);
+  };
   const narrow = await view(31); assert.match(narrow, /LONG_FILE_/);
   assert.ok(seen.length > 0 && seen.reduce((n, part) => n + part.length, 0) < raw.length);
   const narrowWork = seen.length;
-  const counters = f.counts();
-  assert.equal(await view(31), narrow); assert.deepEqual(f.counts(), counters); assert.equal(seen.length, narrowWork);
+  await assertWarm(31, narrow, narrowWork);
   const wide = await view(96); assert.match(wide, /LONG_FILE_/); assert.ok(seen.length > narrowWork);
   const wideWork = seen.length;
+  await assertWarm(96, wide, wideWork);
   assert.equal(await view(31), narrow); assert.equal(seen.length, wideWork, 'narrowing uses previously measured glyphs');
+  await assertWarm(31, narrow, wideWork);
   assert.equal(await view(96), wide); assert.equal(seen.length, wideWork, 'returning to an already funded width adds no glyph work');
+  await assertWarm(96, wide, wideWork);
 });
 
 for (const first of ['full', 'preview'] as const) test(`file geometry is derived once across views starting ${first}`, async t => {

@@ -208,13 +208,14 @@ const invalidFiles: [string, string, string][] = [
   ["array theme", '{"syntaxTheme":[]}', "invalid-theme"],
   ["missing kind", '{"syntaxTheme":{}}', "invalid-theme"],
   ["unknown kind", '{"syntaxTheme":{"kind":"SECRET"}}', "invalid-theme"],
+  ["retired occipital kind", '{"syntaxTheme":{"kind":"occipital","id":"gruvbox-dark"}}', "invalid-theme"],
   ["Pi extra key", '{"syntaxTheme":{"kind":"pi","id":"SECRET"}}', "invalid-theme"],
   ["theme missing ID", '{"syntaxTheme":{"kind":"theme"}}', "invalid-theme"],
   ["theme number ID", '{"syntaxTheme":{"kind":"theme","id":5}}', "invalid-theme"],
   ["theme empty ID", '{"syntaxTheme":{"kind":"theme","id":""}}', "invalid-theme"],
   ["theme extra key", '{"syntaxTheme":{"kind":"theme","id":"x","extra":true}}', "invalid-theme"],
   ["ID exceeds 64 UTF-8 bytes", JSON.stringify({ syntaxTheme: theme("é".repeat(33)) }), "invalid-theme"],
-  ["ID lone surrogate", '{"syntaxTheme":{"kind":"occipital","id":"\\ud800"}}', "invalid-theme"],
+  ["ID lone surrogate", '{"syntaxTheme":{"kind":"theme","id":"\\ud800"}}', "invalid-theme"],
 ];
 for (const [label, contents, code] of invalidFiles) {
   test(`settings: invalid ${label} is safe, defaults without rewriting, and refuses patches`, async (t) => {
@@ -228,6 +229,15 @@ for (const [label, contents, code] of invalidFiles) {
     await noTemporaryFiles(file);
   });
 }
+
+test("settings: paired surrogate in the current theme format loads without rewriting", async (t) => {
+  const { store, file, seed } = await fixture(t);
+  const contents = '{"syntaxTheme":{"kind":"theme","id":"\\ud800\\udc00"}}';
+  await seed(contents);
+  assert.deepEqual(await store.load(), { ok: true, themePreference: preference(theme("\u{10000}")) });
+  assert.equal(await fs.readFile(file, "utf8"), contents);
+  await noTemporaryFiles(file);
+});
 
 test("settings: byte-bounded reads/writes and exact size boundary", async (t) => {
   const { store, file, seed } = await fixture(t);

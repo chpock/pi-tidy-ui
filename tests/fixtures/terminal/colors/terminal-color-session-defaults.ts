@@ -15,6 +15,7 @@ const directory = mkdtempSync(join(tmpdir(), 'tidy-color-defaults-'));
 const root = new Root(); root.addChild(new Tool());
 const widgets = new Map<string, Component>();
 const events = new Map<string, (event: unknown, ctx: ExtensionContext) => unknown>();
+const rendererRegistrations: string[] = [];
 const notices: { message: string; type?: string }[] = [], packets: string[] = [];
 let command: Parameters<typeof setAppearance>[0] | undefined;
 Object.defineProperties(cardInputTheme, { name: { value: 'missing-fixed-theme', configurable: true },
@@ -29,7 +30,8 @@ const ctx = { mode: 'tui', hasUI: true, cwd: directory, isIdle: () => true,
       if (factory) widgets.set(name, factory(root)); else widgets.delete(name);
     },
   } } as unknown as ExtensionContext;
-const api = { registerToolRenderer() {}, registerFlag() {}, getFlag() {}, getSettings: () => ({}), getThinkingLevel: () => 'off',
+const api = { registerFlag() {}, getFlag() {}, getSettings: () => ({}), getThinkingLevel: () => 'off',
+  registerToolRenderer(resolver: Parameters<ExtensionAPI['registerToolRenderer']>[0]) { rendererRegistrations.push(typeof resolver); },
   registerCommand(name: string, options: { handler: Parameters<typeof setAppearance>[0] }) { if (name === 'tidy-ui') command = options.handler; },
   on(name: string, callback: (event: unknown, ctx: ExtensionContext) => unknown) { events.set(name, callback); },
 } as unknown as ExtensionAPI;
@@ -44,6 +46,7 @@ const colorNotices = () => notices.filter(notice => notice.message.startsWith('[
 try {
   assert.equal(process.listenerCount('exit'), listeners, 'extension construction must not initialize process defaults');
   await ready;
+  assert.deepEqual(rendererRegistrations, ['function'], 'tidyUi must register one callable tool renderer resolver');
   await events.get('session_start')!({ reason: 'startup' }, ctx); await turn();
   assert.equal(process.listenerCount('exit'), listeners + 1, 'first color-widget construction initializes the sole process cleanup');
   assert.equal(colorNotices().length, 1, 'first color source failure reaches the already selected health sink');

@@ -94,7 +94,7 @@ test('real CLI: user cards share Bash geometry with customMessageLabel and prese
       let wide = await live.capture('pointer-user-wide');
       assert.deepEqual(observed(live), observed(stock)); assert.deepEqual(persisted(wide), persisted(native));
       await check(wide, native);
-      const sessionBytes = readFileSync(wide.session), activity = observed(live);
+      const session = wide.session, sessionBytes = readFileSync(session), activity = observed(live);
       const warm = wide.userWork.transforms;
       for (const name of ['warm-one', 'warm-two']) {
         const same = await live.capture(`pointer-user-${name}`);
@@ -135,16 +135,17 @@ test('real CLI: user cards share Bash geometry with customMessageLabel and prese
       await live.command('/reload'); await live.event('start', starts + 1);
       const reloaded = await live.capture('pointer-user-reloaded'); await check(reloaded, native);
       assert.deepEqual(reloaded.users, wide.users); assert.deepEqual(observed(live), activity);
-      assert.deepEqual(readFileSync(wide.session), sessionBytes, 'all UI probes preserve exact session bytes');
+      assert.deepEqual(readFileSync(session), sessionBytes, 'all UI probes preserve exact session bytes');
       await stock.close(); await live.close();
       for (const mode of ['fullscreen', 'regular']) {
-        const replay = await start(`user-replay-${mode}`, { tidyUi: true, session: wide.session, workspace: live.work, mode });
+        const replay = await start(`user-replay-${mode}`, { tidyUi: true, session, workspace: live.work, mode });
         const resumed = await replay.capture(`pointer-user-replayed-${mode}`); await check(resumed, native);
         assert.deepEqual(resumed.users, reloaded.users); assert.deepEqual(resumed.branch, reloaded.branch);
-        for (const type of ['call', 'result', 'model_context']) assert.equal(replay.events().filter((event) => event.type === type).length, 0);
+        for (const type of ['call', 'result', 'model_context', 'provider_error']) assert.equal(replay.events().filter((event) => event.type === type).length, 0);
         await replay.close();
         assert.equal(replay.closed, true, 'completed user replay is reaped before the next mode');
       }
+      assert.ok(readFileSync(session).equals(sessionBytes), 'user replays preserve the original session bytes');
       writeFileSync(join(artifacts, 'user-card-coverage.json'), JSON.stringify({ calls: 2, results: 2, modelContexts: 3,
         actualNativeMarkdown: true, transformsPreserved: true, userSourceBytesUnchanged: true,
         physicalWidths: [24, 60, 100], themes: ['dark', 'light'], modes: ['fullscreen', 'regular'],

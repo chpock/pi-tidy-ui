@@ -88,6 +88,7 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
       writeFileSync(join(terminal.output, 'provider-go'), 'go'); await terminal.event('tool_gate');
       writeFileSync(join(terminal.output, 'tool-go'), 'go'); await terminal.event('agent_end');
       const complete = await terminal.capture('directory-traffic'); assert.equal(complete.tools.length, 2);
+      const session = complete.session, sessionBytes = readFileSync(session), originalTraffic = traffic(terminal, 2);
       dump = await observe(terminal, 'idle-after-operations'); await check(dump, { full: true, branch, name });
       assert.ok(dump.screen.some(row => row.includes(' • Idle')));
       const off = await observe(terminal, 'off', 'off'); assert.deepEqual(off.statusRows, []);
@@ -99,13 +100,15 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
       writeFileSync(join(native.output, 'tool-go'), 'go'); await native.event('agent_end');
       assert.deepEqual(traffic(terminal, 2), traffic(native, 2), 'cwd/status presentation leaves model traffic unchanged');
       await native.close();
-      const replay = new PiTerminal(`cwd-replay-${mode}`, { mode, workspace, session: terminal.session,
+      const replay = new PiTerminal(`cwd-replay-${mode}`, { mode, workspace, session,
         agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(replay); await replay.ready(); await replay.resize(220);
       await branchPublished(replay, branch);
       const replayDump = await observe(replay, 'replay'); await check(replayDump, { full: true, branch, name });
       const persisted = await replay.capture('replay-traffic'); assert.deepEqual(persisted.branch, complete.branch);
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0, 'CWD replay executes no tools or model requests');
       await replay.close();
+      assert.ok(readFileSync(session).equals(sessionBytes), 'CWD replay preserves the original session bytes');
       rmSync(join(repo, '.git'), { recursive: true }); await terminal.settle();
       let removed = 0;
       dump = await until(async () => {
@@ -114,6 +117,8 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
       }, 'repository removal clears branch before physical capture');
       await check(dump, { full: true, name });
       assert.ok(!dump.screen.some(row => row.endsWith(':' + branch)), 'no stale branch after repository removal');
+      assert.deepEqual(traffic(terminal, 2), originalTraffic, 'live CWD UI preserves tool and model traffic');
+      assert.ok(readFileSync(session).equals(sessionBytes), 'live CWD UI preserves the original session bytes');
       writeFileSync(join(terminal.output, 'git-counters.json'), JSON.stringify({ warm: baseline, busy: busy, final: dump.git }, null, 2));
       await terminal.close();
 
@@ -170,7 +175,7 @@ test('footer whole-status fitting colors native data warm counters ownership and
       assert.deepEqual(persisted(liveTraffic), persisted(nativeTraffic));
       assert.deepEqual(live.events().filter(e => ['call', 'result', 'model_context'].includes(e.type)), nativeEvents);
       assert.equal(live.events().filter(e => e.type === 'call').length, 1); assert.equal(live.events().filter(e => e.type === 'result').length, 1);
-      const bytes = readFileSync(packet.session);
+      const session = packet.session, bytes = readFileSync(session);
       let dump = await footerObserve(live, 'statuses', 'statuses'); footerPhysical(dump);
       for (const width of [24, 60, 100, 140]) {
         await live.resize(width); dump = await footerObserve(live, `width-${width}`); const y = footerPhysical(dump);
@@ -220,7 +225,7 @@ test('footer whole-status fitting colors native data warm counters ownership and
         }
         for (const key of ['scans', 'contextReads', 'aggregations', 'entries']) assert.equal(changed.counters[key], before.counters[key], 'auto is presentation-only, not a history/context invalidation');
       }
-      assert.deepEqual(readFileSync(packet.session), bytes, 'status/theme/resize/settings actions do not rewrite saved usage or session data');
+      assert.deepEqual(readFileSync(session), bytes, 'status/theme/resize/settings actions do not rewrite saved usage or session data');
       await live.appearance(false); dump = await footerObserve(live, 'off'); assert.equal(dump.owner, 'FooterComponent');
       assert.ok(dump.rows.some(row => plain(row).includes(live.work)), 'off restores native cwd');
       await live.appearance(true); dump = await footerObserve(live, 'on'); assert.equal(dump.owner, 'FooterView'); footerPhysical(dump);
@@ -231,15 +236,18 @@ test('footer whole-status fitting colors native data warm counters ownership and
       assert.deepEqual(usage(dump), usage(packet), 'reload never duplicates fixture side usage'); footerPhysical(dump);
       const warm = await footerObserve(live, 'warm');
       for (let i = 0; i < 8; i++) { const next = await footerObserve(live, `warm-${i}`); assert.deepEqual(next.counters, warm.counters, 'warm frames reuse stats/context/layout with zero scans'); }
+      assert.deepEqual(live.events().filter(e => ['call', 'result', 'model_context'].includes(e.type)), nativeEvents, 'footer UI through reload preserves tool and model traffic');
+      assert.ok(readFileSync(session).equals(bytes), 'footer UI through reload preserves the original session bytes');
       // close() reaps the process without deleting the session/workspace needed by replay.
       await live.close();
       assert.equal(native.closed && live.closed, true, 'completed bridges exit before saved replay starts');
-      const replay = new PiTerminal(`footer-replay-${mode}`, { ...options, extraEnv: { ...options.extraEnv, TIDY_UI_TEST_FOOTER_PRESENTATION: '1' }, session: packet.session, workspace: live.work }); terminals.push(replay); await replay.ready();
+      const replay = new PiTerminal(`footer-replay-${mode}`, { ...options, extraEnv: { ...options.extraEnv, TIDY_UI_TEST_FOOTER_PRESENTATION: '1' }, session, workspace: live.work }); terminals.push(replay); await replay.ready();
       const resumed = await footerObserve(replay, 'accounting', 'accounting'); footerPhysical(resumed);
       assert.deepEqual(usage(resumed), usage(packet)); assert.deepEqual(resumed.rows, dump.rows, 'same usage/context presentation in live reload and saved replay');
-      assert.equal(replay.events().filter(e => ['call', 'result', 'model_context'].includes(e.type)).length, 0, 'replay executes no tools or provider requests');
+      assert.equal(replay.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0, 'replay executes no tools or provider requests');
       observations.push({ mode, warm: warm.counters, nativeContext: control.context, replayContext: resumed.context });
       await replay.close();
+      assert.ok(readFileSync(session).equals(bytes), 'footer replay preserves the original session bytes');
     }
     writeFileSync(join(artifacts, 'footer-counters.json'), JSON.stringify(observations, null, 2));
   } finally { await closeTerminals(terminals); }
@@ -423,10 +431,11 @@ test('footer cache history tracks every real request including equal CH, cold ze
       assert.deepEqual(reports(dump).slice(-20), Array(20).fill(10)); assert.equal(await check(dump), '[▇▇▇▇▇▇▇▇▇▇] CH10.0%');
       for (const terminal of [native, live]) await terminal.run('footer-varied');
       dump = await footerObserve(live, 'varied', 'accounting'); assert.equal(reports(dump).length, 33); await check(dump);
+      const file = dump.session, bytes = readFileSync(file);
       for (const action of ['light', 'dark']) {
         await footerObserve(live, action, action); dump = await footerObserve(live, `${action}-colors`, 'accounting'); await check(dump);
       }
-      const initialRows = dump.rows, file = dump.session, bytes = readFileSync(file), context = dump.context;
+      const initialRows = dump.rows, context = dump.context;
       const warm = await footerObserve(live, 'history-warm');
       for (let i = 0; i < 4; i++) {
         const next = await footerObserve(live, `history-hot-${i}`);
@@ -459,8 +468,10 @@ test('footer cache history tracks every real request including equal CH, cold ze
       const replay = new PiTerminal(`footer-history-replay-${mode}`, { ...options, mode, session: file, workspace: live.work,
         extraEnv: { ...options.extraEnv, TIDY_UI_TEST_FOOTER_PRESENTATION: '1' } }); terminals.push(replay); await replay.ready();
       const resumed = await footerObserve(replay, 'history-resumed', 'accounting'); assert.deepEqual(resumed.rows, initialRows);
-      assert.deepEqual(reports(resumed), reports(dump)); await check(resumed); assert.equal(requests(replay).length, 0);
+      assert.deepEqual(reports(resumed), reports(dump)); await check(resumed);
+      assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0);
       await replay.close();
+      assert.ok(readFileSync(file).equals(bytes), 'footer history replay preserves the original session bytes');
     }
   } finally { await closeTerminals(terminals); }
 });

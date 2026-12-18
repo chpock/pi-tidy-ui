@@ -2,6 +2,7 @@ import "../../../fixtures/test-guard.mjs";
 import { deferred, bytes, release, setup } from "../../../fixtures/contracts/factory-contract-support.ts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getEventListeners } from 'node:events';
 import { createHash } from 'node:crypto';
 import { chmod, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
@@ -233,8 +234,14 @@ test('shared factory one absolute budget spans candidates and metadata despite d
 test('shared factory transfer releases caller listener and keeps configured public request deadline', async t => {
   const f = sdkFixture(), caller = new AbortController(); let now = 0;
   t.mock.method(performance, 'now', () => now);
-  const selected = await factories.createSharedFactory({ ...f.options, attemptDeadlineMs: 100 })(caller.signal, async () => { now = 80; return true; });
+  const listeners = () => getEventListeners(caller.signal, 'abort').length;
+  assert.equal(listeners(), 0);
+  const selected = await factories.createSharedFactory({ ...f.options, attemptDeadlineMs: 100 })(caller.signal, async () => {
+    assert.ok(listeners() > 0, 'the caller still has an abort observer during negotiation');
+    now = 80; return true;
+  });
   assert.ok(selected instanceof SharedTransport); t.after(() => selected.close());
+  assert.equal(listeners(), 0, 'transfer detaches the caller abort observer before abort');
   caller.abort(); await flushShared(); assert.equal(selected.stats().state, 'ready'); assert.equal(f.closed.length, 0); assert.equal(f.requests.length, 0);
   await selected.request({ v: 4, op: 'describe', ticket: 'fixture:published' });
   assert.deepEqual(f.requests.map(call => call.timeout), [777]); assert.deepEqual(f.connected.map(call => call.timeout), [100]);

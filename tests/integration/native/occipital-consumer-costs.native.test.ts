@@ -433,7 +433,7 @@ test('current consumer phase boundaries: generic v4 rule STYLE request and reply
     } finally { lease.dispose(); }
     assert.equal(sourceRequests, 2); assert.equal(styleRequests, 4); assert.equal(budget.stats().retainedBytes, 0);
     console.log(JSON.stringify({ currentConsumerPhaseBoundaries: { node: process.version, pi: inputs.pi.version, source: inputs.source, native: binary,
-      rows, sourceRequests, styleRequests, measurement: 'one bounded observation per phase; palette-only RPC includes transport, definition compilation and native palette cache/preparation, NOT isolated Rust CPU; JSON reserialization before clocks excludes socket/framing; validation includes typed-vector allocation; adoption includes actual funded context/range interning; local Pi sampling separate; no geometry, allocator/RSS/peak claim, speed ratio or latency guarantee' } }));
+      rows, sourceRequests, styleRequests, measurement: 'one bounded observation per phase; generic STYLE request time includes transport and helper processing, not isolated Rust CPU; JSON reserialization before clocks excludes socket/framing; validation includes typed-vector allocation; adoption includes funded context/range interning; Pi palette preparation is local and measured separately; no geometry, allocator/RSS/peak claim, speed ratio or latency guarantee' } }));
   } finally { pool.dispose(); await awaitFixture(pipe.close()); await rm(root, { recursive: true, force: true }); }
   assert.equal(budget.stats().retainedBytes, 0); assert.equal(budget.stats().outstandingPeakBytes, 0);
   assert.equal(pipe.stats().childState, 'exited'); assert.equal(pipe.stats().retainedBytes, 0); assert.equal(pipe.stats().ownedListeners, 0);

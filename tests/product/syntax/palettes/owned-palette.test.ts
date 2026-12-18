@@ -137,12 +137,19 @@ test('owned palette schema accepts normal-typography #rrggbb strings and rejects
   assert.equal(parsed.bindings[SEMANTIC_REGIONS.indexOf('syntax-comment')]!.attribute_mask, 31);
 });
 
-test('owned palette parser accepts the exact 32-KiB cap and rejects cap plus one before JSON parsing', () => {
+test('owned palette parser accepts 32 KiB and rejects valid palettes one byte over the cap', () => {
   assert.equal(OWNED_PALETTE_FILE_BYTES, 32 * 1024);
   const serialized = Buffer.from(JSON.stringify(paletteFile()));
   assert.ok(serialized.length < OWNED_PALETTE_FILE_BYTES);
   const exact = Buffer.alloc(OWNED_PALETTE_FILE_BYTES, 0x20); serialized.copy(exact);
-  assert.equal(validateOwnedPaletteData(parseOwnedPaletteBytes(exact), 'gruvbox-dark').regions['syntax-comment'] !== undefined, true);
+  const data = parseOwnedPaletteBytes(exact);
+  assert.equal(validateOwnedPaletteData(data, 'gruvbox-dark').regions['syntax-comment'] !== undefined, true);
+
+  const plusOne = Buffer.concat([exact, Buffer.from('\n')]);
+  assert.equal(plusOne.byteLength, OWNED_PALETTE_FILE_BYTES + 1);
+  assert.deepEqual(JSON.parse(plusOne.toString('utf8')), data, 'the extra byte does not alter the accepted palette');
+  assert.throws(() => parseOwnedPaletteBytes(plusOne), /invalid owned palette data/);
+
   const oversized = Buffer.from(`${serialized.toString('utf8').slice(0, -1)},"padding":"${'x'.repeat(OWNED_PALETTE_FILE_BYTES)}"}`);
   assert.ok(oversized.length > OWNED_PALETTE_FILE_BYTES);
   assert.doesNotThrow(() => JSON.parse(oversized.toString('utf8')), 'the over-cap control is otherwise valid JSON');

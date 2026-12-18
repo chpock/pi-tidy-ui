@@ -462,7 +462,7 @@ test('status does not prepare themes, read cache, or claim a protocol for an abs
   assert.equal(f.prepared, 0); assert.equal(f.cacheReads, 0); assert.equal(f.calls.length, 0);
 });
 
-test('service details report negotiated protocol 3 without acquiring a provider', async () => {
+test('service details display protocol 4 when a ready provider description is present', async () => {
   const f = fixture(); native(f);
   await f.select('Status & troubleshooting'); await f.select('Highlighting service details');
   assert.match(f.render().join('\n'), /Protocol: 4/u);
@@ -874,7 +874,7 @@ test('selected marker stays aligned across the full fixed catalogue and filterin
   assert.equal(f.calls.length, 0);
 });
 
-test('fixed palette labels and ID searches remain bounded at narrow widths', () => {
+test('unfiltered root menu rows stay within the supplied widths', () => {
   const f = fixture(); native(f);
   const width = f.menu.preferredWidth(); assert.ok(width <= 72);
   for (const columns of [1, 6, 24, 40, 100]) {
@@ -1022,7 +1022,7 @@ test('theme preview: loading from a cancelled visit cannot establish a later vis
   assert.equal(f.calls.length, 0);
 });
 
-test('theme preview: rapid arrow input keeps only the latest selection and cancellation restores the entry choice', async () => {
+test('theme preview: rapid arrows leave the final choice and cancellation restores the entry choice', async () => {
   const f = fixture(); native(f, 12); f.render(); await f.key('\r');
   for (let i = 0; i < 8; ++i) f.menu.handleInput('\x1b[B');
   assert.deepEqual(f.state.selected, preference('cursor-dark'));

@@ -22,6 +22,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: actual ${mode
     try {
       const native = create('native', { tidyUi: false, extraEnv: descriptor, extensions: [fixture] });
       const shown = await scenario(native, true), nativeTraffic = traffic(native), nativeData = persisted(shown), baseline = shown.sample;
+      const session = shown.session, originalBytes = readFileSync(session);
       assert.deepEqual(work(await settledStats(native, 'warm-before')), work(baseline), 'explicit component diagnostics cannot complete additional cold adoption work');
       sourceColors(shown);
       assert.ok(baseline.localWork.sourceSegments > 0, 'cold source measurement is observable');
@@ -58,7 +59,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: actual ${mode
       assert.ok(afterOn.source.piSourceRecords > 0, 'post-reinstall diagnostics describe the current fallback owner, not the disposed native controller');
       assert.ok(afterOn.controller > baseline.controller, 'a genuinely new attached owner is measured');
       assert.equal(afterOn.client.enabled, false);
-      const session = shown.session, workspace = native.work; await finish(native);
+      const workspace = native.work; await finish(native);
       const replay = create('replay', { session, workspace, extraEnv: descriptor, extensions: [fixture] });
       await replay.ready();
       const replayPreview = await captureThenRenderDiagnostics(replay, 'syntax-replay-preview');
@@ -67,7 +68,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: actual ${mode
       const replayed = await captureThenRenderDiagnostics(replay, 'syntax-replay'), replayStats = replayed.sample;
       assert.ok(nativeReady(replayStats) && replayStats.source.dispatches > 0, 'native source work accepted after asynchronous replay startup');
       assert.deepEqual(persisted(replayed), nativeData); assert.deepEqual(body(replayed), body(shown));
-      assert.equal(replay.events().filter(e => ['call', 'result', 'model_context'].includes(e.type)).length, 0);
+      assert.equal(replay.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0);
       assert.deepEqual(work(await settledStats(replay, 'replay')), work(replayStats), 'replay component diagnostics do not warm the natural baseline');
       assert.equal(replayStats.source.globalUnsettledJobs, 0);
       assert.ok(replayStats.source.dispatches > 0, 'native source work accepted after asynchronous replay startup');
@@ -77,6 +78,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: actual ${mode
       console.log(JSON.stringify({ mode, native: native.output, replay: replay.output, nativeWork: work(baseline), replayWork: work(replayStats),
         coldReplayPiBridges: replayStats.counts.piBridges, warmNativeDelta: 0, warmReplayDelta: 0 }));
       await finish(replay);
+      assert.ok(readFileSync(session).equals(originalBytes), 'replay preserves the original session bytes');
       assertSyntaxStockReference(await stockReference(mode), { traffic: nativeTraffic, persisted: nativeData });
     } finally { await closeTerminals(terminals); }
   });
@@ -428,7 +430,9 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} onlin
         && ['ONLINE_WAIT_FIRST', 'ONLINE_WAIT_SECOND'].every(marker => semanticStyle(terminal.events(), marker, 'pi')));
       const colored = await captureThenRenderDiagnostics(terminal, 'online-wait-start-colored');
       color(colored, 'ONLINE_WAIT_FIRST', 'syntaxString'); color(colored, 'ONLINE_WAIT_SECOND', 'syntaxString');
-      assert.deepEqual(raw(colored), raw(early)); assert.deepEqual(readFileSync(session), original); assert.equal(traffic(terminal).length, 0);
+      assert.deepEqual(raw(colored), raw(early)); assert.deepEqual(readFileSync(session), original);
+      assert.equal(terminal.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0, 'owned restore adds no traffic before live turns');
+      assert.equal(stock.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0, 'stock restore adds no traffic before live turns');
       assert.equal(started.source.preparedBytes, Buffer.byteLength(savedFirst) + Buffer.byteLength(savedSecond));
       assert.equal(started.counts.piBridges, 0); assert.equal(started.source.remoteLeases, 0);
       const oldPid = started.transports[0].pid;
@@ -606,13 +610,14 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} local
           return { marker, fg: cell.fg, bg: cell.bg, bold: !!cell.bold, italic: !!cell.italic, underline: !!cell.underline };
         });
         assert.deepEqual(raw(painted), raw(baseline)); assert.deepEqual(body(painted), body(baseline));
-        assert.deepEqual(readFileSync(session), bytes); assert.equal(traffic(terminal).length, 0);
         const materialized = painted.sample;
         for (const width of [100, 90, 100]) {
           await terminal.resize(width, 160); await terminal.capture(`physical-theme-warm-${phase}-${width}`);
         }
         const warm = await settledStats(terminal, `all-theme-warm-${phase}`);
         assert.deepEqual(work(warm), work(materialized)); assert.equal(warm.counts.piBridges, before.counts.piBridges);
+        assert.equal(terminal.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0);
+        assert.ok(readFileSync(session).equals(bytes), 'palette selection and resize preserve the original session bytes');
         console.log(JSON.stringify({ allCardTheme: terminal.output, mode, phase, paletteId, node: after.node,
           sourceDelta: after.counts.sourceRequests - before.counts.sourceRequests, styleDelta: after.counts.styleRequests - before.counts.styleRequests,
           colors: foregrounds(painted), vectors, localWork: warm.localWork, warmDelta: 0 }));

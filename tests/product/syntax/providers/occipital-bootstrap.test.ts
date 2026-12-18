@@ -2,7 +2,8 @@ import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
-import { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import fs, { chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,12 +107,33 @@ test('active development bootstrap does not retain the warning UI owner', { skip
   await assert.rejects(held.options.provider.acquireOwned(new AbortController().signal), /owned factory unavailable/);
 });
 
-test('bootstrap constructs without source, preferences, SDK import or provider work', () => {
-  let reads = 0;
-  const options = createSyntaxOptions({ cwd: '/project', sessionManager: { getSessionId() { reads++; return 'session'; } }, ui: ctx.ui } as ExtensionContext);
-  assert.equal(reads, 1);
-  assert.equal(typeof options.provider.tryShared, 'function');
-  assert.equal(typeof options.provider.acquireOwned, 'function');
+test('development bootstrap reads the session once and defers the owned binary probe until factory use', async t => {
+  const { root, bootstrap } = await isolatedDevelopment(t);
+  const command = join(root, process.platform === 'win32' ? 'occipital.exe' : 'occipital');
+  const realStat = fs.stat;
+  await assert.rejects(realStat(command), { code: 'ENOENT' });
+  let reads = 0, probes = 0;
+  const createOptions: typeof createSyntaxOptions = bootstrap.createSyntaxOptions;
+  const context = { cwd: root, sessionManager: { getSessionId() { reads++; return 'session'; } }, ui: ctx.ui } as ExtensionContext;
+  const observer = t.mock.method(fs, 'stat', (...args: Parameters<typeof fs.stat>) => {
+    if (args[0] === command) probes++;
+    return realStat(...args);
+  });
+  try {
+    syncBuiltinESMExports();
+    const options = createOptions(context);
+    assert.equal(probes, 0, 'construction must not probe for the colocated helper');
+    assert.equal(reads, 1);
+    assert.equal(typeof options.provider.tryShared, 'function');
+    assert.equal(typeof options.provider.acquireOwned, 'function');
+    await turn();
+    assert.equal(probes, 0, 'queued construction work must not probe for the colocated helper');
+    await assert.rejects(options.provider.acquireOwned(new AbortController().signal), /owned factory unavailable/);
+    assert.equal(probes, 1, 'explicit owned factory use must probe for the missing helper');
+  } finally {
+    observer.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 const hostTarget = nativeTarget(process.platform, process.arch,

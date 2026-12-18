@@ -83,7 +83,7 @@ test('real read errors and directory listings preserve the captured Pi result bo
   }
 });
 
-test('real scan-before-range results retain both new Hashline and historical default warning evidence', async t => {
+test('captured and synthetic legacy scan-before-range results retain Default and Hashline warning evidence', async t => {
   const inputs = [
     fixture(contract('D-scan-before-range')),
     fixture(contract('H-scan-before-range')),
@@ -179,18 +179,7 @@ test('empty ranged reads stay distinct from blank rows and real errors', async t
   assert.equal(hashlineEmptyRange.hashline_tag_unavailable_reason, 'requested range is empty');
 });
 
-
-test('real empty, blank, trailing blank and literal truncation-like source stay distinct', () => {
-  for (const id of ['D-empty', 'H-empty']) {
-    const card = prepareFileToolCall(fixture(contract(id)))!;
-    assert.equal(card.sources.length, 0, 'a zero-row file has no phantom empty source');
-    assert.equal(plainLines(card).length, 0);
-  }
-  for (const id of ['D-blank', 'H-blank']) {
-    const card = prepareFileToolCall(fixture(contract(id)))!;
-    assert.deepEqual(card.sources, [{ side: 'next', text: '', rows: [0] }]);
-    assert.deepEqual(plainLines(card).map(line => [line.logical, line.next]), [['', 1]]);
-  }
+test('real trailing blank and literal truncation-like source stay distinct', () => {
   for (const id of ['D-trailing-blank', 'H-trailing-blank']) {
     const card = prepareFileToolCall(fixture(contract(id)))!;
     assert.equal(card.sources[0]!.text, 'first\nsecond\n');

@@ -444,7 +444,7 @@ mod language_hint_tests {
     #[test]
     fn shared_vectors_preserve_absent_null_empty_and_explicit_language() {
         let vectors: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../../../protocol/syntax-v3/source-hint-vectors.json"
+            "../../../../../../protocol/syntax-v4/source-hint-vectors.json"
         ))
         .unwrap();
         assert_eq!(vectors["revision"], 2);

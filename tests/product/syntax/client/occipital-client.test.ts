@@ -246,7 +246,7 @@ test('stale source reply after current content demand cannot publish or reset cl
   assert.equal(f.c.sourceWork.status('one')?.exact, true); assert.equal(f.c.broker.stats().successfulClassifications, 1);
 });
 
-test('theme-only selection accepts held SOURCE once while obsolete STYLE cannot publish the new definition', async () => {
+test('palette selection keeps the held SOURCE and reuses one same-rule STYLE reply for the new binding', async () => {
   const f = fixture(); await f.c.start(); f.c.sourceWork.observe(demand(f.c)); f.c.sourcePump.flush();
   const source = f.peer.calls[1]!;
   await f.preferences.confirmTheme(f.themeScope, themeChoice); nativeStyles(f.c, 'gruvbox-dark');

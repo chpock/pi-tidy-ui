@@ -2,6 +2,7 @@ import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
+import type { DiagnosticFields } from '../../../../src/diagnostics/diagnostics.ts';
 import { SourceExecution } from '../../../../src/highlighting/source-execution.ts';
 import type { ProviderSnapshot } from '../../../../src/occipital/provider.ts';
 import { OCCIPITAL_LIMITS } from '../../../../src/occipital/limits.ts';
@@ -171,7 +172,7 @@ test('syntax work typed no-start exposes pure needsPi and classifies only explic
 });
 
 for (const mode of ['startup', 'off', 'unavailable'] as const) {
-  test(`syntax work ${mode} admits useful incomplete demand, reuses exact colors and finalizes latest`, () => {
+  test(`syntax work ${mode} admits useful incomplete demand, reuses exact colors and finalizes latest`, t => {
     const { client, sources, host } = fixture(); let calls = 0;
     if (mode === 'off') { client.enabled = false; sources.setEnabled(false); }
     if (mode === 'unavailable') client.snapshot = () => ({ enabled: true, provider: { ...host.snapshot(), availability: 'unavailable', reason: 'transport_closed' }, standaloneVersion: 'test', selected: { kind: 'pi', variant: 'dark' } });
@@ -184,14 +185,24 @@ for (const mode of ['startup', 'off', 'unavailable'] as const) {
     assert.equal(calls, 1);
     // Caller has coalesced intermediate changes; only its useful latest is submitted.
     const latest = demand('a\tb\n', 3, false);
+    const byteLength = Buffer.byteLength;
+    let measurements = 0;
+    t.mock.method(Buffer, 'byteLength', (...args: Parameters<typeof byteLength>) => {
+      if (args[0] === latest.text) measurements++;
+      return byteLength(...args);
+    });
     assert.equal(resolveSyntax(sources, sources.pi, latest).needsPi, true);
     assert.equal(requestSyntax(client, latest, classify).outcome, 'pi');
+    assert.ok(measurements > 0, 'the new input measures exact logical source bytes');
     const old = resolveSyntax(sources, sources.pi, latest);
     const generation = sources.pi.borrowPiSource(latest.key)?.generation;
     assert.equal(calls, 2);
+    const measured = measurements;
     const complete = { ...latest, version: 4, complete: true };
     assert.equal(requestSyntax(client, complete, classify).outcome, 'pi');
+    assert.equal(measurements, measured, 'equal-text finalization reuses logical source byte length');
     assert.equal(requestSyntax(client, complete, classify).outcome, 'pi');
+    assert.equal(measurements, measured, 'warm completed demand reuses logical source byte length');
     assert.equal(calls, 2);
     assert.equal(sources.pi.borrowPiSource(latest.key)?.generation, generation);
     assert.equal(sources.pi.borrowPiSource(latest.key)?.utf8Bytes, 4);
@@ -351,12 +362,25 @@ test('syntax work native proven prefix never borrows changed tail colors; exact 
 test('syntax work native RGB reader passes concrete styles without classification', async () => {
   const { client, sources, host } = fixture(true); const d = demand('x');
   client.snapshot = () => ({ enabled: true, provider: host.snapshot(), standaloneVersion: 'test', selected: { kind: 'theme', id: 'rgb', variant: 'light' }, effective: rgbProfile });
-  requestSyntax(client, d, highlight); sources.flush();
-  await host.answer(0, d.text, true, { foreground: { kind: 'rgb', r: 1, g: 2, b: 3 }, background: neutral.background, attributes: 5 }); await settled();
+  const rgb: ConcreteStyle = { foreground: { kind: 'rgb', r: 1, g: 2, b: 3 }, background: neutral.background, attributes: 5 };
+  let calls = 0;
+  const classify = (text: string) => { calls++; return [`\x1b[38;2;1;2;3m\x1b[1m\x1b[4m${text}\x1b[0m`]; };
+  requestSyntax(client, d, classify);
+  const afterRequest = calls;
+  sources.flush(); await host.answer(0, d.text, true, rgb); await settled();
+  const afterReply = calls;
   const resolved = resolveSyntax(sources, sources.pi, d), spans: { start: number; end: number; style: ConcreteStyle }[] = [];
   assert.equal(resolved.native?.((a, b, style) => spans.push({ start: a, end: b, style })), true);
-  assert.deepEqual(spans, [{ start: 0, end: 1, style: { foreground: { kind: 'rgb', r: 1, g: 2, b: 3 }, background: neutral.background, attributes: 5 } }]);
+  assert.deepEqual(spans, [{ start: 0, end: 1, style: rgb }]);
   assert.deepEqual(fileRows(sources, resolved), ['x']);
+  assert.deepEqual([afterRequest, afterReply, calls], [0, 0, 0], 'native request, settlement and presentation never invoke the Pi classifier');
+
+  const fallback = fixture();
+  assert.equal(requestSyntax(fallback.client, d, classify).outcome, 'pi');
+  const projected = resolveSyntax(fallback.sources, fallback.sources.pi, d);
+  assert.deepEqual(piSpans(projected.pi), spans, 'the counter detects an invocation even when Pi and native styles match');
+  assert.deepEqual(fileRows(fallback.sources, projected), ['x']);
+  assert.equal(calls, 1);
 });
 
 test('syntax work local palette replacement retries STYLE only, never SOURCE or the Pi classifier', async () => {
@@ -622,21 +646,46 @@ test('syntax diagnostics are observational even if their sink throws', async () 
 
 
 for (const code of ['busy', 'invalid_header', 'PRIVATE_NATIVE_CODE'])
-  test(`logging review P2: native rejection preserves safe ${code} without exposing arbitrary code/message`, async () => {
-    const records: { explanation: string; fields?: import('../../../../src/diagnostics/diagnostics.ts').DiagnosticFields }[] = [];
+  test(`syntax diagnostics sanitize the SOURCE refusal for ${code}`, async () => {
+    const records: { explanation: string; fields?: DiagnosticFields }[] = [];
     const f = fixture(true, { diagnostic: (_level, _area, explanation, fields) => records.push({ explanation, fields }) });
     const d = demand('PRIVATE_SOURCE_TEXT'); requestSyntax(f.client, d, highlight); f.sources.flush();
     assert.equal(f.host.calls.length, 1);
-    const styleFault = false;
     if (code === 'invalid_header') f.host.calls[0]!.resolve({ malformed: 'PRIVATE_REPLY_TEXT' });
     else f.host.fault(0, code);
     await settled();
-    const rejection = records.find(record => record.explanation.startsWith(styleFault ? 'Native style reply refused' : 'Native reply refused'));
+    const rejection = records.find(record => record.explanation.startsWith('Native reply refused'));
     assert.equal(rejection?.fields?.code, code === 'PRIVATE_NATIVE_CODE' ? 'unknown' : code);
     assert.equal(f.host.calls.length, 1); assert.equal(f.sources.stats().unsettledJobs, 0);
     const text = JSON.stringify(records); assert.equal(text.includes('PRIVATE_NATIVE_CODE'), false);
     assert.equal(text.includes('PRIVATE_SOURCE_TEXT'), false); assert.equal(text.includes('PRIVATE_REPLY_TEXT'), false);
   });
+
+test('syntax diagnostics correlate a sanitized STYLE refusal to its dispatch', async () => {
+  const records: { explanation: string; fields?: DiagnosticFields }[] = [];
+  const f = fixture(true, { diagnostic: (_level, _area, explanation, fields) => records.push({ explanation, fields }) });
+  const d = demand('PRIVATE_STYLE_SOURCE'); requestSyntax(f.client, d, highlight); f.sources.flush();
+  assert.equal(f.host.calls.length, 1);
+  f.host.source(0, d.text); await settled();
+  assert.equal(f.host.styles.length, 1);
+  assert.equal(f.host.styles[0]!.request.op, 'styles.resolve');
+  const dispatch = records.find(record => record.fields?.operation === 'styles.resolve')?.fields;
+  assert.equal(dispatch?.source, d.key);
+  assert.equal(typeof dispatch?.job, 'number');
+  assert.equal(typeof dispatch?.provider, 'number');
+
+  const beforeReply = records.length;
+  f.host.fault(0, 'PRIVATE_STYLE_CODE', true); await settled();
+  const refusals = records.slice(beforeReply).filter(record => record.explanation.startsWith('Native style reply refused'));
+  assert.equal(refusals.length, 1);
+  const refusal = refusals[0]!.fields;
+  assert.equal(refusal?.source, d.key);
+  assert.equal(refusal?.job, dispatch?.job);
+  assert.equal(refusal?.provider, dispatch?.provider);
+  assert.equal(refusal?.code, 'unknown');
+  assert.doesNotMatch(JSON.stringify(records), /PRIVATE_STYLE_(?:SOURCE|CODE)/u);
+  assert.equal(f.sources.stats().unsettledJobs, 0);
+});
 
 
 test('syntax work SOURCE complete and styles pending or failed never authorizes Pi', async () => {

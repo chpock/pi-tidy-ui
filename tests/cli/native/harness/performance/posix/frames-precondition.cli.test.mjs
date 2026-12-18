@@ -33,8 +33,10 @@ test('performance CLI readiness precondition: real enabled frames use Pi-origin 
   assert.equal(result.readiness.cards, expectedCards);
   assert.equal(result.readiness.paintOriginCount, expectedCards, 'Pi-origin paint covers every expected restored card');
   assert.ok(result.readiness.completedFrames >= 3);
-  for (const counter of ['nativeCalls', 'rootRenders', 'layoutPasses', 'dispatches', 'preparedBytes', 'styleDispatches', 'styleEncodes'])
-    assert.ok(Number.isSafeInteger(result.readiness.counters[counter] ?? 0), `exact readiness counter ${counter}`);
+  for (const counter of ['nativeCalls', 'rootRenders', 'layoutPasses', 'dispatches', 'preparedBytes', 'styleDispatches', 'styleEncodes']) {
+    const measured = result.readiness.counters[counter];
+    assert.ok(Number.isSafeInteger(measured) && measured >= 0, `exact readiness counter ${counter}`);
+  }
   assert.equal(Object.hasOwn(result, 'controller'), false, 'correctness-only proof has no controller timing samples');
   assert.equal(result.integrity.session.actionsAndShutdownUnchanged, true);
   assert.equal(result.integrity.viewport.bodyAssertion, 'verified');

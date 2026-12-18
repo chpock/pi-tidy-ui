@@ -26,13 +26,14 @@ function savedResult(id: string) {
 }
 
 export function historicalResponse(id: string) {
-  const { args } = contract(id);
   const result = savedResult(id);
-  const details = result?.details;
-  assert.ok(typeof args.patch === 'string' && details && Array.isArray(details.files) && result.content,
-    `${id}: expected a saved Hashline file response`);
+  assert.ok(result, `${id}: missing saved AFT 0.73.3 response`);
+  const args = contracts.get(id)?.args;
+  assert.ok(typeof args?.patch === 'string', `${id}: expected recorded Hashline arguments`);
+  const { details, content } = result;
+  assert.ok(details && Array.isArray(details.files) && content, `${id}: expected a saved Hashline file response`);
   const fileDetails: Record<string, unknown> & { files: readonly unknown[] } = { ...details, files: details.files };
-  return structuredClone({ args: { ...args, patch: args.patch }, details: fileDetails, content: result.content });
+  return structuredClone({ args: { ...args, patch: args.patch }, details: fileDetails, content });
 }
 
 export function detailsFor(id: string): Record<string, unknown> & { files: unknown[] } {
@@ -67,13 +68,27 @@ export function group<T>(name: string, view: 'response' | 'details' | 'patch' = 
   });
 }
 
-// Prefer recorded history where available, independently of the current producer outcome.
-export function stoppedReplayGroup<T>(name: 'A14' | 'A15' | 'A16' | 'A17partial' | 'A18'): T {
-  return fixtureGroup(name, id => {
-    const input = savedResult(id) ? historicalResponse(id) : contract(id);
+// Pin replay provenance so a missing saved response cannot switch a test to the current producer.
+const stoppedHistory = {
+  A14: ['a14:D-dest', 'a14:M-dest', 'a14:MD-dest', 'a14:DE-dest', 'a14:EMD-dest', 'a14:MDMDMDMD-dest'],
+  A15: ['a15:L-dest', 'a15:DL-dest', 'a15:LE-dest', 'a15:EL-dest', 'a15:D-dest', 'a15:M-dest',
+    'a15:M-unlink', 'a15:MDMDMDMDL-dest'],
+  A16: ['a16:N-dest', 'a16:NN-dest', 'a16:NE-dest', 'a16:EN-dest', 'a16:ND-dest', 'a16:MN-dest',
+    'a16:NNNNNNNE-dest', 'a16:NL-dest', 'a16:LN-dest', 'a16-zero:D-unlink', 'a16-zero:M-write',
+    'a16-zero:M-unlink', 'a16-zero:NDM-write', 'a16-zero:NDM-unlink', 'a16-zero:N-unlink'],
+  A17partial: ['a17-io:edit-existing', 'a17-io:edit-sourceExisting', 'a17-io:same-existing', 'a17-io:same-sourceExisting'],
+  A18: ['a18:existing', 'a18:sourceExisting'],
+};
+
+export function stoppedReplayGroup<T>(name: keyof typeof stoppedHistory): T {
+  const expectedHistory = new Set(stoppedHistory[name]);
+  const rows = fixtureGroup<T>(name, id => {
+    const input = expectedHistory.delete(id) ? historicalResponse(id) : contract(id);
     assert.equal(input.details?.partial, true, `${id}: expected a stopped result`);
     return input;
   });
+  assert.equal(expectedHistory.size, 0, `${name}: missing fixture group members: ${[...expectedHistory].join(', ')}`);
+  return rows;
 }
 
 // Model a shared budget overrun without inventing new operations or another producer capture.

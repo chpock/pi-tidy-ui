@@ -18,6 +18,7 @@ test('occipital CLI: local palette picker, persisted selection and fresh default
     let replay;
     try {
       const initial = await scenario(native, true);
+      const session = initial.session, originalBytes = readFileSync(session);
       const paletteId = 'aura-dark';
       await chooseTheme(native, paletteId);
       const prefs = readFileSync(`${native.agent}/extensions/pi-tidy-ui/config.json`, 'utf8'), saved = JSON.parse(prefs);
@@ -33,7 +34,7 @@ test('occipital CLI: local palette picker, persisted selection and fresh default
       const before = themed.sample; await captureThenRenderDiagnostics(native, 'syntax-theme-warm');
       const after = await settledStats(native, 'theme-after'); assert.deepEqual(work(after), work(before));
       assert.equal(after.counts.styleRequests, before.counts.styleRequests, 'palette selection reuses generic styles'); assert.equal(after.counts.piBridges, before.counts.piBridges);
-      const session = initial.session, workspace = native.work; await finish(native);
+      const workspace = native.work; await finish(native);
       replay = new PiTerminal('syntax-theme-restored', { mode: 'fullscreen', session, workspace, extensions: [fixture],
         extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_CONFIG: prefs } });
       await replay.ready(); await settledStats(replay, 'theme-restored-settled', s => nativeReady(s)
@@ -47,8 +48,9 @@ test('occipital CLI: local palette picker, persisted selection and fresh default
       const ry = restored.screen.findIndex(row => row.includes('const x=2;')), rx = restored.screen[ry].indexOf('const x=2;');
       assert.equal(restored.cells[ry][rx].fg, themed.cells[y][x].fg, 'fresh client restores saved explicit theme');
       const restoredStats = restored.sample; assert.equal(restoredStats.counts.acquisitions, 1); assert.equal(restoredStats.counts.downloads, 0);
-      assert.equal(replay.events().filter(e => ['call', 'result', 'model_context'].includes(e.type)).length, 0);
+      assert.equal(replay.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0);
       await finish(replay);
+      assert.ok(readFileSync(session).equals(originalBytes), 'theme restore preserves the original session bytes');
       console.log(JSON.stringify({ theme: saved.syntaxTheme, actual: native.output, restored: replay.output, warmDelta: 0 }));
     } finally { await runCleanupSteps(() => native.close(), () => replay?.close(), () => replay?.dispose(), () => native.dispose()); }
   });
@@ -168,12 +170,13 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} palet
       await colors('preview-after-rollback', () => themeForegrounds(confirmedPaint));
       const final = await captureThenRenderDiagnostics(terminal, 'physical-preview-final');
       assert.deepEqual(raw(final), raw(baseline)); assert.deepEqual(body(final), body(baseline));
-      assert.deepEqual(readFileSync(session), bytes); assert.equal(traffic(terminal).length, 0);
       assert.equal(readFileSync(config, 'utf8'), confirmedConfig); assert.equal(late.counts.themeSaves, 1);
       const finalWork = work(await observe('final-materialized'));
       for (const [i, width] of [100, 90, 100].entries()) { await terminal.resize(width, 180); await captureThenRenderDiagnostics(terminal, `physical-preview-final-warm-${i}`); }
       const last = await observe('final-warm'); assert.deepEqual(work(last), finalWork);
       assert.ok(terminal.events().filter(event => event.type === 'syntax_native_dispatch').every(event => event.jobs <= 2));
+      assert.equal(terminal.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0);
+      assert.ok(readFileSync(session).equals(bytes), 'palette preview and resize preserve the original session bytes');
       console.log(JSON.stringify({ observation: 'pre-quit', themePreview: terminal.output, mode, node: last.node, pi: inputs.pi.version,
         previewSaves: preview.counts.themeSaves, confirmedSaves: last.counts.themeSaves, sourceRequests: last.counts.sourceRequests, styleRequests: last.counts.styleRequests, localWork: last.localWork,
         cachedStylePairs: [[beforeMocha.counts.styleRequests, cachedMocha.counts.styleRequests], [beforeCancel.counts.styleRequests, afterCancellation.counts.styleRequests],

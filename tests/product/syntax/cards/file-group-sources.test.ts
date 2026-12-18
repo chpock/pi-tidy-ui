@@ -371,7 +371,7 @@ test('denied paint compilation cannot publish only the live part of a combined g
   assert.deepEqual(paths().slice(before), ['script.py']);
 });
 
-test('a label-only update between SOURCE and STYLE does not block the current paint', async () => {
+test('appending a non-source deletion during held STYLE preserves current paint without replaying SOURCE', async () => {
   const { f, drain, paths } = nativeFileWork(), owner: Owner = {};
   f.use(owner, group([prose, script('initial')])); await drain();
   await evictFirstSection(f, owner);

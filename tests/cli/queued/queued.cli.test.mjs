@@ -209,6 +209,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       await checkSubmitted(dump);
       assert.deepEqual(saved(terminal).filter(message => message.role === 'user').map(text), ['run queued-cards', ...messages]);
       const traffic = contexts(terminal), stored = saved(terminal);
+      const originalSession = terminal.session, originalBytes = readFileSync(originalSession);
       await terminal.command('/reload'); await terminal.event('start', 2);
       dump = await observe(terminal, 'reload', 'snapshot'); assert.deepEqual(dump.rows, []); assert.deepEqual(contexts(terminal), traffic);
       await terminal.close();
@@ -223,11 +224,15 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       assert.deepEqual(saved(native), stored, 'saved message data equal apart from timestamps and assistant durationMs');
       await native.close();
       assert.equal(native.closed, true, 'completed native delivery is reaped before replay');
-      const replay = await start('replay', false, { session: terminal.session, workspace: terminal.work });
+      const replay = await start('replay', false, { session: originalSession, workspace: terminal.work });
       const replayDump = await observe(replay, 'replay', 'snapshot'); assert.deepEqual(replayDump.rows, []); assert.equal(replayDump.pending, false);
       await checkSubmitted(replayDump);
-      assert.equal(replay.events().filter(event => event.type === 'queued_context').length, 0);
+      const replayEvents = replay.events();
+      assert.equal(replayEvents.filter(event => event.type === 'queued_context').length, 0);
+      assert.equal(replayEvents.filter(event => event.type === 'call' || event.type === 'result').length, 0, 'replay executes no tools');
+      assert.equal(replayEvents.filter(event => event.type === 'provider_error').length, 0, 'queued replay produces no provider errors');
       assert.deepEqual(saved(replay), stored, 'replay adds neither queue rows nor model requests');
       await replay.close();
+      assert.ok(readFileSync(originalSession).equals(originalBytes), 'reload and replay preserve the original session bytes');
     } finally { await runCleanupSteps(...terminals.map(terminal => () => terminal.close()), ...terminals.map(terminal => () => terminal.dispose())); }
   });

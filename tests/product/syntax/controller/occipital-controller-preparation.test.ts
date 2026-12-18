@@ -1040,6 +1040,50 @@ test('completion boundary: withdrawing desired STYLE does not wait on unrelated 
     assert.equal(await awaitFixture(completion), true);
     assert.equal(waiting.host.calls.length, 0); assert.equal(busy.controller.stats().globalUnsettledJobs, 2);
   } finally { busy.host.answer(0); busy.host.answer(1); await settle(); }
+
+  const target = fixture(), peer = fixture(), c = target.controller;
+  const input = demand('echo selected', 1, true);
+  const withSource = { keys: new Set([input.key]), requiresCredit() { return false; }, needsRefresh() { return false; },
+    prepare() { c.observe(input); } };
+  const remoteGroup = c.registerPreparation(withSource); assert.ok(remoteGroup);
+  c.queuePreparation(remoteGroup, true); c.flush();
+  assert.equal(target.host.calls[0]?.request.op, 'highlight');
+  target.host.answer(0); await settle();
+  assert.equal(c.status(input.key)?.acknowledgedVersion, input.version);
+  assert.deepEqual(ranges(c, input.key), [[0, Buffer.byteLength(input.text), true]]);
+
+  peer.controller.observe(demand('peer a', 1, true, 'a')); peer.controller.observe(demand('peer b', 1, true, 'b')); peer.controller.flush();
+  const selection = syntheticSelection(2, 'remote');
+  try {
+    assert.equal(c.setStyleSelection(selection), true); await turn();
+    const completion = c.whenSettled(); let completed: boolean | undefined;
+    void completion.then(value => { completed = value; }); await turn();
+    assert.equal(completed, undefined, 'nonempty uncached STYLE remains pending without physical credit');
+    assert.equal(c.stats().unsettledJobs, 0); assert.equal(c.stats().globalUnsettledJobs, 2);
+    assert.equal(target.host.calls.length, 1);
+
+    assert.equal(c.setStyleSelection(undefined), true);
+    const settled = await awaitFixture(completion).catch(cause => {
+      throw new Error('queued STYLE did not settle while unrelated native replies remained held', { cause });
+    });
+    assert.equal(settled, true, 'withdrawing queued STYLE is ordinary completion, not cancellation');
+    assert.equal(c.stats().globalUnsettledJobs, 2);
+
+    peer.host.answer(0); peer.host.answer(1); await settle();
+    assert.deepEqual(target.host.calls.map(call => call.request.op), ['highlight'], 'withdrawn STYLE cannot dispatch on the credit wake');
+    assert.equal(c.displayBasis(input.key), undefined);
+
+    assert.equal(c.setStyleSelection(selection), true); await settle();
+    const resumed = target.host.calls[1]?.request;
+    assert.equal(resumed?.op, 'styles.resolve'); assert.deepEqual(resumed?.contexts, [[0, 1]]);
+    assert.equal(fingerprintRules(resumed?.rules), selectionRuleFingerprint(selection));
+    target.host.style(1, 88); assert.equal(await awaitFixture(c.whenSettled()), true);
+    const display = displaySnapshot(c, input.key);
+    assert.equal(display?.version, input.version); assert.equal(display?.text, input.text);
+    assert.deepEqual(display?.spans.map(({ style }) => style.foreground), [{ kind: 'rgb', r: 88, g: 120, b: 160 }]);
+    assert.deepEqual(target.host.calls.map(call => call.request.op), ['highlight', 'styles.resolve']);
+    assert.equal(remoteGroup.preparation.deref() === withSource, true, 'the test retains its registered preparation through validation');
+  } finally { peer.host.answer(0); peer.host.answer(1); await settle(); }
 });
 
 for (const withdrawal of ['pause', 'unregister', 'remove', 'freeze', 'style'] as const) test(`completion boundary: repeated no-op ${withdrawal} cannot reconcile another queued registration`, { timeout: 12000 }, async t => {

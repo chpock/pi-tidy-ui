@@ -35,7 +35,9 @@ for (const mode of ['regular', 'fullscreen']) test(`runtime health CLI: ${mode} 
       await terminal.appearance(false); await terminal.openTidyMenu(); await terminal.selectTidyItem('Status & troubleshooting');
       rows = (await terminal.completeTidyRows()).join('\n');
       assert.match(rows, /Runtime errors: 1; active: 0/); assert.match(rows, /owner\s+removed/);
-      await terminal.closeTidyMenu(); const finalNotices = notices().length; await finish(terminal);
+      await terminal.closeTidyMenu(); const finalNotices = notices().length;
+      assert.equal(terminal.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0);
+      await finish(terminal);
       assert.equal(readFileSync(saved.session, 'utf8'), saved.bytes.toString('utf8'), 'health observation never alters saved tool/session data');
       console.log(JSON.stringify({ mode, output: terminal.output, sourceRequests: ready.counts.sourceRequests,
         publications: ready.source.stylePublications, initialWork: work(ready), paintedWork: work(painted), notifications: finalNotices, logging: 'unavailable', warmWork: 0 }));

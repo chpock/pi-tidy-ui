@@ -25,8 +25,11 @@ for (const mode of ['regular', 'fullscreen']) for (const native of [true])
         }
       });
       try {
-        const shown = await scenario(terminal, native), reference = await stockReference(mode);
-        assertSyntaxStockReference(reference, { traffic: traffic(terminal), persisted: persisted(shown) });
+        const shown = await scenario(terminal, native);
+        const originalSession = shown.session, originalBytes = readFileSync(originalSession);
+        const originalTraffic = traffic(terminal);
+        const reference = await stockReference(mode);
+        assertSyntaxStockReference(reference, { traffic: originalTraffic, persisted: persisted(shown) });
         if (native) sourceColors(shown);
         const counters = native ? shown.sample : undefined, baseline = await loggingIdle(terminal);
         assert.ok(baseline.records > 0); assert.ok(baseline.writes > 0); assert.equal(baseline.capture, true);
@@ -75,8 +78,10 @@ for (const mode of ['regular', 'fullscreen']) for (const native of [true])
         assert.ok(existsSync(beforeReload.path.replace(/\.log$/u, '.closed.log')));
         writeFileSync(join(terminal.output, 'logging-reload.log'), readFileSync(beforeReload.path.replace(/\.log$/u, '.closed.log')));
         const reloaded = await captureThenRenderDiagnostics(terminal, 'logging-after-reload'); assert.deepEqual(body(reloaded), body(shown)); assert.deepEqual(persisted(reloaded), persisted(shown));
+        assert.deepEqual(traffic(terminal), originalTraffic, 'live UI actions through reload add no tool or model traffic');
+        assert.ok(readFileSync(originalSession).equals(originalBytes), 'live UI actions through reload preserve the original session bytes');
         if (native) await finish(terminal); else await terminal.close();
-        replay = new PiTerminal(`logging-${mode}-replay-${native}`, { mode, session: shown.session, workspace: terminal.work, extensions: [loggingFixture],
+        replay = new PiTerminal(`logging-${mode}-replay-${native}`, { mode, session: originalSession, workspace: terminal.work, extensions: [loggingFixture],
           extraEnv: { ...descriptor, TIDY_UI_TEST_LOGGING_NATIVE: native ? '1' : '0' } });
         await replay.ready(); if (native) await settledStats(replay, 'logging-replay-ready', s => nativeReady(s) && s.source.dispatches > 0);
         const restoredPreview = await captureThenRenderDiagnostics(replay, 'logging-replay-preview');
@@ -85,12 +90,15 @@ for (const mode of ['regular', 'fullscreen']) for (const native of [true])
         const restored = await captureThenRenderDiagnostics(replay, 'logging-replay'); const replayStatus = await loggingIdle(replay);
         assert.equal(replayStatus.session, baseline.session); assert.notEqual(replayStatus.run, baseline.run);
         assert.deepEqual(body(restored), body(shown)); assert.deepEqual(persisted(restored), persisted(shown));
-        assert.equal(traffic(replay).length, 0); const replayText = readFileSync(replayStatus.path, 'utf8'); loggingPrivacy(replayText, originalEvents);
+        const replayText = readFileSync(replayStatus.path, 'utf8'); loggingPrivacy(replayText, originalEvents);
         writeFileSync(join(replay.output, 'logging-replay.log'), replayText);
         const replayBaseline = loggerWork(replayStatus);
         for (let i = 0; i < 3; i++) assert.deepEqual(loggerWork(await loggingFrame(replay)), replayBaseline);
+        assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0,
+          'replay produces no tool traffic, model requests, or provider errors');
         if (native) await finish(replay); else await replay.close();
         const closed = readFileSync(replayStatus.path.replace(/\.log$/u, '.closed.log'), 'utf8'); assert.match(closed, /Session run ended/);
+        assert.ok(readFileSync(originalSession).equals(originalBytes), 'replay preserves the original session bytes');
         console.log(JSON.stringify({ logging: terminal.output, stock: reference.output, replay: replay.output, mode, native, session: baseline.session,
           run: baseline.run, reloadRun: afterReload.run, replayRun: replayStatus.run, warmRecordDelta: 0, warmWriteDelta: 0,
           nativeWork: native ? work(counters) : undefined }));

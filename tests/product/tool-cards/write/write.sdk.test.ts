@@ -2,19 +2,17 @@ import "../../../fixtures/test-guard.mjs";
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { writeFileSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { withFileContext } from '../../../fixtures/presentation/source-policy-variant.ts';
 import xterm from "@xterm/headless";
 import { Container, visibleWidth } from "@earendil-works/pi-tui";
-import { ToolExecutionComponent as NativeToolExecution, createWriteToolDefinition, createWriteTool, highlightCode, getLanguageFromPath } from "@earendil-works/pi-coding-agent";
+import { ToolExecutionComponent as NativeToolExecution, createWriteToolDefinition, highlightCode, getLanguageFromPath } from "@earendil-works/pi-coding-agent";
 import { describeArgs } from "../../../../src/index.ts";
 import { fileCardFixture as renderFileCard, preparedCard } from "../../../fixtures/presentation/prepared-card.ts";
 import { cardGeometry } from "../../../../src/rendering/frame/card-frame.ts";
 import { measureFileCard } from '../../../fixtures/presentation/file-card-reference.ts';
 import { prepareFileCard } from '../../../../src/cards/file-input.ts';
 import { fileToolReaderFixture, prepareFileToolCall } from '../../../fixtures/tool-adapters/reader-fixture.ts';
+import { stockWrites } from '../../../fixtures/tool-adapters/pi/write.ts';
 import { generateDiffString, generateUnifiedPatch } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/core/tools/edit-diff.js";
 import { initTheme, theme as nativeTheme } from "../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js";
 import { Root, Tool, color, installTidyUi, mouse, plain, setup, type TuiMouseEvent } from "../../../fixtures/contracts/sdk-contract-support.ts";
@@ -288,23 +286,16 @@ test("write measurement and rejected clicks never build source and repeated body
   } finally { controller.restore(); }
 });
 
-test("actual SDK write keeps a provider-neutral full card in the owned renderer", async (t) => {
+test("stock Pi Write responses keep provider-neutral full cards in the owned renderer", (t) => {
   initTheme("dark");
-  const directory = mkdtempSync(join(tmpdir(), "tidy-ui-stock-write-")), root = new Root();
-  const tool = createWriteTool(directory), definition = createWriteToolDefinition(directory);
+  const directory = process.cwd(), root = new Root();
+  const definition = createWriteToolDefinition(directory);
   const renderers = createLazyNativeRendererResolver()("write", () => definition as unknown as ToolRenderers)!;
-  const source = Array.from({ length: 22 }, (_, i) => `const stock_${i + 1} = ${i + 1};`).join("\n");
-  writeFileSync(join(directory, "empty.ts"), ""); writeFileSync(join(directory, "existing.ts"), "OLD_CONTENT");
   const nodes: NativeToolExecution[] = [];
-  const originalRender = NativeToolExecution.prototype.render;
   const native = t.mock.method(NativeToolExecution.prototype, "render");
   const controller = installTidyUi(root, () => nativeTheme);
   try {
-    for (const [index, args] of [{ path: "new.ts", content: source }, { path: "empty.ts", content: source },
-      { path: "existing.ts", content: source }, { path: "existing.ts", content: "" }].entries()) {
-      const result = await tool.execute(`write-${index}`, args);
-      assert.equal(result.details, undefined, "stock write provides no diff/creation metadata in any case");
-      assert.equal(readFileSync(join(directory, args.path), "utf8"), args.content);
+    for (const [index, { args, result }] of stockWrites.entries()) {
       const node = new NativeToolExecution("write", `stock-${index}`, args, undefined, renderers, root as never, directory);
       root.addChild(node); nodes.push(node); node.updateResult({ ...result, isError: false }); node.setExpanded(true);
       const rows = node.render(140).map(plain);
@@ -320,5 +311,5 @@ test("actual SDK write keeps a provider-neutral full card in the owned renderer"
     nodes[1]!.updateArgs({ path: "empty.ts", content: "const updated = 99;" });
     root.render(140); assert.equal(controller.cacheStats().builds, before + 1, "only changed write source is rebuilt");
     assert.match(nodes[1]!.render(140).map(plain).join(""), /const updated = 99;/);
-  } finally { controller.restore(); rmSync(directory, { recursive: true, force: true }); }
+  } finally { controller.restore(); }
 });

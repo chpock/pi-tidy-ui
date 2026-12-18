@@ -261,7 +261,7 @@ test('group presentation: a held generic STYLE reply uses the latest local palet
   } finally { void c.preparation; await cleanup(owner, peer); }
 });
 
-test('group presentation: cached styles and local roles progress while two source slots remain physically held', async () => {
+test('group presentation: an empty group updates local palette roles while two SOURCE jobs stay held', async () => {
   const peer = new Peer(), owner = new SourceExecution(peer), c = card(owner, []);
   try {
     owner.setStyleSelection(paletteInput()); c.start(); await settle(); assert.equal(peer.calls.length, 0);

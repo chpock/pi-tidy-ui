@@ -159,7 +159,13 @@ test('abort is best effort: SDK signal, credit and promise held until terminal s
   assert.equal(p.stats().abortListeners, 0); await p.close(); empty(p);
 });
 
-for (const malformed of [reply('other'), { ...reply('a'), v: 2 }, { ...reply('a'), instance: 'x'.repeat(65) }, { ...reply('a'), status: 'error', error: { code: 'bad', execution: 'started' } }, { ...reply('a'), error: {} }]) test('strict reply header/outcome/correlation retires entire owned connection', async () => {
+for (const [fault, malformed] of [
+  ['wrong ticket', reply('other')],
+  ['wrong protocol version', { ...reply('a'), v: 2 }],
+  ['overlong instance', { ...reply('a'), instance: 'x'.repeat(65) }],
+  ['body on error', { ...reply('a'), status: 'error', error: { code: 'bad', execution: 'started' } }],
+  ['error on success', { ...reply('a'), error: {} }],
+] as const) test(`shared malformed reply (${fault}) retires the connection and rejects both requests`, async () => {
   const f = fixture(), p = f.transport(); await f.ready(p);
   const a = p.request(request('a')), b = p.request(request('b'));
   const rejected = [a, b].map(call => assert.rejects(call, /reply/));
@@ -174,7 +180,13 @@ test('reply body is not reserialized for a fictional predecode byte cap', async 
   assert.equal((await call as { body: unknown }).body, body); await p.close();
 });
 
-for (const failure of [{ code: 'request_deadline' }, { kind: 'outcome_unknown' }, { code: 'stale_route_handle' }, { code: 'unknown_channel' }, new Error('credential source')]) test('SDK unknown/deadline/route failures retire before admitting replacement', async () => {
+for (const [fault, failure] of [
+  ['request_deadline', { code: 'request_deadline' }],
+  ['outcome_unknown', { kind: 'outcome_unknown' }],
+  ['stale_route_handle', { code: 'stale_route_handle' }],
+  ['unknown_channel', { code: 'unknown_channel' }],
+  ['untyped error', new Error('credential source')],
+] as const) test(`shared SDK failure (${fault}) retires the connection and refuses the next request`, async () => {
   const f = fixture(), p = f.transport(); await f.ready(p);
   const a = p.request(request('a')), b = p.request(request('b'));
   const rejected = [a, b].map(call => assert.rejects(call, { message: 'shared request failed; outcome uncertain' }));

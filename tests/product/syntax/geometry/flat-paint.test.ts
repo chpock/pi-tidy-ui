@@ -364,15 +364,19 @@ test('flat paint: strike survives reflow and scalar-prefix clipping without leak
     try {
       const output = readRows(painted);
       await new Promise<void>(resolve => value.write(output.map(row => row + '.').join('\r\n'), resolve));
-      let struck = 0;
+      let struck = 0, tailCells = 0;
       for (let row = 0; row < output.length; row++) for (let column = 0; column < 40; column++) {
         const cell = value.buffer.active.getLine(row)!.getCell(column)!, char = cell.getChars();
         const expected = 'abcdef'.includes(char) && char !== '' && char.charCodeAt(0) - 97 < cutoff;
         assert.equal(Boolean(cell.isStrikethrough()), expected, `${mode}/${width}/${cutoff}/${row}/${column}/${char}`);
-        if (char === 'Z') assert.equal(Boolean(cell.isUnderline()), cutoff === 8);
+        if (char === 'Z') {
+          tailCells++;
+          assert.equal(Boolean(cell.isUnderline()), cutoff === 8, `${mode}/${width}/${cutoff}: Z underline`);
+        }
         if (expected) struck++;
       }
       assert.equal(struck, Math.min(cutoff, 6));
+      assert.equal(tailCells, 1, `${mode}/${width}/${cutoff}: Z must occupy one visible cell`);
     } finally { value.dispose(); painted.dispose(); f.dispose(); }
     assert.equal(f.budget.stats().retainedBytes, 0);
   }

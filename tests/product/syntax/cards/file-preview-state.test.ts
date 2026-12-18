@@ -59,9 +59,12 @@ test('manual choices survive rolling-window changes, while global expansion temp
   state.finishTurn(state.candidates());
   assert.equal(state.toggle(first, 'write-1', false), 'preview');
   assert.equal(state.mode(first, 'write-1', false), 'preview');
+  assert.equal(state.mode(first, 'write-1', true), 'full', 'global expansion overrides the manual preview');
+  assert.equal(state.mode(first, 'write-1', false), 'preview', 'clearing global expansion restores the manual preview');
+
   assert.equal(state.toggle(second, 'write-2', false), 'full');
-  assert.equal(state.mode(second, 'write-2', true), 'full', 'global expansion temporarily overrides the per-owner choice');
-  assert.equal(state.mode(second, 'write-2', false), 'full', 'manual choice is restored when the flag clears');
+  assert.equal(state.mode(second, 'write-2', true), 'full', 'global expansion keeps the manually full card full');
+  assert.equal(state.mode(second, 'write-2', false), 'full', 'the manual full choice remains when the flag clears');
   assert.equal(state.toggle(second, 'write-2', true), 'preview', 'a click on an effectively full card records the opposite choice');
   assert.equal(state.mode(second, 'write-2', false), 'preview', 'the direct click remains after global expansion clears');
 

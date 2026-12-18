@@ -182,7 +182,7 @@ test('job capture: adversarial future capture/restart/removal/peer growth and ro
   console.log(JSON.stringify({ jobGC: { rootCollected: true, arenaCollectedAfterFinalRelease: true, retainedBeforeRootGC: held.retained, arenaBeforeGrowth: held.arenaBeforeGrowth, arenaAfterGrowth: held.arenaAfterGrowth, initialReservation: held.initial.reservationBytes, laterReservation: held.later.reservationBytes } }));
 });
 
-test('job capture: removal/off/pressure/disposal forbids late publication and final release is idempotent', () => {
+test('job capture: removal, pressure and disposal reject late publication; final release is idempotent', () => {
   for (const mode of ['remove', 'pressure', 'dispose']) {
     const pool = SemanticRetentionPool.create({ maxBytes: 30000 }).pool, generation = add(pool), group = acquire(pool, [generation]), pending = updates(group);
     if (mode === 'remove') pool.remove(generation);

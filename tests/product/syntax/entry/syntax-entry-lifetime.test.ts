@@ -132,7 +132,7 @@ test('entry root/status while master-off never construct syntax; theme page neve
   assert.equal(h.counts.constructed, 1); assert.equal(h.counts.load, 1); assert.equal(h.counts.shared, 0); assert.equal(h.counts.owned, 0);
 });
 
-test('entry logging controls use public session metadata, remain alive while presentation is off, and contain no bodies', async () => {
+test('entry journal records public session metadata and capture changes with appearance off', async () => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'tidy-entry-log-'));
   const h = fixture('tui', { root: directory });
   try {
@@ -364,7 +364,7 @@ test('logging review H3: explicit snapshot includes existing Git and owned fallb
   }
 });
 
-test('entry public streaming identities separate quick live abort from restored terminal cards without history lookup', async () => {
+test('entry SDK tool-call callbacks distinguish quick live aborts from restored Bash card fixtures', async () => {
   const h = fixture(), observed: { text: string; complete: boolean }[] = [];
   const prepare = CardSources.prototype.prepare;
   CardSources.prototype.prepare = function (ticket) {
@@ -620,16 +620,24 @@ test('entry shutdown aborts a pending switch save and closes the overlay; late c
   });
 });
 
-test('entry a retired pending initial load cannot install UI, open logs, start providers, or emit a stale warning', async () => {
+test('entry retired startup ignores the pending settings result without reentering the backend', async () => {
   let release!: (value: SettingsLoadResult) => void;
   const loading = new Promise<SettingsLoadResult>(resolve => { release = resolve; });
   const directory = await fs.mkdtemp(join(tmpdir(), 'tidy-retired-start-')), logs = join(directory, 'logs');
-  const h = fixture('tui', { root: logs }, { load: () => loading, async update() { return { ok: true }; } });
+  let loads = 0, updates = 0;
+  const store: Pick<ExtensionSettings, 'load' | 'update'> = {
+    load() { loads++; return loading; },
+    async update() { updates++; return { ok: true }; },
+  };
+  const h = fixture('tui', { root: logs }, store);
   try {
     const starting = h.start(); await h.stop();
+    assert.equal(loads, 1, 'the initial custom read is still pending at retirement');
     release({ ok: false, themePreference: { kind: 'pi', variant: 'dark' }, issue: { code: 'invalid-json', message: 'Settings JSON could not be read.' } });
     await starting; await settled();
-    assert.deepEqual(h.counts, { constructed: 0, load: 0, saves: 0, shared: 0, owned: 0 });
+    assert.deepEqual({ loads, updates }, { loads: 1, updates: 0 }, 'late completion starts no custom settings reads or writes');
+    const { constructed, shared, owned } = h.counts;
+    assert.deepEqual({ constructed, shared, owned }, { constructed: 0, shared: 0, owned: 0 });
     assert.equal(h.notices.length, 0); await assert.rejects(fs.stat(logs), { code: 'ENOENT' });
   } finally { await h.stop(); await fs.rm(directory, { recursive: true, force: true }); }
 });
@@ -1210,7 +1218,7 @@ test('entry terminal stop defers streamed Bash input and output preparation unti
 });
 
 for (const update of ['partial', 'final', 'unchanged', 'cloned-args', 'description'] as const) {
-  test(`entry native resume publishes a ${update} Bash result without an extra trigger`, async () => {
+  test(`entry SDK resume restores ${update} Bash rows without a test-driven second frame`, async () => {
     const noop = () => {};
     const old = 'BASH_OUTPUT_BEFORE_PAUSE', latest = 'BASH_OUTPUT_DURING_PAUSE';
     const writes: string[] = [];

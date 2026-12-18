@@ -164,7 +164,7 @@ test('actual v4 empty-context group: selected local palette needs no helper styl
   assert.equal(pipe.stats().childState, 'exited'); assert.equal(pipe.stats().ownedListeners, 0); assert.equal(pipe.stats().retainedBytes, 0);
 });
 
-for (const kind of ['follow-pi', 'owned'] as const) test(`actual v4 empty Bash: ${kind} local empty paint then SOURCE STYLE append finalization`, async () => {
+for (const bindingRevision of [7, 9]) test(`actual v4 empty Bash: synthetic owned binding revision ${bindingRevision} paints empty then runs SOURCE and STYLE through append finalization`, async () => {
   const root = await mkdtemp(join(tmpdir(), 'empty-bash-'));
   const pipe = new StdioTransport({ command: binary.path, args: ['--stdio'], cwd: root,
     env: { ...process.env, HOME: root, XDG_CONFIG_HOME: root, XDG_DATA_HOME: root, XDG_CACHE_HOME: root, XDG_RUNTIME_DIR: root }, requestDeadlineMs: 5000, terminateGraceMs: 100 });
@@ -188,7 +188,7 @@ for (const kind of ['follow-pi', 'owned'] as const) test(`actual v4 empty Bash: 
     for (let i = 0; i < 3 || owner.stats().unsettledJobs || owner.stats().pendingCloses; i++) { owner.flush(); await turn(); }
   })());
   try {
-    await awaitFixture(broker.start()); owner.setStyleSelection(paletteInput(kind === 'follow-pi' ? 7 : 9));
+    await awaitFixture(broker.start()); owner.setStyleSelection(paletteInput(bindingRevision));
     const source = { key: 'empty-bash', version: 1, language: 'bash', text: '', complete: false };
     owner.observe(source); await drain();
     assert.equal(owner.displayBasis(source.key)?.version, 1); assert.equal(broker.stats().sourceDispatches, 0);
@@ -204,7 +204,7 @@ for (const kind of ['follow-pi', 'owned'] as const) test(`actual v4 empty Bash: 
     assert.equal(owner.stats().remoteLeases, 0); assert.equal(owner.stats().transientBytes, 0);
     const before = broker.stats(); for (let i = 0; i < 20; i++) owner.flush(); await drain(); assert.deepEqual(broker.stats(), before);
     assert.deepEqual(errors, []);
-    console.log(JSON.stringify({ emptyBash: { kind, revisions, operations, colored, nativeSha256: binary.sha256, source: inputs.source } }));
+    console.log(JSON.stringify({ emptyBash: { bindingRevision, revisions, operations, colored, nativeSha256: binary.sha256, source: inputs.source } }));
   } finally { owner.dispose(); await awaitFixture(broker.dispose()); await rm(root, { recursive: true, force: true }); }
   assert.equal(owner.stats().retention.retainedBytes, 0); assert.equal(pipe.stats().childState, 'exited');
 });

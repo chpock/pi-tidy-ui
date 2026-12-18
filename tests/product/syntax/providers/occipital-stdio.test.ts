@@ -216,10 +216,16 @@ test('broken input pipe retires and stderr is drained without exposing its priva
   await p.request(control('ready'));
   await assert.rejects(p.request(data('large', 'x'.repeat(1000000))), /stdio/);
   await p.close(); empty(p);
-  const stderr = peer('stderr'); t.after(() => stderr.close());
+  let sawPrivateStderr = false;
+  const stderr = new StdioTransport({ command: process.execPath, args: [fixture, 'stderr'],
+    requestDeadlineMs: 3000, terminateGraceMs: 40, dataBytes: fixtureDataBytes,
+    diagnostic: (...entry) => { sawPrivateStderr ||= JSON.stringify(entry).includes('private source '); },
+  });
+  t.after(() => stderr.close());
   await stderr.request(control('ready'));
-  assert.ok(stderr.stats().stderrBytes > 0);
+  await eventually(() => stderr.stats().stderrBytes > 0);
   await stderr.close(); empty(stderr);
+  assert.equal(sawPrivateStderr, false, 'private child stderr reached the diagnostic sink');
 });
 
 test('missing spawn and idempotent close remove owned listeners/timers and reject only at termination', async t => {
@@ -296,6 +302,7 @@ test('backpressured aborts stay bounded with an independent cancelled metadata s
     p.request(data('b', text), { signal: controllers[1].signal }),
     p.request(control('c'), { signal: controllers[2].signal })];
   const rejected = requests.map(r => assert.rejects(r, /aborted/));
+  const backpressureBeforeAbort = p.stats().backpressureEvents;
   controllers.forEach(c => c.abort());
   assert.equal(p.stats().unsettledData, 2);
   assert.equal(p.stats().unsettledControl, 1);
@@ -305,6 +312,7 @@ test('backpressured aborts stay bounded with an independent cancelled metadata s
   await Promise.all(rejected);
   assert.equal(p.stats().retainedBytes, 0);
   await p.close(); empty(p);
+  assert.ok(backpressureBeforeAbort > 0, 'the writer did not encounter backpressure before abort');
 });
 
 test('close before spawn notification and invalid per-call deadlines have no leaks', async t => {

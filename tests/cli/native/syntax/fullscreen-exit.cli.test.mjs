@@ -12,13 +12,28 @@ import { prepareSyntaxNative, savedThemeSession, syntaxReady, chooseTheme, settl
 const { fixture, descriptor } = await prepareSyntaxNative();
 const cellStyle = cell => ({ text: cell.text, width: cell.width, fg: cell.fg, fgMode: cell.fgMode,
   bg: cell.bg, bgMode: cell.bgMode, bold: cell.bold, dim: cell.dim, italic: cell.italic,
-  underline: cell.underline, inverse: cell.inverse });
+  underline: cell.underline, strike: cell.strike, inverse: cell.inverse });
 function sourceCells(dump, sources) {
   return sources.map(text => {
     const y = dump.screen.findLastIndex(row => row.includes(text)); assert.ok(y >= 0, `complete physical source ${text}`);
     const x = dump.screen[y].indexOf(text);
     return { text, cells: dump.cells[y].slice(x, x + text.length).map(cellStyle) };
   });
+}
+
+function assertResumeHint(screen, sources, sessionPath, sessionId) {
+  const heading = 'To resume this session:';
+  const row = screen.findIndex(line => line.startsWith(heading));
+  assert.ok(row >= 0, 'the final screen shows the resume hint');
+  // Pi can put the command beside the heading or on a new line; the PTY can wrap either form.
+  let command = screen[row].slice(heading.length).trimStart();
+  for (let y = row + 1; screen[y]?.trim(); y++) command += screen[y];
+  command = command.trimEnd();
+  assert.ok(command.startsWith('pi '), 'the resume hint displays a Pi command');
+  const targets = [sessionId, `'${sessionPath.replaceAll("'", "'\\''")}'`];
+  if (/^[\w.\/~:@-]+$/u.test(sessionPath)) targets.push(sessionPath);
+  assert.ok(targets.some(target => command.endsWith(` --session ${target}`)), 'the resume command targets the original session');
+  assert.ok(!screen.some(line => sources.some(source => line.includes(source))), 'resume-hint does not print the source transcript');
 }
 
 for (const exitOutput of ['transcript', 'resume-hint']) test(`fullscreen exit: ${exitOutput} preserves ready syntax without new work`,
@@ -52,8 +67,13 @@ for (const exitOutput of ['transcript', 'resume-hint']) test(`fullscreen exit: $
       assert.equal(events.filter(event => event.type === 'syntax_native_dispatch' && event.phase === 'process-exit').length, 0);
       assert.deepEqual(events.filter(event => ['call', 'result', 'model_context'].includes(event.type)), []);
       assert.deepEqual(readFileSync(saved.session), session);
-      if (exitOutput === 'transcript') assert.deepEqual(sourceCells(final, sources), beforeCells,
-        'the actual final normal-screen transcript keeps all five source rows and their literal colors/attributes');
+      if (exitOutput === 'transcript') {
+        assert.deepEqual(sourceCells(final, sources), beforeCells,
+          'the actual final normal-screen transcript keeps all five source rows and their literal colors/attributes');
+      } else {
+        const { id } = JSON.parse(session.toString('utf8').split('\n', 1)[0]);
+        assertResumeHint(final.screen, sources, saved.session, id);
+      }
       console.log(JSON.stringify({ fullscreenExit: exitOutput, artifacts: terminal.output, node: before.node,
         before: work(before), after: work(after), sourceRows: exitOutput === 'transcript' ? beforeCells.map(({ text }) => text) : [] }));
     } finally { await closeTerminals([terminal]); rmSync(saved.directory, { recursive: true, force: true }); }

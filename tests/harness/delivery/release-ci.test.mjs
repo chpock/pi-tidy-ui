@@ -167,7 +167,7 @@ test('declared native acquisition accepts complete SemVer and keeps the exact ve
 });
 
 for (const change of ['commit', 'version', 'target', 'bytes', 'url', 'notice-gaps', 'license-bytes', 'missing-platform']) {
-  test(`release rejects ${change} before creating any publish directory`, async t => {
+  test(`release assembly rejects ${change} with no release manifest`, async t => {
     const f = await artifacts(t), target = 'linux-x64-gnu', directory = join(f.directory, artifactName(f.version, target));
     if (['commit', 'version', 'target'].includes(change)) {
       const info = await json(join(directory, 'build-info.json')); info[change] = 'wrong';
@@ -593,7 +593,7 @@ test('consumer diagnostics are projected into job logs and never uploaded',async
   assert.doesNotMatch(native,/upload-artifact|collectConsumerDiagnostics/);
 });
 
-test('actual same-commit CI commands preserve artifact selection, native-before-consumer order and fail-fast behavior on both Nodes', { skip: process.platform === 'win32' }, async t => {
+test('CI consumer shell step for macOS and Windows targets preserves artifact selection, native-before-consumer order and fail-fast behavior', { skip: process.platform === 'win32' }, async t => {
   const inputs = readInputs(), root = await mkdtemp(join(process.env.TIDY_TEST_ROOT, 'tidy ci command-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const bin = join(root, 'bin'), log = join(root, 'commands.jsonl'); await mkdir(bin);
@@ -606,27 +606,28 @@ if(args.includes(process.env.FAIL_SUITE)) process.exit(17);
 `;
   await writeFile(join(bin, 'node'), stub, { mode: 0o755 });
   const workflow = await readFile(join(repo, '.github/workflows/occipital-consumer.yml'), 'utf8');
-  for (const version of ['22.19.0','26.7.0']) {
-    const step = workflowStep(workflow, 'Same-commit clean consumer and actual helper');
-    const script = step.split('        run: |\n')[1].split('\n').map(line => line.replace(/^          /, '')).join('\n');
-    for (const TARGET of ['darwin-x64', 'windows-x64-msvc', 'windows-arm64-msvc']) {
-      for (const FAIL_SUITE of ['', 'native', 'consumer']) {
-        await rm(log, { force: true });
-        const env = childEnv(join(root,'environment'), {PATH:bin + ':' + inputs.tools.bin, RUNNER_TEMP:root, TARGET, FAIL_SUITE, RUST_ROOT:join(root,'pinned-rust'), CARGO_HOME:join(root,'owned-cargo')});
-        const result = (() => { try { execFileSync(toolPath('bash'), ['-e','-o','pipefail','-c',script], {env,cwd:root,stdio:'pipe'}); return 0; } catch(error) { return error.status; } })();
-        const calls = (await readFile(log,'utf8')).trim().split('\n').map(row=>JSON.parse(row));
-        assert.equal(result, FAIL_SUITE ? 17 : 0, `${version}/${TARGET}/${FAIL_SUITE}`);
-        assert.equal(calls[0][0], 'scripts/test/prepare.mjs');
-        assert.equal(calls[0][calls[0].indexOf('--native-artifact')+1], join(root,'occipital-native-artifact'));
-        assert.equal(calls[0].includes('--tools'), TARGET.startsWith('windows-'));
-        assert.equal(calls[0].includes('--run-root'), TARGET.startsWith('windows-'));
-        if (TARGET.startsWith('windows-')) assert.equal(calls[0][calls[0].indexOf('--run-root')+1], root, 'consumer execution must use explicit runner storage, not the system temporary default');
-        assert.equal(calls[0].includes('--rust-root'),false,'actual consumers do not provision a compiler');
-        assert.equal(calls[0].includes('--cargo-cache'),false,'consumer does not copy compiler dependency caches it never uses');
-        assert.equal(calls[0].includes('--rust-environment'),false,'actual consumers do not construct an MSVC environment');
-        assert.deepEqual(calls.slice(1).map(args=>args[args.indexOf('--suite')+1]), FAIL_SUITE === 'native' ? ['native'] : ['native','consumer']);
-        for (const args of calls.slice(1)) assert.equal(args[args.indexOf('--inputs')+1], join(root,'consumer-inputs/inputs.json'));
-      }
+  const script = shellStep(workflowStep(workflow, 'Same-commit clean consumer and actual helper'));
+  for (const TARGET of ['darwin-x64', 'windows-x64-msvc', 'windows-arm64-msvc']) {
+    for (const FAIL_SUITE of ['', 'native', 'consumer']) {
+      const scenario = `${process.version}/${TARGET}/${FAIL_SUITE || 'success'}`;
+      const diagnostic = detail => detail ? `${scenario}: ${detail}` : scenario;
+      await rm(log, { force: true });
+      const env = childEnv(join(root,'environment'), {PATH:bin + ':' + inputs.tools.bin, RUNNER_TEMP:root, TARGET, FAIL_SUITE, RUST_ROOT:join(root,'pinned-rust'), CARGO_HOME:join(root,'owned-cargo')});
+      const result = spawnSync(toolPath('bash'), ['-e','-o','pipefail','-c',script], {env,cwd:root,encoding:'utf8'});
+      assert.equal(result.error?.message, undefined, diagnostic('start Bash'));
+      const detail = [result.signal && `Bash terminated by ${result.signal}`, result.stderr].filter(Boolean).join('\n');
+      assert.equal(result.status, FAIL_SUITE ? 17 : 0, diagnostic(detail));
+      const calls = (await readFile(log,'utf8')).trim().split('\n').map(row=>JSON.parse(row));
+      assert.equal(calls[0][0], 'scripts/test/prepare.mjs', diagnostic('prepare inputs first'));
+      assert.equal(calls[0][calls[0].indexOf('--native-artifact')+1], join(root,'occipital-native-artifact'), diagnostic('same-commit native artifact'));
+      assert.equal(calls[0].includes('--tools'), TARGET.startsWith('windows-'), diagnostic('Windows tool descriptor'));
+      assert.equal(calls[0].includes('--run-root'), TARGET.startsWith('windows-'), diagnostic('Windows runner storage'));
+      if (TARGET.startsWith('windows-')) assert.equal(calls[0][calls[0].indexOf('--run-root')+1], root, diagnostic('consumer execution must use explicit runner storage, not the system temporary default'));
+      assert.equal(calls[0].includes('--rust-root'),false,diagnostic('actual consumers do not provision a compiler'));
+      assert.equal(calls[0].includes('--cargo-cache'),false,diagnostic('consumer does not copy compiler dependency caches it never uses'));
+      assert.equal(calls[0].includes('--rust-environment'),false,diagnostic('actual consumers do not construct an MSVC environment'));
+      assert.deepEqual(calls.slice(1).map(args=>args[args.indexOf('--suite')+1]), FAIL_SUITE === 'native' ? ['native'] : ['native','consumer'], diagnostic('suite sequence'));
+      for (const args of calls.slice(1)) assert.equal(args[args.indexOf('--inputs')+1], join(root,'consumer-inputs/inputs.json'), diagnostic('both suites consume the prepared inputs'));
     }
   }
   const buildWorkflow=await readFile(join(repo,'.github/workflows/occipital.yml'),'utf8');

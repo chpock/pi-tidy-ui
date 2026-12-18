@@ -55,6 +55,7 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     terminal.send('run follow-pi-palette\r'); await terminal.event('agent_end');
     await trailingBash(terminal);
     const dark = await captureThenRenderDiagnostics(terminal, 'follow-pi-dark'), cold = dark.sample;
+    const session = dark.session, originalBytes = readFileSync(session);
     assert.ok(await semanticPhaseReady(() => cold, () => terminal.events(), markers, 'pi'), 'all actual Pi semantic source/style replies');
     paintProof(dark);
     assert.ok(cold.localWork.paletteSamples > 0); assert.ok(cold.localWork.sourceSegments > 0);
@@ -81,7 +82,7 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     assert.ok(row >= 0, 'real public dark rollback');
     assert.equal(back.cells[row][back.screen[row].indexOf('FOLLOW_PI_HEADING')].fg, rgb(dark, 'mdHeading'));
     assert.deepEqual(body(back), body(dark));
-    const liveTraffic = traffic(terminal), saved = persisted(dark), session = dark.session, workspace = terminal.work;
+    const liveTraffic = traffic(terminal), saved = persisted(dark), workspace = terminal.work;
     const final = await settledStats(terminal, 'final');
     assert.equal(final.counts.sourceRequests, cold.counts.sourceRequests); assert.equal(final.counts.styleRequests, cold.counts.styleRequests);
     await finish(terminal);
@@ -147,6 +148,7 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     await replay.observeAnimation();
     const collapsedWarm = await settledStats(replay, 'replay-collapsed-warm');
     assert.deepEqual(work(collapsedWarm), work(collapsedCold), 'once the returned bounded source view settles, warm frames add no work');
+    assert.ok(readFileSync(session).equals(originalBytes), 'fresh replay preserves the original session bytes');
 
     const reloadBoundary = replay.events().length;
     unlinkSync(join(replay.output, 'syntax-acquire-go'));
@@ -158,7 +160,8 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     assert.ok(await semanticPhaseReady(() => reloadCold, () => replay.events().slice(reloadBoundary), markers, 'pi'), 'new reload SOURCE and STYLE replies, not prior-run evidence');
     assertFollowPiPreview(reloaded); paintPreviewProof(reloaded);
     assert.deepEqual(body(reloaded), body(restored), 'reload restores the same bounded preview including its validated headings');
-    assert.deepEqual(persisted(reloaded), saved); assert.equal(traffic(replay).length, 0);
+    assert.deepEqual(persisted(reloaded), saved);
+    assert.equal(replay.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0);
     assert.equal(reloadCold.counts.sourceRequests, 5);
     assert.deepEqual(fileSourceEvents(replay.events().slice(reloadBoundary), 'follow-pi.md').map(source => source.text).sort(), sources.map(source => source.text).sort());
     assert.equal(reloadCold.source.remoteLeases, 0, 'reload does not reserve parser state for saved previews');
@@ -168,6 +171,7 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
       expandedCold: work(expandedCold), expandedWarm: work(expandedWarm), collapsedCold: work(collapsedCold), collapsedWarm: work(collapsedWarm),
       piCaptures: [cold.counts.piCaptures, final.counts.piCaptures, replayCold.counts.piCaptures], warmDelta: 0, recolorSourceDelta: 0, recolorStyleDelta: 0 } }));
     await finish(replay);
+    assert.ok(readFileSync(session).equals(originalBytes), 'reload preserves the original session bytes');
     assertSyntaxStockReference(await stock(mode), { traffic: liveTraffic, persisted: saved });
   } finally { await closeTerminals(terminals); }
 });

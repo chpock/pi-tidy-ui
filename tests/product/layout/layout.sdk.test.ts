@@ -195,19 +195,24 @@ test("unchanged UI frames reuse custom layout; one tool update does not rebuild 
     tool.updateResult({ content: [{ type: "text", text: Array.from({ length: 1000 }, (_, j) => `PERF_OUTPUT_${j}`).join("\n") }] }, tool.isPartial);
     root.addChild(tool); return tool;
   });
-  let segments = 0;
+  const outputMeasurements: string[] = [];
   const original = Intl.Segmenter.prototype.segment;
-  Intl.Segmenter.prototype.segment = function (input) { if (input.startsWith("PERF_OUTPUT_")) segments++; return original.call(this, input); };
+  Intl.Segmenter.prototype.segment = function (input) {
+    if (input.startsWith("PERF_OUTPUT_")) outputMeasurements.push(input);
+    return original.call(this, input);
+  };
   const controller = installTidyUi(root, () => color);
   try {
     root.render(80);
-    assert.ok(segments > 0 && segments <= 8 * 11, "collapsed owners measure only each independent logical preview prefix");
+    assert.ok(outputMeasurements.length > 0 && outputMeasurements.length <= 8 * 11, "collapsed owners measure only each independent logical preview prefix");
     assert.equal(controller.cacheStats().builds, 8);
-    segments = 0; const a = root.render(80); const b = root.render(80);
-    assert.deepEqual(a, b); assert.equal(segments, 0); assert.equal(controller.cacheStats().builds, 8);
+    outputMeasurements.length = 0; const a = root.render(80); const b = root.render(80);
+    assert.deepEqual(a, b); assert.equal(outputMeasurements.length, 0); assert.equal(controller.cacheStats().builds, 8);
     tools[3].updateResult({ content: [{ type: "text", text: "PERF_OUTPUT_NEW" }] });
-    root.render(80); assert.equal(segments, 1); assert.equal(controller.cacheStats().builds, 9);
+    root.render(80); assert.deepEqual(outputMeasurements, ["PERF_OUTPUT_NEW"]); assert.equal(controller.cacheStats().builds, 9);
+    const measurementsBeforeResize = outputMeasurements.length;
     root.render(81); assert.equal(controller.cacheStats().builds, 17);
+    assert.equal(outputMeasurements.length, measurementsBeforeResize, "width-only reflow does not remeasure unchanged Bash output");
     controller.clearCache(); assert.equal(controller.cacheStats().retainedBytes, 0);
     root.render(81); assert.equal(controller.cacheStats().builds, 25);
     root.clear(); assert.equal(controller.cacheStats().entries, 0);
