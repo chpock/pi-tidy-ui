@@ -49,6 +49,7 @@ interface PublicationHost {
   receipts(receipts: readonly SemanticRelease[]): void;
   releaseSupersededBasis(member: StyleMember): void;
   styleOverlap(vocabulary: string, rules: string, refs: readonly ContextRef[]): StyleOverlapView | undefined;
+  pendingOwnStyle(node: PublicationNode, outcome: StyleAttempt, description: Description): StyleJobView | undefined;
   capacity(bytes: number): boolean;
   waitForCredit(): void;
   submitStyle(dispatch: StyleDispatch, attached: (outcome: StyleAttempt) => void): void;
@@ -558,11 +559,21 @@ export class StylePublication implements PublicationRead {
       }
       if (!this.currentStyleVisit(node, subject)) return;
       if (full && this.waitForUncoveredStyles(subject, description)) return;
-      if (!this.qualifyStyleMembers(subject, refuse)) return;
+      const pending = full ? undefined : this.pendingGroupStyle(node, subject, description);
+      const qualification = this.qualifyStyleMembers(subject, refuse, pending?.style);
+      if (!qualification) return;
       if (this.stylesCurrent(node, subject)) {
         this.clearStyleRefusal(node); node.attempt = undefined;
         for (const member of subject.members) this.execution().source(member.key)!.styleDirty = false;
         return;
+      }
+      // A pending match never crossed funding or ready-group validation callbacks.
+      if (qualification === 'pending' && pending && !node.ready && this.currentStyleVisit(node, subject)
+        && node.attempt?.outcome === pending.outcome && pending.outcome.cause === undefined
+        && pending.style.groupRevision === node.seal?.revision
+        && pending.style.pendingLossRevision === this.contexts.styleInvalidationRevision
+        && !this.contexts.style(subject.vocabulary, pending.ref, selection.rules)) {
+        this.work.requestRetry(); return;
       }
       this.prepareStyleContexts(node, subject, description, full);
     } catch (error) {
@@ -608,6 +619,19 @@ export class StylePublication implements PublicationRead {
   private styleOutcome(node: PublicationNode, { vocabulary, epoch, revision }: StyleSubject): StyleAttempt | undefined {
     const attempt = node.attempt;
     return attempt?.epoch === epoch && attempt.revision === revision && attempt.vocabulary === vocabulary ? attempt.outcome : undefined;
+  }
+
+  private pendingGroupStyle(node: PublicationNode, subject: StyleSubject, description: Description | undefined) {
+    const { members, selection, vocabulary, epoch, revision } = subject;
+    if (!('preparation' in node.value) || node.ready || node.seal?.members.length !== members.length || !node.attempt) return;
+    const outcome = this.styleOutcome(node, subject);
+    if (!outcome || this.observedStyleFailure(node, subject) || !this.canDispatchStyles(description, vocabulary)) return;
+    const style = this.execution().pendingOwnStyle(node, outcome, description), ref = style?.refs[0];
+    if (ref && style.pendingSelection?.deref() === selection && style.pendingLossRevision === this.contexts.styleInvalidationRevision
+      && style.expected.vocabulary === vocabulary && style.expected.rules === selection.rules
+      && style.epoch === epoch && style.revision === revision && style.group?.deref() === node.value
+      && style.groupRevision === node.seal.revision && style.members.length === members.length
+      && style.captures?.captures.length === members.length) return { style, outcome, ref };
   }
 
   private observedStyleFailure(node: PublicationNode, { vocabulary, epoch, revision }: StyleSubject): boolean {
@@ -657,11 +681,13 @@ export class StylePublication implements PublicationRead {
     return (state.frozen ? state.previous : state.generation) === member.generation ? state : undefined;
   }
 
-  private qualifyStyleMembers(subject: StyleSubject, refuse: () => void): boolean {
-    for (const member of subject.members) {
+  private qualifyStyleMembers(subject: StyleSubject, refuse: () => void, pending: StyleJobView | undefined): false | 'ordinary' | 'pending' {
+    for (let i = 0; i < subject.members.length; i++) {
+      const member = subject.members[i]!;
       const state = this.currentStyleMember(member); if (!state) return false;
       let facts = this.pool.styleSourceFacts(member.generation); if (!facts) return false;
       if (state.empty && facts.sourceVersion === undefined) {
+        pending = undefined;
         const result = this.pool.installChunk(member.generation, {
           key: facts.key, generation: member.generation,
           source_version: state.version, revision: 1, source_bytes: 0, replace_from: 0, committed_bytes: 0, complete: true,
@@ -671,8 +697,15 @@ export class StylePublication implements PublicationRead {
         facts = this.pool.styleSourceFacts(member.generation)!;
       }
       if (facts.sourceVersion === undefined || (state.frozen ? this.pool.displayStatus(member.generation)?.vocabulary ?? facts.vocabulary : facts.vocabulary) !== subject.vocabulary) return false;
+      if (pending) {
+        const original = pending.members[i]!, capture = pending.captures!.captures[i]!;
+        if (original.key !== member.key || original.id !== member.id || original.generation !== member.generation
+          || capture.key !== facts.key || capture.generation !== member.generation || capture.sourceVersion !== facts.sourceVersion
+          || capture.semanticStamp !== facts.semanticStamp || capture.vocabulary !== facts.vocabulary
+          || state.version !== capture.sourceVersion || state.frozen || state.retired) pending = undefined;
+      }
     }
-    return true;
+    return pending ? 'pending' : 'ordinary';
   }
 
   private stylesCurrent(node: PublicationNode, subject: StyleSubject): boolean {
@@ -731,6 +764,7 @@ export class StylePublication implements PublicationRead {
     let pendingCapture: SemanticCaptureGroup | undefined;
     try {
       const captureSelections: CaptureSelection[] = [];
+      const lossRevision = this.contexts.styleInvalidationRevision;
       const plan = collectStyleContexts(members, (member, add) => this.collectStyleMember(member, captureSelections, add),
         ref => !!this.contexts.style(vocabulary, ref, selection.rules), () => { this.counters.styleContextVisits++; });
       if (!plan) return;
@@ -758,13 +792,22 @@ export class StylePublication implements PublicationRead {
       const contexts = this.contexts.encode(vocabulary, missing, peak => this.styleReserve(members[0]?.generation, peak), HIGHLIGHT_LIMITS.contextWords);
       if (!contexts) { captures?.release(); refuse(); return; }
       this.counters.styleEncodes++;
-      if (!this.currentStyleVisit(node, subject) || !members.every(member => this.currentStyleMember(member))) return;
+      const group = 'preparation' in node.value ? node.value : undefined, groupRevision = node.seal?.revision;
+      let pendingProof = !!group && !node.ready && node.seal?.members.length === members.length
+        && captures?.captures.length === members.length && this.contexts.styleInvalidationRevision === lossRevision;
+      if (!this.currentStyleVisit(node, subject) || !members.every((member, i) => {
+        const state = this.currentStyleMember(member);
+        if (pendingProof && (typeof captureSelections[i] !== 'number' || state?.frozen)) pendingProof = false;
+        return !!state;
+      })) return;
       this.execution().submitStyle({
         provider: this.execution().publicationWorkProvider, description, bytes, contexts, definition: selection.input.definition, charge: this.selectionCharge!,
         style: {
           expected: expectation(selection, vocabulary), captures, refs: missing, members,
-          group: 'preparation' in node.value ? new WeakRef(node.value) : undefined, groupRevision: node.seal?.revision,
-          node: new WeakRef(node), epoch, revision, demandRevision: this.styleRevision, decodedBytes
+          group: group && new WeakRef(group), groupRevision,
+          node: new WeakRef(node), epoch, revision, demandRevision: this.styleRevision, decodedBytes,
+          // A weak reference and a scalar fit the fixed job allowance above.
+          ...(pendingProof && { pendingSelection: new WeakRef(selection), pendingLossRevision: lossRevision })
         }
       }, outcome => {
         this.clearStyleRefusal(node); node.attempt = { outcome, epoch, revision, vocabulary }; pendingCapture = undefined;

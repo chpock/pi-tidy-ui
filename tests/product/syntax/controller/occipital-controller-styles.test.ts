@@ -197,11 +197,203 @@ test('controller styles: removal cancels without early credit release and style 
   } finally { await cleanup(owner, peer); }
 });
 
-function group(owner: SourceExecution, keys: string[]) {
-  const preparation: SourcePreparation = { keys: new Set(keys), prepare() { for (const key of keys) owner.observe(demand(key)); }, needsRefresh() { return false; } };
+function group(owner: SourceExecution, keys: string[], input = (key: string) => demand(key)) {
+  const preparation: SourcePreparation = { keys: new Set(keys), prepare() { for (const key of keys) owner.observe(input(key)); }, needsRefresh() { return false; } };
   const work = owner.registerPreparation(preparation)!; owner.queuePreparation(work);
   return { preparation, work };
 }
+
+test('controller styles: held own group skips unchanged enumeration without blocking independent STYLE', async t => {
+  const peer = new Peer(), owner = new SourceExecution(peer);
+  const other = group(owner, ['independent']); owner.pausePreparation(other.work);
+  const card = group(owner, ['left', 'right']);
+  const pool = Reflect.get(owner, 'pool') as SemanticRetentionPool, arena = styleArena(owner), publication = owner.displayReader;
+  const visit = pool.visitContexts, facts = pool.styleSourceFacts, lookup = arena.style, reserve = DataBudget.prototype.reserve;
+  const prepare = Reflect.get(publication, 'prepare');
+  const generations = new Set<number>(), refs = new Set<Parameters<ContextArena['style']>[1]>();
+  const visits: { callbacks: number; otherProbes: number; probes: number; facts: number[]; grants: number }[] = [];
+  let watching = false, current: typeof visits[number] | undefined;
+  pool.visitContexts = function (generation, consume) {
+    return visit.call(this, generation, ref => {
+      if (generations.has(generation)) { refs.add(ref); if (current) current.callbacks++; }
+      consume(ref);
+    });
+  };
+  pool.styleSourceFacts = function (generation) {
+    if (current && generations.has(generation)) current.facts.push(generation);
+    return facts.call(this, generation);
+  };
+  arena.style = function (vocabulary, ref, rules) {
+    if (current) { current.probes++; if (ref !== refs.values().next().value) current.otherProbes++; }
+    return lookup.call(this, vocabulary, ref, rules);
+  };
+  Reflect.set(publication, 'prepare', function (this: typeof publication, node: { value: unknown }, ...rest: unknown[]) {
+    if (!watching || node.value !== card.work) return Reflect.apply(prepare, this, [node, ...rest]);
+    current = { callbacks: 0, otherProbes: 0, probes: 0, facts: [], grants: 0 }; visits.push(current);
+    try { return Reflect.apply(prepare, this, [node, ...rest]); } finally { current = undefined; }
+  });
+  DataBudget.prototype.reserve = function (bytes) {
+    const grant = reserve.call(this, bytes);
+    if (current && grant) current.grants++;
+    return grant;
+  };
+  try {
+    owner.setStyleSelection(owned()); owner.flush();
+    generations.add(owner.status('left')!.generation!); generations.add(owner.status('right')!.generation!);
+    peer.source(0, 'echo one\n', 1, 0, 1); peer.source(1, 'echo one\n', 1, 0, 2); await settled();
+    assert.equal(refs.size, 2, 'both members performed initial collection');
+    assert.deepEqual(peer.calls[2]?.contexts, [[0, 1], [0, 2]], 'own pending STYLE covers both members');
+    assert.equal(owner.stats().styleCaptures, 1);
+    assert.equal(owner.displayBasis('left') !== undefined || owner.displayBasis('right') !== undefined, false);
+
+    owner.queuePreparation(other.work); owner.flush();
+    assert.equal(peer.calls[3]?.op, 'highlight'); assert.equal(owner.stats().unsettledJobs, 2);
+    watching = true;
+    peer.source(3, 'echo one\n', 1, 0, 3); await settled();
+    watching = false;
+    assert.equal(peer.calls.length, 5);
+    assert.deepEqual(peer.calls[4]?.contexts, [[0, 3]], 'independent STYLE dispatches before own group settles');
+    assert.equal(owner.stats().styleCaptures, 2);
+    t.diagnostic(JSON.stringify({ visits, requests: peer.calls.length, styleCaptures: owner.stats().styleCaptures }));
+
+    peer.style(4); await settled(); assert.deepEqual(color(owner, 'independent'), [1]);
+    assert.equal(owner.displayBasis('left') !== undefined || owner.displayBasis('right') !== undefined, false);
+    peer.style(2); await settled();
+    assert.deepEqual(color(owner, 'left'), [1]); assert.deepEqual(color(owner, 'right'), [1]);
+    const ready = owner.stats(); assert.equal(ready.unsettledJobs, 0);
+    owner.flush(); await settled(); assert.deepEqual(owner.stats(), ready);
+
+    assert.ok(visits.length > 0, 'the held group was actually revisited');
+    const [first, second] = generations;
+    for (const { callbacks, probes, otherProbes, facts: reads, grants } of visits) {
+      assert.equal(callbacks, 0, 'no repeated member enumeration');
+      assert.equal(grants, 0, 'no repeated scratch or other grant in the whole visit');
+      assert.ok(probes <= 1, 'one probe at most per visit');
+      assert.equal(otherProbes, 0, 'probe must use the first ref from the held request');
+      assert.ok(reads.includes(first!) && reads.filter(n => n === first).length <= 2, 'first member qualification and optional vocabulary lookup');
+      assert.equal(reads.filter(n => n === second).length, 1, 'qualify the second member without another lookup');
+    }
+  } finally {
+    pool.visitContexts = visit; pool.styleSourceFacts = facts; arena.style = lookup;
+    Reflect.set(publication, 'prepare', prepare); DataBudget.prototype.reserve = reserve;
+    await cleanup(owner, peer);
+    void card.preparation; void other.preparation;
+  }
+});
+
+for (const change of ['loss during encoding funding', 'loss after dispatch', 'first missing ref installed'] as const) {
+  test(`controller styles: held own group rechecks mixed cache coverage after ${change}`, async () => {
+    const diagnostics: string[] = [];
+    const peer = new Peer(), owner = new SourceExecution(peer, { diagnostic: (_level, _area, event, fields) => {
+      if (fields?.code) diagnostics.push(`${event}: ${fields.code}`);
+    } }), arena = styleArena(owner);
+    const pool = Reflect.get(owner, 'pool') as SemanticRetentionPool, encode = arena.encode, visit = pool.visitContexts;
+    const revisits = new Map<number, number>();
+    let altered = false, collecting = false, card: ReturnType<typeof group> | undefined;
+    const rules = fingerprintRules(owned().definition);
+    arena.encode = function (vocabulary, refs, fund, limit) {
+      try {
+        return encode.call(this, vocabulary, refs, bytes => {
+          const granted = fund(bytes);
+          if (granted && collecting && change === 'loss during encoding funding' && !altered) {
+            altered = true; this.clearStyles(rules);
+          }
+          return granted;
+        }, limit);
+      } catch (error) { diagnostics.push(String(error)); throw error; }
+    };
+    pool.visitContexts = function (generation, consume) {
+      return visit.call(this, generation, ref => {
+        const count = revisits.get(generation);
+        if (collecting && count !== undefined) revisits.set(generation, count + 1);
+        consume(ref);
+      });
+    };
+    try {
+      owner.setStyleSelection(owned()); owner.observe(demand('cache-seed')); owner.flush();
+      peer.source(0, 'echo one\n', 1, 0, 1); await settled(); peer.style(1); await settled();
+      assert.deepEqual(color(owner, 'cache-seed'), [1]);
+      card = group(owner, ['left', 'right']); owner.flush();
+      const left = owner.status('left')!.generation!, right = owner.status('right')!.generation!;
+      const lossRevision = arena.styleInvalidationRevision;
+      collecting = true;
+      peer.source(2, 'echo one\n', 1, 0, 1); peer.source(3, 'echo one\n', 1, 0, 2); await settled();
+      assert.deepEqual(peer.calls[4]?.contexts, [[0, 2]], `the original group already had the left expression: ${JSON.stringify(diagnostics)}`);
+      assert.equal(owner.groupPresentation(card.work) !== undefined, false);
+
+      if (change === 'first missing ref installed') {
+        // A concurrent installation of this exact expression need not settle this ticket.
+        const refs: Parameters<ContextArena['style']>[1][] = [];
+        visit.call(pool, owner.status('right')!.generation!, ref => refs.push(ref)); assert.equal(refs.length, 1);
+        assert.ok(arena.installStyles(peer.description.vocabulary.fingerprint, rules, refs, [owned().definition.default], Uint32Array.of(1), () => true));
+      } else {
+        if (change === 'loss after dispatch') arena.clearStyles(rules);
+        assert.equal(arena.styleInvalidationRevision, lossRevision + 1);
+      }
+
+      revisits.set(left, 0); revisits.set(right, 0);
+      owner.queuePreparation(card.work, true); await settled(); collecting = false;
+      assert.ok(revisits.get(left)! > 0, 'ordinary collection revisits the left member');
+      assert.ok(revisits.get(right)! > 0, 'ordinary collection revisits the right member');
+      assert.equal(owner.stats().styleCaptures, 1, 'no premature settlement of the original ticket');
+      assert.equal(peer.calls.length, 5, 'ordinary overlap does not duplicate the still-pending request');
+      if (change === 'first missing ref installed') {
+        assert.ok(owner.groupPresentation(card.work), 'all contexts now cached: publish while the ticket is still held');
+      } else {
+        assert.equal(owner.groupPresentation(card.work) !== undefined, false);
+      }
+      peer.style(4); await settled();
+      if (change !== 'first missing ref installed') {
+        assert.equal(owner.groupPresentation(card.work) !== undefined, false, 'the old reply cannot publish incomplete coverage');
+      // A same-rule rebind gives the group a new useful visit after the injected loss.
+        owner.setStyleSelection(owned(2, 1)); await settled();
+        assert.deepEqual(peer.calls[5]?.contexts, [[0, 1]], 'the lost expression needs its own request');
+        peer.style(5); await settled();
+      }
+      assert.ok(owner.groupPresentation(card.work));
+      const red = change === 'first missing ref installed' ? 1 : 2;
+      assert.deepEqual(color(owner, 'left'), [red]); assert.deepEqual(color(owner, 'right'), [red]);
+    } finally { arena.encode = encode; pool.visitContexts = visit; await cleanup(owner, peer); void card?.preparation; }
+  });
+}
+
+test('controller styles: a non-first member append invalidates the held group proof before and after SOURCE adoption', async () => {
+  const peer = new Peer(), owner = new SourceExecution(peer);
+  let right = demand('right', 'echo one\n', 1, false);
+  const card = group(owner, ['left', 'right'], key => key === 'right' ? right : demand(key));
+  const pool = Reflect.get(owner, 'pool') as SemanticRetentionPool, visit = pool.visitContexts;
+  let rightVisits = 0, generation: number | undefined;
+  pool.visitContexts = function (current, consume) {
+    return visit.call(this, current, ref => { if (current === generation) rightVisits++; consume(ref); });
+  };
+  try {
+    owner.setStyleSelection(owned()); owner.flush();
+    generation = owner.status('right')!.generation;
+    peer.source(0, 'echo one\n', 1, 0, 1); peer.source(1, right.text, 1, 0, 2); await settled();
+    assert.deepEqual(peer.calls[2]?.contexts, [[0, 1], [0, 2]]);
+
+    right = demand('right', 'echo one\necho two\n', 2, false);
+    rightVisits = 0; owner.queuePreparation(card.work, true); owner.flush();
+    assert.equal(peer.calls[3]?.op, 'stream.append');
+    assert.equal(owner.status('right')!.acknowledgedVersion, 1);
+    const beforeAdoption = rightVisits;
+
+    rightVisits = 0; peer.source(3, right.text, 2, 9, 3); await settled();
+    assert.equal(owner.status('right')!.acknowledgedVersion, 2);
+    assert.ok(rightVisits > 0, 'the non-first member now has changed semantic coverage');
+    assert.equal(peer.calls.length, 4, 'partial overlap waits for the live ticket, without claiming complete coverage');
+    assert.equal(owner.stats().styleCaptures, 1);
+
+    peer.style(2); await settled();
+    assert.deepEqual(peer.calls[4]?.contexts, [[0, 3]], 'run the uncovered demand after old settlement');
+    assert.notEqual(owner.displayBasis('right')?.version, 2, 'old settlement alone must not publish the new version');
+    peer.style(4); await settled();
+    assert.equal(owner.displayBasis('right')?.version, 2);
+    assert.deepEqual(color(owner, 'right'), [1, 1]);
+    assert.equal(owner.stats().unsettledJobs, 0);
+    assert.ok(beforeAdoption > 0, 'the live input changed before the parser version or contexts changed');
+  } finally { pool.visitContexts = visit; await cleanup(owner, peer); void card.preparation; }
+});
 
 test('controller styles: complete multi-source group publishes atomically and late selection cannot publish half a card', async () => {
   const peer = new Peer(), owner = new SourceExecution(peer), card = group(owner, ['left', 'right']);

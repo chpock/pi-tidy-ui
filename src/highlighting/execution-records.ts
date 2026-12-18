@@ -42,6 +42,7 @@ export type SourceSnapshot = NonNullable<ReturnType<SemanticRetentionPool['borro
 export type StyleJob = {
   expected: Readonly<SemanticStyleExpectation>; captures?: SemanticCaptureGroup; refs: readonly ContextRef[];
   members: readonly StyleMember[]; group?: WeakRef<SourceWorkGroup>; groupRevision?: number; node: WeakRef<PublicationNode>; epoch: number; revision: number; demandRevision: number; decodedBytes: number
+  pendingSelection?: WeakRef<PreparedSelection>; pendingLossRevision?: number;
 };
 
 export type StyleCache = { revision: number; charge: DataCharge };

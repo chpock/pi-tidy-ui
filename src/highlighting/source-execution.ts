@@ -6,7 +6,7 @@ import { PiFallbackCoordinator } from './pi-fallback.ts';
 import type { DataBudget, DataCharge, DataGrant, GeometryFunding } from '../resources/data-budget.ts';
 import type { ContextRef } from './storage/context-arena.ts';
 import { StylePublication, displayGeneration, type PublicationRead } from './style-publication.ts';
-import type { Close, CloseJob, CloseOperation, Job, PresentationRecord, SourceJob, SourceOperation, SourceSnapshot, SourceState, StyleDispatch, StyleMember, StyleOperation, StyleRequest, WorkEntry, WorkMetadata, WorkNode, StyleOverlapView, StyleReplyView } from './execution-records.ts';
+import type { Close, CloseJob, CloseOperation, Job, PresentationRecord, PublicationNode, SourceJob, SourceOperation, SourceSnapshot, SourceState, StyleDispatch, StyleJobView, StyleMember, StyleOperation, StyleRequest, WorkEntry, WorkMetadata, WorkNode, StyleOverlapView, StyleReplyView } from './execution-records.ts';
 
 
 
@@ -987,6 +987,15 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
         && refs.some(ref => job.style!.refs.includes(ref))) return job;
     }
     return undefined;
+  }
+  pendingOwnStyle(node: PublicationNode, outcome: StyleAttempt, description: Description): StyleJobView | undefined {
+    if (outcome.cause !== undefined || outcome.retryAt !== undefined || outcome.provider !== this.workProvider
+      || !this.provider.isReady(outcome.provider)) return;
+    for (const job of this.jobs.values()) {
+      if (job.operation === 'style' && job.outcome === outcome && job.reserved && job.provider === outcome.provider
+        && job.description === description && job.style?.captures && job.style.node.deref() === node
+        && job.origin === undefined && !job.stopped && !job.pendingRetire && !job.abort.signal.aborted) return job.style;
+    }
   }
   submitStyle(dispatch: StyleDispatch, attached: (outcome: StyleAttempt) => void): void {
     const first = dispatch.style.members[0], { description } = dispatch;

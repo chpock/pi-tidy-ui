@@ -226,6 +226,18 @@ temporary rejection and unrelated cache progress.
 A newly observed miss must remain remembered during the original retry delay, while a later
 missing-context cache fill still publishes both relevant owners locally.
 
+The held-group tests in `occipital-controller-styles.test.ts` keep a two-source STYLE request pending
+while a separate card finishes SOURCE and dispatches its own STYLE request.
+For each eligible revisit, check that the held group enumerates no contexts, receives no temporary
+memory grant and performs at most one expression lookup.
+Verify independent publication before releasing the held reply, then check both sources and warm work.
+
+Append to the second source to distinguish a changed input from later parser progress.
+With one expression already cached, remove it during encoding or after dispatch, or install the missing expression early.
+Check renewed collection for each source separately. An early cache fill permits local publication.
+After injected loss, the old reply cannot publish incomplete coverage; rebinding the palette with the same rules
+provides a new opportunity to request the lost expression. This does not test automatic recovery without a trigger.
+
 Native-lifecycle controls compare the same typed local no-start settling before and after
 explicit Off. Both preserve truthful permission and credit settlement, then the same funded On
 input must retain queued native priority and run to exact acknowledged SOURCE; an unchanged active
