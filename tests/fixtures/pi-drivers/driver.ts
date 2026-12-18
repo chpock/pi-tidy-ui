@@ -47,6 +47,11 @@ export default function terminalDriver(pi: ExtensionAPI) {
   const output = process.env.TIDY_UI_TEST_OUTPUT!;
   let tui: any;
   const record = createEventRecorder(output);
+  if (process.env.TIDY_UI_TEST_PROFILE === 'installed') {
+    pi.on('session_shutdown', (event, ctx) => {
+      record({ type: 'installed_profile_shutdown', session: ctx.sessionManager.getSessionFile(), cwd: ctx.cwd, reason: event.reason });
+    });
+  }
   if (process.env.TIDY_UI_TEST_NOTIFICATIONS === '1') {
     type UI = ExtensionContext['ui'];
     const observers = new Map<UI, { original: UI['notify']; observed: UI['notify'] }>();

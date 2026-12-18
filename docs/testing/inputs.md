@@ -195,6 +195,16 @@ Context integrations have registration-only coverage; registration does not prov
 ran. AFT is excluded because startup schedules auto-build/refresh/warmup work; keep-awake is
 excluded because it starts an OS sleep inhibitor.
 
+The test runs `TaskCreate` and `TaskList` first in stock Pi and then with pi-tidy-ui.
+It records the original session file before changing the card view or turning appearance off.
+Stock Pi then reopens that same file in the same workspace.
+The test compares the restored task messages and native rendering, and checks the original file
+byte for byte through shutdown, not just the copy in the test artifacts.
+For this profile only, the driver records Pi's session path, workspace and reason at `session_shutdown`.
+After each terminal closes, the test requires one `quit` record with the expected path and workspace.
+The replay journal must contain no new tool calls, results, model requests, provider errors or
+blocked calls, including events recorded after the last screen capture.
+
 Deterministic AFT-shaped diff/diagnostic/exit metadata tests do not execute installed AFT or
 subscribe to its LSP.
 

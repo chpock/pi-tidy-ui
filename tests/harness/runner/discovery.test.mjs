@@ -13,6 +13,7 @@ import { execute } from '../../../scripts/test/run.mjs';
 import { sha256 } from '../../integration/aft-inputs.mjs';
 import { stagePreparedAdapter } from '../../cli/tool-presentation/tool-adapters/aft/edit/prepared-adapter.mjs';
 import { readClosedTraffic } from '../../cli/tool-presentation/tool-adapters/aft/edit/closed-journal.mjs';
+import { readClosedJournal } from '../../fixtures/terminal/closed-journal.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'discovery-'));
@@ -212,7 +213,7 @@ if (process.platform === 'linux') test('AFT Edit terminal stages unchanged archi
   assert.equal(readlinkSync(join(staged.root, 'node_modules')), modules);
 });
 
-test('AFT Edit terminal requires a complete closed journal and sees provider errors through the final record', t => {
+test('Closed terminal journaling validates all rows and retains AFT Edit traffic filtering', t => {
   const { root } = fixture(t), journal = join(root, 'events.jsonl');
   const read = () => readClosedTraffic(root);
   const start = '{"type":"start","sharedContainer":true}\n';
@@ -222,7 +223,10 @@ test('AFT Edit terminal requires a complete closed journal and sees provider err
     [start + '{"type":"provider_error"}', /Empty or truncated/],
     [start + '{"type":\n', /Invalid closed terminal journal record 2/],
     [start + 'null\n', /Invalid closed terminal journal record 2/],
+    [start + '[{"type":"call"}]\n', /Invalid closed terminal journal record 2/],
+    [start + '{"type":""}\n', /Invalid closed terminal journal record 2/],
     ['{"type":"terminal_size"}\n', /missing the isolated Pi start receipt/],
+    ['{"type":"start","sharedContainer":false}\n', /missing the isolated Pi start receipt/],
     [start + start, /missing the isolated Pi start receipt/],
     [Buffer.from([0xff, 0x0a]), /Cannot read the closed terminal journal/],
   ]) {
@@ -231,8 +235,13 @@ test('AFT Edit terminal requires a complete closed journal and sees provider err
   }
   writeFileSync(journal, start + '{"type":"terminal_size"}\n');
   assert.deepEqual(read(), []);
-  writeFileSync(journal, start + '{"type":"terminal_size"}\n{"type":"provider_error","error":"late failure"}\n');
-  assert.deepEqual(read().map(event => event.type), ['provider_error']);
+  writeFileSync(journal, start + [
+    '{"type":"terminal_size"}', '{"type":"call"}', '{"type":"result"}', '{"type":"model_context"}',
+    '{"type":"unsafe_call_blocked"}', '{"type":"provider_error","error":"late failure"}',
+  ].join('\n') + '\n');
+  assert.deepEqual(readClosedJournal(root).map(event => event.type),
+    ['start', 'terminal_size', 'call', 'result', 'model_context', 'unsafe_call_blocked', 'provider_error']);
+  assert.deepEqual(read().map(event => event.type), ['call', 'result', 'model_context', 'provider_error']);
 });
 
 test('tests outside structural categories fail instead of silently disappearing', t => {
