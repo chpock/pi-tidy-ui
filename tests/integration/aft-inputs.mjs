@@ -45,7 +45,7 @@ export function validateAftSelection(selection) {
   return {mode, pi, aft, identity};
 }
 
-function admitAftInputs(args, selected) {
+export function admitAftInputs(args, selected) {
   if (process.platform !== 'linux' || process.arch !== 'x64' || process.getuid() === 0) throw new AftInputError('Use an unprivileged isolated Linux x64 account');
   if (args.length !== 3) throw new AftInputError('Expected AFT executable, adapter package and prepared Pi node_modules');
   const selection = validateAftSelection(selected === undefined ? {mode:'baseline', ...loadAftBaseline()} : JSON.parse(selected));

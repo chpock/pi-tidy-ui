@@ -539,7 +539,9 @@ export default function terminalDriver(pi: ExtensionAPI) {
         if (scenario === "write-shapes" && !writeShape) throw new Error("write-shapes requires explicit isolated opt-in");
         if (writeShape && scenario !== "write-shapes") throw new Error("write-shape opt-in is isolated from all other scenarios");
         if (scenario.startsWith("footer-") && process.env.TIDY_UI_TEST_FOOTER_HISTORY !== "1") throw new Error("footer-history requests require explicit isolated opt-in");
-        const volume = scenario.startsWith("highlighting-limits-") ? JSON.parse(readFileSync(join(output, 'highlighting-limits.json'), 'utf8')) as { calls: Pick<ToolCall, "name" | "arguments">[]; prefixes?: string[] } : undefined;
+        const volume = scenario.startsWith("highlighting-limits-") ? JSON.parse(readFileSync(join(output, 'highlighting-limits.json'), 'utf8')) as {
+          calls: Pick<ToolCall, "name" | "arguments">[]; prefixes?: string[]; holdAfterRead?: true;
+        } : undefined;
         if (scenario.startsWith("write-window-") && !writeDiagnostics) throw new Error("write-window scenario requires write card diagnostics");
         const calls: Pick<ToolCall, "name" | "arguments">[] = volume ? volume.calls : scenario === "write-window-batch" ? writeWindowBatch : scenario === "write-window-empty" ? [] : scenario === "write-window-short" ? writeWindowShort : scenario === "file-errors" ? fileErrorSuite : scenario === 'follow-pi-palette' ? [
           { name: 'bash', arguments: { command: "printf '%s\\n' 'FOLLOW_PI_BASH'" } },
@@ -595,6 +597,10 @@ export default function terminalDriver(pi: ExtensionAPI) {
           { name: "tidy_ui_unknown", arguments: { query: "future after reload" } },
         ] : suite;
         const step = results.length;
+        if (scenario === 'highlighting-limits-edit' && step === 1 && volume?.holdAfterRead) {
+          record({ type: 'highlighting_limits_read_ready' });
+          await gate('highlighting-limits-after-read', options?.signal);
+        }
         if (scenario === "syntax-cards" && step === 2 && process.env.TIDY_UI_TEST_SYNTAX_REPLY_GATE === "1") {
           record({ type: "syntax_reply_tool_gate" }); await gate("syntax-reply-tool-go", options?.signal);
         }

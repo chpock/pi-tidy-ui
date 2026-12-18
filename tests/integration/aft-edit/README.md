@@ -8,6 +8,8 @@ The UI assertions specify the expected screen independently of what the producer
 This runner instead checks whether the selected AFT and Pi still produce the [catalogue](../../../tests/fixtures/tool-adapters/aft/edit/index.json).
 It does not import the extension, paint a card or use live Pi settings.
 A matching response does not replace a real Pi terminal and session replay when validating a renderer change.
+For that boundary, run the separate [local AFT Edit terminal check](../../../docs/testing/ci.md#local-aft-edit-terminal-check)
+with the pinned inputs. It loads the published adapter without adding private exports.
 
 ## Independent execution
 

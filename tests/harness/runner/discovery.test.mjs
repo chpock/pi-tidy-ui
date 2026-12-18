@@ -1,7 +1,7 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import childProcess, { spawnSync } from 'node:child_process';
@@ -10,10 +10,14 @@ import { pathToFileURL } from 'node:url';
 import { discoverEntries, featurePlan, resolveSelection } from '../../../scripts/test/catalog.mjs';
 import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
 import { execute } from '../../../scripts/test/run.mjs';
+import { sha256 } from '../../integration/aft-inputs.mjs';
+import { stagePreparedAdapter } from '../../cli/tool-presentation/tool-adapters/aft/edit/prepared-adapter.mjs';
+import { readClosedTraffic } from '../../cli/tool-presentation/tool-adapters/aft/edit/closed-journal.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'discovery-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+
   const add = (file, body = '') => {
     const path = join(root, 'tests', file);
     mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, body);
@@ -119,6 +123,116 @@ test('generic runner rejects native-build metadata selections before spawning a 
     assert.equal(spawned, 0);
     assert.deepEqual(resolveSelection(inputs.pi.root, { files: 'footer.sdk.test.ts' }).requirements, []);
   } finally { childProcess.spawn = spawn; syncBuiltinESMExports(); }
+});
+const aftTerminalSuite = 'aft-edit-terminal';
+const aftTerminalFile = 'cli/tool-presentation/tool-adapters/aft/edit/terminal.mjs';
+
+test('AFT Edit terminal suite selects only the dedicated entry without changing existing coverage', t => {
+  const { root, add } = fixture(t);
+  for (const file of ['cli/editor/a.test.mjs', 'cli/lifecycle/smoke/b.test.mjs',
+    'cli/edit/c.test.mjs', 'cli/bash/d.test.mjs', 'product/edit/e.test.ts']) add(file);
+  const existing = [{ suite: 'cli' }, { suite: 'cli-compatibility' }, { suite: 'terminal' },
+    { suite: 'groups', groups: 'edit', layer: 'cli' },
+    ...['1/4', '2/4', '3/4', '4/4'].map(shard => ({ suite: 'cli', shard }))];
+  const selections = () => existing.map(options => resolveSelection(root, { ...options, platform: 'linux' }));
+  const before = selections(), feature = featurePlan(['edit'], { root, platform: 'linux' });
+  add(aftTerminalFile);
+  assert.deepEqual(selections(), before);
+  assert.deepEqual(featurePlan(['edit'], { root, platform: 'linux' }), feature);
+  assert.throws(() => resolveSelection(root, { files: aftTerminalFile }), /Unknown selected test/);
+  const selected = resolveSelection(root, { suite: aftTerminalSuite, platform: 'linux', arch: 'x64' });
+  assert.deepEqual(selected.files, [aftTerminalFile]);
+  assert.deepEqual(selected.layers, ['cli']);
+  assert.deepEqual(selected.requirements, []);
+});
+
+test('AFT Edit terminal suite rejects alternate selections and unsupported hosts', t => {
+  const { root, add } = fixture(t);
+  add(aftTerminalFile);
+  const options = { suite: aftTerminalSuite, platform: 'linux', arch: 'x64' };
+  for (const alternative of [{ files: aftTerminalFile }, { groups: 'edit' }, { layer: 'cli' },
+    { pattern: '' }, { skip: '' }, { shard: '1/1' }]) {
+    assert.throws(() => resolveSelection(root, { ...options, ...alternative }), /fixed.*without filters or shards/i);
+  }
+  for (const host of [{ platform: 'darwin' }, { platform: 'win32' }, { arch: 'arm64' }]) {
+    assert.throws(() => resolveSelection(root, { ...options, ...host }), /Linux x64/);
+  }
+});
+
+test('AFT Edit terminal runner rejects nonisolated and parallel requests before spawning', async t => {
+  const { root } = fixture(t), inputs = readInputs();
+  const output = join(root, 'report.json');
+  const spawn = childProcess.spawn; let spawned = 0;
+  childProcess.spawn = () => { spawned++; throw new Error('Unexpected test child'); }; syncBuiltinESMExports();
+  try {
+    for (const [options, message] of [
+      [{ jobs: '1' }, /requires --network-isolated/],
+      [{ jobs: '2', 'network-isolated': true }, /requires one file worker/],
+    ]) {
+      await assert.rejects(execute({ inputs: inputs.inputsPath, suite: aftTerminalSuite, output, ...options }), message);
+      const report = JSON.parse(readFileSync(output, 'utf8'));
+      assert.equal(report.status, 'setup-failed');
+      assert.deepEqual(report.cases, []);
+      assert.equal(report.steps, undefined);
+    }
+    assert.equal(spawned, 0);
+  } finally { childProcess.spawn = spawn; syncBuiltinESMExports(); }
+});
+
+if (process.platform === 'linux') test('AFT Edit terminal stages unchanged archive bytes and refuses missing, wrong or escaped diff before PTY', t => {
+  const { root } = fixture(t), runs = join(root, 'runs'), modules = join(realpathSync(root), 'prepared-modules');
+  mkdirSync(runs); mkdirSync(modules);
+  const manifest = Buffer.from('{"name":"@cortexkit/aft-pi","type":"module","dependencies":{"diff":"^8.0.4"}}\n');
+  const bundle = Buffer.from('throw new Error("fixture is resolved only, never imported");\n');
+  const stage = () => stagePreparedAdapter(runs, { manifest, bundle, modules, actual: { identity: { adapter: sha256(bundle) } } });
+  assert.throws(stage, /missing the AFT adapter dependency diff/);
+  assert.deepEqual(readdirSync(runs), []);
+  const diff = join(modules, 'diff'), linked = join(root, 'escaped');
+  const prepareDiff = (directory, version) => {
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'package.json'), JSON.stringify({ name: 'diff', version, main: 'index.js' }));
+    writeFileSync(join(directory, 'index.js'), 'throw new Error("resolver must not evaluate this package");');
+  };
+  for (const version of ['8.0.3', '8.0.4-rc.1', '9.0.0']) {
+    prepareDiff(diff, version);
+    assert.throws(stage, /incompatible diff.*requires \^8\.0\.4/);
+    assert.deepEqual(readdirSync(runs), []);
+  }
+  rmSync(diff, { recursive: true });
+  prepareDiff(linked, '8.0.4'); symlinkSync(linked, diff);
+  assert.throws(stage, /diff resolved outside the prepared Pi graph/);
+  assert.deepEqual(readdirSync(runs), []);
+  rmSync(diff); prepareDiff(diff, '8.0.4');
+  const staged = stage();
+  assert.equal(staged.diff, '8.0.4');
+  for (const [file, bytes] of [[staged.entry, bundle], [join(staged.root, 'package.json'), manifest]]) {
+    assert.ok(lstatSync(file).isFile());
+    assert.equal(readFileSync(file).equals(bytes), true);
+  }
+  assert.equal(readlinkSync(join(staged.root, 'node_modules')), modules);
+});
+
+test('AFT Edit terminal requires a complete closed journal and sees provider errors through the final record', t => {
+  const { root } = fixture(t), journal = join(root, 'events.jsonl');
+  const read = () => readClosedTraffic(root);
+  const start = '{"type":"start","sharedContainer":true}\n';
+  assert.throws(read, /Cannot read the closed terminal journal/);
+  for (const [data, reason] of [
+    ['', /Empty or truncated/], [start.trimEnd(), /Empty or truncated/],
+    [start + '{"type":"provider_error"}', /Empty or truncated/],
+    [start + '{"type":\n', /Invalid closed terminal journal record 2/],
+    [start + 'null\n', /Invalid closed terminal journal record 2/],
+    ['{"type":"terminal_size"}\n', /missing the isolated Pi start receipt/],
+    [start + start, /missing the isolated Pi start receipt/],
+    [Buffer.from([0xff, 0x0a]), /Cannot read the closed terminal journal/],
+  ]) {
+    writeFileSync(journal, data);
+    assert.throws(read, reason);
+  }
+  writeFileSync(journal, start + '{"type":"terminal_size"}\n');
+  assert.deepEqual(read(), []);
+  writeFileSync(journal, start + '{"type":"terminal_size"}\n{"type":"provider_error","error":"late failure"}\n');
+  assert.deepEqual(read().map(event => event.type), ['provider_error']);
 });
 
 test('tests outside structural categories fail instead of silently disappearing', t => {

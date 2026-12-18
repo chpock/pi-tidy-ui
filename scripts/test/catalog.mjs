@@ -93,7 +93,16 @@ export function featurePlan(features, { root = defaultRoot, baseline = true, pla
   const files = union(selected.map(entry => entry.file));
   return { features: union(features), node: files.filter(file => byFile.get(file).layer === 'node'), cli: files.filter(file => byFile.get(file).layer === 'cli'), requirements: requirementsFor(files, byFile), excluded };
 }
-export function resolveSelection(root, { suite = 'unit', groups, files, layer, platform = process.platform, shard, pattern, skip } = {}) {
+export function resolveSelection(root, { suite = 'unit', groups, files, layer, platform = process.platform, arch = process.arch, shard, pattern, skip } = {}) {
+  if (suite === 'aft-edit-terminal') {
+    if (platform !== 'linux' || arch !== 'x64') throw new Error('AFT Edit terminal checks require Linux x64');
+    if ([files, groups, layer, pattern, skip, shard].some(value => value !== undefined)) {
+      throw new Error('AFT Edit terminal checks require a fixed selection without filters or shards');
+    }
+    const file = 'cli/tool-presentation/tool-adapters/aft/edit/terminal.mjs';
+    if (!existsSync(join(root, 'tests', file))) throw new Error('Missing AFT Edit terminal entry');
+    return { files: [file], requirements: [], layers: ['cli'], excluded: [] };
+  }
   const entries = discoverEntries(root), byFile = new Map(entries.map(entry => [entry.file, entry]));
   const fixedSuites = ['check', 'rust', 'rust-check', 'rust-allocator', 'consumer', 'published-consumer'];
   const suites = new Set(['unit', 'product', 'compatibility', 'cli', 'cli-compatibility', 'groups', 'harness', 'native', 'native-release', 'daemon-regression', 'terminal', 'syntax-terminal', 'smoke', 'rust-harness', ...fixedSuites]);

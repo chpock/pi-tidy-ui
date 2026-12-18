@@ -163,7 +163,12 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
     report.requirements = selection.requirements;
     report.platformExclusions = selection.excluded;
     report.reason = 'file-jobs';
-    report.jobs = fileJobs(jobs, suite, selection.layers);
+    if (suite === 'aft-edit-terminal') {
+      if (networkIsolated !== true) throw new Error('AFT Edit terminal suite requires --network-isolated');
+      if (releaseRef !== undefined || rustTests.length) throw new Error('AFT Edit terminal suite does not accept release or Rust selections');
+      if (jobs !== undefined && String(jobs) !== '1') throw new Error('AFT Edit terminal suite requires one file worker');
+      report.jobs = 1;
+    } else report.jobs = fileJobs(jobs, suite, selection.layers);
     report.resources = { schema: 1, aggregateBefore: scopeResources(), files: [] };
     if (report.jobs !== null) {
       resourceDirectory = mkdtempSync(join(dirname(reportPath), basename(reportPath, '.json') + '.workers-'));
@@ -232,7 +237,9 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
         if (resourceDirectory) {
           try {
             const records = readWorkerResources(resourceDirectory, report.selected).map(record => ({
-              ...record, rerun: focusedRerun(admittedInputs.node.path, inputPath, record.file, { pattern, skip, networkIsolated }),
+              ...record, rerun: suite === 'aft-edit-terminal'
+                ? [admittedInputs.node.path, 'scripts/test/run.mjs', '--inputs', inputPath, '--suite', suite, '--network-isolated', '--jobs', '1']
+                : focusedRerun(admittedInputs.node.path, inputPath, record.file, { pattern, skip, networkIsolated }),
             }));
             Object.assign(report.resources, { files: records, ...summarizeWorkerResources(records) });
           } catch {

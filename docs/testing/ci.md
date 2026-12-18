@@ -179,6 +179,28 @@ export CI_PLAN
 "$NODE_22_19" tests/integration/aft-contracts.mjs run "$INPUTS"
 ```
 
+### Local AFT Edit terminal check
+
+This opt-in check is separate from the CI job and the producer comparisons.
+Follow the [preparation recipe](#reproduce-the-aft-job-locally) above through `prepare` with `push`, not `schedule`.
+Place `INPUTS` outside the checkout, `/tmp` and `/var/tmp` so AFT can create backups.
+Keep the prepared directory intact: the worker checks the pinned adapter, engine and Pi graph
+and loads a private copy of the adapter using that graph. No global AFT installation is needed.
+
+`--network-isolated` isolates the network and process IDs, but it does not hide the host home
+directory or make the checkout read-only. For those guarantees, run the command inside a separate
+filesystem sandbox with read-only sources and private writable test directories.
+
+In the [verified local scope](containment.md), run:
+
+```sh
+"$NODE_22_19" scripts/test/run.mjs --inputs "$INPUTS/pi/inputs.json" --suite aft-edit-terminal --network-isolated --jobs 1
+```
+
+Require both [Default and Hashline cases](file-cards.md#hashline-results-and-producer-contracts)
+to pass without skips. Inspect the runner report and terminal logs on failure.
+Do not use this check as a substitute for either full catalogue.
+
 ## Linux network isolation
 
 The prepared checks, AFT contracts and Linux native producers share

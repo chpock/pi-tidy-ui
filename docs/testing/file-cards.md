@@ -157,7 +157,20 @@ The SDK cases reuse deterministic [AFT fixtures](https://github.com/chpock/pi-ti
 Use them to check the bounded request label, saved outcome, selected view and actual card rows independently of the installed producer.
 The [independent producer check](https://github.com/chpock/pi-tidy-ui/tree/main/tests/integration/aft-edit) runs real AFT and compares the complete normalized result and disk effects for every recorded scenario. A producer change can fail that check while the UI cases still pass.
 After a change in AFT, inspect what changed before updating a fixture. Keep intentionally malformed responses synthetic.
-For physical acceptance, execute representative default and Hashline requests using the real tool, compare disk effects and model data with native controls, and replay the unchanged sessions without tool traffic.
+
+For changes to AFT Edit integration, renderer ownership or the pinned producer pair, run the
+[local AFT Edit terminal suite](ci.md#local-aft-edit-terminal-check).
+In each mode (Default and Hashline), Pi reads `a.txt` and edits its first line with real AFT,
+first without pi-tidy-ui and then with it enabled on the same initial bytes.
+Compare arguments, results, both tools’ effects on disk, the three model contexts and saved messages.
+Only known per-execution metadata may differ between live runs.
+
+Reopen the original pi-tidy-ui session in a fresh Pi process.
+Check the expanded Edit card on the physical screen, including the path, changed lines,
+signs, text colors and diff backgrounds, both live and restored.
+Verify the original session bytes and file contents before and after closing replay.
+The replay journal must contain no tool calls, results, model requests or provider errors through shutdown.
+These two fullscreen cases do not cover regular layout, moves or refusals.
 
 ## Actual stock calls, exports and replay
 

@@ -154,6 +154,11 @@ Producer-specific format and SDK tests live under
 `tests/fixtures/tool-adapters/<producer>/`. Real producer CLI cases use `tests/cli/tool-presentation/tool-adapters/`
 or `tests/cli/native/tool-adapters/` according to their native prerequisite.
 
+The [local AFT Edit terminal check](ci.md#local-aft-edit-terminal-check) requires separately prepared AFT inputs.
+Select it only with `--suite aft-edit-terminal`, not by filename, group, shard or name filter.
+Its fixed entry `tests/cli/tool-presentation/tool-adapters/aft/edit/terminal.mjs` stays outside
+ordinary test discovery so other CLI runs do not require AFT.
+
 Retain feature components such as `syntax` and `bash` below the producer directory; discovery
 still includes these tests in the corresponding feature groups and fixed CI unions. Common
 geometry, source authority, budget recovery, renderer ownership and lifecycle controls stay common
