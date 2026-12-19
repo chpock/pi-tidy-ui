@@ -20,12 +20,13 @@ import { matchesKey } from '@earendil-works/pi-tui';
 import { diagnosticError } from '../../../src/diagnostics/diagnostics.ts';
 import { observeSyntaxLocalWork, observeSyntaxCards, observePiPaletteWork } from './syntax-local-work.ts';
 import { syntaxSuspendProbe } from './syntax-suspend-probe.ts';
+import { fileIdentity, sampleOwnedLaunch, type LaunchProbe } from './owned-launch-probe.ts';
 import { registerCaptureProducer } from '../terminal/terminal-capture.mjs';
 import { observeDeferredNativePreparation } from '../pi-drivers/presentation-driver.ts';
 
 type OwnedStage = 'mkdir' | 'copy' | 'acquire';
 type OwnedStartup = { driverRun: string; session: string | null; controller: number; attempt: number; brokerAttempt: number; transport?: number;
-  offlineFetchBlocked?: true;
+  offlineFetchBlocked?: true; launchProbe?: LaunchProbe;
   failure?: { stage: OwnedStage; code: string; cancelled: boolean };
   factoryFailure?: { code: string; cancelled: boolean; integrity?: 'downloaded-content'; cacheDigestMismatch?: true } };
 
@@ -44,6 +45,7 @@ export default function syntaxDriver(pi: ExtensionAPI) {
   const record = createEventRecorder(output);
   const driverRun = randomUUID();
   const busyLaunch = process.env.TIDY_UI_TEST_SYNTAX_BUSY_LAUNCH === '1' ? join(output, 'syntax-busy-next-launch') : undefined;
+  const probeCommands = process.env.TIDY_UI_TEST_SYNTAX_LAUNCH_PROBE === '1' ? new WeakMap<OwnedStartup, string>() : undefined;
   let sessionStart: string | null = null;
   const restoreNativePreparation = process.env.TIDY_UI_TEST_NATIVE_PREPARATION === '1' ? observeDeferredNativePreparation(record) : undefined;
   const suspendProbe = process.env.TIDY_UI_TEST_SUSPEND_PROBE === '1' ? syntaxSuspendProbe(output, record) : undefined;
@@ -153,6 +155,20 @@ export default function syntaxDriver(pi: ExtensionAPI) {
     let brokerAttempt = 0;
     const options = createSyntaxOptions(ctx, release, (level, area, _explanation, fields) => {
       const startup = callingAttempt.getStore();
+      const probe = startup?.launchProbe;
+      if (startup && probe && area === 'occipital') {
+        if (level === 'INFO' && fields?.target === artifact.target && fields.version === version &&
+            typeof fields.installed === 'boolean' && typeof fields.downloaded === 'boolean') {
+          probe.selection = fields.installed ? 'installed' : fields.downloaded ? 'downloaded' : 'cache';
+        }
+        if (level === 'ERROR' && fields?.phase === 'throw' && fields.code === 'ETXTBSY') {
+          const command = probeCommands?.get(startup);
+          if (command) {
+            probeCommands?.delete(startup);
+            Object.assign(probe, sampleOwnedLaunch(command, probe.staged, probe.selection));
+          }
+        }
+      }
       if (startup && level === 'WARN' && area === 'occipital' && typeof fields?.cancelled === 'boolean') {
         startup.factoryFailure = { code: diagnosticError({ code: fields.code }), cancelled: fields.cancelled,
           ...(fields.integrity === 'downloaded-content' && { integrity: fields.integrity }),
@@ -198,6 +214,11 @@ export default function syntaxDriver(pi: ExtensionAPI) {
         try {
           await mkdir(cache, { recursive: true });
           stage = 'copy'; await copyFile(binary, command);
+          if (probeCommands) {
+            startup.launchProbe = { copyCompleted: true, staged: fileIdentity(command), selection: 'unknown',
+              sampled: null, identity: 'unknown', scan: 'unavailable', writable: null };
+            probeCommands.set(startup, command);
+          }
           stage = 'acquire';
           if (busyLaunch && existsSync(busyLaunch)) {
             unlinkSync(busyLaunch);

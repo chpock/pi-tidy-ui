@@ -105,9 +105,11 @@ export function createPtyOutputWriter(term) {
 export class PiTerminal {
   // The integration-profile helper may supply additional isolated settings, environment and explicit extensions.
   constructor(name, { tidyUi = false, mode = 'fullscreen', session, flags = [],
-    agentSettings = {}, keybindings, extraEnv = {}, extensions = [], workspace, profileFactory, tidyUiSettings, jobControl = false, seedFixtures = true, dimensions = { columns: 100, rows: 80 } } = {}) {
+    agentSettings = {}, keybindings, extraEnv = {}, extensions = [], workspace, profileFactory, tidyUiSettings, jobControl = false, seedFixtures = true,
+    dimensions = { columns: 100, rows: 80 }, paddingTrace } = {}) {
     const inputs = readInputs(), python = toolPath('python3');
     this.output = join(artifacts, name);
+    this.paddingTrace = paddingTrace;
     this.observeMenuBounds = extraEnv.TIDY_UI_TEST_MENU_GEOMETRY === '1';
     const measuring = extraEnv.TIDY_UI_TEST_PERFORMANCE === '1';
     const { columns, rows } = dimensions;
@@ -230,7 +232,13 @@ export class PiTerminal {
         }
         if (frame.exit !== undefined) {
           this.piExit = frame.exit;
-          if (!this.closing && frame.exit !== this.expectedPiExit) this.error = new Error(`Pi exited: ${frame.exit}`);
+          if (!this.closing && frame.exit !== this.expectedPiExit) {
+            if (this.paddingTrace && !this.firstPaddingExit) {
+              this.firstPaddingExit = { actual: frame.exit, expected: this.expectedPiExit ?? null, closing: false,
+                operation: this.paddingOperation?.() ?? null };
+            }
+            this.error = new Error(`Pi exited: ${frame.exit}`);
+          }
         }
         if (frame.shutdown) this.shutdown = frame.shutdown;
       } catch (error) { this.error = error; }
@@ -340,6 +348,7 @@ export class PiTerminal {
     assert.equal(typeof receipt.clearAfter, 'number', 'native clear-key policy must be observable');
     const remaining = receipt.clearAfter - Date.now();
     if (remaining > 0) await sleep(remaining);
+    this.paddingTrace?.({ type: 'clear-send', deadline: receipt.clearAfter, at: Date.now() });
     this.send('\x03');
     await this.settle();
   }

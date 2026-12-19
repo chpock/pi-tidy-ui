@@ -1,8 +1,12 @@
 import { terminalCaptureBridge, captureChanged, producerCompletion } from './terminal-capture.mjs';
+import { matchesKey } from '@earendil-works/pi-tui';
+import { createPaddingRecorder } from '../pi-drivers/editor-padding-trace.ts';
 
 const protocol = /\x1b\[\?997;(\d+);([012345])n/g;
+const paddingKeys = [['escape', 'escape'], ['ctrl+d', 'ctrl-d'], ['ctrl+c', 'ctrl-c'], ['ctrl+alt+d', 'ctrl-alt-d']];
 
-export function installTerminalObserver(InteractiveMode, { restorable = false, interruptWindow = 500, capture = terminalCaptureBridge(), Editor } = {}) {
+export function installTerminalObserver(InteractiveMode, { restorable = false, interruptWindow = 500, capture = terminalCaptureBridge(), Editor,
+  paddingTrace = createPaddingRecorder('observer') } = {}) {
   const prototype = InteractiveMode.prototype;
   const states = new WeakMap(), restorers = [];
   function replace(object, name, factory) {
@@ -16,6 +20,36 @@ export function installTerminalObserver(InteractiveMode, { restorable = false, i
   }
   for (const name of ['getUserInput', 'setupEditorSubmitHandler', 'mountInteractiveTui']) {
     if (typeof prototype[name] !== 'function') throw new Error(`Unsupported Pi terminal observer: ${name}`);
+  }
+  if (paddingTrace) {
+    const handlingClear = new WeakSet();
+    function record(event, flush = false) {
+      try {
+        paddingTrace({ ...event, at: Date.now() });
+        if (flush) paddingTrace.flush?.();
+      } catch { /* Preserve the native call even when evidence collection fails. */ }
+    }
+    replace(prototype, 'handleCtrlC', original => function (...args) {
+      record({ type: 'ctrl-c', priorInterrupt: this.lastSigintTime });
+      handlingClear.add(this);
+      try { return Reflect.apply(original, this, args); }
+      finally { handlingClear.delete(this); }
+    });
+    replace(prototype, 'clearEditor', original => function (...args) {
+      const result = Reflect.apply(original, this, args);
+      if (handlingClear.has(this)) record({ type: 'ctrl-c-decision', action: 'clear' });
+      return result;
+    });
+    replace(prototype, 'handleCtrlD', original => function (...args) {
+      try { record({ type: 'ctrl-d', empty: this.editor?.getText().length === 0 }); }
+      catch { /* Do not block the original handler if the editor is unavailable. */ }
+      return Reflect.apply(original, this, args);
+    });
+    replace(prototype, 'shutdown', original => function (...args) {
+      if (handlingClear.has(this)) record({ type: 'ctrl-c-decision', action: 'shutdown' });
+      record({ type: 'shutdown', fromSignal: args[0]?.fromSignal === true }, true);
+      return Reflect.apply(original, this, args);
+    });
   }
   if (Editor) for (const name of ['startAutocompleteRequest', 'cancelAutocompleteRequest']) {
     replace(Editor.prototype, name, original => function (...args) {
@@ -162,6 +196,11 @@ export function installTerminalObserver(InteractiveMode, { restorable = false, i
       } });
       if (restorable) restorers.push(() => own ? Object.defineProperty(tui, 'doRender', own) : Reflect.deleteProperty(tui, 'doRender'));
       const remove = tui.addInputListener(data => {
+        if (paddingTrace) try {
+          const key = data === '\x1b\x04' ? 'escape-ctrl-d'
+            : paddingKeys.find(([input]) => matchesKey(data, input))?.[1];
+          if (key) paddingTrace({ type: 'parsed', key, at: Date.now() });
+        } catch { /* Observation must not consume or replace input. */ }
         let consumed = false;
         const rest = data.replace(protocol, (_, digits, kind) => {
           consumed = true;

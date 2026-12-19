@@ -54,14 +54,15 @@ function assertBytes(actual, expected, frames = []) {
   assert.equal(sha256(actual), sha256(expected), 'forwarded PTY bytes must be unchanged');
 }
 
-async function startBridge(t, mode) {
+async function startBridge(t, mode, extraEnv = {}) {
   const inputs = readInputs(), python = toolPath('python3', inputs);
   const directory = mkdtempSync(join(tmpdir(), 'tidy-pty-bridge-'));
   const jobControl = mode === 'stopped';
   const jobFile = join(directory, 'job-group');
   const child = spawn(python, ['-I', '-S', bridgePath, '80', '24', directory,
     python, '-I', '-S', '-c', childSource, mode], {
-    cwd: directory, env: childEnv(directory, jobControl ? { TIDY_UI_TEST_JOB_SHELL: toolPath('bash', inputs), TIDY_UI_TEST_JOB_FILE: jobFile } : {}, inputs), stdio: ['pipe', 'pipe', 'pipe'],
+    cwd: directory, env: childEnv(directory, { ...extraEnv,
+      ...(jobControl && { TIDY_UI_TEST_JOB_SHELL: toolPath('bash', inputs), TIDY_UI_TEST_JOB_FILE: jobFile }) }, inputs), stdio: ['pipe', 'pipe', 'pipe'],
   });
   const frames = [], bytes = [];
   let stderr = '', failure, closed = false, resolveChange;
@@ -166,12 +167,14 @@ test('PTY bridge preserves the two-second grace and escalates an unresponsive ch
 });
 
 test('PTY bridge drains terminal tail bytes before reporting a natural child exit', { skip: posixOnly, timeout: 12000 }, async t => {
-  const bridge = await startBridge(t, 'natural');
+  const bridge = await startBridge(t, 'natural', { TIDY_UI_TEST_EDITOR_PADDING_DIAGNOSTICS: '1' });
   await bridge.finish();
   assertBytes(bridge.output(), Buffer.concat([Buffer.from('READY\n'), payload]),bridge.frames);
   assert.deepEqual(bridge.frames.filter(frame => frame.exit !== undefined), [{ exit: 37 }]);
   assert.equal(bridge.frames.at(-2).exit, 37);
   assert.equal(bridge.frames.at(-1).shutdown.escalations, 0);
+  assert.ok(['child-status', 'pty-eof', 'pty-eio'].includes(bridge.frames.at(-1).shutdown.termination),
+    'the bridge reports the observed loop exit rather than guessing from the child status');
 });
 
 

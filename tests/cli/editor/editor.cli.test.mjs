@@ -7,6 +7,7 @@ import test from 'node:test';
 import { editorPaint } from '../../fixtures/presentation/editor-paint.ts';
 import { PiTerminal, extension, fixtures, artifacts, plain, lines, byName, toolLines, assertFits } from '../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../../fixtures/terminal/terminal-cleanup.mjs';
+import { paddingHistory, withPaddingTerminal } from '../../fixtures/pi-drivers/editor-padding-trace.ts';
 import { referenceCell, sgrAt, traffic, persisted, compactContent, summaryText, summaryExpected } from '../../fixtures/presentation/main-cli-support.mjs';
 
 test('main editor user-card styling preserves real draft input, cursor, menus and lifecycle', {}, async () => {
@@ -334,9 +335,10 @@ test('belowEditor clipping leaves activity in Pi separate container without chan
 });
 
 test('editor padding settings move the complete input panel live in both terminal modes', {}, async () => {
-  const terminals = [];
-  const observe = async (terminal, name) => {
+  const observe = async (terminal, name, kind, active, trace) => {
+    active.phase = `snapshot-${kind}`;
     writeFileSync(join(terminal.output, 'editor-request.json'), JSON.stringify({ name }));
+    trace({ type: 'snapshot-send', at: Date.now() });
     terminal.send('\x1b\x04');
     const dump = await terminal.waitForProgress(() => {
       terminal.health();
@@ -345,28 +347,39 @@ test('editor padding settings move the complete input panel live in both termina
     }, `padding ${name}`);
     await terminal.settle(); terminal.session = dump.session;
     assert.deepEqual(dump.after, dump.before, 'padding observation preserves native draft/cursor');
-    return terminal.captureScreen(name, dump);
+    const captured = terminal.captureScreen(name, dump);
+    active.lastObservation = { kind, cycle: active.cycle, padding: active.padding, width: active.width };
+    return captured;
   };
-  try {
-    for (const mode of ['fullscreen', 'regular']) {
-      const terminal = new PiTerminal(`editor-padding-${mode}`, { mode, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
-      terminals.push(terminal); await terminal.ready();
-      const initial = await observe(terminal, 'initial'); assert.equal(initial.padding, 0, 'native default tested without overrides');
+  for (const [index, mode] of ['fullscreen', 'regular'].entries()) {
+    const history = paddingHistory(), trace = history.record;
+    const active = { mode, cycle: null, padding: null, width: null, phase: 'ready', lastObservation: null };
+    const terminal = new PiTerminal(`editor-padding-${mode}`, { mode, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')],
+      extraEnv: { TIDY_UI_TEST_EDITOR_PADDING_DIAGNOSTICS: '1' }, paddingTrace: trace });
+    terminal.paddingOperation = () => ({ ...active });
+    await withPaddingTerminal(terminal, async () => {
+      await terminal.ready();
+      const initial = await observe(terminal, 'initial', 'initial', active, trace);
+      assert.equal(initial.padding, 0, 'native default tested without overrides');
       const identity = initial.identity;
       for (const [cycle, padding] of [0, 1, 2, 3, 0].entries()) {
+        Object.assign(active, { cycle, padding, width: null });
         if (cycle > 0) {
-          await terminal.command('/settings'); terminal.send('Editor padding'); await terminal.settle();
-          terminal.send('\r'); await terminal.settle();
+          active.phase = 'settings-open'; await terminal.command('/settings');
+          active.phase = 'settings-search'; terminal.send('Editor padding'); await terminal.settle();
+          active.phase = 'settings-activate'; terminal.send('\r'); await terminal.settle();
           assert.ok(terminal.screen().some(row => new RegExp(`^\\s*→ Editor padding\\s+${padding}\\s*$`, 'u').test(row)), 'native settings cycles selected value');
-          terminal.send('\x1b'); await terminal.settle();
+          active.phase = 'settings-dismiss'; terminal.send('\x1b'); await terminal.settle();
           const persisted = JSON.parse(readFileSync(join(terminal.agent, 'settings.json'), 'utf8'));
           assert.equal(persisted.editorPaddingX, padding, 'native setting persisted without pi-tidy-ui writing settings');
         }
         for (const width of [24, 100]) {
+          Object.assign(active, { width, phase: 'resize' });
           await terminal.resize(width);
           const content = 'PAD_TEXT_' + 'x'.repeat(width - 2 * padding - 3 - 'PAD_TEXT_'.length);
-          terminal.send(content); await terminal.settle();
-          const dump = await observe(terminal, `padding-${padding}-${width}-${terminals.length}-${cycle}`);
+          active.phase = 'type-draft'; terminal.send(content); await terminal.settle();
+          const dump = await observe(terminal, `padding-${padding}-${width}-${index + 1}-${cycle}`, 'draft', active, trace);
+          active.phase = 'assert-draft';
           assert.equal(dump.padding, padding); assert.equal(dump.identity, identity);
           assert.equal(dump.after.text, content); assert.equal(dump.statusRows.length, 2);
           const y = dump.screen.findIndex(row => row.includes('PAD_TEXT_'));
@@ -393,25 +406,29 @@ test('editor padding settings move the complete input panel live in both termina
           }
           await assertFits([...dump.rows, ...dump.statusRows], width);
           if (mode === 'fullscreen') {
-            await sgrAt(terminal, padding + 2, y);
-            const click = await observe(terminal, `click-${padding}-${width}-${cycle}`);
+            active.phase = 'click'; await sgrAt(terminal, padding + 2, y);
+            const click = await observe(terminal, `click-${padding}-${width}-${cycle}`, 'click', active, trace);
+            active.phase = 'assert-click';
             assert.deepEqual(click.after.cursor, { line: 0, col: 0 }); assert.equal(click.after.text, content);
           }
-          await terminal.clearDraft();
+          active.phase = 'clear-draft'; await terminal.clearDraft();
         }
-        terminal.send('/tidy-ui-d'); await terminal.settle();
-        const menu = await observe(terminal, `menu-${padding}-${cycle}`);
+        active.phase = 'open-autocomplete'; terminal.send('/tidy-ui-d'); await terminal.settle();
+        const menu = await observe(terminal, `menu-${padding}-${cycle}`, 'menu', active, trace);
+        active.phase = 'assert-autocomplete';
         assert.equal(menu.menu, true); assert.deepEqual(menu.statusRows, []);
         const menuRow = menu.rows.find(row => plain(row).includes('tidy-ui-dump'));
         assert.ok(menuRow); assert.equal(plain(menuRow).search(/\S/u), padding + 2, 'native menu follows input text origin');
         assert.ok(!menu.screen.some(row => row.includes('╹▀')), 'edge remains hidden during autocomplete');
-        terminal.send('\x1b'); await terminal.settle(); await terminal.clearDraft();
+        active.phase = 'dismiss-autocomplete'; terminal.send('\x1b'); await terminal.settle();
+        active.phase = 'clear-autocomplete-draft'; await terminal.clearDraft();
       }
+      active.phase = 'assert-session';
       assert.equal(terminal.events().filter(event => event.type === 'start').length, 1, 'all geometry changes happen without reload');
       assert.equal(terminal.events().filter(event => event.type === 'tool_call' || event.type === 'context').length, 0, 'settings/drafts never become model traffic');
-      await terminal.close();
-    }
-  } finally { await closeTerminals(terminals); }
+      active.phase = 'close';
+    }, () => ({ ...active, history: history.snapshot() }));
+  }
 });
 
 test('aboveEditor widget separator stays immediately before input and follows zero height in real native layouts', {}, async () => {

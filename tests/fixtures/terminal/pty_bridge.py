@@ -21,6 +21,7 @@ def emit(message):
 def main():
     cols, rows = int(sys.argv[1]), int(sys.argv[2])
     cwd, command = sys.argv[3], sys.argv[4:]
+    padding_diagnostics = os.environ.get('TIDY_UI_TEST_EDITOR_PADDING_DIAGNOSTICS') == '1'
     job_shell = os.environ.get("TIDY_UI_TEST_JOB_SHELL")
     job_file = os.environ["TIDY_UI_TEST_JOB_FILE"] if job_shell else ""
     launch = [sys.executable, "-I", "-S", __file__, "--job-child", job_file, *command]
@@ -37,18 +38,23 @@ def main():
     alive = True
     status = None
     master_open = True
+    pty_end = 'pty-eof'
+    termination = None
     drained_bytes = 0
     escalations = 0
     launch_pending = bool(job_shell)
     prompt_tail = b""
 
     def read_output(shutdown=False):
-        nonlocal master_open, drained_bytes, launch_pending, prompt_tail
+        nonlocal master_open, drained_bytes, launch_pending, prompt_tail, pty_end
         try:
             data = os.read(master, 65536)
         except OSError as error:
             if error.errno != errno.EIO:
+                if not shutdown:
+                    pty_end = 'pty-error'
                 raise
+            pty_end = 'pty-eio'
             data = b""
         if data:
             emit({"data": base64.b64encode(data).decode("ascii")})
@@ -88,16 +94,19 @@ def main():
             if master in readers:
                 read_output()
                 if not master_open:
+                    termination = pty_end
                     break
             if sys.stdin.fileno() in readers:
                 data = os.read(sys.stdin.fileno(), 65536)
                 if not data:
+                    termination = 'stdin-eof'
                     break
                 buffer += data
                 while b"\n" in buffer:
                     line, buffer = buffer.split(b"\n", 1)
                     message = json.loads(line)
                     if message.get("stop"):
+                        termination = 'stop'
                         return
                     if "input" in message:
                         data = base64.b64decode(message["input"])
@@ -122,11 +131,17 @@ def main():
             exited, status = os.waitpid(pid, os.WNOHANG)
             if exited:
                 alive = False
+                termination = 'child-status'
                 break
         if time.monotonic() >= deadline:
+            if termination is None:
+                termination = 'deadline'
             emit({"error": f"PTY lifetime exceeded {lifetime} seconds"})
     except InterruptedError:
-        pass
+        termination = 'interrupted'
+    except Exception:
+        termination = 'pty-error' if pty_end == 'pty-error' else 'bridge-error'
+        raise
     finally:
         job_group = None
         if job_shell:
@@ -191,7 +206,10 @@ def main():
                 read_output(shutdown=True)
             if status is not None:
                 emit({"exit": os.waitstatus_to_exitcode(status)})
-            emit({"shutdown": {"drainedBytes": drained_bytes, "escalations": escalations}})
+            receipt = {"drainedBytes": drained_bytes, "escalations": escalations}
+            if padding_diagnostics:
+                receipt['termination'] = termination
+            emit({"shutdown": receipt})
         finally:
             os.close(master)
 

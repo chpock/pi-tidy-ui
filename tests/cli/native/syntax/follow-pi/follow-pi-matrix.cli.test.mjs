@@ -64,6 +64,7 @@ for (const mode of ['fullscreen', 'regular']) for (const output of ['truecolor',
   const terminal = new PiTerminal(`follow-pi-matrix-${mode}-${output}`, { mode, tidyUi: false, extensions: [fixture],
     extraEnv: { ...descriptor, PI_TRUE_COLOR: output === 'truecolor' ? '1' : '0', TIDY_UI_TEST_CARD_OBSERVE: '1',
       TIDY_UI_TEST_PALETTE_OBSERVE: '1', TIDY_UI_TEST_PALETTE_THEMES: '1',
+      ...(mode === 'fullscreen' && output === 'truecolor' && { TIDY_UI_TEST_SYNTAX_LAUNCH_PROBE: '1' }),
       TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'pi' } }) } });
   await withSyntaxTerminal(terminal, async () => {
     await terminal.ready(); await syntaxReady(terminal); terminal.send('run follow-pi-palette\r'); await terminal.event('agent_end');

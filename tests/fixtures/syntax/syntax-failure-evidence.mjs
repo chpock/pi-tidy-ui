@@ -25,6 +25,20 @@ const failureReason = value => oneOf(value, ['deadline', 'cancelled', 'rejected'
 const end = value => oneOf(value, ['lost', 'closed', 'uncertain', 'denied']);
 const cancelled = value => typeof value === 'boolean' ? value : null;
 
+const inodePart = value => typeof value === 'string' && /^\d{1,20}$/u.test(value);
+const fileIdentity = value => inodePart(value?.dev) && inodePart(value?.ino) ? { dev: value.dev, ino: value.ino } : null;
+
+function launchEvidence(probe) {
+  const staged = fileIdentity(probe.staged), sampled = fileIdentity(probe.sampled);
+  const selection = oneOf(probe.selection, ['cache', 'installed', 'downloaded']) ?? 'unknown';
+  const identity = oneOf(probe.identity, ['same', 'changed']) ?? 'unknown';
+  const sameCache = selection === 'cache' && identity === 'same' && staged && sampled && staged.dev === sampled.dev && staged.ino === sampled.ino;
+  const scan = (sameCache && oneOf(probe.scan, ['complete', 'partial'])) || 'unavailable';
+  const self = count(probe.writable?.self), child = count(probe.writable?.child);
+  return { copyCompleted: probe.copyCompleted === true, selection, staged, sampled, identity, execTarget: 'unobserved', scan,
+    writable: scan !== 'unavailable' && self !== null && child !== null && self + child <= 128 ? { self, child } : null };
+}
+
 export function readinessEvidence({sample, receipt}) {
   const {client, counts, broker, source, ownedStartup, brokerStartupFailure} = sample ?? {};
   const provider = client?.provider;
@@ -32,6 +46,8 @@ export function readinessEvidence({sample, receipt}) {
   const transport = index === null ? undefined : sample?.transports?.[index];
   const attempt = count(ownedStartup?.brokerAttempt);
   const observed = attempt !== null && brokerStartupFailure?.attempt === attempt ? brokerStartupFailure : undefined;
+  const probe = ownedStartup?.launchProbe;
+  const synchronousBusy = transport?.spawnFailure?.phase === 'throw' && transport.spawnFailure.code === 'ETXTBSY';
   return {
     receipt: { id: count(receipt?.id), generation: count(receipt?.generation), frames: count(receipt?.frames) },
     controller: count(sample?.controller),
@@ -45,6 +61,7 @@ export function readinessEvidence({sample, receipt}) {
       closeFailures: count(broker?.closeFailures), ownedTransports: count(sample?.transports?.length),
       sharedTransports: count(sample?.sharedTransports?.length) },
     ownedStartup: ownedStartup ? { ...attemptIdentity(ownedStartup),
+      ...(probe && synchronousBusy && { launchProbe: launchEvidence(probe) }),
       offlineFetchBlocked: ownedStartup.offlineFetchBlocked === true,
       failure: ownedStartup.failure ? { stage: oneOf(ownedStartup.failure.stage, ['mkdir', 'copy', 'acquire']),
         code: code(ownedStartup.failure.code), cancelled: cancelled(ownedStartup.failure.cancelled) } : null,

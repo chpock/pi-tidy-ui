@@ -4,6 +4,7 @@ import { CustomEditor, type ExtensionAPI, type RegisteredCommand } from "@earend
 import { Editor } from "@earendil-works/pi-tui";
 import { readFileSync } from "node:fs";
 import { writeDiagnosticJson } from '../terminal/terminal-output.ts';
+import { createPaddingRecorder } from './editor-padding-trace.ts';
 import { join } from "node:path";
 import { homedir } from "node:os";
 import tidyUi from "./presentation-driver.ts";
@@ -14,6 +15,11 @@ const identities = new WeakMap<object, number>();
 let nextIdentity = 0;
 export default function editorDriver(pi: ExtensionAPI) {
   const output = process.env.TIDY_UI_TEST_OUTPUT!;
+  const paddingTrace = createPaddingRecorder('shortcut');
+  if (paddingTrace) pi.on('session_shutdown', event => {
+    paddingTrace({ type: 'shutdown-event', reason: event.reason, at: Date.now() });
+    paddingTrace.flush();
+  });
   let control: RegisteredCommand["handler"];
   let tui: any;
   let upperRows: string[] = [], upperRegistered = false, widgetCalls = 0;
@@ -28,6 +34,8 @@ export default function editorDriver(pi: ExtensionAPI) {
   pi.registerShortcut("ctrl+alt+d", {
     description: "Observe the unchanged draft or toggle production pi-tidy-ui without submitting it",
     handler: async ctx => {
+      paddingTrace?.({ type: 'shortcut', at: Date.now() });
+      paddingTrace?.flush();
       const { name, action = "snapshot" } = JSON.parse(readFileSync(join(output, "editor-request.json"), "utf8"));
       if (!/^[a-z0-9-]+$/.test(name)) throw new Error("Invalid editor observation name");
       const nodes: any[] = [];

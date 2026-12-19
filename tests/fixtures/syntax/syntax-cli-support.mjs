@@ -35,7 +35,7 @@ async function prepareSyntaxPackage() {
   await stageExtensionPackage({ root: resolve('.'), output: source, version: '0.0.0-cli', release });
   const fixture = 'tests/fixtures/syntax/syntax-driver.ts', loggingFixture = 'tests/fixtures/pi-drivers/logging-driver.ts';
   for (const file of [fixture, loggingFixture, 'tests/fixtures/syntax/syntax-local-work.ts',
-    'tests/fixtures/syntax/syntax-suspend-probe.ts', 'tests/fixtures/pi-drivers/presentation-driver.ts',
+    'tests/fixtures/syntax/syntax-suspend-probe.ts', 'tests/fixtures/syntax/owned-launch-probe.ts', 'tests/fixtures/pi-drivers/presentation-driver.ts',
     'tests/fixtures/terminal/terminal-capture.mjs', 'tests/fixtures/terminal/terminal-output.ts']) {
     const target = join(source, file);
     await mkdir(dirname(target), { recursive: true });

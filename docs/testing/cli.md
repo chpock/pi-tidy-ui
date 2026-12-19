@@ -95,6 +95,20 @@ attempt that reached the fixture's network block. When a child exit is the first
 its exit code or recognized signal can be shown. This does not identify the OS-level cause.
 If an EOF or deliberate shutdown came first, a later exit cannot replace that origin.
 
+For a synchronous `ETXTBSY` in the fullscreen truecolor Follow Pi case, check
+`syntax-startup.ownedStartup.launchProbe` in the log (the label precedes the JSON object).
+The probe compares the cache file's device and inode after copying and at launch failure.
+For a matching cache selection on Linux it counts writable descriptors still visible in Pi and
+its direct children before cleanup. A partial scan can miss matches.
+Even a complete scan with zero matches cannot rule out a writer that already closed the file.
+The probe does not observe the kernel's execution target or identify the original writer.
+
+For an unexpected exit in the editor padding test, check `editor-padding-failure` for the
+active operation, last completed observation, recent input events and bridge termination.
+Compare the requested shortcut with the keys Pi parsed and the handlers it actually entered.
+An exit code of zero alone does not distinguish a shortcut from a quit action.
+Missing or truncated history leaves the corresponding events unknown.
+
 The Follow Pi matrix uses syntax-scoped cleanup. If readiness already failed, cleanup still runs
 and any secondary failure or post-close spawn receipt is reported as `syntax-cleanup`. The
 original assertion remains the test failure. When there is no primary failure, cleanup failures

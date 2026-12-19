@@ -93,8 +93,12 @@ for (const fault of ['mkdir', 'copy', 'acquire', 'spawn', 'invalid', 'reject']) 
     const terminal = new PiTerminal(`settled-startup-${fault}`, { mode: 'fullscreen', extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1', TIDY_UI_TEST_SYNTAX_BUSY_LAUNCH: '1',
         ...(fault === 'acquire' && { TIDY_UI_TEST_OCCIPITAL_SHA: '0'.repeat(64) }),
+        ...(fault === 'spawn' && { TIDY_UI_TEST_SYNTAX_LAUNCH_PROBE: '1' }),
         TIDY_UI_TEST_SYNTAX_DESCRIBE_FAULT: fault } });
-    const reports = [], report = (label, value) => reports.push({label,value});
+    const reports = [], report = (label, value) => {
+      reports.push({label,value});
+      if (fault === 'spawn') console.log(`${label} ${JSON.stringify(value)}`);
+    };
     if (fault === 'spawn') {
       const close = terminal.close.bind(terminal);
       terminal.close = async () => {
@@ -129,6 +133,15 @@ for (const fault of ['mkdir', 'copy', 'acquire', 'spawn', 'invalid', 'reject']) 
       assert.equal(ownedStartup.transport.pidAssigned, false);
       assert.deepEqual(ownedStartup.transport.spawnFailure, {phase:'throw', code:'ETXTBSY'});
       assert.equal(ownedStartup.brokerFailure.stage, 'factory'); assert.equal(ownedStartup.brokerFailure.reason, 'ended');
+      const probe = ownedStartup.launchProbe;
+      assert.equal(probe.copyCompleted, true);
+      assert.equal(probe.selection, 'cache');
+      assert.equal(probe.execTarget, 'unobserved');
+      assert.equal(probe.identity, 'same');
+      assert.deepEqual(probe.staged, probe.sampled);
+      assert.equal(probe.writable.self, 1, 'the synchronous diagnostic saw the one fixture-owned writable descriptor');
+      assert.equal(probe.writable.child, 0);
+      assert.doesNotMatch(JSON.stringify(startup.value), /CONTROL_PRIVATE_SHUTDOWN_TEXT|\/occipital\//u);
       assert.equal(cleanup?.label, 'syntax-cleanup');
       assert.deepEqual(cleanup.value.failures, [{stage:'close', code:'EIO'}]);
       assert.deepEqual(cleanup.value.spawnFailures, [{driverRun:ownedStartup.driverRun, session:'startup', attempt:1, phase:'throw', code:'ETXTBSY'}]);
