@@ -2,6 +2,7 @@ import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
 import { setImmediate as turn } from 'node:timers/promises';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { SourceExecution } from '../../../../src/highlighting/source-execution.ts';
 import { CONTROLLER_LIMITS, sourceReservation } from '../../../../src/highlighting/controller-limits.ts';
 import { SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION } from '../../../../src/occipital/wire/semantic-protocol.ts';
@@ -160,13 +161,23 @@ test('transient admission precedes preparation, capacity waits and abort never r
 test('malformed UTF16 waits without encoding; append preparation and decode never encode a committed prefix', async () => {
   const { host, controller: c } = fixture(); c.observe(demand('echo \ud83d')); c.flush(); assert.equal(host.calls.length, 0);
   c.observe(demand('echo 😀\n', 2)); c.flush(); host.answer(0); await settle();
-  const original = Buffer.from, encoded: string[] = [];
-  Buffer.from = ((value: unknown, ...args: any[]) => { if (typeof value === 'string') encoded.push(value); return (original as any)(value, ...args); }) as typeof Buffer.from;
+  const capture = new AsyncLocalStorage<string[]>(), original = Buffer.from, encoded: string[] = [];
+  Buffer.from = ((value: unknown, ...args: any[]) => {
+    if (typeof value === 'string') capture.getStore()?.push(value);
+    return (original as any)(value, ...args);
+  }) as typeof Buffer.from;
   try {
-    for (let v = 3; v <= 12; v++) { c.observe(demand('echo 😀\n' + 'x\n'.repeat(v - 2), v)); c.flush(); host.answer(host.calls.length - 1); await settle(); }
+    const unrelatedReport = JSON.stringify({ worker: 'resource-worker', samples: [1] });
+    Buffer.from(unrelatedReport);
+    assert.deepEqual(encoded, []);
+    await capture.run(encoded, async () => {
+      for (let v = 3; v <= 12; v++) { c.observe(demand('echo 😀\n' + 'x\n'.repeat(v - 2), v)); c.flush(); host.answer(host.calls.length - 1); await settle(); }
+    });
+    assert.deepEqual(encoded, Array(10).fill('x\n'));
+    assert.equal(c.stats().preparedBytes, Buffer.byteLength('echo 😀\n') + 20);
+    assert.equal(c.stats().decodedBytes, Buffer.byteLength('echo 😀\n') + 20);
+    assert.equal(c.stats().retention.prefixCopiedBytes, 0);
   } finally { Buffer.from = original; }
-  assert.deepEqual(encoded, Array(10).fill('x\n')); assert.equal(c.stats().preparedBytes, Buffer.byteLength('echo 😀\n') + 20);
-  assert.equal(c.stats().decodedBytes, Buffer.byteLength('echo 😀\n') + 20); assert.equal(c.stats().retention.prefixCopiedBytes, 0);
 });
 
 test('remote stream leases remain bounded; empty sources never launch parse work', async () => {

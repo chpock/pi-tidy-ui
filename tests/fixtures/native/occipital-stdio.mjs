@@ -60,7 +60,7 @@ function onRequest(request) {
     } else held.push(request);
     return;
   }
-  if (mode === 'premature' || mode === 'reply-before-drain') {
+  if (mode === 'premature') {
     // Read exactly the readiness request, then never consume the large writer
     // or any queued application frame. Replies deliberately bypass ingress.
     process.stdin.pause();
@@ -68,11 +68,32 @@ function onRequest(request) {
     process.stdout.write(packet({ ...reply(request), body: counters }));
     let index = 0;
     const premature = setInterval(() => {
-      const ticket = mode === 'premature' ? `b${index}` : 'held';
-      process.stdout.write(packet({ v: 4, ticket, instance: 'fixture-instance', assets: 'fixture-assets', status: 'ok',
+      process.stdout.write(packet({ v: 4, ticket: `b${index}`, instance: 'fixture-instance', assets: 'fixture-assets', status: 'ok',
         body: { ...counters, repliesEmitted: ++index } }));
-      if (index === (mode === 'premature' ? 9 : 1)) clearInterval(premature);
+      if (index === 9) clearInterval(premature);
     }, 150);
+    return;
+  }
+  if (mode === 'reply-before-drain') {
+    process.stdin.pause();
+    const onClose = () => {
+      process.stdin.removeListener('readable', onReadable);
+      clearInterval(keepAlive);
+      process.stdout.end();
+    };
+    const onReadable = () => {
+      const readableLength = process.stdin.readableLength;
+      if (readableLength <= 0) return;
+      process.stdin.removeListener('readable', onReadable);
+      process.stdin.removeListener('close', onClose);
+      const counters = { pid: process.pid, inputPaused: process.stdin.isPaused(), receivedBytes, applicationFrames, readableLength };
+      process.stdout.write(packet({ v: 4, ticket: 'held', instance: 'fixture-instance', assets: 'fixture-assets', status: 'ok',
+        body: { ...counters, repliesEmitted: 1 } }));
+    };
+    process.stdin.on('readable', onReadable);
+    process.stdin.once('close', onClose);
+    const counters = { pid: process.pid, inputPaused: process.stdin.isPaused(), receivedBytes, applicationFrames };
+    process.stdout.write(packet({ ...reply(request), body: counters }));
     return;
   }
   if (mode === 'reverse' || mode === 'chunks') {

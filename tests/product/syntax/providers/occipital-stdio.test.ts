@@ -391,19 +391,36 @@ test('a handed-to-write reply remains valid before a paused writer callback or d
   assert.equal(ready.inputPaused, true);
   assert.equal(ready.applicationFrames, 1);
   const request = data('held', 'x'.repeat(fixtureDataBytes - 1024));
+  const statsView = (stats: ReturnType<StdioTransport['stats']>) => ({
+    childState: stats.childState,
+    retirementTrigger: stats.retirementTrigger ?? null,
+    unsettledData: stats.unsettledData,
+    retainedBytes: stats.retainedBytes,
+    queuedFrames: stats.queuedFrames,
+    backpressureEvents: stats.backpressureEvents,
+  });
   const result = p.request(request);
-  await eventually(() => p.stats().backpressureEvents === 1);
-  const response = body(await result);
+  const admitted = statsView(p.stats());
+  let response: Record<string, unknown>;
+  try { response = body(await result); }
+  catch (error) {
+    t.diagnostic(JSON.stringify({ phase: 'reply-before-drain request rejected', admitted, after: statsView(p.stats()) }));
+    throw error;
+  }
+  const after = statsView(p.stats());
+  t.diagnostic(JSON.stringify({ phase: 'reply-before-drain response before writer completion', admitted, after }));
+  assert.equal(admitted.unsettledData, 1);
   assert.equal(response.applicationFrames, 1);
+  assert.equal(response.inputPaused, true);
   assert.equal(response.receivedBytes, ready.receivedBytes);
+  assert.ok(typeof response.readableLength === 'number' && response.readableLength > 0);
   assert.equal(response.repliesEmitted, 1);
-  const stats = p.stats();
-  assert.equal(stats.childState, 'running');
-  assert.equal(stats.unsettledData, 0);
-  assert.equal(stats.queuedFrames, 1);
-  assert.equal(stats.retainedBytes, Buffer.byteLength(JSON.stringify(request)) + 4);
-  assert.ok(stats.retainedBytes <= fixtureRetainedBytes);
-  t.diagnostic(JSON.stringify({ phase: 'handed writer response before completion', ...stats }));
+  assert.equal(after.childState, 'running');
+  assert.equal(after.unsettledData, 0);
+  assert.equal(after.backpressureEvents, 1);
+  assert.equal(after.queuedFrames, 1);
+  assert.equal(after.retainedBytes, Buffer.byteLength(JSON.stringify(request)) + 4);
+  assert.ok(after.retainedBytes <= fixtureRetainedBytes);
   await p.close(); empty(p);
 });
 
