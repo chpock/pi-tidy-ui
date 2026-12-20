@@ -1,6 +1,8 @@
 import '../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { adapters } from '../../../scripts/highlight-compare/adapters/index.mjs';
 import { parseOptions } from '../../../scripts/highlight-compare/run.mjs';
@@ -26,6 +28,15 @@ test('comparison CLI rejects unknown sources, unbounded dimensions and implicit 
   assert.throws(() => parseOptions(['compare', ...base, '--left', 'relative', '--right', resolve('capture.json')]), /absolute/);
   assert.throws(() => parseOptions(['prepare', ...base, '--adapter', 'pi-tidy-ui']), /prepared input graph/);
   assert.throws(() => parseOptions([...collect, '--adapter', 'pi-tidy-ui', '--variant', 'unsupported']), /variant/);
+});
+
+test('comparison CLI help names the sweep command and its required inputs', () => {
+  const script = fileURLToPath(new URL('../../../scripts/highlight-compare/run.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  for (const argument of ['sweep', '--families', '--fixture', '--variant', '--binary', '--prepared']) {
+    assert.ok(result.stdout.includes(argument), `help output documents ${argument}`);
+  }
 });
 
 test('reference preparation requires an explicit requested theme and variant', () => {

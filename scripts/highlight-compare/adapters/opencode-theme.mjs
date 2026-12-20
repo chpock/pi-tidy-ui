@@ -77,6 +77,50 @@ function opaque(asset, key, variant) {
   return color.a === 255 ? color.r * 65536 + color.g * 256 + color.b : undefined;
 }
 
+const sourceColorNames = asset => Object.keys(asset.theme).filter(key => key === 'text' || key === 'textMuted' || key.startsWith('syntax'));
+
+function sourceForegroundColors(profile) {
+  const asset = profile.assets[profile.family];
+  return new Set(sourceColorNames(asset).map(key => opaque(asset, key, profile.variant)).filter(Number.isSafeInteger));
+}
+
+export function observeOpenCodeSourceTheme(normalized, target, previous = {
+  family: 'opencode', variant: target.variant, assets: target.assets,
+}) {
+  assert.equal(target.variant, previous.variant, 'OpenCode source theme comparison requires one fixed variant');
+  const targetColors = sourceForegroundColors(target), observed = new Set();
+  for (const span of normalized.spans ?? []) for (const glyph of span.projection ?? []) {
+    const foreground = glyph.style?.foreground;
+    if (foreground?.mode === 'rgb' && Number.isSafeInteger(foreground.value) && foreground.value >= 0 && foreground.value <= 0xffffff) {
+      observed.add(foreground.value);
+    }
+  }
+  const base = { method: 'mapped-source-native-foreground-rgb', family: target.family, previousFamily: previous.family,
+    variant: target.variant, targetColors: [...targetColors].sort((a, b) => a - b), observedForegrounds: [...observed].sort((a, b) => a - b) };
+  if (target.family === previous.family) return { ...base, status: 'same-family', distinguishingColors: [], witnesses: [] };
+
+  const previousColors = sourceForegroundColors(previous), fallbackColors = target.family === 'opencode'
+    ? new Set() : sourceForegroundColors({ family: 'opencode', variant: target.variant, assets: target.assets });
+  const distinguishingColors = [...targetColors].filter(color => !previousColors.has(color) && !fallbackColors.has(color)).sort((a, b) => a - b);
+  const witnesses = [...observed].filter(color => distinguishingColors.includes(color)).sort((a, b) => a - b);
+  return { ...base, status: witnesses.length ? 'identified' : 'indistinguishable',
+    previousColors: [...previousColors].sort((a, b) => a - b), fallbackColors: [...fallbackColors].sort((a, b) => a - b),
+    distinguishingColors, witnesses };
+}
+
+export function assessOpenCodeSourceTheme(normalized, target, previous) {
+  if (!previous && target.family === 'opencode') {
+    return { status: 'ready', method: 'requested-native-fallback' };
+  }
+
+  const predecessor = previous ?? { family: 'opencode', variant: target.variant, assets: target.assets };
+  const themeTransition = observeOpenCodeSourceTheme(normalized, target, predecessor);
+  if (['identified', 'same-family'].includes(themeTransition.status)) return { status: 'ready', themeTransition };
+  return { status: 'unresolved', reasonCode: 'source-theme-witness-missing',
+    reason: `OpenCode ${target.family} source frame has no target-family syntax/text RGB absent from ${predecessor.family} and the native fallback`,
+    themeTransition };
+}
+
 function surfaceKey(sample) {
   if (sample.kind === 'card-background') return 'backgroundPanel';
   if (sample.kind === 'line-number') return 'diffLineNumber';
@@ -91,9 +135,13 @@ function surfaceKey(sample) {
 export function observeOpenCodeTheme(normalized, profile) {
   const { family, variant, assets } = profile, opposite = variant === 'dark' ? 'light' : 'dark';
   const table = (name, mode) => Object.fromEntries(keys.map(key => [key, opaque(assets[name], key, mode)]));
-  const current = table(family, variant), alternatives = [{ family, variant: opposite },
+  const dark = table(family, 'dark'), light = table(family, 'light');
+  const current = variant === 'dark' ? dark : light;
+  const structuralModes = { keys: [...keys], dark, light,
+    equal: keys.every(key => dark[key] !== undefined && light[key] !== undefined && dark[key] === light[key]) };
+  const alternatives = [{ family, variant: opposite, colors: opposite === 'dark' ? dark : light },
     ...(family === 'opencode' ? [] : [{ family: 'opencode', variant }, { family: 'opencode', variant: opposite }])]
-    .map(item => ({ ...item, colors: table(item.family, item.variant) }));
+    .map(item => ({ ...item, colors: item.colors ?? table(item.family, item.variant) }));
   const observations = normalized.surfaces.map((sample, index) => {
     const key = surfaceKey(sample), channel = ['line-number', 'sign'].includes(sample.kind) ? 'foreground' : 'background';
     const colors = new Map();
@@ -111,5 +159,5 @@ export function observeOpenCodeTheme(normalized, profile) {
   });
   const witnesses = observations.filter(item => item.matched).map(item => item.sample);
   return { status: witnesses.length ? 'identified' : 'indistinguishable', method: 'mapped-native-structural-rgb-witness',
-    family, variant, witnesses, observations, provenance: profile.provenance };
+    family, variant, structuralModes, witnesses, observations, provenance: profile.provenance };
 }

@@ -10,11 +10,11 @@ import { adapters } from './adapters/index.mjs';
 
 export function parseOptions(args) {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: Object.fromEntries([
-    'inputs', 'output', 'adapter', 'fixture', 'theme', 'variant', 'columns', 'rows', 'binary', 'prepared', 'left', 'right',
+    'inputs', 'output', 'adapter', 'fixture', 'theme', 'variant', 'columns', 'rows', 'binary', 'prepared', 'families', 'left', 'right',
   ].map(name => [name, { type: 'string' }]).concat([['help', { type: 'boolean', short: 'h' }]])) });
   const command = positionals[0];
   if (values.help) return { help: true };
-  if (positionals.length !== 1 || !['prepare', 'collect', 'compare', 'fixtures'].includes(command)) throw new Error('Choose prepare, collect, compare or fixtures');
+  if (positionals.length !== 1 || !['prepare', 'collect', 'compare', 'fixtures', 'sweep'].includes(command)) throw new Error('Choose prepare, collect, compare, fixtures or sweep');
   if (!isAbsolute(values.inputs ?? '') || !isAbsolute(values.output ?? '')) throw new Error('Supply absolute --inputs and a fresh absolute --output');
   const adapter = Object.hasOwn(adapters, values.adapter) ? adapters[values.adapter] : undefined;
   if (['prepare', 'collect'].includes(command) && !adapter) throw new Error('Choose a registered --adapter');
@@ -22,9 +22,20 @@ export function parseOptions(args) {
   if (['prepare', 'collect'].includes(command) && (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(values.theme ?? '') || !['dark', 'light'].includes(values.variant))) throw new Error('Preparation and collection require native --theme and --variant dark|light');
   if (command === 'collect' && !/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(values.fixture ?? '')) throw new Error('Collection requires --fixture');
   if (command === 'compare' && (!isAbsolute(values.left ?? '') || !isAbsolute(values.right ?? ''))) throw new Error('Comparison requires absolute --left and --right capture files');
+  let families;
+  if (command === 'sweep') {
+    families = (values.families ?? '').split(',');
+    if (families.length < 2 || families.some(family => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(family))) {
+      throw new Error('Sweep requires an ordered --families list with at least two lowercase family IDs');
+    }
+    if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/u.test(values.fixture ?? '')) throw new Error('Sweep requires --fixture');
+    if (!['dark', 'light'].includes(values.variant)) throw new Error('Sweep requires --variant dark|light');
+    if (!isAbsolute(values.prepared ?? '')) throw new Error('Sweep requires absolute --prepared OpenCode inputs');
+    if (!isAbsolute(values.binary ?? '')) throw new Error('Sweep requires absolute --binary OpenCode executable');
+  }
   const columns = Number(values.columns ?? 180), rows = Number(values.rows ?? 150);
   if (!Number.isInteger(columns) || columns < 24 || columns > 240 || !Number.isInteger(rows) || rows < 10 || rows > 150) throw new Error('Terminal dimensions must be bounded: 24–240 columns, 10–150 rows');
-  return { ...values, command, columns, rows };
+  return { ...values, ...(families ? { families } : {}), command, columns, rows };
 }
 
 function within(root, path) { const value = relative(root, path); return value === '' || !value.startsWith('..' + sep) && value !== '..' && !isAbsolute(value); }
@@ -66,6 +77,6 @@ export async function run(options) {
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
   const options = parseOptions(process.argv.slice(2));
-  if (options.help) console.log('node scripts/highlight-compare/run.mjs <prepare|collect|compare|fixtures> --inputs /absolute/inputs.json --output /new/output [--adapter ' + Object.keys(adapters).join('|') + ' --fixture ID --theme github --variant dark --columns 180 --rows 150] [--binary /absolute/opencode --prepared /absolute/prepared.json] [--left /absolute/capture.json --right /absolute/capture.json]');
+  if (options.help) console.log('node scripts/highlight-compare/run.mjs <prepare|collect|compare|fixtures|sweep> --inputs /absolute/inputs.json --output /new/output [--adapter ' + Object.keys(adapters).join('|') + ' --fixture ID --theme github --variant dark --columns 180 --rows 150] [--binary /absolute/opencode --prepared /absolute/prepared.json] [--left /absolute/capture.json --right /absolute/capture.json]\n  sweep: --fixture ID --variant dark|light --families ID,ID,... --binary /absolute/opencode --prepared /absolute/prepared.json');
   else await run(options);
 }

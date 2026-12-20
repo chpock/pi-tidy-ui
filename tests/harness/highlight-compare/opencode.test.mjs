@@ -1,12 +1,34 @@
 import '../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { readInputs } from '../../../scripts/test/context.mjs';
+import { collectOpenCode, neutralWorkspace, validateTheme, verifyThemeState, writeSessionFixture } from '../../../scripts/highlight-compare/adapters/opencode.mjs';
+import { prepareOpenCodeTheme } from '../../../scripts/highlight-compare/adapters/opencode-theme.mjs';
 import { mapOpenCodeSource, styledSourceWitness } from '../../../scripts/highlight-compare/adapters/opencode-source.mjs';
-import { neutralWorkspace, validateTheme, verifyThemeState, writeSessionFixture } from '../../../scripts/highlight-compare/adapters/opencode.mjs';
 import { normalizeSource } from '../../../scripts/highlight-compare/model.mjs';
+
+
+test('one-shot OpenCode collection refuses a prepared descriptor for another family before launch', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hc-one-shot-theme-admission-'));
+  try {
+    const inputs = readInputs(), preparedRoot = join(root, 'prepared'); mkdirSync(preparedRoot);
+    const themeInputs = prepareOpenCodeTheme({ inputs, output: preparedRoot, theme: 'github', variant: 'dark',
+      commit: '810c0eba1a7348036f8bdf61e6632d0c36c6876c', version: '1.19.5' });
+    const prepared = { schema: 1, root: preparedRoot, openTui: { commit: '0c8c4f7cff2927e3df63a9757a45eff9a343611c' },
+      themeInputs, binary: { sha256: '0'.repeat(64) }, runtimeAssets: [] };
+    const fixture = { id: 'unit-diff', kind: 'diff', filename: 'sample.txt', before: '', after: 'new\n',
+      patch: '--- a/sample.txt\n+++ b/sample.txt\n@@ -0,0 +1 @@\n+new\n' };
+    for (const attempt of [1, 2]) {
+      const output = join(root, `capture-${attempt}`);
+      await assert.rejects(collectOpenCode({ inputs, binary: join(root, 'missing-opencode'), prepared, fixture,
+        theme: 'one-dark', variant: 'dark', dimensions: { columns: 80, rows: 24 }, output }), /Prepared native theme family mismatch/);
+      assert.equal(existsSync(output), false, 'repeated family mismatch is refused before output creation or application launch');
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 const source = 'def f():\n    return 1\n';
 function page(rows = ['  ┃ # Wrote demo.py', '  ┃   1 def f():', '  ┃   2     return 1', 'def UI_keyword():']) {
@@ -96,7 +118,7 @@ test('OpenCode effective theme requires applied native TUI configuration, not co
     for (const invalid of ['{}', '{"theme":"github"}', nativeLog.replace('with space', 'foreign')]) assert.throws(() => verifyThemeState('github', 'dark', configPath, kvPath, invalid), /did not confirm|undeclared configuration/);
     assert.throws(() => verifyThemeState('github', 'light', configPath, kvPath, nativeLog), /variant lock/);
     writeFileSync(configPath, JSON.stringify({ theme: 'opencode', mouse: false, diff_style: 'stacked' }));
-    assert.throws(() => verifyThemeState('github', 'dark', configPath, kvPath, nativeLog), /requested native theme/);
+    assert.throws(() => verifyThemeState('github', 'dark', configPath, kvPath, nativeLog), /immutable TUI configuration changed/);
   } finally { rmSync(parent, { recursive: true, force: true }); }
 });
 

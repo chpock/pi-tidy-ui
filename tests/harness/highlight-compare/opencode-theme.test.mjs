@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readInputs } from '../../../scripts/test/context.mjs';
 import { digest } from '../../../scripts/highlight-compare/model.mjs';
-import { loadOpenCodeTheme, observeOpenCodeTheme, prepareOpenCodeTheme } from '../../../scripts/highlight-compare/adapters/opencode-theme.mjs';
+import { nativeThemeFamilies, supportsThemeFamily } from '../../../scripts/highlight-compare/adapters/opencode.mjs';
+import { assessOpenCodeSourceTheme, loadOpenCodeTheme, observeOpenCodeSourceTheme, observeOpenCodeTheme, prepareOpenCodeTheme } from '../../../scripts/highlight-compare/adapters/opencode-theme.mjs';
 
 const native = { commit: '810c0eba1a7348036f8bdf61e6632d0c36c6876c', version: '1.19.5' };
 function preparedTheme(run, theme = 'github') {
@@ -23,6 +24,73 @@ function surface(kind, role, foreground, background, mode = 'rgb') {
     style: { foreground: color(foreground, mode), background: color(background, mode), attributes: [] } }] };
 }
 const observe = (profile, ...surfaces) => observeOpenCodeTheme({ surfaces }, profile);
+
+const sourceProfile = (family, colors, fallback = ['#ff00ff', '#bbbbbb', '#cccccc']) => {
+  const asset = values => ({ theme: Object.fromEntries(['syntaxKeyword', 'text', 'textMuted'].map((key, index) =>
+    [key, { dark: values[index], light: values[index] }])) });
+  return { family, variant: 'dark', assets: { [family]: asset(colors), opencode: asset(fallback) } };
+};
+const sourceProjection = (...foregrounds) => ({ spans: foregrounds.map(value => ({
+  projection: [{ style: { foreground: color(value) } }],
+})) });
+
+test('OpenCode sweep and picker families use the pinned executable metadata catalogue', () => {
+  const metadata = JSON.parse(readFileSync(join(readInputs().pi.root, 'tests/fixtures/opencode-tui/metadata.json'), 'utf8'));
+  assert.deepEqual(nativeThemeFamilies, metadata.builtinThemeNames);
+  assert.ok(nativeThemeFamilies.every(supportsThemeFamily));
+  assert.equal(supportsThemeFamily('not-a-pinned-native-theme'), false);
+});
+
+test('OpenCode A→B→C sweep rejects stale multicolored B source under C and accepts C-only target color', () => {
+  const familyB = sourceProfile('family-b', ['#220000', '#002200', '#000022']);
+  const familyC = sourceProfile('family-c', ['#003344', '#004455', '#005566']);
+
+  const familyA = sourceProfile('family-a', ['#110000', '#001100', '#000011']);
+  const transitionAB = observeOpenCodeSourceTheme(sourceProjection(0x220000), familyB, familyA);
+  assert.equal(transitionAB.status, 'identified', 'B is first verified against the prior family A');
+  const staleB = observeOpenCodeSourceTheme(sourceProjection(0x220000, 0x002200, 0x000022), familyC, familyB);
+  assert.equal(staleB.status, 'indistinguishable');
+  assert.deepEqual(staleB.witnesses, []);
+
+  const validC = observeOpenCodeSourceTheme(sourceProjection(0x220000, 0x003344, 0x004455), familyC, familyB);
+  assert.equal(validC.status, 'identified');
+  assert.deepEqual(validC.witnesses, [0x003344, 0x004455]);
+
+  const fallbackOnly = sourceProfile('family-c', ['#ff00ff', '#004455', '#005566'], ['#ff00ff', '#bbbbbb', '#cccccc']);
+  assert.equal(observeOpenCodeSourceTheme(sourceProjection(0xff00ff), fallbackOnly, familyB).status, 'indistinguishable',
+    'the native opencode fallback color cannot witness another selected family');
+  assert.equal(observeOpenCodeSourceTheme(sourceProjection(0x220000), familyB, familyB).status, 'same-family',
+    'reselecting the same family does not require a distinct paint witness');
+});
+test('initial non-opencode source themes distinguish target RGBs from the native fallback', () => {
+  const target = sourceProfile('family-c', ['#003344', '#004455', '#005566']);
+  const fallbackOnly = assessOpenCodeSourceTheme(sourceProjection(0xff00ff, 0xbbbbbb, 0xcccccc), target);
+  assert.equal(fallbackOnly.status, 'unresolved');
+  assert.equal(fallbackOnly.themeTransition.status, 'indistinguishable');
+  assert.equal(fallbackOnly.themeTransition.previousFamily, 'opencode');
+  assert.deepEqual(fallbackOnly.themeTransition.witnesses, []);
+
+  const targetPaint = assessOpenCodeSourceTheme(sourceProjection(0x003344, 0x004455), target);
+  assert.equal(targetPaint.status, 'ready');
+  assert.equal(targetPaint.themeTransition.status, 'identified');
+  assert.deepEqual(targetPaint.themeTransition.witnesses, [0x003344, 0x004455]);
+});
+
+test('one-shot and initial sweep opencode use the requested native fallback; later selections compare against the predecessor', () => {
+  const colors = ['#ff00ff', '#bbbbbb', '#cccccc'];
+  const opencode = sourceProfile('opencode', colors, colors);
+  const observed = sourceProjection(0xff00ff, 0xbbbbbb);
+  const oneShot = assessOpenCodeSourceTheme(observed, opencode);
+  assert.deepEqual(oneShot, { status: 'ready', method: 'requested-native-fallback' });
+  assert.deepEqual(assessOpenCodeSourceTheme(observed, opencode), oneShot,
+    'the initial sweep family is the native fallback too, so it cannot prove contrast against itself');
+
+  const previous = sourceProfile('family-a', ['#110000', '#001100', '#000011'], colors);
+  const switched = assessOpenCodeSourceTheme(observed, opencode, previous);
+  assert.equal(switched.status, 'ready');
+  assert.equal(switched.themeTransition.status, 'identified');
+  assert.equal(switched.themeTransition.previousFamily, 'family-a');
+});
 
 // These are neutral resolver vectors, not reference screenshots or replacement application paints.
 function vector(value = 0) {

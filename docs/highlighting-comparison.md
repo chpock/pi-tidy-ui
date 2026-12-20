@@ -43,6 +43,56 @@ node scripts/highlight-compare/run.mjs compare --inputs "$INPUTS" \
 
 Read `comparison.md` for feature/channel observations and `comparison.json` for complete native style projections. Each capture retains `fixture.json`, original terminal output, pages, maps, readiness and source/runtime identities. Existing output is never overwritten. A failed capture retains its diagnostic evidence but produces no accepted `capture.json`.
 
+## Compare several themes without restarting
+
+Use `sweep` for an ordered list of at least two families at one fixture, terminal size and mode.
+Reuse the prepared OpenCode runtime above.
+The command opens the saved session once in OpenCode and once in Pi, then compares the saved frames in order.
+Use `collect` instead to test a fresh start for each selection.
+
+```sh
+node scripts/highlight-compare/run.mjs sweep --inputs "$INPUTS" \
+  --binary /absolute/path/to/opencode --prepared "$RESULTS/reference-inputs/prepared.json" \
+  --fixture python-core --columns 180 --rows 150 --variant dark \
+  --families github,one-dark,github --output "$RESULTS/python-core-dark"
+```
+
+The initial theme comes from the private configuration.
+For later selections OpenCode uses `/themes`, while Pi uses the Code color theme menu.
+OpenCode can preview a result before confirmation and persist its selection after the dialog closes.
+Check the new completed frame and saved selection independently; the original `tui.json` stays unchanged.
+Every requested family must be selectable by both OpenCode and pi-tidy-ui.
+The sweep preflights the complete ordered list before starting either collection and rejects native-only or Pi-only families.
+A rejected list retains the CLI's run diagnostics and fixture record; no application collector starts, so no per-application frame or capture directories are created.
+For example, OpenCode's `lucent-orng` family is not available in pi-tidy-ui and must not be included.
+Each OpenCode selection uses the corresponding pinned native family asset, without warming up the parser again.
+Every non-`opencode` source selection requires an RGB foreground from the
+selected family's `syntax*`, `text` or `textMuted` colors. The first such
+selection, including one-shot capture, compares against the native `opencode`
+fallback. Later sweep selections compare against their actual preceding family
+and still exclude the fallback for non-`opencode` targets.
+
+A one-shot or initial sweep `opencode` selection is the native fallback itself
+and needs no self-contrast. Later sweep transitions to `opencode` must identify
+its colors against the preceding family. Repeated adjacent frames of the same
+family need no distinct color.
+
+Headers, backgrounds, config and KV state alone do not establish that source text
+was repainted. If a required target-specific source color does not appear, keep
+the frame unresolved; do not accept or compare it.
+
+Read `sweep.json` for the ordered frames and pair outcomes.
+For a three-entry A → B → A sequence with all captures ready, the middle theme must change the observed styling and the last must restore it without changing geometry.
+For source reports, count changed positions separately from channel differences: a single character can change both color and font.
+
+Two diff outcomes are recorded as `noncomparable`, not successful matches:
+
+- If identical structural colors in both modes prevent OpenCode from distinguishing them, the sweep retains the mapped frames and `unresolved.json`, not an accepted OpenCode capture.
+- If OpenCode and Pi display different views, both captures remain available but the pair has no comparison report.
+
+Use a separate output directory for each case, including its width and mode.
+For example, `mixed-replacement-and-blank-removal` is the fixture ID at both 100 and 180 columns.
+
 ## Current execution boundary
 
 The common CLI accepts normalized source and structural diff captures and dispatches comparison by the neutral fixture kind, not the application name. Diff captures retain `diff-map.json`, exact canonical patch rows, per-side source observations and structural surfaces; readable comparisons list each observed color channel and keep geometry separate. An adapter's unresolved readiness still prevents `capture.json`, even with complete physical maps. OpenCode diff collection requires a complete, unwrapped plain-text card, an unambiguous observed unified/split view and repeated completed structural frames with a discriminating theme witness. Unsupported or incomplete captures remain unresolved; pure normalizer tests do **not** establish native integration acceptance. A short one-sided deletion can satisfy both numbered unified and split interpretations under the current observer. That capture remains unresolved rather than selecting the first candidate or treating nominal terminal width as native-view proof. Reference preparation requires an explicit family/variant and binds the selected raw native family assets in its descriptor. The additional language specimens define input coverage only. Native source/diff collection has been validated for Python and neutral text diffs at GitHub Dark; additional fixtures do not establish native capture support for other languages or coverage of other themes.
@@ -77,7 +127,19 @@ OpenCode preparation acquires its runtime parser assets explicitly; collection c
 
 A fresh private native `tui.json` selects the requested built-in family, disables mouse selection and selects stacked diffs for source capture or native automatic diff layout for structural capture; the observed panes, not terminal width alone, determine the retained view. KV pins Dark/Light, detailed tools and a hidden sidebar. Imported user/assistant metadata selects the pinned executable's locally available `opencode/big-pickle` pair; it does not invoke that model. An invented model ID would produce an unrelated native warning toast. Core `opencode debug config` is not TUI-theme evidence. The native application's own `applying tui config` records must identify only the declared TUI file, whose bytes and retained KV values are checked. Unknown native family IDs are rejected rather than silently accepting OpenCode's default fallback.
 
-For the native completed Write branch, diagnostics metadata and native detail visibility create one nonstreaming CodeRenderable. The pinned KV/Theme providers mount children only after their ready gates; explicit family and mode lock prevent provisional startup theme or unlocked terminal-mode selection. No mouse/selection/dialog/theme gestures or refresh signals are sent. Initial/no-highlight/failure `setText` paths have uniform foreground/font. Only full-source `highlightOnce` completion publishes the styled chunks for this renderable. Consequently a completed native synchronized frame with multiple fg/font tuples among **exactly mapped source characters** witnesses whole-buffer styled publication. Its positive completed-frame index must accompany an explicitly closed current synchronized frame: an older completed-frame count cannot certify a partial new render. Header/gutter colors, background-only differences, arbitrary RGB, quiet time and stable frames do not supply that witness. Preliminary frames remain in raw output but are excluded from normalized source pages. Subsequent page overlap and a forced repeated original-size frame must agree exactly. This is not a claim that a renderable can publish only once in its lifetime. Missing frame markers, source coverage or style distinction leave collection unresolved. The common collector refuses an adapter's non-ready result even when its physical text coverage is otherwise exact; it retains the unresolved readiness and pages, but writes no accepted capture.
+For the native completed Write branch, diagnostics metadata and native detail visibility create one nonstreaming CodeRenderable.
+The pinned KV/Theme providers mount children only after their ready gates; explicit family and mode lock prevent provisional startup theme or unlocked terminal-mode selection.
+Single captures send no mouse, selection, dialog or theme gestures or refresh signals.
+Initial/no-highlight/failure `setText` paths have uniform foreground/font.
+Only full-source `highlightOnce` completion publishes the styled chunks for this renderable.
+Consequently a completed native synchronized frame with multiple fg/font tuples among **exactly mapped source characters** witnesses whole-buffer styled publication, not the identity of a switched theme.
+Its positive completed-frame index must accompany an explicitly closed current synchronized frame: an older completed-frame count cannot certify a partial new render.
+Header/gutter colors, background-only differences, arbitrary RGB, quiet time and stable frames do not supply that witness.
+Preliminary frames remain in raw output but are excluded from normalized source pages.
+Subsequent page overlap and a forced repeated original-size frame must agree exactly.
+This is not a claim that a renderable can publish only once in its lifetime.
+Missing frame markers, source coverage, style distinction or required target-family RGB evidence leave collection unresolved.
+The common collector refuses an adapter's non-ready result even when its physical text coverage is otherwise exact; it retains the unresolved readiness and pages, but writes no accepted capture.
 
 For a native OpenCode `.txt` Edit, each retained frame must independently expose the complete canonical hunk and all structural surfaces. A real width round-trip produces a distinct later completed frame; exact overlap checks retain paint changes as failures rather than accepting a convenient intermediate frame. Native direct body/gutter backgrounds, number foreground and sign foregrounds provide structural evidence, not syntax-parser readiness. At least one structurally attributed opaque RGB value per page must identify the requested family/variant against the opposite variant and the native fallback alternatives. A requested `opencode` family is not subtracted from itself. Card padding binds to `backgroundPanel`; sign foregrounds bind to `diffHighlightAdded`/`diffHighlightRemoved`. All compatible structural keys and every mismatching observation are retained; not every emitted color must match its expected native palette value. Authored numeric ANSI theme values resolve through native RGBA semantics and can witness actual RGB cells, but actual indexed/default cells cannot. Transparent colors are not guessed or composited into identity witnesses; absent discriminating evidence leaves readiness unresolved.
 

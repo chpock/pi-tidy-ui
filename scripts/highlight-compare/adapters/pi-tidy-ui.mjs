@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
@@ -6,6 +7,10 @@ import { validateNative } from '../../test/context.mjs';
 import { digest } from '../model.mjs';
 import { mapPiDiffView, verifyPiDiffPaint } from './pi-diff.mjs';
 
+import { chooseTheme } from '../../../tests/fixtures/syntax/syntax-cli-support.mjs';
+import { THEME_FAMILIES } from '../../../src/themes/catalogue.ts';
+
+export function supportsThemeFamily(family) { return THEME_FAMILIES.some(entry => entry.id === family); }
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 
@@ -60,7 +65,7 @@ export function savedPiSession(directory, fixture) {
   return { file: manager.getSessionFile(), call, args, details };
 }
 
-export async function collectPi({ inputs, fixture, theme, variant, dimensions, output }) {
+async function collectPiFrames({ inputs, fixture, families, variant, dimensions, output, onFrame }) {
   const helper = validateNative(inputs), colocated = join(root, process.platform === 'win32' ? 'occipital.exe' : 'occipital');
   if (!existsSync(colocated)) { copyFileSync(helper.path, colocated); chmodSync(colocated, 0o700); }
   if (digest(readFileSync(colocated)) !== helper.sha256) throw new Error('Prepared colocated helper differs from admitted native bytes');
@@ -68,36 +73,51 @@ export async function collectPi({ inputs, fixture, theme, variant, dimensions, o
   const saved = savedPiSession(join(output, 'native-session'), fixture), original = readFileSync(saved.file);
   const terminal = new PiTerminal(`highlight-${fixture.id}-${process.pid}`, { session: saved.file, mode: 'fullscreen', dimensions,
     seedFixtures: false, extensions: [join(root, 'scripts/highlight-compare/adapters/pi-observer.ts')],
-    tidyUiSettings: { syntaxTheme: { kind: 'theme', id: theme }, syntaxThemeVariant: variant } });
+    tidyUiSettings: { syntaxTheme: { kind: 'theme', id: families[0] }, syntaxThemeVariant: variant } });
   const controls = [], send = terminal.send.bind(terminal);
   terminal.send = data => { controls.push({ sequence: controls.length, base64: Buffer.from(data).toString('base64') }); send(data); };
-  const pages = [];
+  const results = [];
   let failure;
   try {
     await terminal.ready();
-    const capture = await terminal.captureSettled('full', { action: async () => terminal.send('\x0f') });
-    writeFileSync(join(output, 'native-readiness.json'), JSON.stringify({ sample: capture.sample, receipt: capture.receipt }, null, 2), { flag: 'wx' });
-    let readiness = validatePiReadiness(capture.sample, fixture, theme, variant, saved.call), diffMap;
-    pages.push({ screen: capture.screen, cells: capture.cells, width: dimensions.columns, rows: dimensions.rows, receipt: capture.receipt });
-    if (fixture.kind === 'diff') {
-      diffMap = mapPiDiffView(fixture, pages);
-      await verifyPiDiffPaint(fixture, pages, diffMap, readiness);
-      const alternate = dimensions.columns === 240 ? dimensions.columns - 1 : dimensions.columns + 1;
-      await terminal.captureSettled('diff-resize-away', { action: async () => terminal.resize(alternate, dimensions.rows) });
-      const repeated = await terminal.captureSettled('diff-repeat-full', { action: async () => terminal.resize(dimensions.columns, dimensions.rows) });
-      const current = validatePiReadiness(repeated.sample, fixture, theme, variant, saved.call);
-      pages.push({ screen: repeated.screen, cells: repeated.cells, width: dimensions.columns, rows: dimensions.rows, receipt: repeated.receipt });
-      const repeatedMap = mapPiDiffView(fixture, [pages.at(-1)]);
-      if (repeatedMap.viewIdentity !== diffMap.viewIdentity) throw new Error('Pi repeated native diff view changed');
-      diffMap = mapPiDiffView(fixture, pages);
-      readiness = await verifyPiDiffPaint(fixture, pages, diffMap, current);
-      readiness.diff.repeatedFrame = repeated.receipt;
+    for (const [index, family] of families.entries()) {
+      if (index) await chooseTheme(terminal, `${family}-${variant}`);
+      const capture = await terminal.captureSettled(`sweep-${index}-${family}`, index === 0 ? { action: async () => terminal.send('\x0f') } : {});
+      let readiness = validatePiReadiness(capture.sample, fixture, family, variant, saved.call), diffMap, geometry;
+      const pages = [{ screen: capture.screen, cells: capture.cells, width: dimensions.columns, rows: dimensions.rows, receipt: capture.receipt }];
+      const receiptName = families.length === 1 ? 'native-readiness.json' : `native-readiness-${index}-${family}.json`;
+      writeFileSync(join(output, receiptName), JSON.stringify({ sample: capture.sample, receipt: capture.receipt }, null, 2), { flag: 'wx' });
+      if (fixture.kind === 'diff') {
+        diffMap = mapPiDiffView(fixture, pages);
+        await verifyPiDiffPaint(fixture, pages, diffMap, readiness);
+        const alternate = dimensions.columns === 240 ? dimensions.columns - 1 : dimensions.columns + 1;
+        const away = await terminal.captureSettled(`sweep-${index}-resize-away`, { action: async () => terminal.resize(alternate, dimensions.rows) });
+        const repeated = await terminal.captureSettled(`sweep-${index}-repeat-full`, { action: async () => terminal.resize(dimensions.columns, dimensions.rows) });
+        assert.equal(away.cells.length, dimensions.rows, 'Pi did not capture the alternate screen height');
+        assert.ok(away.cells.every(row => row.length === alternate), 'Pi did not capture the alternate cell-grid width');
+        assert.equal(repeated.cells.length, dimensions.rows, 'Pi did not restore the requested screen height');
+        assert.ok(repeated.cells.every(row => row.length === dimensions.columns), 'Pi did not restore the requested cell-grid width');
+        const current = validatePiReadiness(repeated.sample, fixture, family, variant, saved.call);
+        pages.push({ screen: repeated.screen, cells: repeated.cells, width: dimensions.columns, rows: dimensions.rows, receipt: repeated.receipt });
+        const repeatedMap = mapPiDiffView(fixture, [pages.at(-1)]);
+        if (repeatedMap.viewIdentity !== diffMap.viewIdentity) throw new Error('Pi repeated native diff view changed');
+        diffMap = mapPiDiffView(fixture, pages);
+        readiness = await verifyPiDiffPaint(fixture, pages, diffMap, current);
+        readiness.diff.repeatedFrame = repeated.receipt;
+        geometry = { requested: dimensions, originalFrames: [capture.receipt, repeated.receipt],
+          alternate: { columns: alternate, rows: dimensions.rows, receipt: away.receipt } };
+      }
+      const raw = { pages, readiness, ...(diffMap ? { diffMap } : {}), ...(geometry ? { geometry } : {}),
+        effectiveTheme: { family, variant, evidence: readiness.sample.client.effective },
+        identity: { application: 'pi-tidy-ui', version: inputs.pi.version,
+          helper: { sha256: helper.sha256, nativeTree: helper.nativeTree } },
+        runtimeAssets: [{ path: helper.path, sha256: helper.sha256, bytes: helper.bytes, nativeTree: helper.nativeTree }] };
+      if (onFrame) await onFrame({ family, raw }); else results.push({ family, raw });
     }
-    if (terminal.events().some(event => ['call', 'result', 'model_context'].includes(event.type))) throw new Error('Saved comparison unexpectedly executed tools or submitted model traffic');
+    if (terminal.events().some(event => ['call', 'result', 'model_context'].includes(event.type))) throw new Error('Theme switching unexpectedly executed tools or submitted model traffic');
     await terminal.quit();
-    if (digest(readFileSync(saved.file)) !== digest(original)) throw new Error('Pi changed the saved session during comparison');
-    return { pages, readiness, ...(diffMap ? { diffMap } : {}), effectiveTheme: { family: theme, variant, evidence: readiness.sample.client.effective },
-      runtimeAssets: [{ path: helper.path, sha256: helper.sha256, bytes: helper.bytes, nativeTree: helper.nativeTree }] };
+    if (digest(readFileSync(saved.file)) !== digest(original)) throw new Error('Pi changed the saved session during theme sweep');
+    return results;
   } catch (error) { failure = error; throw error; }
   finally {
     try { await terminal.close(); }
@@ -109,4 +129,14 @@ export async function collectPi({ inputs, fixture, theme, variant, dimensions, o
       } finally { terminal.dispose(); rmSync(terminal.output, { recursive: true, force: true }); }
     }
   }
+}
+
+export async function collectPi({ inputs, fixture, theme, variant, dimensions, output }) {
+  const [frame] = await collectPiFrames({ inputs, fixture, families: [theme], variant, dimensions, output });
+  return frame.raw;
+}
+
+export async function collectPiSweep({ inputs, fixture, families, variant, dimensions, output, onFrame }) {
+  if (typeof onFrame !== 'function') throw new Error('Theme sweep requires an immediate frame writer');
+  await collectPiFrames({ inputs, fixture, families, variant, dimensions, output, onFrame });
 }

@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { mapOpenCodeSource, styledSourceWitness } from './opencode-source.mjs';
 import { observeOpenCodeDiff } from './opencode-diff.mjs';
-import { loadOpenCodeTheme, prepareOpenCodeTheme } from './opencode-theme.mjs';
+import { assessOpenCodeSourceTheme, loadOpenCodeTheme, prepareOpenCodeTheme } from './opencode-theme.mjs';
 import { digest, normalizeSource } from '../model.mjs';
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +20,15 @@ const OPEN_CODE_COMMIT = '810c0eba1a7348036f8bdf61e6632d0c36c6876c';
 const OPEN_TUI_COMMIT = '0c8c4f7cff2927e3df63a9757a45eff9a343611c';
 const OPEN_TUI_CODE_SOURCE = 'packages/core/src/renderables/Code.ts';
 const OPEN_TUI_CODE_LINES = '317-421';
-// Unknown native names silently fall back, so the accepted catalogue belongs to the executable profile.
-const NATIVE_THEMES = new Set(('aura ayu carbonfox catppuccin catppuccin-frappe catppuccin-macchiato cobalt2 cursor dracula everforest flexoki github gruvbox kanagawa lucent-orng material matrix mercury monokai nightowl nord one-dark opencode orng osaka-jade palenight rosepine solarized synthwave84 tokyonight vercel vesper zenburn').split(' '));
+// Unknown native names silently fall back, so the accepted catalogue belongs to the pinned executable profile.
+const nativeThemeMetadata = JSON.parse(readFileSync(new URL('../../../tests/fixtures/opencode-tui/metadata.json', import.meta.url), 'utf8'));
+assert.ok(Array.isArray(nativeThemeMetadata.builtinThemeNames) && nativeThemeMetadata.builtinThemeNames.length > 0 &&
+  nativeThemeMetadata.builtinThemeNames.every(name => typeof name === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name)) &&
+  new Set(nativeThemeMetadata.builtinThemeNames).size === nativeThemeMetadata.builtinThemeNames.length,
+  'Pinned OpenCode metadata requires unique built-in theme families');
+export const nativeThemeFamilies = Object.freeze([...nativeThemeMetadata.builtinThemeNames]);
+const NATIVE_THEMES = new Set(nativeThemeFamilies);
+export function supportsThemeFamily(family) { return NATIVE_THEMES.has(family); }
 const ASSET_EXTENSIONS = new Set(['.wasm', '.scm']);
 const SAVED_MODEL = { providerID: 'opencode', modelID: 'big-pickle' };
 const BRIDGE_PATH = fileURLToPath(new URL('../../../tests/fixtures/terminal/pty_bridge.py', import.meta.url));
@@ -537,18 +544,17 @@ export async function prepareOpenCode({ inputs: inputValue, binary = '/usr/bin/o
   return descriptor;
 }
 
-export function verifyThemeState(theme, variant, configPath, kvPath, nativeLog, diffStyle = 'stacked') {
-  const config = JSON.parse(readFileSync(configPath, 'utf8'));
-  const kv = JSON.parse(readFileSync(kvPath, 'utf8'));
-  assert.equal(config.theme, theme, 'OpenCode TUI config no longer selects the requested native theme');
+export function verifyThemeState(theme, variant, configPath, kvPath, nativeLog, diffStyle = 'stacked', configTheme = theme) {
+  const configBytes = readFileSync(configPath), config = JSON.parse(configBytes), kv = JSON.parse(readFileSync(kvPath, 'utf8'));
+  assert.equal(config.theme, configTheme, 'OpenCode immutable TUI configuration changed from its initial theme');
   assert.equal(config.mouse, false, 'OpenCode source capture must disable native mouse selection');
   assert.equal(config.diff_style, diffStyle, 'OpenCode capture must retain the declared native diff style');
-  assert.equal(kv.theme, theme, 'OpenCode KV state no longer selects the requested native theme');
+  assert.equal(kv.theme, theme, 'OpenCode KV state does not select the requested native theme');
   assert.equal(kv.theme_mode_lock, variant, 'OpenCode KV variant lock does not match the requested variant');
   assert.equal(kv.tool_details_visibility, true, 'OpenCode must retain the native detailed Write view');
   assert.equal(kv.sidebar, 'hide', 'OpenCode source collection requires the native sidebar hidden');
-  const evidence = { configPath, configSha256: digest(readFileSync(configPath)), kvPath,
-    configTheme: config.theme, themeModeLock: kv.theme_mode_lock, mouse: config.mouse, diffStyle: config.diff_style };
+  const evidence = { configPath, configSha256: digest(configBytes), kvPath, configTheme: config.theme, selectedFamily: kv.theme,
+    themeModeLock: kv.theme_mode_lock, mouse: config.mouse, diffStyle: config.diff_style };
   if (nativeLog !== undefined) {
     const applied = nativeLog.split('\n').filter(line => line.includes('message="applying tui config"'));
     assert.ok(applied.length, 'native TUI did not confirm applying its private configuration');
@@ -561,79 +567,197 @@ export function verifyThemeState(theme, variant, configPath, kvPath, nativeLog, 
   return { family: theme, variant, evidence };
 }
 
-export async function collectOpenCode({ inputs: inputValue, binary = '/usr/bin/opencode', prepared: preparedValue, fixture, theme, variant, dimensions, output }) {
-  const inputs = readInputs(inputValue);
-  validateTheme(theme, variant);
-  validateFixture(fixture);
-  assert.ok(dimensions && Number.isInteger(dimensions.columns) && dimensions.columns >= 24 && dimensions.columns <= 240, 'columns must be an integer from 24 to 240');
-  assert.ok(Number.isInteger(dimensions.rows) && dimensions.rows >= 10 && dimensions.rows <= 150, 'rows must be an integer from 10 to 150');
-  assert.ok(typeof output === 'string' && isAbsolute(output), 'collection output must be an absolute path');
-  const prepared = loadPrepared(preparedValue);
-  assert.equal(prepared?.schema, 1, 'invalid OpenCode prepared descriptor');
-  assert.equal(prepared.openTui?.commit, OPEN_TUI_COMMIT, 'prepared OpenTUI does not match the publication protocol');
-  const captureRoot = resolve(output);
-  mkdirSync(captureRoot, { recursive: true, mode: 0o700 });
-  const themeProfile = loadOpenCodeTheme(prepared, theme, variant, OPEN_CODE_COMMIT, PINNED_VERSION);
-  const environmentRoot = join(captureRoot, 'environment');
-  const diffStyle = fixture.kind === 'diff' ? 'auto' : 'stacked';
-  const envState = privateEnvironment(environmentRoot, theme, variant, inputs, diffStyle);
-  const app = await verifyBinary(binary, envState.env);
-  assert.equal(app.sha256, prepared.binary.sha256, 'collection binary differs from the prepared OpenCode binary');
-  const copiedAssets = safeCopyRuntimeAssets(prepared, environmentRoot);
-  const workspace = neutralWorkspace(inputs.runRoot);
-  const finishEnvironment = async () => {
-    const nativeLog = readFileSync(join(envState.dirs.data, 'log', 'opencode.log'), 'utf8');
-    const effectiveTheme = verifyThemeState(theme, variant, envState.configPath, envState.kvPath, nativeLog, diffStyle);
-    writeFileSync(join(captureRoot, 'native-config-evidence.json'), JSON.stringify(effectiveTheme, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-    const finalAssets = await runtimeAssets(envState.dirs);
-    const assetIds = assets => assets.map(asset => `${relative(environmentRoot, asset.path)}:${asset.sha256}:${asset.bytes}`).sort();
-    assert.deepEqual(assetIds(finalAssets), assetIds(copiedAssets), 'network-isolated OpenCode collection changed runtime parser assets');
-    return effectiveTheme;
+function compactThemeText(value) { return value.toLowerCase().replace(/[^a-z0-9]/gu, ''); }
+
+function themePickerTitle(page) {
+  for (const [row, line] of page.screen.entries()) {
+    const left = line.indexOf('Themes'), right = line.indexOf('esc', left);
+    if (left >= 0 && right > left) return { titleRow: row, left, right };
+  }
+  return undefined;
+}
+
+function themePickerLayout(page) {
+  const title = themePickerTitle(page);
+  if (!title) return undefined;
+  const searchRow = page.screen.findIndex((line, row) => row > title.titleRow &&
+    /^Search(?:\s|$)/u.test(line.slice(title.left, title.right).trim()));
+  return searchRow < 0 ? undefined : { ...title, searchRow };
+}
+
+export function themePickerRows(page, layout = themePickerLayout(page)) {
+  const title = themePickerTitle(page);
+  if (!layout || !title || title.titleRow !== layout.titleRow || title.left !== layout.left || title.right !== layout.right) return [];
+  const searchRow = page.screen.findIndex((line, row) => row > title.titleRow &&
+    /^Search(?:\s|$)/u.test(line.slice(layout.left, layout.right).trim()));
+  const rows = [];
+  for (let row = (searchRow < 0 ? layout.searchRow : searchRow) + 1; row < page.screen.length; row++) {
+    const content = page.screen[row].slice(layout.left, layout.right).trim();
+    if (!content) { if (rows.length) break; continue; }
+    const current = /^●\s*/u.test(content);
+    const label = content.replace(/^[●›>❯→*•·]\s*/u, '').replace(/^\d+[.)]?\s+/u, '')
+      .replace(/\s+(?:selected|current)$/iu, '').trim();
+    const family = [...NATIVE_THEMES].find(name => compactThemeText(name) === compactThemeText(label));
+    if (family) rows.push({ family, current, row, label });
+    else if (rows.length) break;
+  }
+  return rows;
+}
+
+function themeCommandAutocompleteVisible(page) {
+  return page.screen.some(line => /^\/themes\s+Switch theme(?:\s|$)/u.test(line.trim().replace(/^[┃│]\s*/u, '').trim()));
+}
+
+function themePickerVisible(page, minimumRows = 1, layout) {
+  const title = themePickerTitle(page);
+  return Boolean(title && (!layout || (title.titleRow === layout.titleRow && title.left === layout.left && title.right === layout.right)) &&
+    themePickerRows(page, layout).length >= minimumRows);
+}
+
+async function waitForOpenCodeFrame(pty, afterFrame, predicate, description, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  let observed = afterFrame, latest = pty.snapshot();
+  while (Date.now() < deadline) {
+    pty.check();
+    if (pty.state.completedRenders > observed && !pty.state.rendering) {
+      observed = pty.state.completedRenders;
+      latest = pty.snapshot();
+      if (!latest.rendering && predicate(latest)) return latest;
+    }
+    await sleep(20);
+  }
+  const error = new Error(`OpenCode did not reach ${description} in a completed frame after ${afterFrame}; last frame ${latest.frame}: ${latest.screen.join('\n')}`);
+  error.page = latest;
+  throw error;
+}
+
+export async function waitForOpenCodeTheme(pty, family, variant, envState, diffStyle, configTheme, afterFrame, pickerLayout) {
+  const page = await waitForOpenCodeFrame(pty, afterFrame, current => !themePickerVisible(current, 1, pickerLayout),
+    `the completed frame with the ${family}/${variant} picker closed`, 8000);
+  const deadline = Date.now() + 8000;
+  let kv;
+  while (true) {
+    pty.check();
+    kv = JSON.parse(readFileSync(envState.kvPath, 'utf8'));
+    if (kv.theme === family && kv.theme_mode_lock === variant) break;
+    if (Date.now() >= deadline) throw new Error(`OpenCode did not persist ${family}/${variant} in KV after the picker closed`);
+    await sleep(20);
+  }
+  const current = pty.snapshot();
+  assert.ok(pty.state.completedRenders > afterFrame && !pty.state.rendering,
+    `OpenCode lost the completed post-confirm frame while waiting for ${family}/${variant} KV`);
+  assert.ok(Number.isSafeInteger(current.frame) && current.frame >= page.frame && current.rendering === false,
+    `OpenCode current frame is not complete and monotonic after applying ${family}/${variant}`);
+  assert.equal(themePickerVisible(current, 1, pickerLayout), false, `OpenCode reopened the theme picker for ${family}/${variant}`);
+  return { page: current, effectiveTheme: verifyThemeState(family, variant, envState.configPath, envState.kvPath, undefined, diffStyle, configTheme) };
+}
+
+async function selectOpenCodeTheme(pty, family, variant, envState, diffStyle, configTheme, output) {
+  const writeFailure = (stage, error, page) => writeFileSync(join(output, 'theme-picker-failure.json'), JSON.stringify({
+    stage, error: error?.message, frame: page, inputs: pty.events.filter(event => event.input).slice(-4).map(event => event.input),
+  }, null, 2), { flag: 'wx', mode: 0o600 });
+  const wait = async (stage, afterFrame, predicate, description, timeoutMs = 5000) => {
+    try { return await waitForOpenCodeFrame(pty, afterFrame, predicate, description, timeoutMs); }
+    catch (error) { writeFailure(stage, error, error.page ?? pty.snapshot()); throw error; }
   };
-  let pty;
-  try {
-    const sessionId = makeId('ses'), sessionPath = join(captureRoot, 'session.json');
-    const { filePath } = writeSessionFixture(fixture, workspace, sessionId, sessionPath);
-    const record = { application: 'OpenCode TUI', identity: { binary: app, openCode: { commit: OPEN_CODE_COMMIT },
-      openTui: prepared.openTui, themeInputs: themeProfile.provenance }, session: { id: sessionId, sessionPath, filePath },
-      dimensions, runtimeAssets: copiedAssets };
-    await importSession(app.path, sessionPath, workspace, envState.env, captureRoot);
-    verifyThemeState(theme, variant, envState.configPath, envState.kvPath, undefined, diffStyle);
-    pty = new OpenCodePty({ inputs, binary: app.path, cwd: workspace, env: envState.env, dimensions, output: captureRoot, networkIsolated: true });
-    await pty.start(sessionId);
-    await pty.waitFrame(0, 15000);
-    if (fixture.kind === 'diff') {
-      const deadline = Date.now() + 15000;
-      let page, initial, failure, preliminaryFrames = 0;
-      while (Date.now() < deadline) {
-        page = pty.snapshot(); preliminaryFrames++;
-        try { initial = observeOpenCodeDiff(fixture, [page], themeProfile); break; }
-        catch (error) { failure = error.message; }
-        const before = !page.rendering && !page.screen.some(row => row.includes('← Edit ') && row.includes(fixture.filename))
-          ? await pty.sendInput('\x1b[5~', 'diff-header-page-up') : pty.state.completedRenders;
-        try { await pty.waitFrame(before, 1000); } catch { pty.check(); }
-      }
-      if (!initial) return { ...record, pages: [page], effectiveTheme: await finishEnvironment(),
-        readiness: { status: 'unresolved', reason: failure, preliminaryFrames } };
-      const alternateColumns = dimensions.columns === 240 ? dimensions.columns - 1 : dimensions.columns + 1;
+
+  const beforeCommand = await pty.sendInput('/themes', 'type-native-theme-command');
+  const autocomplete = await wait('autocomplete', beforeCommand, themeCommandAutocompleteVisible, 'the exact /themes autocomplete');
+  const beforePicker = await pty.sendInput('\r', 'select-native-theme-command');
+  const picker = await wait('dialog', beforePicker, page => Boolean(themePickerLayout(page)), 'the native Themes dialog with its Search field');
+  const layout = themePickerLayout(picker);
+  const availableRows = themePickerRows(picker, layout);
+  assert.ok(availableRows.length >= 2, 'OpenCode theme dialog did not expose multiple native family rows');
+
+  const beforeSearch = await pty.sendInput(family, `search-native-theme-${family}`);
+  const selected = await wait('selection', beforeSearch, page => {
+    const rows = themePickerRows(page, layout);
+    return themePickerVisible(page, 1, layout) && rows.some(row => row.family === family);
+  }, `the exact native family result ${family}`);
+  const resultRows = themePickerRows(selected, layout);
+  assert.ok(resultRows.some(row => row.family === family), `OpenCode filtered results omitted exact native family ${family}`);
+  const frameBeforeSelection = pty.state.completedRenders;
+  await pty.sendInput('\r', `confirm-native-theme-${family}`);
+  let applied;
+  try { applied = await waitForOpenCodeTheme(pty, family, variant, envState, diffStyle, configTheme, frameBeforeSelection, layout); }
+  catch (error) { writeFailure('confirmation', error, error.page ?? pty.snapshot()); throw error; }
+  const evidence = { method: 'native-theme-picker', command: '/themes', query: family,
+    availableRows: availableRows.map(({ family: id, current }) => ({ family: id, current })),
+    resultRows: resultRows.map(({ family: id, current }) => ({ family: id, current })),
+    autocompleteFrame: autocomplete.frame, pickerFrame: picker.frame, selectedFrame: selected.frame, appliedFrame: applied.page.frame,
+    family, variant, effectiveTheme: applied.effectiveTheme, inputs: pty.events.filter(event => event.input).slice(-4).map(event => event.input) };
+  writeFileSync(join(output, 'theme-picker.json'), JSON.stringify({ evidence, picker, selected }, null, 2), { flag: 'wx', mode: 0o600 });
+  return evidence;
+}
+
+
+
+async function collectOpenCodeFrame({ inputs, prepared, app, pty, fixture, family, variant, dimensions, envState,
+  copiedAssets, session, diffStyle, configTheme, firstFamily, previousThemeProfile, preparedThemeProfile, oneShot = false,
+  output, themeSwitch, allowEquivalentUnresolved = false }) {
+  mkdirSync(output, { recursive: true, mode: 0o700 });
+  const themeInputs = preparedThemeProfile ? undefined : prepareOpenCodeTheme({ inputs, output, theme: family, variant, commit: OPEN_CODE_COMMIT, version: PINNED_VERSION });
+  const themeProfile = preparedThemeProfile ?? loadOpenCodeTheme({ ...prepared, root: output, themeInputs }, family, variant, OPEN_CODE_COMMIT, PINNED_VERSION);
+  const themeEvidence = verifyThemeState(family, variant, envState.configPath, envState.kvPath, undefined, diffStyle, configTheme);
+  if (!oneShot) writeFileSync(join(output, 'native-config-evidence.json'), JSON.stringify(themeEvidence, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+  const identity = { binary: app, openCode: { commit: OPEN_CODE_COMMIT }, openTui: prepared.openTui, themeInputs: themeProfile.provenance };
+  let pages, readiness, diffMap, sourceMap, geometry, tabSize, tabMode, witness, preliminaryFrames = 0;
+  if (fixture.kind === 'diff') {
+    const deadline = Date.now() + 15000;
+    let page, initial, failure;
+    while (Date.now() < deadline) {
+      page = pty.snapshot(); preliminaryFrames++;
+      try { initial = observeOpenCodeDiff(fixture, [page], themeProfile, { allowEquivalentUnresolved }); break; }
+      catch (error) { failure = error.message; }
+      const before = !page.rendering && !page.screen.some(row => row.includes('← Edit ') && row.includes(fixture.filename))
+        ? await pty.sendInput('\x1b[5~', `diff-header-page-up-${family}`) : pty.state.completedRenders;
+      try { await pty.waitFrame(before, 1000); } catch { pty.check(); }
+    }
+    if (!initial) {
+      if (!oneShot) assert.ok(initial, `OpenCode ${family} diff theme did not produce a ready frame: ${failure}`);
+      pages = [page];
+      readiness = { status: 'unresolved', reason: failure ?? 'OpenCode did not produce an observable native diff frame', preliminaryFrames };
+    } else {
+      const alternate = dimensions.columns === 240 ? dimensions.columns - 1 : dimensions.columns + 1;
       let before = pty.state.completedRenders;
-      await pty.resize(alternateColumns, dimensions.rows); await pty.waitFrame(before, 3000);
+      await pty.resize(alternate, dimensions.rows); await pty.waitFrame(before, 3000);
       before = pty.state.completedRenders;
       await pty.resize(dimensions.columns, dimensions.rows); await pty.waitFrame(before, 5000);
-      const pages = [page, pty.snapshot()];
+      const repeated = pty.snapshot(); pages = [page, repeated];
       let observation;
-      try { observation = observeOpenCodeDiff(fixture, pages, themeProfile); }
-      catch (error) { return { ...record, pages, effectiveTheme: await finishEnvironment(),
-        readiness: { status: 'unresolved', reason: error.message, preliminaryFrames, initial: initial.readiness } }; }
-      return { ...record, ...observation, pages, effectiveTheme: await finishEnvironment(),
-        readiness: { ...observation.readiness, preliminaryFrames },
-        viewportSequence: pty.events.filter(event => event.input || event.resize) };
+      try {
+        assert.equal(repeated.rendering, false, `OpenCode ${family} repeated diff frame is incomplete`);
+        assert.equal(repeated.width, dimensions.columns, `OpenCode ${family} diff geometry was not restored`);
+        observation = observeOpenCodeDiff(fixture, pages, themeProfile, { allowEquivalentUnresolved });
+      } catch (error) {
+        if (!oneShot) throw error;
+        readiness = { status: 'unresolved', reason: error.message, preliminaryFrames, initial: initial.readiness };
+      }
+      if (observation) {
+        diffMap = observation.diffMap;
+        readiness = { ...observation.readiness, preliminaryFrames };
+        geometry = { requested: dimensions, originalFrames: pages.map(item => item.frame),
+          alternate: { columns: alternate, rows: dimensions.rows }, restored: { columns: repeated.width, rows: repeated.rows, frame: repeated.frame } };
+      }
+    }
+  } else {
+    if (!firstFamily) {
+      let rewound = false;
+      for (let navigation = 0; navigation < 256; navigation++) {
+        const page = pty.snapshot();
+        let alignment;
+        try { alignment = mapOpenCodeSource(fixture.content, [page]); }
+        catch (error) { if (!/Ambiguous or missing native source gutter/.test(error.message)) throw error; }
+        if (alignment && Math.min(...alignment.maps[0].map(range => range.line)) === 1) { rewound = true; break; }
+        const before = await pty.sendInput('\x1b[5~', `source-rewind-${family}`);
+        await pty.waitFrame(before, 3000);
+      }
+      assert.ok(rewound, `OpenCode could not return to the first source page before capturing ${family}`);
     }
     const deadline = Date.now() + 30000;
-    let witness, headerSeen = false, preliminaryFrames = 0;
+    let headerSeen = false;
     while (Date.now() < deadline) {
-      const page = pty.snapshot();
-      preliminaryFrames++;
+      const page = pty.snapshot(); preliminaryFrames++;
       headerSeen ||= page.screen.some(row => row.includes('# Wrote ') && row.includes(fixture.filename));
       let alignment;
       if (!page.rendering) {
@@ -642,49 +766,115 @@ export async function collectOpenCode({ inputs: inputValue, binary = '/usr/bin/o
       }
       if (alignment && headerSeen) witness = styledSourceWitness(fixture.content, page, alignment);
       if (witness) break;
-      const before = alignment && !headerSeen ? await pty.sendInput('\x1b[5~', 'source-header-page-up') : pty.state.completedRenders;
+      const before = alignment && !headerSeen ? await pty.sendInput('\x1b[5~', `source-header-page-up-${family}`) : pty.state.completedRenders;
       try { await pty.waitFrame(before, 1000); } catch { pty.check(); }
     }
-    assert.ok(witness && headerSeen, 'OpenCode whole-source publication unresolved: no exact mapped multistyle source witness in the native detailed Write block');
-
-    const pages = [], maps = [];
-    let bodyColumn, normalized;
+    assert.ok(witness && headerSeen, `OpenCode ${family} source publication is unresolved`);
+    pages = []; const maps = []; let bodyColumn, normalized;
     for (let navigation = 0; navigation < 256; navigation++) {
-      const page = pty.snapshot(), alignment = mapOpenCodeSource(fixture.content, [page]);
-      assert.equal(page.rendering, false, 'OpenCode source page is inside an incomplete synchronized frame');
+      const current = pty.snapshot(), alignment = mapOpenCodeSource(fixture.content, [current]);
+      assert.equal(current.rendering, false, `OpenCode ${family} source frame is incomplete`);
       bodyColumn ??= alignment.bodyColumn;
       assert.equal(alignment.bodyColumn, bodyColumn, 'native Write source gutter changed during collection');
-      pages.push(page); maps.push(alignment.maps[0]);
+      pages.push(current); maps.push(alignment.maps[0]);
       try { normalized = normalizeSource(fixture.content, pages, maps, { tabSize: alignment.tabSize, tabMode: alignment.tabMode }); }
       catch (error) { if (!error.message.startsWith('Incomplete source coverage:')) throw error; }
       if (normalized) break;
-      const before = await pty.sendInput('\x1b[6~', 'source-page-down');
+      const before = await pty.sendInput('\x1b[6~', `source-page-down-${family}`);
       await pty.waitFrame(before, 3000);
     }
     assert.ok(normalized, 'OpenCode navigation did not expose the complete immutable source within the bounded page count');
-    const alternateColumns = dimensions.columns === 240 ? dimensions.columns - 1 : dimensions.columns + 1;
+    const alternate = dimensions.columns === 240 ? dimensions.columns - 1 : dimensions.columns + 1;
     let before = pty.state.completedRenders;
-    await pty.resize(alternateColumns, dimensions.rows);
-    await pty.waitFrame(before, 3000);
+    await pty.resize(alternate, dimensions.rows); await pty.waitFrame(before, 3000);
     before = pty.state.completedRenders;
-    await pty.resize(dimensions.columns, dimensions.rows);
-    await pty.waitFrame(before, 5000);
+    await pty.resize(dimensions.columns, dimensions.rows); await pty.waitFrame(before, 5000);
     const repeated = pty.snapshot(), repeatedMap = mapOpenCodeSource(fixture.content, [repeated]);
-    assert.equal(repeated.rendering, false, 'Repeated OpenCode source page is inside an incomplete synchronized frame');
+    assert.equal(repeated.rendering, false, 'Repeated OpenCode source frame is incomplete');
     assert.equal(repeatedMap.bodyColumn, bodyColumn, 'repeated native frame changed source gutter');
+    assert.equal(repeated.width, dimensions.columns, 'OpenCode source geometry was not restored');
     pages.push(repeated); maps.push(repeatedMap.maps[0]);
-    normalizeSource(fixture.content, pages, maps, { tabSize: normalized.tabSize, tabMode: normalized.tabMode });
-    const effectiveTheme = await finishEnvironment();
-    return {
-      ...record, fixture: { id: fixture.id, sha256: digest(fixture.content) }, effectiveTheme,
-      readiness: { status: 'ready', sourceSha256: digest(fixture.content), witness, preliminaryFrames,
-        sourceCoveredLines: normalized.coveredLines, repeatedSourceFrame: repeated.frame,
-        fixedTheme: { theme, modeLock: variant, providerMountGates: 'KV.ready and Theme.ready', input: 'page-navigation and resize only' } },
-      pages, tabSize: normalized.tabSize, tabMode: normalized.tabMode,
-      sourceMap: { maps, bodyColumn, tabSize: normalized.tabSize, tabMode: normalized.tabMode },
-      viewportSequence: pty.events.filter(event => event.input || event.resize),
-    };
-  } finally {
-    try { await pty?.stop(); } finally { rmSync(workspace, { recursive: true, force: true }); }
+    normalized = normalizeSource(fixture.content, pages, maps, { tabSize: normalized.tabSize, tabMode: normalized.tabMode });
+    const themeCheck = assessOpenCodeSourceTheme(normalized, themeProfile, previousThemeProfile);
+    if (themeCheck.status !== 'ready' && !oneShot) throw new Error(themeCheck.reason);
+    geometry = { requested: dimensions, originalFrames: pages.map(item => item.frame),
+      alternate: { columns: alternate, rows: dimensions.rows }, restored: { columns: repeated.width, rows: repeated.rows, frame: repeated.frame } };
+    sourceMap = { maps, bodyColumn, tabSize: normalized.tabSize, tabMode: normalized.tabMode };
+    tabSize = normalized.tabSize; tabMode = normalized.tabMode;
+    readiness = { ...themeCheck, sourceSha256: digest(fixture.content), witness, preliminaryFrames,
+      sourceCoveredLines: normalized.coveredLines, repeatedSourceFrame: pages.at(-1).frame,
+      fixedTheme: { theme: family, modeLock: variant, providerMountGates: 'KV.ready and Theme.ready',
+        input: themeSwitch.method === 'native-theme-picker' ? '/themes, page-navigation and resize' : 'initial private TUI config, page-navigation and resize' } };
   }
+  return { family, themeProfile, raw: { application: 'OpenCode TUI', identity, dimensions, session, runtimeAssets: copiedAssets,
+    pages, readiness, ...(diffMap ? { diffMap } : {}), ...(sourceMap ? { sourceMap, tabSize, tabMode } : {}), ...(geometry ? { geometry } : {}),
+    effectiveTheme: themeEvidence, themeSwitch, themeEvidence, viewportSequence: pty.events.filter(event => event.input || event.resize) } };
+}
+
+async function collectOpenCodeFrames({ inputs: inputValue, binary = '/usr/bin/opencode', prepared: preparedValue, fixture,
+  families, variant, dimensions, output, onFrame, oneShot = false, allowEquivalentUnresolved = false }) {
+  const inputs = readInputs(inputValue);
+  for (const family of families) validateTheme(family, variant);
+  validateFixture(fixture);
+  assert.ok(dimensions && Number.isInteger(dimensions.columns) && dimensions.columns >= 24 && dimensions.columns <= 240, 'columns must be an integer from 24 to 240');
+  assert.ok(Number.isInteger(dimensions.rows) && dimensions.rows >= 10 && dimensions.rows <= 150, 'rows must be an integer from 10 to 150');
+  assert.ok(typeof output === 'string' && isAbsolute(output), 'collection output must be an absolute path');
+  const prepared = loadPrepared(preparedValue);
+  assert.equal(prepared?.schema, 1, 'invalid OpenCode prepared descriptor');
+  assert.equal(prepared.openTui?.commit, OPEN_TUI_COMMIT, 'prepared OpenTUI does not match the publication protocol');
+  if (oneShot) assert.equal(families.length, 1, 'One-shot OpenCode collection requires exactly one family');
+  const oneShotThemeProfile = oneShot ? loadOpenCodeTheme(prepared, families[0], variant, OPEN_CODE_COMMIT, PINNED_VERSION) : undefined;
+  const captureRoot = resolve(output);
+  mkdirSync(captureRoot, { recursive: true, mode: 0o700 });
+  const environmentRoot = join(captureRoot, 'environment'), diffStyle = fixture.kind === 'diff' ? 'auto' : 'stacked';
+  const envState = privateEnvironment(environmentRoot, families[0], variant, inputs, diffStyle);
+  const originalConfig = readFileSync(envState.configPath), configTheme = families[0], originalConfigSha256 = digest(originalConfig);
+  const app = await verifyBinary(binary, envState.env);
+  assert.equal(app.sha256, prepared.binary.sha256, 'collection binary differs from the prepared OpenCode binary');
+  const copiedAssets = safeCopyRuntimeAssets(prepared, environmentRoot), workspace = neutralWorkspace(inputs.runRoot);
+  const results = [];
+  let pty, stopped = false, previousThemeProfile;
+  try {
+    const sessionId = makeId('ses'), sessionPath = join(captureRoot, 'session.json');
+    const { filePath } = writeSessionFixture(fixture, workspace, sessionId, sessionPath);
+    const session = { id: sessionId, sessionPath, filePath };
+    await importSession(app.path, sessionPath, workspace, envState.env, captureRoot);
+    verifyThemeState(families[0], variant, envState.configPath, envState.kvPath, undefined, diffStyle, configTheme);
+    pty = new OpenCodePty({ inputs, binary: app.path, cwd: workspace, env: envState.env, dimensions, output: captureRoot, networkIsolated: true });
+    await pty.start(sessionId); await pty.waitFrame(0, 15000);
+    for (const [index, family] of families.entries()) {
+      const frameRoot = join(captureRoot, 'frames', `${String(index).padStart(2, '0')}-${family}`);
+      mkdirSync(frameRoot, { recursive: true, mode: 0o700 });
+      const themeSwitch = index === 0 ? { method: 'prepared-private-config', family, variant, configSha256: originalConfigSha256 }
+        : await selectOpenCodeTheme(pty, family, variant, envState, diffStyle, configTheme, frameRoot);
+      const frame = await collectOpenCodeFrame({ inputs, prepared, app, pty, fixture, family, variant, dimensions,
+        envState, copiedAssets, session, diffStyle, configTheme, firstFamily: index === 0, previousThemeProfile,
+        preparedThemeProfile: oneShotThemeProfile, oneShot, output: frameRoot, themeSwitch, allowEquivalentUnresolved });
+      previousThemeProfile = frame.themeProfile;
+      if (onFrame) await onFrame(frame); else results.push(frame);
+    }
+    await pty.stop(); stopped = true;
+    const nativeLog = readFileSync(join(envState.dirs.data, 'log', 'opencode.log'), 'utf8');
+    const effectiveTheme = verifyThemeState(families.at(-1), variant, envState.configPath, envState.kvPath, nativeLog, diffStyle, configTheme);
+    assert.equal(digest(readFileSync(envState.configPath)), originalConfigSha256, 'OpenCode theme switching modified the immutable original TUI configuration');
+    const finalAssets = await runtimeAssets(envState.dirs), assetIds = assets => assets.map(asset => `${relative(environmentRoot, asset.path)}:${asset.sha256}:${asset.bytes}`).sort();
+    assert.deepEqual(assetIds(finalAssets), assetIds(copiedAssets), 'network-isolated OpenCode collection changed runtime parser assets');
+    const evidencePath = join(captureRoot, oneShot ? 'native-config-evidence.json' : 'final-environment.json');
+    writeFileSync(evidencePath, JSON.stringify(oneShot ? effectiveTheme : { effectiveTheme, originalConfigSha256, runtimeAssets: finalAssets }, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
+    return results;
+  } finally {
+    try { if (!stopped) await pty?.stop(); }
+    finally { rmSync(workspace, { recursive: true, force: true }); }
+  }
+}
+
+export async function collectOpenCode({ inputs, binary = '/usr/bin/opencode', prepared, fixture, theme, variant, dimensions, output }) {
+  const [frame] = await collectOpenCodeFrames({ inputs, binary, prepared, fixture, families: [theme], variant, dimensions, output, oneShot: true });
+  return frame.raw;
+}
+
+export async function collectOpenCodeSweep({ inputs, binary = '/usr/bin/opencode', prepared, fixture, families, variant, dimensions, output, onFrame }) {
+  if (typeof onFrame !== 'function') throw new Error('Theme sweep requires an immediate frame writer');
+  await collectOpenCodeFrames({ inputs, binary, prepared, fixture, families, variant, dimensions, output, onFrame,
+    allowEquivalentUnresolved: fixture.kind === 'diff' });
 }
