@@ -1,9 +1,9 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { observeOpenCodeDiff, mapOpenCodeDiff } from '../../../scripts/highlight-compare/adapters/opencode-diff.mjs';
-import { normalizeDiff } from '../../../scripts/highlight-compare/diff.mjs';
-import { digest } from '../../../scripts/highlight-compare/model.mjs';
+import { observeOpenCodeDiff, mapOpenCodeDiff } from '../../../../scripts/highlight-compare/adapters/opencode-diff.mjs';
+import { normalizeDiff } from '../../../../scripts/highlight-compare/diff.mjs';
+import { digest } from '../../../../scripts/highlight-compare/model.mjs';
 
 const before = 'context\nold\ntail\n', after = 'context\nnew\ntail\n';
 const logicalRows = [{ role: 'context', oldLine: 1, newLine: 1, text: 'context' },

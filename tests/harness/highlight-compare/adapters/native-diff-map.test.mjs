@@ -1,10 +1,10 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mapPiDiff, mapPiDiffView } from '../../../scripts/highlight-compare/adapters/pi-diff.mjs';
-import { mapOpenCodeDiff } from '../../../scripts/highlight-compare/adapters/opencode-diff.mjs';
-import { nativeLayoutInputs } from '../../fixtures/highlight-compare/native-layout-inputs.mjs';
-import { diffRows } from '../../../scripts/highlight-compare/fixtures.mjs';
+import { mapPiDiff, mapPiDiffView } from '../../../../scripts/highlight-compare/adapters/pi-diff.mjs';
+import { mapOpenCodeDiff } from '../../../../scripts/highlight-compare/adapters/opencode-diff.mjs';
+import { nativeLayoutInputs } from '../../../fixtures/highlight-compare/native-layout-inputs.mjs';
+import { diffRows } from '../../../../scripts/highlight-compare/fixtures.mjs';
 
 const fixture = { filename: 'sample.txt', logicalRows: [
   { role: 'context', oldLine: 9, newLine: 9, text: 'context' },

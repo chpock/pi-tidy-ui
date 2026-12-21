@@ -1,13 +1,13 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readInputs } from '../../../scripts/test/context.mjs';
-import { digest } from '../../../scripts/highlight-compare/model.mjs';
-import { nativeThemeFamilies, supportsThemeFamily } from '../../../scripts/highlight-compare/adapters/opencode.mjs';
-import { assessOpenCodeSourceTheme, loadOpenCodeTheme, observeOpenCodeSourceTheme, observeOpenCodeTheme, prepareOpenCodeTheme } from '../../../scripts/highlight-compare/adapters/opencode-theme.mjs';
+import { readInputs } from '../../../../scripts/test/context.mjs';
+import { digest } from '../../../../scripts/highlight-compare/model.mjs';
+import { nativeThemeFamilies, supportsThemeFamily } from '../../../../scripts/highlight-compare/adapters/opencode.mjs';
+import { assessOpenCodeSourceTheme, loadOpenCodeTheme, observeOpenCodeSourceTheme, observeOpenCodeTheme, prepareOpenCodeTheme } from '../../../../scripts/highlight-compare/adapters/opencode-theme.mjs';
 
 const native = { commit: '810c0eba1a7348036f8bdf61e6632d0c36c6876c', version: '1.19.5' };
 function preparedTheme(run, theme = 'github') {

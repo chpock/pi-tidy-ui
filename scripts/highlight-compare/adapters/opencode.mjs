@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { mapOpenCodeSource, styledSourceWitness } from './opencode-source.mjs';
 import { observeOpenCodeDiff } from './opencode-diff.mjs';
 import { assessOpenCodeSourceTheme, loadOpenCodeTheme, prepareOpenCodeTheme } from './opencode-theme.mjs';
 import { digest, normalizeSource } from '../model.mjs';
-import { dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StringDecoder } from 'node:string_decoder';
 import { createRequire } from 'node:module';
 import { isolatedCommand } from '../../test/run.mjs';
 import { childEnv, toolPath } from '../../test/context.mjs';
 import { detachTerminalScreen, observeRenderFrames } from '../../../tests/fixtures/terminal/terminal-harness.mjs';
+import { enableComparisonUnicode11 } from '../unicode11.mjs';
 
 const PINNED_VERSION = '1.19.5';
 const PINNED_SHA256 = '7df4e4136301f16589b0f30bf91a61380fca5f8ef22dd36570f5ebe1d4ec802c';
@@ -74,18 +75,23 @@ async function runProcess(command, args, { cwd, env, timeoutMs = 20000, outputLi
   });
 }
 
-async function verifyBinary(binary, env) {
+async function inspectBinary(binary, expectedSha256 = PINNED_SHA256) {
   assert.equal(typeof binary, 'string', 'binary must name the pinned OpenCode executable');
-  const actual = realpathSync(binary);
-  assert.ok(statSync(actual).isFile(), 'OpenCode executable must be a regular file');
-  const [hash, versionResult] = await Promise.all([
-    sha256File(actual),
-    runProcess(actual, ['--version'], { cwd: env.OPENCODE_TEST_HOME, env, timeoutMs: 10000, outputLimit: 4096 }),
-  ]);
+  assert.equal(expectedSha256, PINNED_SHA256, 'prepared OpenCode descriptor must name the pinned executable');
+  const actual = realpathSync(binary), stat = statSync(actual);
+  assert.ok(stat.isFile(), 'OpenCode executable must be a regular file');
+  const hash = await sha256File(actual);
+  assert.equal(hash, PINNED_SHA256, 'installed OpenCode executable hash differs from the pinned 1.19.5 binary');
+  assert.equal(hash, expectedSha256, 'collection binary differs from the prepared OpenCode binary');
+  return { path: actual, sha256: hash, bytes: stat.size };
+}
+
+async function verifyBinary(binary, env, expectedSha256 = PINNED_SHA256) {
+  const executable = await inspectBinary(binary, expectedSha256);
+  const versionResult = await runProcess(executable.path, ['--version'], { cwd: env.OPENCODE_TEST_HOME, env, timeoutMs: 10000, outputLimit: 4096 });
   const version = versionResult.stdout.trim().split(/\s+/).at(-1);
   assert.equal(version, PINNED_VERSION, `expected OpenCode ${PINNED_VERSION}`);
-  assert.equal(hash, PINNED_SHA256, 'installed OpenCode executable hash differs from the pinned 1.19.5 binary');
-  return { path: actual, version, sha256: hash, bytes: statSync(actual).size };
+  return { ...executable, version };
 }
 
 function privateEnvironment(root, theme, variant, inputs, diffStyle = 'stacked') {
@@ -226,13 +232,35 @@ function nativeSession(fixture, workspace, sessionId) {
   return { session, filePath };
 }
 
+const SOURCE_PROFILE_OVERRIDES = new Map([
+  ['.ts', { language: 'typescript', nativeFiletype: 'typescript', parserKind: 'bundled' }],
+  ['.js', { language: 'javascript', nativeFiletype: 'typescript', parserKind: 'bundled' }],
+  ['.md', { language: 'markdown', nativeFiletype: 'markdown', parserKind: 'bundled' }],
+  ['.sh', { language: 'bash', nativeFiletype: 'shellscript', parserKind: 'external' }],
+]);
+
+export function sourceProfileForFixture(fixture) {
+  assert.equal(fixture?.kind, 'source', 'OpenCode parser profile requires a source fixture');
+  const extension = extname(fixture.filename).toLowerCase(), override = SOURCE_PROFILE_OVERRIDES.get(extension);
+  if (override) {
+    assert.equal(fixture.language, override.language, `OpenCode has no approved ${extension} mapping for manifest language ${fixture.language}`);
+    return { ...override };
+  }
+  assert.match(fixture.language, /^[a-z][a-z0-9_-]*$/u, 'OpenCode source fixture declares an invalid native filetype');
+  return { language: fixture.language, nativeFiletype: fixture.language, parserKind: 'external' };
+}
+
 function validateFixture(fixture) {
   assert.ok(fixture && typeof fixture === 'object', 'fixture must be supplied');
   assert.equal(typeof fixture.id, 'string');
   validateFilename(fixture.filename);
   if (fixture.kind === 'source') {
-    assert.equal(extname(fixture.filename).toLowerCase(), '.py', 'the initial OpenCode source adapter supports the planned Python corpus only');
+    assert.equal(typeof fixture.language, 'string', 'source fixture must declare its parser language');
+    assert.equal(typeof fixture.version, 'string', 'source fixture must declare its language version');
     assert.equal(typeof fixture.content, 'string');
+    assert.match(fixture.sha256, /^[a-f\d]{64}$/u, 'source fixture must carry its manifest content digest');
+    assert.equal(digest(fixture.content), fixture.sha256, 'source fixture content differs from its manifest digest');
+    sourceProfileForFixture(fixture);
   } else if (fixture.kind === 'diff') {
     assert.equal(typeof fixture.before, 'string');
     assert.equal(typeof fixture.after, 'string');
@@ -275,20 +303,70 @@ async function runtimeAssets(dirs) {
   return assets;
 }
 
-async function waitForWarmRuntimeAssets(dirs, timeoutMs = 45000) {
+function matchesNativeAsset(path, profile) {
+  const name = basename(path).toLowerCase(), type = profile.nativeFiletype.toLowerCase();
+  if (name.endsWith('.wasm')) return name === `tree-sitter-${type}.wasm`;
+  return name === `${type}.scm` || name.startsWith(`${type}-`) && name.endsWith('.scm') ||
+    name.startsWith(`${type}_`) && name.endsWith('.scm');
+}
+
+async function waitForWarmRuntimeAssets(dirs, profile, timeoutMs = 45000) {
+  if (profile.parserKind === 'bundled') return runtimeAssets(dirs);
   const roots = [dirs.home, dirs.configHome, dirs.cacheHome, dirs.dataHome, dirs.stateHome];
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const paths = [...new Set(roots.flatMap(root => walkAssets(root)))];
-    const hasWasm = paths.some(path => extname(path).toLowerCase() === '.wasm');
-    const hasQuery = paths.some(path => extname(path).toLowerCase() === '.scm');
-    if (hasWasm && hasQuery) return await runtimeAssets(dirs);
+    if (paths.some(path => extname(path).toLowerCase() === '.wasm' && matchesNativeAsset(path, profile)) &&
+      paths.some(path => extname(path).toLowerCase() === '.scm' && matchesNativeAsset(path, profile))) {
+      const assets = await runtimeAssets(dirs);
+      verifyRuntimeAssets(assets, profile);
+      return assets;
+    }
     await sleep(250);
   }
-  throw new Error(`OpenCode warmup acquired no complete private WASM/query asset set within ${timeoutMs}ms`);
+  throw new Error(`OpenCode warmup acquired no matching private ${profile.nativeFiletype} WASM/highlight-query pair within ${timeoutMs}ms`);
 }
 
-function verifyRuntimeAssets(assets) {
+function verifyPreparedRuntimeAssets(assets, prepared) {
+  assert.equal(prepared?.binary?.sha256, PINNED_SHA256, 'Prepared OpenCode descriptor requires the pinned executable');
+  if (assets.length === 0) return;
+  assert.ok(typeof prepared.root === 'string' && isAbsolute(prepared.root), 'Prepared OpenCode root must be an absolute path');
+  const root = realpathSync(prepared.root);
+  assert.ok(statSync(root).isDirectory(), 'Prepared OpenCode root must be a directory');
+  for (const [index, asset] of assets.entries()) {
+    assert.ok(asset && typeof asset === 'object' && !Array.isArray(asset), `OpenCode runtime asset descriptor ${index} must be an object`);
+    assert.ok(typeof asset.path === 'string' && isAbsolute(asset.path), `OpenCode runtime asset ${index} must use an absolute path`);
+    assert.ok(Number.isSafeInteger(asset.bytes) && asset.bytes >= 0, `OpenCode runtime asset has an invalid size: ${asset.path}`);
+    assert.ok(typeof asset.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(asset.sha256), `OpenCode runtime asset has an invalid SHA-256: ${asset.path}`);
+    assert.ok(existsSync(asset.path), `Prepared runtime asset is missing: ${asset.path}`);
+    const stat = lstatSync(asset.path);
+    assert.ok(stat.isFile(), `Prepared runtime asset is not a regular file: ${asset.path}`);
+    const actual = realpathSync(asset.path), relativePath = relative(root, actual);
+    assert.ok(relativePath && !relativePath.startsWith(`..${sep}`) && relativePath !== '..' && !isAbsolute(relativePath),
+      `Prepared runtime asset escaped the prepared OpenCode root: ${asset.path}`);
+    assert.equal(stat.size, asset.bytes, `Prepared runtime asset size changed: ${asset.path}`);
+    assert.equal(createHash('sha256').update(readFileSync(actual)).digest('hex'), asset.sha256,
+      `Prepared runtime asset hash changed: ${asset.path}`);
+  }
+}
+
+export function verifyRuntimeAssets(assets, profile, { prepared, warmupWitness } = {}) {
+  assert.ok(Array.isArray(assets), 'OpenCode runtime asset inventory must be an array');
+  if (prepared) verifyPreparedRuntimeAssets(assets, prepared);
+  if (profile?.parserKind === 'bundled') {
+    assert.equal(prepared?.openCode?.commit, OPEN_CODE_COMMIT, 'Bundled OpenCode parser evidence requires the pinned TUI source');
+    assert.equal(prepared?.openTui?.commit, OPEN_TUI_COMMIT, 'Bundled OpenCode parser evidence requires the pinned renderer source');
+    assert.ok(Number.isSafeInteger(warmupWitness?.frame) && warmupWitness.frame > 0 && warmupWitness.styles?.length > 1 &&
+      warmupWitness.observations?.length > 0, 'Bundled OpenCode parser requires mapped foreground/font evidence from a completed frame');
+    return;
+  }
+  if (profile?.parserKind === 'external') {
+    assert.ok(assets.some(asset => extname(asset.path).toLowerCase() === '.wasm' && matchesNativeAsset(asset.path, profile)),
+      `OpenCode did not persist the ${profile.nativeFiletype} Tree-sitter WASM grammar`);
+    assert.ok(assets.some(asset => extname(asset.path).toLowerCase() === '.scm' && matchesNativeAsset(asset.path, profile)),
+      `OpenCode did not persist the ${profile.nativeFiletype} highlight query`);
+    return;
+  }
   assert.ok(assets.length > 0, 'OpenCode prepared no runtime Tree-sitter WASM/query assets');
   assert.ok(assets.some(asset => extname(asset.path).toLowerCase() === '.wasm'), 'OpenCode did not persist the runtime Tree-sitter WASM grammar');
   assert.ok(assets.some(asset => extname(asset.path).toLowerCase() === '.scm'), 'OpenCode did not persist the runtime Tree-sitter query');
@@ -345,6 +423,7 @@ class OpenCodePty {
       : { command: this.binary, args: ['--pure', '--session', sessionId, '.'] };
     const xtermModule = createXterm(this.inputs);
     this.term = new xtermModule.Terminal({ cols: this.dimensions.columns, rows: this.dimensions.rows, scrollback: 3000, allowProposedApi: true });
+    enableComparisonUnicode11(this.term);
     observeRenderFrames(this.term, this.state);
     this.child = spawn(toolPath('python3', this.inputs), ['-I', '-S', BRIDGE_PATH, String(this.dimensions.columns), String(this.dimensions.rows), this.cwd, this.spawnArgs.command, ...this.spawnArgs.args], {
       cwd: this.cwd,
@@ -465,57 +544,124 @@ function loadPrepared(prepared) {
   return prepared;
 }
 
-function safeCopyRuntimeAssets(prepared, destinationRoot) {
-  const assets = prepared.runtimeAssets;
-  verifyRuntimeAssets(assets);
-  for (const asset of assets) {
-    const source = resolve(asset.path);
-    const relativePath = relative(prepared.root, source);
-    assert.ok(relativePath && !relativePath.startsWith(`..${sep}`) && relativePath !== '..' && !isAbsolute(relativePath), 'runtime asset escaped the prepared OpenCode root');
-    assert.equal(statSync(source).size, asset.bytes, `prepared runtime asset size changed: ${asset.path}`);
-    assert.equal(createHash('sha256').update(readFileSync(source)).digest('hex'), asset.sha256, `prepared runtime asset hash changed: ${asset.path}`);
-    const destination = join(destinationRoot, relativePath);
-    mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
-    writeFileSync(destination, readFileSync(source), { mode: 0o600 });
+export function validatePreparedSourceProfile(prepared, fixture) {
+  const requested = fixture.kind === 'source' ? sourceProfileForFixture(fixture) : undefined;
+  const profile = prepared.sourceProfile;
+  if (!profile) {
+    if (requested && requested.language !== 'python') {
+      throw new Error('Legacy OpenCode preparation has no source profile; only Python source and diff fixtures may reuse it');
+    }
+    return requested;
   }
-  return assets.map(asset => ({ ...asset, path: join(destinationRoot, relative(prepared.root, asset.path)) }));
+  assert.ok(['bundled', 'external'].includes(profile.parserKind), 'Prepared OpenCode parser kind is invalid');
+  assert.equal(typeof profile.language, 'string', 'Prepared OpenCode language is missing');
+  assert.equal(typeof profile.nativeFiletype, 'string', 'Prepared OpenCode native filetype is missing');
+  const origin = profile.warmup;
+  assert.ok(origin && typeof origin.fixtureId === 'string', 'Prepared OpenCode warmup provenance is missing');
+  validateFilename(origin.filename);
+  assert.match(origin.fixtureSha256, /^[a-f\d]{64}$/u, 'Prepared OpenCode warmup content digest is invalid');
+  if (origin.manifestSha256 !== undefined) assert.match(origin.manifestSha256, /^[a-f\d]{64}$/u, 'Prepared OpenCode warmup manifest digest is invalid');
+  const derived = sourceProfileForFixture({ kind: 'source', id: origin.fixtureId, filename: origin.filename, language: profile.language });
+  assert.equal(profile.nativeFiletype, derived.nativeFiletype, 'Prepared OpenCode native filetype does not match its warmup language');
+  assert.equal(profile.parserKind, derived.parserKind, 'Prepared OpenCode parser kind does not match its warmup language');
+  if (requested) {
+    assert.equal(profile.language, requested.language, `Prepared OpenCode source language mismatch: expected ${requested.language}, got ${profile.language}`);
+    assert.equal(profile.nativeFiletype, requested.nativeFiletype, `Prepared OpenCode native filetype mismatch: expected ${requested.nativeFiletype}, got ${profile.nativeFiletype}`);
+    assert.equal(profile.parserKind, requested.parserKind, `Prepared OpenCode parser kind mismatch: expected ${requested.parserKind}, got ${profile.parserKind}`);
+  }
+  return profile;
 }
 
-async function runWarmup(root, inputs, binary, theme, variant) {
+function verifyPreparedBundledWarmup(prepared, profile) {
+  assert.ok(isAbsolute(prepared.root), 'Prepared OpenCode root must be absolute');
+  const directory = join(prepared.root, 'warmup');
+  const session = JSON.parse(readFileSync(join(directory, 'session.json'), 'utf8'));
+  const part = session.messages.find(message => message.info.role === 'assistant')?.parts.find(value => value.type === 'tool' && value.tool === 'write');
+  assert.equal(session.info.slug, `highlight-${profile.warmup.fixtureId}`, 'Prepared OpenCode warmup session identity changed');
+  assert.equal(typeof part?.state?.input?.content, 'string', 'Prepared OpenCode warmup did not contain a Write source');
+  assert.equal(basename(part.state.input.filePath), profile.warmup.filename, 'Prepared OpenCode warmup filename changed');
+  assert.equal(digest(part.state.input.content), profile.warmup.fixtureSha256, 'Prepared OpenCode warmup content changed');
+  const page = JSON.parse(readFileSync(join(directory, 'prepared-screen.json'), 'utf8'));
+  assert.equal(page.width, 180, 'Prepared OpenCode warmup witness has an unexpected terminal width');
+  assert.equal(page.rows, 150, 'Prepared OpenCode warmup witness has an unexpected terminal height');
+  assert.equal(page.rendering, false, 'Prepared OpenCode warmup witness is not a completed frame');
+  assert.ok(page.screen.some(row => row.includes('# Wrote ') && row.includes(profile.warmup.filename)), 'Prepared OpenCode warmup Write header is not visible');
+  const alignment = mapOpenCodeSource(part.state.input.content, [page]);
+  const witness = styledSourceWitness(part.state.input.content, page, alignment);
+  assert.deepEqual(witness, profile.warmup.witness, 'Prepared OpenCode mapped style evidence changed');
+  return witness;
+}
+
+function safeCopyRuntimeAssets(prepared, destinationRoot, profile, warmupWitness) {
+  const assets = prepared.runtimeAssets;
+  verifyRuntimeAssets(assets, profile, { prepared, warmupWitness });
+  const sourceRoot = assets.length > 0 ? realpathSync(prepared.root) : undefined;
+  const copied = [];
+  for (const asset of assets) {
+    const source = realpathSync(asset.path), relativePath = relative(sourceRoot, source);
+    assert.ok(relativePath && !relativePath.startsWith(`..${sep}`) && relativePath !== '..' && !isAbsolute(relativePath),
+      'runtime asset escaped the prepared OpenCode root');
+    assert.ok(lstatSync(asset.path).isFile(), `prepared runtime asset is not a regular file: ${asset.path}`);
+    const content = readFileSync(source);
+    assert.equal(content.byteLength, asset.bytes, `prepared runtime asset size changed: ${asset.path}`);
+    assert.equal(createHash('sha256').update(content).digest('hex'), asset.sha256, `prepared runtime asset hash changed: ${asset.path}`);
+    const destination = join(destinationRoot, relativePath);
+    mkdirSync(dirname(destination), { recursive: true, mode: 0o700 });
+    writeFileSync(destination, content, { mode: 0o600 });
+    copied.push({ ...asset, path: destination });
+  }
+  return copied;
+}
+
+async function runWarmup(root, inputs, binary, theme, variant, fixture, profile) {
   const warmOutput = join(root, 'warmup');
   const envState = privateEnvironment(root, theme, variant, inputs);
   const workspace = neutralWorkspace(inputs.runRoot);
   let pty;
   try {
-    const fixture = { kind: 'source', id: 'runtime-asset-warmup', filename: 'warmup.py',
-      content: 'def highlight_ready():\n    value = "prepared"\n    return value\n' };
     const sessionId = makeId('ses'), sessionPath = join(warmOutput, 'session.json');
     mkdirSync(warmOutput, { recursive: true, mode: 0o700 });
     writeSessionFixture(fixture, workspace, sessionId, sessionPath);
     await importSession(binary, sessionPath, workspace, envState.env, warmOutput);
     pty = new OpenCodePty({ inputs, binary, cwd: workspace, env: envState.env,
-      dimensions: { columns: 100, rows: 50 }, output: warmOutput, networkIsolated: false });
+      dimensions: { columns: 180, rows: 150 }, output: warmOutput, networkIsolated: false });
     await pty.start(sessionId);
     await pty.waitFrame(0, 15000);
-    const deadline = Date.now() + 25000;
-    let visible = false;
+    const deadline = Date.now() + 30000;
+    let witness, witnessPage;
     while (Date.now() < deadline) {
-      if (pty.snapshot().screen.join('\n').includes('def highlight_ready')) { visible = true; break; }
+      const page = pty.snapshot();
+      const headerSeen = page.screen.some(row => row.includes('# Wrote ') && row.includes(fixture.filename));
+      if (!page.rendering && headerSeen) {
+        try {
+          const alignment = mapOpenCodeSource(fixture.content, [page]);
+          witness = styledSourceWitness(fixture.content, page, alignment);
+          if (witness) { witnessPage = page; break; }
+        } catch (error) {
+          if (!/Ambiguous or missing native source gutter|Incomplete source coverage/u.test(error.message)) throw error;
+        }
+      }
       const frame = pty.state.completedRenders;
       try { await pty.waitFrame(frame, 1000); } catch { await pty.sendInput('\x1b[5~', 'warmup-page-up'); }
     }
-    assert.ok(visible, 'OpenCode PTY did not show the imported Python Write body');
-    await waitForWarmRuntimeAssets(envState.dirs);
-    writeFileSync(join(warmOutput, 'prepared-screen.json'), JSON.stringify(pty.snapshot()), { flag: 'wx', mode: 0o600 });
+    assert.ok(witness && witnessPage, `OpenCode ${profile.nativeFiletype} warmup did not produce mapped foreground/font evidence`);
+    await waitForWarmRuntimeAssets(envState.dirs, profile);
+    writeFileSync(join(warmOutput, 'prepared-screen.json'), JSON.stringify(witnessPage), { flag: 'wx', mode: 0o600 });
+    return { witness };
   } finally {
     try { await pty?.stop(); } finally { rmSync(workspace, { recursive: true, force: true }); }
   }
 }
 
-export async function prepareOpenCode({ inputs: inputValue, binary = '/usr/bin/opencode', theme, variant, output }) {
+export async function prepareOpenCode({ inputs: inputValue, binary = '/usr/bin/opencode', theme, variant, output, fixture, manifestSha256 }) {
   const inputs = readInputs(inputValue);
   validateTheme(theme, variant);
   assert.ok(typeof output === 'string' && output.length > 0 && isAbsolute(output), 'prepare output must be absolute');
+  if (fixture) {
+    validateFixture(fixture);
+    assert.equal(fixture.kind, 'source', 'OpenCode preparation requires a source fixture');
+    assert.match(manifestSha256, /^[a-f\d]{64}$/u, 'source preparation requires the loaded fixture-manifest digest');
+  }
   const root = resolve(output);
   mkdirSync(root, { recursive: true, mode: 0o700 });
   const themeInputs = prepareOpenCodeTheme({ inputs, output: root, theme, variant, commit: OPEN_CODE_COMMIT, version: PINNED_VERSION });
@@ -524,9 +670,12 @@ export async function prepareOpenCode({ inputs: inputValue, binary = '/usr/bin/o
   const paths = await runProcess(app.path, ['debug', 'paths'], { cwd: root, env: envState.env, timeoutMs: 10000 });
   writeFileSync(join(root, 'debug-paths.txt'), paths.stdout, { mode: 0o600 });
   debugPathsMatch(paths.stdout, envState.dirs);
-  await runWarmup(root, inputs, app.path, theme, variant);
+  const warmupFixture = fixture ?? { kind: 'source', id: 'runtime-asset-warmup', language: 'python', version: '3.14',
+    filename: 'warmup.py', content: 'def highlight_ready():\n    value = "prepared"\n    return value\n' };
+  if (!warmupFixture.sha256) warmupFixture.sha256 = digest(warmupFixture.content);
+  const profile = sourceProfileForFixture(warmupFixture);
+  const warmupEvidence = await runWarmup(root, inputs, app.path, theme, variant, warmupFixture, profile);
   const assets = await runtimeAssets(envState.dirs);
-  verifyRuntimeAssets(assets);
   const descriptor = {
     schema: 1,
     application: 'OpenCode TUI',
@@ -536,11 +685,14 @@ export async function prepareOpenCode({ inputs: inputValue, binary = '/usr/bin/o
     configPath: envState.configPath,
     kvPath: envState.kvPath,
     runtimeAssets: assets,
+    sourceProfile: { ...profile, warmup: { fixtureId: warmupFixture.id, filename: warmupFixture.filename,
+      fixtureSha256: warmupFixture.sha256, ...(fixture ? { manifestSha256 } : {}), witness: warmupEvidence.witness } },
     themeInputs,
     openCode: { commit: OPEN_CODE_COMMIT, themeCatalogue: 'packages/tui/src/theme/index.ts' },
     openTui: { commit: OPEN_TUI_COMMIT, codeSource: OPEN_TUI_CODE_SOURCE, lines: OPEN_TUI_CODE_LINES },
     preparedAt: new Date().toISOString(),
   };
+  verifyRuntimeAssets(assets, profile, { prepared: descriptor, warmupWitness: warmupEvidence.witness });
   return descriptor;
 }
 
@@ -822,16 +974,21 @@ async function collectOpenCodeFrames({ inputs: inputValue, binary = '/usr/bin/op
   const prepared = loadPrepared(preparedValue);
   assert.equal(prepared?.schema, 1, 'invalid OpenCode prepared descriptor');
   assert.equal(prepared.openTui?.commit, OPEN_TUI_COMMIT, 'prepared OpenTUI does not match the publication protocol');
+  const parserProfile = validatePreparedSourceProfile(prepared, fixture);
+  const bundledWarmupWitness = parserProfile?.parserKind === 'bundled' ? verifyPreparedBundledWarmup(prepared, parserProfile) : undefined;
   if (oneShot) assert.equal(families.length, 1, 'One-shot OpenCode collection requires exactly one family');
   const oneShotThemeProfile = oneShot ? loadOpenCodeTheme(prepared, families[0], variant, OPEN_CODE_COMMIT, PINNED_VERSION) : undefined;
+  verifyRuntimeAssets(prepared.runtimeAssets, parserProfile, { prepared, warmupWitness: bundledWarmupWitness });
+  await inspectBinary(binary, prepared.binary.sha256);
+
   const captureRoot = resolve(output);
   mkdirSync(captureRoot, { recursive: true, mode: 0o700 });
   const environmentRoot = join(captureRoot, 'environment'), diffStyle = fixture.kind === 'diff' ? 'auto' : 'stacked';
   const envState = privateEnvironment(environmentRoot, families[0], variant, inputs, diffStyle);
   const originalConfig = readFileSync(envState.configPath), configTheme = families[0], originalConfigSha256 = digest(originalConfig);
-  const app = await verifyBinary(binary, envState.env);
+  const app = await verifyBinary(binary, envState.env, prepared.binary.sha256);
   assert.equal(app.sha256, prepared.binary.sha256, 'collection binary differs from the prepared OpenCode binary');
-  const copiedAssets = safeCopyRuntimeAssets(prepared, environmentRoot), workspace = neutralWorkspace(inputs.runRoot);
+  const copiedAssets = safeCopyRuntimeAssets(prepared, environmentRoot, parserProfile, bundledWarmupWitness), workspace = neutralWorkspace(inputs.runRoot);
   const results = [];
   let pty, stopped = false, previousThemeProfile;
   try {

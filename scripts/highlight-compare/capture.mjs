@@ -275,8 +275,15 @@ export async function execute(options, inputs = readInputs(), registry = adapter
   const corpus = loadFixtures(join(inputs.pi.root, 'tests/fixtures/highlight-compare'));
   if (options.command === 'fixtures') { save(join(output, 'fixtures.json'), corpus); return; }
   if (options.command === 'prepare') {
-    const registration = adapters[options.adapter], implementation = await registration.load();
-    const prepared = await implementation[registration.prepare]({ inputs, binary: options.binary, output, theme: options.theme, variant: options.variant });
+    let fixture;
+    if (options.fixture !== undefined) {
+      fixture = corpus.fixtures.find(value => value.id === options.fixture);
+      if (!fixture) throw new Error('Unknown fixture: ' + options.fixture);
+      if (fixture.kind !== 'source') throw new Error('Preparation fixture must be a source fixture');
+    }
+    const registration = registry[options.adapter], implementation = await registration.load();
+    const prepared = await implementation[registration.prepare]({ inputs, binary: options.binary, output,
+      theme: options.theme, variant: options.variant, fixture, manifestSha256: corpus.manifestSha256 });
     save(join(output, 'prepared.json'), prepared);
     return;
   }

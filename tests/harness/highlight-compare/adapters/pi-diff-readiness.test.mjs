@@ -1,7 +1,7 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { verifyPiDiffPaint } from '../../../scripts/highlight-compare/adapters/pi-diff.mjs';
+import { verifyPiDiffPaint } from '../../../../scripts/highlight-compare/adapters/pi-diff.mjs';
 
 const foreground = 0x778899, panel = 0x101112;
 const compiled = (fg, bg) => ({ open: `\x1b[38;2;${fg >> 16};${fg >> 8 & 255};${fg & 255}m\x1b[48;2;${bg >> 16};${bg >> 8 & 255};${bg & 255}m\x1b[22;23;24;29m`, close: '\x1b[0m' });

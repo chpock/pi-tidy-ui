@@ -10,20 +10,32 @@ The checkout-only comparison framework compares emitted terminal cell styles, no
 - The canonical comparison chapter is included in the published manual, but the generator, fixtures and regression harness are checkout-only and are not npm runtime payloads.
 - Generated native sessions, grammar caches, ANSI streams, terminal cell grids, source/role maps and comparison reports are disposable output. They do **not** belong in tracked files or as generated colored-reference fixtures. Collection requires an explicit output destination; retain a run's inputs/identities there when reproducing that run.
 
-The first reference adapter targets OpenCode 1.19.5 TUI. The product adapter targets pi-tidy-ui through an explicitly prepared Pi/Node graph and same-source Occipital helper. Neither reference collection nor fixture parsing executes the example Python code or asks a model to run tools. Completed synthetic `write` and `edit` records exercise saved-session display, not live tool execution or streaming.
+The reference adapter targets OpenCode 1.19.5 TUI.
+The pi-tidy-ui adapter uses an explicitly prepared Pi/Node graph and same-source Occipital helper.
+Both applications display completed synthetic `write` and `edit` records from saved sessions.
+Neither executes the specimens or asks a model to run tools.
 
 ## Running a source comparison
 
-Prepare a coherent Pi/Node graph and a same-source Occipital helper using the [testing procedure](testing/prepare.md#requirements-and-commands). The following checkout commands consume that descriptor; they do not install dependencies, discover a user helper or execute the Python examples. Real capture currently requires Linux with the documented verified memory/process scope and network-namespace tools. The comparison CLI enters that scope itself; do not nest it inside a second ordinary guard.
+Prepare a coherent Pi/Node graph and a same-source Occipital helper using the [testing procedure](testing/prepare.md#requirements-and-commands).
+The following checkout commands consume that descriptor without installing dependencies or discovering a user helper.
+Real capture requires Linux with the documented verified memory/process scope and network-namespace tools.
+The comparison CLI enters that scope itself; do not nest it inside a second guard.
 
 Each output path must be fresh and outside tracked source locations. Reference preparation may acquire declared parser assets; subsequent collection and comparison run without public network access. The pinned OpenCode executable is a separate explicit prerequisite, not part of Pi dependency preparation.
+
+Use the same source ID for `prepare`, both `collect` commands and any subsequent `sweep` for that specimen.
+For example, replace `python-core` with `cpp-23` throughout to compare C++.
+Preparation imports the manifest filename and source text into a private Write session to warm up the reference parser.
+Omit `--fixture` on `prepare` for the default Python warmup or for structural diff comparisons.
+Unknown IDs and diff IDs are rejected as explicit warmup sources.
 
 ```sh
 INPUTS=/absolute/path/to/prepared-pi/inputs.json
 RESULTS=/absolute/path/to/new-comparison-output
 
 node scripts/highlight-compare/run.mjs prepare --inputs "$INPUTS" \
-  --adapter opencode --binary /absolute/path/to/opencode \
+  --adapter opencode --binary /absolute/path/to/opencode --fixture python-core \
   --theme github --variant dark --output "$RESULTS/reference-inputs"
 
 node scripts/highlight-compare/run.mjs collect --inputs "$INPUTS" \
@@ -95,15 +107,41 @@ For example, `mixed-replacement-and-blank-removal` is the fixture ID at both 100
 
 ## Current execution boundary
 
-The common CLI accepts normalized source and structural diff captures and dispatches comparison by the neutral fixture kind, not the application name. Diff captures retain `diff-map.json`, exact canonical patch rows, per-side source observations and structural surfaces; readable comparisons list each observed color channel and keep geometry separate. An adapter's unresolved readiness still prevents `capture.json`, even with complete physical maps. OpenCode diff collection requires a complete, unwrapped plain-text card, an unambiguous observed unified/split view and repeated completed structural frames with a discriminating theme witness. Unsupported or incomplete captures remain unresolved; pure normalizer tests do **not** establish native integration acceptance. A short one-sided deletion can satisfy both numbered unified and split interpretations under the current observer. That capture remains unresolved rather than selecting the first candidate or treating nominal terminal width as native-view proof. Reference preparation requires an explicit family/variant and binds the selected raw native family assets in its descriptor. The additional language specimens define input coverage only. Native source/diff collection has been validated for Python and neutral text diffs at GitHub Dark; additional fixtures do not establish native capture support for other languages or coverage of other themes.
+The common CLI dispatches comparison by fixture kind, not application name.
+An unresolved capture does not produce `capture.json`, even if the text is complete.
+The run directory can still contain diagnostics and the requested fixture.
+
+Source preparation records the language, native filetype and parser kind.
+Collection checks that profile against the requested specimen before launching OpenCode.
+The two Markdown dialects can share a preparation. Older descriptors without a profile support only Python and structural diffs.
+For external parsers the adapter requires matching grammar and query files and verifies their size and digest.
+For bundled parsers it checks the pinned runtime, saved Write input and mapped style evidence from the completed warmup frame.
+The pinned OpenCode Write renderer selects TypeScript for both `.js` and `.ts`; the source languages remain distinct.
+Markdown uses the bundled Markdown parser. A styled document does not prove highlighting inside every embedded language.
+
+For `.sh`, this OpenCode version selects `shellscript` but registers the parser as `bash` without that alias.
+The Bash specimen produced plain text on GitHub Dark. Do not force a different filetype or interpret the missing comparison as a match.
+
+Diff captures retain `diff-map.json`, exact canonical patch rows, per-side observations and structural surfaces.
+OpenCode requires a complete, unwrapped plain-text card, an unambiguous unified or split view and repeated completed frames with distinguishing theme evidence.
+A short one-sided deletion can satisfy both layout interpretations. Leave it unresolved rather than inferring a layout from terminal width.
 
 ## Fixture contract
 
 The [fixture provenance](https://github.com/chpock/pi-tidy-ui/blob/main/tests/fixtures/highlight-compare/README.md) documents independently authored, inert language specimens and language-independent diff pairs, including their official versioned references and source-license notices. The manifest names stable fixture/case IDs, target language versions, exact inclusive line ranges and feature lists. Diff witnesses identify original old/new coordinates and structural roles, not expected colors. Shared preparation derives neutral logical rows and a standard three-context-line patch; only application adapters encode saved-tool metadata. The existing patch library from the selected SDK graph validates exact whole-file before/after reconstruction, including unchanged margins outside the displayed hunks. Both raw normalization and persisted comparison re-derive the canonical logical rows from that reconstructing patch and reject missing, extra or altered hunk rows. Diff coverage refers to every declared hunk row and structural witness, not every unchanged line in both full files. The three-row context matches Pi's normal full-card context limit without disguising native omissions as neutral text. Pi's numbered context records use old-file coordinates, even after a net insertion/removal; the native presenter derives the displayed new-file number.
 
-Language fixtures remain intact parse contexts, not full conformance suites. The bounded regression checks exercise selected JSON, YAML 1.2 Core, Markdown dialect-token (including CommonMark inline links/images/code spans/indented code and GFM bare-URL autolinks), JavaScript syntax, TypeScript syntax and CSS parser witnesses; they do not execute fixture source, test runtime behavior, or prove complete language conformance. Files must fit the product's full-source eligibility; a preview or missing viewport is not plain/neutral highlighting. Python 3.14 positive specimens remain parser inputs only. The root TypeScript project excludes this fixture-data directory, retaining its strict runtime/test compiler options; the separate parser checks accept full TypeScript syntax, including non-erasable declarations. The OpenCode source adapter still accepts only `.py`; adding fixture data does not expand native collection or replace the initial one-theme Python/diff acceptance.
+Language fixtures are parse contexts, not full conformance suites.
+Files must fit the product's full-source eligibility; a preview or missing viewport cannot establish plain highlighting.
+Python 3.14 examples are parser inputs only.
+The root TypeScript project excludes the fixture data directory, while separate parser checks accept full TypeScript syntax, including non-erasable declarations.
 
 ## Source coordinates and styles
+
+Both comparison terminals use `@xterm/addon-unicode11` before reading PTY bytes.
+For example, the leaf emoji on line 35 of `cpp-23` occupies two columns, including its continuation cell.
+The default Unicode 6 table assigned one, which misplaced the following punctuation in the captured grid.
+This setting does not change ordinary CLI tests or guarantee width agreement for newer grapheme clusters.
+The comparison still requires the complete original text and valid continuation cells.
 
 A physical page retains its detached characters, cell widths, literal foreground/background representations and font attributes. Source maps use exact logical-line UTF-16 ranges; persisted observations use UTF-8 offsets into the original file. Newline bytes remain part of file identity but have no emitted character style. Whole graphemes, actual tabs, CRLF, wide-cell continuations, soft-wrapped ranges and agreement of overlapping pages are checked explicitly. Missing, conflicting or ambiguous positions fail coverage rather than being assigned plausible colors. An adapter may supply an application-specific `sourceMap` (one range array per page and the native tab size/mode); otherwise the shared numbered-gutter mapper is used. The same independent normalizer verifies text, grapheme boundaries and complete coverage in either case. Sources without numbered gutters therefore need only their own adapter's map, not changes to the comparison core.
 
@@ -165,15 +203,27 @@ The opt-in checkout-only tool in `scripts/highlight-compare/` uses neutral sourc
 [execution boundaries](#current-execution-boundary) and
 [readiness and interpretation](#readiness-and-interpretation).
 
-Its unit controls live under `tests/harness/highlight-compare/` and are discovered as ordinary
-harness tests; use the prepared
-`test:group --files harness/highlight-compare/<file>.test.mjs --layer node` path during
-development. `fixtures.test.mjs` checks corpus IDs/ranges and diff reconstruction;
+The harness discovers tests recursively under `tests/harness/highlight-compare/`.
+Keep shared comparison, terminal decoding and orchestration tests at the root.
+Use `adapters/` for application-specific session, readiness, theme and layout checks.
+For a focused run, pass a path relative to `tests/`.
+Unlike the comparison CLI, the test runner needs the [local guard](testing/containment.md) on graphical Linux sessions.
+Use the prepared Node executable and a fresh receipt path in an existing output directory:
+
+```sh
+/usr/bin/python3 -I -S scripts/test/safe-run.py --label comparison-test \
+  --receipt "$RESULTS/opencode-test-scope.json" -- \
+  /absolute/prepared/node scripts/test/run.mjs --inputs "$INPUTS" --suite groups --layer node \
+  --files harness/highlight-compare/adapters/opencode.test.mjs
+```
+
+For a shared test, use a path such as `harness/highlight-compare/unicode11.test.mjs` instead.
+`fixtures.test.mjs` checks corpus IDs/ranges and diff reconstruction;
 `language-semantics.test.mjs` covers selected JSON, YAML, Markdown, JavaScript, TypeScript and CSS
 parser witnesses.
 
-These checks do not execute fixture source or establish language conformance, and the additional
-specimens do not enable native capture support. Full TypeScript specimens are parser data excluded
+These checks establish neither language conformance nor successful native capture.
+Full TypeScript specimens are parser data excluded
 only from the root project program; the runtime/test `erasableSyntaxOnly` setting remains enabled.
 
 Every comparison Node test entry imports the ordinary bootstrap guard first, including the

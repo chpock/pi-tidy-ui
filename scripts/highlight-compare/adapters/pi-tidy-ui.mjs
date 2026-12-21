@@ -9,6 +9,7 @@ import { mapPiDiffView, verifyPiDiffPaint } from './pi-diff.mjs';
 
 import { chooseTheme } from '../../../tests/fixtures/syntax/syntax-cli-support.mjs';
 import { THEME_FAMILIES } from '../../../src/themes/catalogue.ts';
+import { enableComparisonUnicode11 } from '../unicode11.mjs';
 
 export function supportsThemeFamily(family) { return THEME_FAMILIES.some(entry => entry.id === family); }
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
@@ -79,6 +80,7 @@ async function collectPiFrames({ inputs, fixture, families, variant, dimensions,
   const results = [];
   let failure;
   try {
+    enableComparisonUnicode11(terminal.term);
     await terminal.ready();
     for (const [index, family] of families.entries()) {
       if (index) await chooseTheme(terminal, `${family}-${variant}`);

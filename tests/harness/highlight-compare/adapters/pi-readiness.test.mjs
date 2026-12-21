@@ -1,8 +1,8 @@
-import '../../fixtures/test-guard.mjs';
+import '../../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { digest } from '../../../scripts/highlight-compare/model.mjs';
-import { validatePiReadiness } from '../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs';
+import { digest } from '../../../../scripts/highlight-compare/model.mjs';
+import { validatePiReadiness } from '../../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs';
 
 const fixture = { kind: 'source', filename: 'example.py', content: 'def f():\n    return "界"\n' };
 fixture.sha256 = digest(fixture.content);
@@ -58,8 +58,8 @@ test('Pi saved edit metadata preserves original context coordinates after a net 
   const { mkdtempSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');
-  const { savedPiSession } = await import('../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs');
-  const { prepareFileCard } = await import('../../../src/cards/file-input.ts');
+  const { savedPiSession } = await import('../../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs');
+  const { prepareFileCard } = await import('../../../../src/cards/file-input.ts');
   const directory = mkdtempSync(join(tmpdir(), 'hc-pi-diff-'));
   const input = { kind: 'diff', id: 'net-removal', filename: 'example.txt', before: 'first\nold\n\nshared\n', after: 'first\nnew\nshared\n',
     logicalRows: [
@@ -80,6 +80,6 @@ test('Pi saved edit metadata preserves original context coordinates after a net 
 });
 
 test('Pi comparison observer module loads and exports a default function', async () => {
-  const { default: observer } = await import('../../../scripts/highlight-compare/adapters/pi-observer.ts');
+  const { default: observer } = await import('../../../../scripts/highlight-compare/adapters/pi-observer.ts');
   assert.equal(typeof observer, 'function');
 });

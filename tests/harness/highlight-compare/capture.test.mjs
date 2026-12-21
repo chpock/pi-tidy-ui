@@ -2,7 +2,7 @@ import '../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { adapters } from '../../../scripts/highlight-compare/adapters/index.mjs';
 import { execute } from '../../../scripts/highlight-compare/capture.mjs';
@@ -22,16 +22,16 @@ function reference(fixture, readiness, { foregrounds = [0x123456], effectiveThem
     sourceMap: { tabSize: 4, tabMode: 'stops', maps: [lines.map((line, row) => ({ row, line: row + 1, column: 0, start: 0, end: line.text.length }))] } };
 }
 
-async function collect(readiness, check, { fixture: fixtureId = 'python-3.14', build = reference, columns = 180, rows = 150 } = {}) {
+async function collect(readiness, check, { fixture: fixtureId = 'python-3.14', build = reference, columns = 180, rows = 150, onCollect, inputs = readInputs() } = {}) {
   const output = mkdtempSync(join(tmpdir(), 'highlight-reference-'));
   let loads = 0;
   adapters['test-reference'] = { collect: 'collect', load: async () => {
     loads++;
-    return { collect: async ({ fixture }) => build(fixture, readiness) };
+    return { collect: async options => { onCollect?.(options); return build(options.fixture, readiness); } };
   } };
   try {
     await check(() => execute({ command: 'collect', adapter: 'test-reference', fixture: fixtureId,
-      theme: 'github', variant: 'dark', columns, rows, output }), output);
+      theme: 'github', variant: 'dark', columns, rows, output }, inputs), output);
     assert.equal(loads, 1);
   } finally { delete adapters['test-reference']; rmSync(output, { recursive: true, force: true }); }
 }
@@ -101,18 +101,73 @@ test('fallback-colored multistyle source cannot become a capture with matching n
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('the common preparation pipeline forwards the requested native family and variant', async () => {
+test('the common preparation pipeline forwards family and variant while retaining no-fixture preparation', async () => {
   const output = mkdtempSync(join(tmpdir(), 'highlight-prepare-'));
+  const inputs = readInputs();
   let selected;
-  adapters['test-reference'] = { prepare: 'prepare', load: async () => ({ prepare: async ({ theme, variant }) => {
-    selected = { theme, variant };
-    return { schema: 1, selected };
+  adapters['test-reference'] = { prepare: 'prepare', load: async () => ({ prepare: async options => {
+    selected = options;
+    return { schema: 1, selected: { theme: options.theme, variant: options.variant } };
   } }) };
   try {
-    await execute({ command: 'prepare', adapter: 'test-reference', theme: 'one-dark', variant: 'light', output });
-    assert.deepEqual(selected, { theme: 'one-dark', variant: 'light' });
-    assert.deepEqual(JSON.parse(readFileSync(join(output, 'prepared.json'), 'utf8')).selected, selected);
+    await execute({ command: 'prepare', adapter: 'test-reference', theme: 'one-dark', variant: 'light', output }, inputs);
+    assert.deepEqual({ theme: selected.theme, variant: selected.variant }, { theme: 'one-dark', variant: 'light' });
+    assert.equal(selected.fixture, undefined);
+    assert.match(selected.manifestSha256, /^[a-f\d]{64}$/u);
+    assert.deepEqual(JSON.parse(readFileSync(join(output, 'prepared.json'), 'utf8')).selected,
+      { theme: 'one-dark', variant: 'light' });
   } finally { delete adapters['test-reference']; rmSync(output, { recursive: true, force: true }); }
+});
+
+test('fixture-specific preparation passes the validated manifest source to the adapter', async () => {
+  const output = mkdtempSync(join(tmpdir(), 'highlight-prepare-fixture-'));
+  const inputs = readInputs();
+  let selected;
+  const directory = join(inputs.pi.root, 'tests/fixtures/highlight-compare');
+  const manifestText = readFileSync(join(directory, 'manifest.json'), 'utf8');
+  const manifest = JSON.parse(manifestText);
+  const declaration = manifest.languages.find(item => item.id === 'typescript-5.9');
+  assert.ok(declaration, 'the approved TypeScript source fixture is present');
+  const content = readFileSync(join(directory, declaration.path), 'utf8');
+  adapters['test-reference'] = { prepare: 'prepare', load: async () => ({ prepare: async options => {
+    selected = options;
+    return { schema: 1, selection: options.fixture && { id: options.fixture.id, sha256: options.fixture.sha256 } };
+  } }) };
+  try {
+    await execute({ command: 'prepare', adapter: 'test-reference', fixture: 'typescript-5.9', theme: 'github', variant: 'dark', output }, inputs);
+    assert.equal(selected.fixture.id, declaration.id);
+    assert.equal(selected.fixture.kind, 'source');
+    assert.equal(selected.fixture.language, declaration.language);
+    assert.equal(selected.fixture.filename, basename(declaration.path));
+    assert.equal(selected.fixture.content, content);
+    assert.equal(selected.fixture.sha256, digest(content));
+    assert.equal(selected.manifestSha256, digest(manifestText));
+    assert.deepEqual(JSON.parse(readFileSync(join(output, 'prepared.json'), 'utf8')).selection,
+      { id: declaration.id, sha256: digest(content) });
+  } finally { delete adapters['test-reference']; rmSync(output, { recursive: true, force: true }); }
+});
+
+test('fixture-specific preparation rejects unknown and diff IDs before adapter launch', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'highlight-prepare-fixture-refusal-'));
+  const inputs = readInputs();
+  let loads = 0, calls = 0;
+  adapters['test-reference'] = { prepare: 'prepare', load: async () => {
+    loads++;
+    return { prepare: async () => { calls++; return { schema: 1 }; } };
+  } };
+  try {
+    for (const [index, fixture, expected] of [
+      [0, 'not-in-manifest', /Unknown fixture/],
+      [1, 'empty-old-side-with-blank-addition', /source fixture/],
+    ]) {
+      const output = join(root, String(index)); mkdirSync(output);
+      await assert.rejects(execute({ command: 'prepare', adapter: 'test-reference', fixture,
+        theme: 'github', variant: 'dark', output }, inputs), expected);
+      assert.equal(existsSync(join(output, 'prepared.json')), false);
+    }
+    assert.equal(loads, 0);
+    assert.equal(calls, 0);
+  } finally { delete adapters['test-reference']; rmSync(root, { recursive: true, force: true }); }
 });
 
 function diffReference(fixture, readiness) {
