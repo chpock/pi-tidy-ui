@@ -147,6 +147,11 @@ The frame knows geometry and caller-supplied paint, not execution state or tool 
 
 Ordinary detached removal and nested-container clear release affected custom rows, syntax ownership and compact animation immediately. If a component has already moved to an attached parent, it is not released merely because the old parent's remove wrapper ran.
 
+Adding a child to a detached container does not transfer ownership while the child still belongs to the live tree.
+For example, Pi 1.11.0 renders the fullscreen transcript in a temporary `TuiMainScreen` before opening an external editor.
+The native `addChild` still runs, but the adapter keeps the live parent and index instead of registering the temporary container as the parent.
+This keeps updates and mouse handling on the live card, even after the temporary container clears its children.
+
 Pi's current renderer is a special case: it can clear that renderer and synchronously move the same tree through the stable TUI reference into a replacement, including the final fullscreen transcript. Immediate release would lose ready colors, source identities and measured geometry before a tree that remains live is painted again.
 
 For that specific clear:

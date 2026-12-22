@@ -324,6 +324,99 @@ test("renderer replacement preserves cards and clicks without touching any nativ
   }
 });
 
+test("a detached TUI cannot retire a live nested expanded Bash", async (t) => {
+  const bashOutput = (last: string) => {
+    const prefix = Array.from({ length: 11 }, (_, index) => `LIVE_ROW_${String(index + 1).padStart(2, "0")}`);
+    return [...prefix, last].join("\n");
+  };
+  const liveTree = () => {
+    const noop = () => {};
+    const terminal: Terminal = { columns: 80, rows: 20, kittyProtocolActive: false,
+      start: noop, stop: noop, drainInput: async () => {}, write: noop, moveBy: noop, hideCursor: noop,
+      showCursor: noop, clearLine: noop, clearFromCursor: noop, clearScreen: noop, setTitle: noop, setProgress: noop, ...{ setProgramStatus: noop } };
+    const root = new TuiAltScreen(terminal, false); root.requestRender = noop;
+    const leading = new Container(); root.addChild(leading);
+    const nested = new Container(), tool = bashTool("run bash-stream");
+    tool.setExpanded(true);
+    tool.updateResult({ content: [{ type: "text", text: bashOutput("LIVE_ROW_12") }] }, true);
+    nested.addChild(tool); root.addChild(nested);
+    const nativeRender = Tool.prototype.render;
+    const controller = installTidyUi(root, () => color);
+    return { root, leading, nested, tool, nativeRender, terminal, controller };
+  };
+  const cardRows = (root: TuiAltScreen) => root.render(80).map(plain);
+
+  for (const operation of ["removeChild", "clear"] as const) {
+    await t.test(`borrower ${operation} preserves the live child`, () => {
+      const { root, nested, tool, terminal, controller } = liveTree();
+      const borrower = new TuiMainScreen(terminal, false);
+      try {
+        assert.ok(cardRows(root).some(row => row.includes("LIVE_ROW_12")), "the live expanded Bash initially renders its partial rows");
+        borrower.addChild(nested);
+        assert.equal(root.children.includes(nested), true, "the borrowed child remains owned by the live TUI");
+        tool.updateResult({ content: [{ type: "text", text: bashOutput("LIVE_FINAL") }] }, false);
+        const updated = cardRows(root);
+        assert.ok(updated.some(row => row.includes(" ┃ LIVE_FINAL")), "the final update keeps its owned card row after borrowing");
+        assert.equal(updated.some(row => row.includes("LIVE_ROW_12")), false, "the final update replaces the partial tail");
+        assert.ok(tool.handleMouse(mouse(2))?.handled, "live Bash handles clicks while borrowed");
+        assert.equal(tool.expanded, false);
+        assert.ok(cardRows(root).some(row => row.includes(" ┃ $ ")), "collapse publishes a current Bash frame before the next click");
+        assert.ok(tool.handleMouse(mouse(2))?.handled);
+        assert.equal(tool.expanded, true);
+        assert.ok(cardRows(root).some(row => row.includes(" ┃ LIVE_FINAL")), "live Bash re-renders after clicks while borrowed");
+
+        if (operation === "removeChild") borrower.removeChild(nested);
+        else borrower.clear();
+        assert.equal(borrower.children.includes(nested), false);
+        assert.equal(root.children.includes(nested), true);
+        assert.equal(nested.children.includes(tool), true);
+        assert.ok(cardRows(root).some(row => row.includes(" ┃ LIVE_FINAL")), "borrower cleanup does not remove the live card rows");
+        assert.ok(tool.handleMouse(mouse(2))?.handled, "the live Bash still handles clicks after borrower cleanup");
+        assert.equal(tool.expanded, false);
+        assert.ok(cardRows(root).some(row => row.includes(" ┃ $ ")), "collapse publishes a current Bash frame before the next click");
+        assert.ok(tool.handleMouse(mouse(2))?.handled);
+        assert.equal(tool.expanded, true);
+        assert.ok(cardRows(root).some(row => row.includes(" ┃ LIVE_FINAL")), "live click and render retain the final Bash output");
+      } finally { controller.restore(); }
+    });
+  }
+
+  await t.test("a shifted live parent index still protects a borrowed child", () => {
+    const { root, leading, nested, tool, terminal, controller } = liveTree();
+    const borrower = new TuiMainScreen(terminal, false);
+    try {
+      root.removeChild(leading);
+      borrower.addChild(nested);
+      tool.updateResult({ content: [{ type: "text", text: bashOutput("LIVE_INDEX_FINAL") }] }, false);
+      assert.ok(cardRows(root).some(row => row.includes(" ┃ LIVE_INDEX_FINAL")), "index repair preserves the current live parent through detached borrowing");
+    } finally { controller.restore(); }
+  });
+
+  await t.test("a detached branch added later to the live TUI is visited normally", () => {
+    const { root, controller } = liveTree();
+    const branch = new Container(), tool = bashTool("run late branch");
+    tool.setExpanded(true);
+    tool.updateResult({ content: [{ type: "text", text: "LATE_FINAL" }] }, false);
+    try {
+      branch.addChild(tool);
+      root.addChild(branch);
+      assert.equal(root.children.includes(branch), true);
+      assert.equal(branch.children.includes(tool), true);
+      assert.ok(cardRows(root).some(row => row.includes(" ┃ LATE_FINAL")), "a branch built off-tree is visited when it later enters the live TUI");
+    } finally { controller.restore(); }
+  });
+
+  await t.test("actual live removal still detaches the nested Bash", () => {
+    const { root, nested, tool, nativeRender, controller } = liveTree();
+    try {
+      assert.ok(cardRows(root).some(row => row.includes(" ┃ LIVE_ROW_12")));
+      root.removeChild(nested);
+      assert.equal(root.children.includes(nested), false);
+      assert.deepEqual(tool.render(80), nativeRender.call(tool, 80), "actual live removal restores native tool rendering");
+    } finally { controller.restore(); }
+  });
+});
+
 test('shutdown cleanup preserves later mouse delegation after restoring native ownership', () => {
   const tool = new Tool(), native = Tool.prototype.handleMouse;
   const h = setup([tool]), saved = Tool.prototype.handleMouse;

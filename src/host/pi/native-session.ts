@@ -72,7 +72,13 @@ export class NativeSession {
     const owner = this;
     this.add = function (this: Container, child: Component) {
       owner.originalAdd.call(this, child);
-      try { owner.visit(child, this, this.children.length - 1); }
+      try {
+        // An off-tree container can borrow a live child without taking ownership.
+        const previous = owner.parents.get(child);
+        const borrowedFromLive = owner.live && previous !== undefined && previous.parent !== this
+          && owner.attached(child) && !owner.attached(this);
+        if (!borrowedFromLive) owner.visit(child, this, this.children.length - 1);
+      }
       catch (error) {
         // A second fail() would hide an exception from restoration or warning.
         if (owner.reason !== undefined) throw error;

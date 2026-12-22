@@ -4,10 +4,11 @@
 
 ## Real SDK fixture boundaries
 
-- Check render rows against the selected SDK. Pi TUI 1.0.1 declares `string[]`; Pi TUI 1.6.0
-  is a known `readonly string[]` example, not a separate CI profile. The editor geometry and user
-  image fallback controls require the original frozen row arrays to pass through unchanged. CI
-  checks the selected SDK types before the Node suite; runtime SDK checks run inside that suite.
+- Check render rows against the selected SDK.
+  Pi TUI 1.0.1 declares `string[]` rows; 1.6.0 is a known `readonly string[]` example, not a separate CI profile.
+  Pi 1.11.0 also makes `Spacer.render()` return `readonly string[]`.
+  The editor geometry and user image fallback controls require the original row arrays to pass through unchanged.
+  CI checks the selected SDK types before the Node suite; runtime SDK checks run inside that suite.
   A passing physical CLI run does not cover the type contract.
 
 - Offline tool fixtures import schema builders from the host's `typebox` package, not optional
@@ -46,6 +47,12 @@
   The ready-route control holds cleanup while Reapply attaches the replacement; the replacement
   must wait before acquiring. These injected faults are not evidence of a failure on an unmodified
   stock component.
+
+- In Pi 1.11's fullscreen external-editor path, a detached `TuiMainScreen` adds existing live children without removing them from the live TUI.
+  Treat this as a borrow.
+  The original live parent must keep rendering and handling clicks.
+  Borrower removal or clear must not retire the child, but genuine live removal must.
+  Keep a separate control for an off-tree branch that is later attached to the live TUI.
 
 - Native-user and isolated stock-editor lifetime controls remove their first components, refresh
   native traversal and require collection while the adapter and a peer remain live; removed editor

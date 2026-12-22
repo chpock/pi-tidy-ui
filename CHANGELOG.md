@@ -19,6 +19,7 @@ been reconstructed.
 
 - Night Owl Light now has a light background instead of duplicating Night Owl Dark.
   This also affects saved Light selections. Choose Night Owl Dark to keep the previous appearance.
+- On Pi 1.11.0, tool cards keep their formatting and respond to clicks after you return from an external editor in fullscreen mode.
 
 ## [0.5.1] - 2026-12-16
 

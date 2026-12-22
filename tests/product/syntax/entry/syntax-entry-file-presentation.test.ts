@@ -231,7 +231,7 @@ for (const failed of [false, true]) test(`expanded ${failed ? 'failed' : 'succes
     assert.ok(imageSpacer instanceof Spacer, 'Pi inserts the image reservation spacer immediately before its public Image child');
     const constructorSpacer = spacers.find(spacer => owner.children.indexOf(spacer) < imageIndex - 1);
     assert.ok(constructorSpacer, 'Pi also supplies an unrelated constructor spacer before the image block');
-    const spacerRows = new Map<Spacer, string[]>(), spacerCalls = new Map<Spacer, number>();
+    const spacerRows = new Map<Spacer, readonly string[]>(), spacerCalls = new Map<Spacer, number>();
     for (const spacer of spacers) {
       const reservation = spacer.render(cardGeometry(80).contentWidth);
       spacerRows.set(spacer, reservation); spacerCalls.set(spacer, 0);
