@@ -7,6 +7,8 @@ been reconstructed.
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-22
+
 ### Changed
 
 - The code theme picker now offers Dark for all 32 families and Light for 17.
