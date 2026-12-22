@@ -2,7 +2,7 @@ import '../../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { digest } from '../../../../scripts/highlight-compare/model.mjs';
-import { validatePiReadiness } from '../../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs';
+import { validatePiReadiness, waitForSelectedTheme } from '../../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs';
 
 const fixture = { kind: 'source', filename: 'example.py', content: 'def f():\n    return "界"\n' };
 fixture.sha256 = digest(fixture.content);
@@ -18,6 +18,32 @@ const current = () => ({
       work: { fallbackEligible: true }, display: { version: 7, complete: true, palette: 'theme:github-dark:test-palette:truecolor' }, ranges: [[0, bytes]] }] }],
 });
 const check = sample => validatePiReadiness(sample, fixture, 'github', 'dark', call);
+
+test('Pi theme selection takes fresh screenless samples until selected and effective pairs both match', async () => {
+  const signal = AbortSignal.timeout(5000), target = { family: 'aura', variant: 'light' };
+  const captures = [
+    { sample: { client: { selected: { kind: 'theme', id: 'github', variant: 'light' }, effective: { kind: 'theme', id: 'github-light' } } }, receipt: { frames: 1 } },
+    { sample: { client: { selected: { kind: 'theme', id: target.family, variant: target.variant }, effective: { kind: 'theme', id: 'github-light' } } }, receipt: { frames: 2 } },
+    { sample: { client: { selected: { kind: 'theme', id: target.family, variant: target.variant }, effective: { kind: 'theme', id: 'aura-light' } } }, receipt: { frames: 3 } },
+  ];
+  const requests = [];
+  const result = await waitForSelectedTheme(async (name, options) => {
+    requests.push({ name, options });
+    return captures[requests.length - 1];
+  }, 'selection', target.family, target.variant, signal);
+  assert.strictEqual(result, captures[2], 'only the latest exact pair is accepted');
+  assert.deepEqual(requests.map(request => request.name), ['selection-1', 'selection-2', 'selection-3']);
+  assert.equal(requests.every(request => request.options.screen === false && request.options.signal === signal), true,
+    'every fresh sample shares the same bounded deadline');
+});
+
+test('Pi theme-selection capture errors propagate without retry', async () => {
+  const signal = AbortSignal.timeout(5000), failure = new Error('capture failed');
+  let calls = 0;
+  await assert.rejects(() => waitForSelectedTheme(async () => { calls++; throw failure; }, 'selection', 'aura', 'light', signal),
+    error => error === failure);
+  assert.equal(calls, 1, 'a failed capture is surfaced instead of retried');
+});
 
 test('Pi capture readiness uses current compiled whole-source paint rather than historical preparation outcomes', () => {
   for (const outcome of ['waiting', 'neutral', 'native']) {

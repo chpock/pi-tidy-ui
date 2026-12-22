@@ -13,7 +13,8 @@ import { cleanupEvidence, readinessEvidence } from './syntax-failure-evidence.mj
 import { PI_REGION_ROLES } from '../../../src/syntax/pi-adapter.ts';
 import { SEMANTIC_REGIONS } from '../../../src/appearance/semantic-regions.ts';
 import { samplePiPrefix } from '../../../src/appearance/terminal-ink.ts';
-import { THEME_CATALOGUE } from '../../../src/themes/catalogue.ts';
+import { THEME_CATALOGUE, THEME_FAMILIES, themeFamilyHasSelectableLight } from '../../../src/themes/catalogue.ts';
+import { themeLabels } from '../../../src/application/menu-model.ts';
 import { sampleOwnedPalette } from '../../../src/themes/owned-palette.ts';
 import { childEnv, readInputs, validateNative } from '../../../scripts/test/context.mjs';
 import { createHash } from 'node:crypto';
@@ -291,27 +292,72 @@ async function menuAction(terminal, action) {
   else throw Error('Unknown test menu action');
 }
 
-const familyLabel = paletteId => paletteId === 'pi' ? 'Follow Pi theme'
-  : THEME_CATALOGUE.find(theme => theme.id === paletteId)?.label.replace(/ (?:Dark|Light)$/u, '');
+function familyLabel(paletteId) {
+  if (paletteId === 'pi') return { query: 'pi', paintedLabel: 'Follow Pi theme' };
+  const theme = THEME_CATALOGUE.find(candidate => candidate.id === paletteId);
+  if (!theme) return undefined;
+  const familyId = theme.id.replace(/-(?:dark|light)$/u, '');
+  const family = THEME_FAMILIES.find(candidate => candidate.id === familyId);
+  if (!family) return undefined;
+  const paintedLabel = themeLabels(THEME_FAMILIES)[THEME_FAMILIES.indexOf(family)];
+  assert.ok(paintedLabel, `theme family ${familyId} has a picker label`);
+  return { query: family.id, paintedLabel, familyId: family.id,
+    variant: paletteId.endsWith('-light') ? 'light' : 'dark' };
+}
+async function waitForSavedThemePreference(readSettings, selection, { includeVariant = true } = {}) {
+  return until(() => {
+    const current = readSettings();
+    const savedTheme = current?.syntaxTheme;
+    if (!selection.familyId) return savedTheme?.kind === 'pi' ? current : false;
+    if (savedTheme?.kind !== 'theme' || savedTheme.id !== selection.familyId) return false;
+    return !includeVariant || current.syntaxThemeVariant === selection.variant ? current : false;
+  }, `saved theme ${selection.familyId ?? 'Pi'}${includeVariant && selection.variant ? `/${selection.variant}` : ''}`);
+}
 
 async function chooseTheme(terminal, paletteId) {
-  const label = familyLabel(paletteId);
-  assert.ok(label, `known local theme choice ${paletteId}`);
-  await terminal.openTidyMenu(); await terminal.selectTidyItem('Code color theme');
-  assert.ok(terminal.tidyRows().some(row => row.includes('Search:')), 'public searchable theme picker installed');
+  const selection = familyLabel(paletteId);
+  assert.ok(selection, `known local theme choice ${paletteId}`);
+  await terminal.openTidyMenu();
+  await terminal.selectTidyItem('Code color theme', false);
+  terminal.send('\r');
+  await terminal.waitForScreen(() => terminal.tidyRows().some(row => row.includes('Search:')), 'public searchable theme picker installed');
   // One complete search avoids exercising every intervening preview in controls
   // whose counters are specifically about a single local palette change.
-  terminal.send(label);
-  await terminal.waitForScreen(() => terminal.tidyRows().some(row => row.startsWith('→ ') && row.includes(label)), 'searched theme selected');
-  await terminal.selectTidyItem(label); await terminal.closeTidyMenu();
-  if (paletteId !== 'pi') {
-    const variant = paletteId.endsWith('-light') ? 'light' : 'dark';
-    const file = join(terminal.agent, 'extensions/pi-tidy-ui/config.json');
-    if (JSON.parse(readFileSync(file, 'utf8')).syntaxThemeVariant !== variant) {
-      await terminal.openTidyMenu(); await terminal.selectTidyItem('Code color variant'); await terminal.closeTidyMenu();
-    }
+  terminal.send(selection.query);
+  const restrictedFamily = selection.familyId && !themeFamilyHasSelectableLight(selection.familyId);
+  const allowedLabels = restrictedFamily
+    ? [`${selection.paintedLabel} (Dark only)`, `${selection.paintedLabel} (legacy Light)`]
+    : [selection.paintedLabel];
+  const expectedLabel = restrictedFamily
+    ? `${selection.paintedLabel} (${selection.variant === 'light' ? 'legacy Light' : 'Dark only'})`
+    : selection.paintedLabel;
+  assert.ok(allowedLabels.includes(expectedLabel), `expected picker label for ${paletteId}`);
+  const selectedLabelEvidence = () => {
+    const row = terminal.tidyRows().find(candidate => candidate.startsWith('→ '));
+    const visibleLabel = row?.slice(2).split(/ {2,}/u)[0]?.replace(/\s+›$/u, '').trimEnd();
+    if (visibleLabel === expectedLabel) return { visibleLabel, expectedLabel, ellipsized: false };
+    if (!visibleLabel?.endsWith('…')) return false;
+    const matches = allowedLabels.filter(label => label.startsWith(visibleLabel.slice(0, -1)));
+    return matches.length === 1 && matches[0] === expectedLabel
+      ? { visibleLabel, expectedLabel, ellipsized: true }
+      : false;
+  };
+  const labelEvidence = await terminal.waitForScreen(() => selectedLabelEvidence(), 'searched theme selected unambiguously');
+  await terminal.selectTidyItem(expectedLabel, false);
+  terminal.send('\r');
+  const file = join(terminal.agent, 'extensions/pi-tidy-ui/config.json');
+  const readSettings = () => readPendingJson(file);
+  const saved = await waitForSavedThemePreference(readSettings, selection, { includeVariant: !!restrictedFamily });
+  await terminal.closeTidyMenu();
+  if (!restrictedFamily && selection.familyId && saved.syntaxThemeVariant !== selection.variant) {
+    await terminal.openTidyMenu();
+    await terminal.selectTidyItem('Code color variant');
+    await terminal.closeTidyMenu();
   }
+  const persisted = restrictedFamily ? saved : await waitForSavedThemePreference(readSettings, selection);
+  return { ...labelEvidence, saved: persisted };
 }
+
 
 async function peerSource(client) {
   assert.equal(client.sourceWork.observe({ key: 'peer', version: 1, text: 'echo peer\n', language: 'bash', complete: true }), true);
@@ -370,10 +416,12 @@ async function initialThemeStats(terminal, name) {
 async function retainedNativeThemeStats(terminal, name) {
   const initial = await settledStats(terminal, `${name}-before`);
   const paletteId = 'catppuccin-dark', palette = THEME_CATALOGUE.find(theme => theme.id === paletteId); assert.ok(palette);
+  const selection = familyLabel(paletteId);
+  assert.ok(selection, `known local theme choice ${paletteId}`);
   // Restored FILEs may initially have only Pi paint. Preview a local palette
   // once to establish the first generic semantic group before warm-change checks.
   writeFileSync(join(terminal.output, 'syntax-theme-phase'), 'owned-prerequisite');
-  await terminal.openTidyMenu(); await terminal.selectTidyItem('Code color theme'); terminal.send(familyLabel(paletteId));
+  await terminal.openTidyMenu(); await terminal.selectTidyItem('Code color theme'); terminal.send(selection.query);
   const ready = async id => {
     const current = await settledStats(terminal, `${name}-${id}`);
     assert.ok(await semanticPhaseReady(() => current, () => terminal.events(), themeMarkers, id), 'retained generic semantics for every marker');
@@ -459,4 +507,4 @@ async function savedThemeSession() {
     return { directory, cards, session, bytes: readFileSync(session) };
 }
 
-export { inputs, requiredSharedHost, prepareSyntaxPackage, prepareSyntaxNative, pause, until, stats, work, sourceColors, body, assertRestoredFilePreview, traffic, persisted, finish, settledStats, intermediateStats, captureThenRenderDiagnostics, syntaxReady, scenario, stockReference, previewStats, menuSequence, menuAction, chooseTheme, peerSource, keywordColor, loggingFrame, loggingIdle, loggerWork, loggingPrivacy, themeMarkers, initialThemeStats, retainedNativeThemeStats, themeForegrounds, expectedThemeColors, expressionForeground, savedThemeSession, shebangScenario, shebangContextColors, shebangStringColors };
+export { inputs, requiredSharedHost, prepareSyntaxPackage, prepareSyntaxNative, pause, until, stats, work, sourceColors, body, assertRestoredFilePreview, traffic, persisted, finish, settledStats, intermediateStats, captureThenRenderDiagnostics, syntaxReady, scenario, stockReference, previewStats, menuSequence, menuAction, chooseTheme, waitForSavedThemePreference, peerSource, keywordColor, loggingFrame, loggingIdle, loggerWork, loggingPrivacy, themeMarkers, initialThemeStats, retainedNativeThemeStats, themeForegrounds, expectedThemeColors, expressionForeground, savedThemeSession, shebangScenario, shebangContextColors, shebangStringColors }

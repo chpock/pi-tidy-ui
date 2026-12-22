@@ -4,6 +4,24 @@ The bundled owned palettes are derived from the built-in themes in `anomalyco/op
 
 The product catalogue includes 32 built-in families as distinct dark/light variants. It removes the former `amoled`, `oc-2`, `onedarkpro`, `shadesofpurple` and `lucent-orng` families, and adds native `opencode`; it does not alias old IDs or rewrite settings. `lucent-orng` remains only as an upstream reference fixture. Both its variants use transparent values for selected required card surfaces, so they cannot be represented by the opaque local card contract without inventing a backdrop. No substitute is selected.
 
+## Light palette adaptations
+
+The `source` field identifies the base OpenCode asset, not every final color.
+The offline generator substitutes selected named inputs for eleven Light variants before compositing.
+Two inputs with the same original RGB can serve different purposes; a change to one does not change the other.
+No runtime color search or additional theme file is required.
+
+- Dracula uses the eight comment and accent colors from [Alucard](https://github.com/dracula/dracula-theme/blob/f7dd2bb6a8a35637a398e8a8a3a0bab5174aa18d/README.md#alucard) on the existing light surfaces.
+- Kanagawa draws on the [Lotus palette](https://github.com/rebelot/kanagawa.nvim/blob/bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3/lua/kanagawa/colors.lua) and [role assignments](https://github.com/rebelot/kanagawa.nvim/blob/bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3/lua/kanagawa/themes.lua).
+  It uses Lotus paper and ink colors with adjusted accents to distinguish calls, variables and operators.
+- Night Owl draws on [Night Owl Light](https://github.com/sdras/night-owl-vscode-theme/blob/cc291eba7976b20d7c66bde6883c27b902196b07/themes/Night%20Owl-Light-color-theme.json).
+  It uses the light editor background and foreground with adapted syntax colors, muted text, gutters and diff surfaces.
+- Catppuccin, Cursor, Gruvbox, One Dark, OpenCode, Rosé Pine, Tokyo Night and Vercel use local adjustments to the OpenCode inputs.
+  Where the card uses the theme's main background, the frame gets a separate color so it remains visible.
+
+The mappings below name the inputs after these substitutions.
+The picker limits new choices independently of palette generation; all 64 concrete IDs remain loadable.
+
 ## TUI color resolution and alpha
 
 Each source color is selected from the requested `dark` or `light` variant, then references resolve through `defs` first and `theme` second, matching the pinned TUI resolver. Hex input accepts `#RGB`, `#RGBA`, `#RRGGBB` and `#RRGGBBAA`; the short forms duplicate each nibble and alpha is the final nibble/byte. Named `transparent`/`none` resolve to zero alpha. Missing references, cycles, absent selected modes, and transparent selected inputs fail generation. The source's numeric ANSI color form is also resolved using the pinned standard ANSI palette.
@@ -63,4 +81,37 @@ The collapsed local taxonomy cannot express every TUI scope difference. For exam
 
 Other deliberate collapses include TUI function declarations versus `function.call`/`method.call` (the latter use `syntaxVariable`, but the local function category uses `syntaxFunction`), specialized import/function/type keywords versus the generic italic keyword category, and builtin versus ordinary type/variable/constant owners. One heading category cannot express the TUI level-one-only underline. Existing emphasis and strikethrough are independent font modifiers, not additional foreground categories, so the palette cannot supply their separate TUI foregrounds. Per-token backgrounds such as inline-code backgrounds are likewise outside the semantic binding contract. These distinctions cannot be reconstructed by replacing palette data alone.
 
-The exact data format, validation and runtime loading contract remains owned by the [palette reference](palettes.md); this chapter documents only the pinned TUI authoring inputs and their mapping.
+The [palette reference](palettes.md) defines the data format, validation and runtime loading contract.
+
+## Third-party notices for Light palette adaptations
+
+The combined notice below records external donor values from these three pinned sources, not all eleven Light adaptations.
+The other eight adaptations use local OpenCode inputs, as listed above.
+See the pinned [Dracula Theme MIT license](https://github.com/dracula/dracula-theme/blob/f7dd2bb6a8a35637a398e8a8a3a0bab5174aa18d/LICENSE), [Kanagawa MIT license](https://github.com/rebelot/kanagawa.nvim/blob/bb85e4bfc8d89b0e62c8fa53ccdd13d12e2f77b3/LICENSE), and [Night Owl MIT license](https://github.com/sdras/night-owl-vscode-theme/blob/cc291eba7976b20d7c66bde6883c27b902196b07/LICENSE.md).
+Their pinned files share the same MIT permission and warranty text.
+The block below preserves each upstream copyright notice.
+```text
+MIT License
+
+Copyright (c) 2023 Dracula Theme
+Copyright (c) 2021 Tommaso Laurenzi
+Copyright (c) 2018 Sarah Drasner
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

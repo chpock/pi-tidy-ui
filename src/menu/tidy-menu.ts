@@ -4,10 +4,11 @@ import { Input, SelectList, getKeybindings, matchesKey, truncateToWidth, visible
 import { readableDiagnosticText } from '../diagnostics/debug-log.ts';
 import { wrapText } from '../rendering/text/text-wrap.ts';
 import { cacheClearResult, cacheMenuDetails, isCacheMenuPage } from '../application/cache-menu.ts';
+import { themeFamilyEntry, themeFamilyHasSelectableLight } from '../themes/catalogue.ts';
 import { copyThemePreference, type ThemePreference, type ThemeVariant } from '../appearance/theme-preference.ts';
 import { isDeepStrictEqual } from 'node:util';
 import type { CacheMenuSnapshot, TidyMenuAction, TidyMenuSnapshot, TidyMenuOwner, TidyMenuPage as Page, TidyMenuRow as Item, TidyMenuIntent } from '../application/menu-contract.ts';
-import { menuRows, menuDetails, menuAction, menuThemeChoice, menuPageTitle, menuNavigation } from '../application/menu-model.ts';
+import { menuRows, menuDetails, menuAction, menuThemeChoice, menuCanToggleThemeVariant, menuPageTitle, menuNavigation } from '../application/menu-model.ts';
 const columnGap = 2;
 const submenuPadding = '  ';
 const diagnosticWidth = 98; // Fits the 96-column cache scope note plus the frame.
@@ -77,6 +78,7 @@ export class TidyMenu implements Component {
   private originalTheme?: ThemePreference;
   private themeVariant?: ThemeVariant;
   private themePreviewed = false;
+  private themePreviewTarget?: { value: string; choice: ThemePreference };
   private cacheVisit?: { clearedLayouts?: number };
   private cacheSnapshot?: CacheMenuSnapshot;
   private pageTimer?: ReturnType<typeof setInterval>;
@@ -118,7 +120,7 @@ export class TidyMenu implements Component {
     if (this.page === 'themes' && this.originalTheme) {
       this.originalTheme = copyThemePreference(choice);
       if (!this.themePreviewed) {
-        this.themeVariant = choice.variant;
+        this.themeVariant = choice.variant; this.themePreviewTarget = undefined;
         if (this.selected.themes !== 'back') this.selected.themes = choice.kind === 'pi' ? 'theme:pi' : `theme:${choice.id}`;
       }
     }
@@ -137,7 +139,7 @@ export class TidyMenu implements Component {
     this.sessionNameChanged();
     this.startPageSampling(page);
     if (page === 'themes') {
-      const visit = ++this.themeVisit; this.themePreviewed = false; this.themeVariant = undefined;
+      const visit = ++this.themeVisit; this.themePreviewed = false; this.themePreviewTarget = undefined; this.themeVariant = undefined;
       this.themeLoading = true; this.themeLoadFailed = false; this.search.setValue('');
       void this.owner.prepareThemes().then(() => {
         if (!this.closed && this.page === 'themes' && visit === this.themeVisit) {
@@ -175,9 +177,11 @@ export class TidyMenu implements Component {
   }
   private resetThemePreview(): void {
     const original = this.originalTheme;
-    if (!this.themePreviewed || !original) return;
-    this.themePreviewed = false; this.themeVariant = original.variant;
-    this.owner.previewTheme(original);
+    if (this.themePreviewed && original) {
+      this.themePreviewed = false; this.themeVariant = original.variant;
+      this.owner.previewTheme(original);
+    }
+    this.themePreviewTarget = undefined;
   }
   private restoreTheme(): void {
     this.resetThemePreview(); this.originalTheme = undefined; ++this.themeVisit;
@@ -185,14 +189,31 @@ export class TidyMenu implements Component {
   private rowIntent(value: string): TidyMenuIntent | undefined {
     return this.items.find(item => item.value === value)?.intent;
   }
+  private themeIntentValue(intent: TidyMenuIntent): string | undefined {
+    if (intent.kind === 'choosePi') return 'theme:pi';
+    if (intent.kind === 'chooseFamily') return `theme:${intent.id}`;
+    return undefined;
+  }
+  private themeChoiceForIntent(intent: TidyMenuIntent): ThemePreference | undefined {
+    const choice = menuThemeChoice(intent, this.themeVariant);
+    if (intent.kind === 'chooseFamily' && this.originalTheme?.kind === 'theme' && this.originalTheme.variant === 'light' &&
+      !themeFamilyHasSelectableLight(this.originalTheme.id) && themeFamilyEntry(this.originalTheme.id)?.id === intent.id)
+      return copyThemePreference(this.originalTheme);
+    return choice;
+  }
   private previewTheme(intent: TidyMenuIntent | undefined): void {
     if (this.closed || this.busy || this.page !== 'themes' || !this.originalTheme) return;
     if (intent?.kind === 'back') { this.resetThemePreview(); return; }
-    const choice = intent && menuThemeChoice(intent, this.themeVariant);
-    if (choice) { this.themePreviewed = true; this.owner.previewTheme(choice); }
+    const value = intent && this.themeIntentValue(intent);
+    const choice = intent && this.themeChoiceForIntent(intent);
+    if (choice && value) {
+      if (this.themePreviewTarget?.value === value) return;
+      this.themePreviewed = true; this.themePreviewTarget = { value, choice: copyThemePreference(choice) };
+      this.owner.previewTheme(choice);
+    }
   }
   private confirmTheme(choice: ThemePreference): void {
-    this.originalTheme = undefined; this.themePreviewed = false; ++this.themeVisit;
+    this.originalTheme = undefined; this.themePreviewed = false; this.themePreviewTarget = undefined; ++this.themeVisit;
     void this.perform({ kind: 'theme', choice });
   }
   private moved(): void {
@@ -231,10 +252,19 @@ export class TidyMenu implements Component {
       case 'back': this.back(); return;
       case 'close': this.close(); return;
       case 'navigate': this.open(intent.page); return;
+      case 'choosePi':
+      case 'chooseFamily': {
+        const preview = this.themePreviewTarget?.value === value ? this.themePreviewTarget : undefined;
+        if (preview) this.confirmTheme(preview.choice);
+        else {
+          this.previewTheme(intent);
+          const next = this.themePreviewTarget?.value === value ? this.themePreviewTarget : undefined;
+          if (next) this.confirmTheme(next.choice);
+        }
+        return;
+      }
       case 'toggle':
       case 'toggleVariant':
-      case 'choosePi':
-      case 'chooseFamily':
       case 'maintain': {
         const action = menuAction(intent, state, this.themeVariant);
         if (action?.kind === 'theme') this.confirmTheme(action.choice);
@@ -257,7 +287,8 @@ export class TidyMenu implements Component {
   }
   private pageItems(state: TidyMenuSnapshot, filtered = true): Item[] {
     return menuRows(this.page, state, { query: filtered ? this.search.getValue() : undefined,
-      themeLoading: this.themeLoading, themeLoadFailed: this.themeLoadFailed });
+      themeLoading: this.themeLoading, themeLoadFailed: this.themeLoadFailed,
+      themeSavedChoice: this.originalTheme, themePreviewTarget: this.themePreviewTarget });
   }
   private summary(state: TidyMenuSnapshot): string[] {
     return menuDetails(this.page, state, { themeLoading: this.themeLoading, themeLoadFailed: this.themeLoadFailed,
@@ -273,7 +304,7 @@ export class TidyMenu implements Component {
     const state = this.owner.snapshot();
     this.items = this.pageItems(state);
     const root = this.page === 'root', themes = this.page === 'themes', logs = this.page === 'logs';
-    if (root && state.selected.kind === 'pi' && this.selected.root === 'theme-variant') this.select('themes');
+    if (root && !menuCanToggleThemeVariant(state.selected) && this.selected.root === 'theme-variant') this.selected.root = 'themes';
     const cachePage = isCacheMenuPage(this.page) ? this.page : undefined;
     const details = cachePage ? undefined : this.summary(state);
     if (this.page === 'support' || logs) this.paintedStatus = { items: this.items, details: details! };
@@ -437,13 +468,13 @@ export class TidyMenu implements Component {
     if (!this.closed) this.requestRender();
   }
   private skipDisabledRootSelection(direction: number): void {
-    if (this.page !== 'root' || this.owner.snapshot().selected.kind !== 'pi' || !this.list ||
+    if (this.page !== 'root' || menuCanToggleThemeVariant(this.owner.snapshot().selected) || !this.list ||
       this.list.getSelectedItem()?.value !== 'theme-variant') return;
     const index = this.items.findIndex(item => item.value === 'theme-variant');
     const next = Math.max(0, Math.min(this.items.length - 1, index + (direction < 0 ? -1 : 1)));
+    const value = this.items[next]?.value;
+    if (value) this.selected.root = value;
     this.list.setSelectedIndex(next);
-    const value = this.list.getSelectedItem()?.value;
-    if (value) this.select(value);
   }
   handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
     if (this.closed || !this.list) return undefined;
@@ -458,7 +489,7 @@ export class TidyMenu implements Component {
     const row = acceptedClick && this.page === 'themes' && !target?.value ? 0 : target?.row;
     if (row === undefined && event.type !== 'wheel') return undefined;
     // A native press retains its original item when selection recenters the list.
-    if (!acceptedClick && this.page === 'root' && target?.value === 'theme-variant' && this.owner.snapshot().selected.kind === 'pi' &&
+    if (!acceptedClick && this.page === 'root' && target?.value === 'theme-variant' && !menuCanToggleThemeVariant(this.owner.snapshot().selected) &&
       (event.type === 'press' || event.type === 'click')) {
       if (event.type === 'press') this.mousePressOrigin = 'disabled';
       return { handled: true };

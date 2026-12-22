@@ -20,7 +20,7 @@
       "attributes": []
     },
     "syntax-string": {
-      "foreground": "#46a758",
+      "foreground": "#368544",
       "attributes": []
     },
     "syntax-keyword": {
@@ -46,11 +46,11 @@
       "attributes": []
     },
     "syntax-type": {
-      "foreground": "#12a594",
+      "foreground": "#078371",
       "attributes": []
     },
     "syntax-constant": {
-      "foreground": "#ffb224",
+      "foreground": "#a36300",
       "attributes": []
     },
     "syntax-punctuation": {
@@ -58,7 +58,7 @@
       "attributes": []
     },
     "syntax-warning": {
-      "foreground": "#ff9500",
+      "foreground": "#b32a12",
       "attributes": [
         "bold"
       ]
@@ -94,13 +94,13 @@
       ]
     },
     "markdown-link-text": {
-      "foreground": "#12a594",
+      "foreground": "#078371",
       "attributes": [
         "underline"
       ]
     },
     "markdown-code": {
-      "foreground": "#46a758",
+      "foreground": "#368544",
       "attributes": []
     },
     "markdown-block-quote": {
@@ -116,7 +116,7 @@
       ]
     },
     "markdown-horizontal-rule": {
-      "foreground": "#999999",
+      "foreground": "#777777",
       "attributes": []
     },
     "markdown-list-item": {
@@ -134,21 +134,21 @@
       ]
     },
     "markdown-image-text": {
-      "foreground": "#12a594",
+      "foreground": "#078371",
       "attributes": [
         "underline"
       ]
     },
     "markdown-code-block": {
-      "foreground": "#46a758",
+      "foreground": "#368544",
       "attributes": []
     },
     "syntax-number": {
-      "foreground": "#ffb224",
+      "foreground": "#a36300",
       "attributes": []
     },
     "syntax-language-constant": {
-      "foreground": "#ffb224",
+      "foreground": "#a36300",
       "attributes": []
     },
     "syntax-parameter": {
@@ -168,7 +168,7 @@
       "attributes": []
     },
     "syntax-string-delimiter": {
-      "foreground": "#46a758",
+      "foreground": "#368544",
       "attributes": []
     },
     "syntax-tag": {
@@ -176,7 +176,7 @@
       "attributes": []
     },
     "syntax-attribute": {
-      "foreground": "#ff9500",
+      "foreground": "#b32a12",
       "attributes": []
     },
     "syntax-preprocessor": {
@@ -196,17 +196,17 @@
       ]
     },
     "markdown-code-delimiter": {
-      "foreground": "#46a758",
+      "foreground": "#368544",
       "attributes": []
     },
     "markdown-link-delimiter": {
-      "foreground": "#12a594",
+      "foreground": "#078371",
       "attributes": [
         "underline"
       ]
     },
     "markdown-code-fence": {
-      "foreground": "#46a758",
+      "foreground": "#368544",
       "attributes": []
     },
     "markdown-quote-border": {
@@ -288,7 +288,7 @@
       "attributes": []
     },
     "frame": {
-      "foreground": "#ffffff",
+      "foreground": "#dedede",
       "background": "#fafafa",
       "attributes": []
     },
@@ -305,7 +305,7 @@
       ]
     },
     "warning": {
-      "foreground": "#ff9500",
+      "foreground": "#b32a12",
       "background": "#fafafa",
       "attributes": []
     },
@@ -350,7 +350,7 @@
       "attributes": []
     },
     "addedSign": {
-      "foreground": "#46a758",
+      "foreground": "#368544",
       "background": "#d6f5d6",
       "attributes": []
     },

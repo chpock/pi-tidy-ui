@@ -181,7 +181,9 @@ Initial choice adoption is revision-guarded. If a preview, saved-preference appl
 Bare `/tidy-ui` opens the shared [settings popup](../settings-menu-spec.md):
 
 - **Code color theme:** Follow Pi plus the 32 bundled TUI theme families, searched by family label or stable family ID. A scrolling public `SelectList` keeps the selected row visible. Arrow/wheel navigation and search preview the highlighted palette without persistence; Enter or a completed mouse click confirms once and returns to the first page. Cancelling or disposing an unconfirmed list restores its entry choice. Each visit has its own rollback point; late replies cannot reapply an abandoned preview. Coloring uses the existing coalesced, newest-first two-owner batches, so large histories update gradually. Selected/effective differences are explained only when needed.
-- **Code color variant:** a separate Dark/Light confirmation using the same selected preference and save path. Follow Pi keeps the remembered variant while dimming and disabling the control; navigation skips it and activation is inert.
+- **Code color variant:** a separate Dark/Light confirmation using the same selected preference and save path.
+  The control is disabled under Follow Pi and when the only available choice is already active.
+  The [picker rules](../settings-menu-spec.md) restrict new selections, not which saved palettes the provider can display.
 - **Status & troubleshooting → Highlighting service details:** cached provider/lifecycle, daemon/protocol/standalone versions, selected/effective palette and bounded last issue. No source text, discovery or new source work.
 - **Use Occipital highlighting:** native-only preference, restored across reload and master off/on. Disable closes owned resources without stopping a shared module. The preference is saved alongside the confirmed code theme and terminal-default preference; appearance and diagnostic capture are process-local.
 

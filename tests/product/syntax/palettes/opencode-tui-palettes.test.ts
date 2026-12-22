@@ -11,12 +11,14 @@ type SourceColor = { r: number; g: number; b: number; a: number };
 type AuthoringModule = {
   generatePalette: (...args: any[]) => any;
   resolveColorValue: (theme: any, value: any, variant: string) => SourceColor;
+  replaceCatalogueBlock: (source: string, replacement: string) => string;
 };
 const authoringUrl = new URL('../../../../scripts/themes/opencode-tui.mjs', import.meta.url).href;
-const { generatePalette, resolveColorValue } = await import(authoringUrl) as AuthoringModule;
+const { generatePalette, resolveColorValue, replaceCatalogueBlock } = await import(authoringUrl) as AuthoringModule;
 const fixtureRoot = fileURLToPath(new URL('../../../fixtures/opencode-tui/', import.meta.url));
 const sourceRoot = join(fixtureRoot, 'assets');
 const metadata = JSON.parse(readFileSync(join(fixtureRoot, 'metadata.json'), 'utf8'));
+const LIGHT_OVERLAYS: Record<string, Record<string, string>> = JSON.parse(readFileSync(new URL('../../../../scripts/themes/light-overlays.json', import.meta.url), 'utf8'));
 const ROLE_NAMES = [
   'panel', 'plain', 'code', 'output', 'empty', 'padding', 'service', 'muted', 'footer', 'reminder', 'overflow',
   'diagnostic', 'title', 'prompt', 'frame', 'error', 'errorFrame', 'warning', 'gutter', 'numbers', 'contextCode',
@@ -117,16 +119,16 @@ function sourceColor(theme: any, value: any, variant: string, chain: string[] = 
   return sourceColor(theme, value[variant], variant, chain);
 }
 
-function selectedColor(theme: any, name: string, variant: string): SourceColor {
-  const value = theme.theme[name];
+function selectedColor(theme: any, name: string, variant: string, overrides: Record<string, string>): SourceColor {
+  const value = overrides[name] ?? theme.theme[name];
   assert.notEqual(value, undefined, `selected TUI input exists: ${name}`);
   const color = sourceColor(theme, value, variant);
   assert.ok(color.a > 0, `selected TUI input is not fully transparent: ${name}`);
   return color;
 }
 
-function opaqueColor(theme: any, name: string, variant: string): SourceColor {
-  const color = selectedColor(theme, name, variant);
+function opaqueColor(theme: any, name: string, variant: string, overrides: Record<string, string>): SourceColor {
+  const color = selectedColor(theme, name, variant, overrides);
   assert.equal(color.a, 255, `required source surface is opaque: ${name}`);
   return color;
 }
@@ -140,24 +142,24 @@ function toHex(color: SourceColor): string {
   return `#${[color.r, color.g, color.b].map(part => part.toString(16).padStart(2, '0')).join('')}`;
 }
 
-function expectedPalette(theme: any, variant: string) {
-  const panel = opaqueColor(theme, 'backgroundPanel', variant);
-  const context = opaqueColor(theme, 'diffContextBg', variant);
+function expectedPalette(theme: any, variant: string, overrides: Record<string, string>) {
+  const panel = opaqueColor(theme, 'backgroundPanel', variant, overrides);
+  const context = opaqueColor(theme, 'diffContextBg', variant, overrides);
   const surface: Record<string, string> = {
     panel: toHex(panel),
     context: toHex(context),
-    addedCode: toHex(composite(selectedColor(theme, 'diffAddedBg', variant), panel)),
-    removedCode: toHex(composite(selectedColor(theme, 'diffRemovedBg', variant), panel)),
-    addedGutter: toHex(composite(selectedColor(theme, 'diffAddedLineNumberBg', variant), context)),
-    removedGutter: toHex(composite(selectedColor(theme, 'diffRemovedLineNumberBg', variant), context)),
+    addedCode: toHex(composite(selectedColor(theme, 'diffAddedBg', variant, overrides), panel)),
+    removedCode: toHex(composite(selectedColor(theme, 'diffRemovedBg', variant, overrides), panel)),
+    addedGutter: toHex(composite(selectedColor(theme, 'diffAddedLineNumberBg', variant, overrides), context)),
+    removedGutter: toHex(composite(selectedColor(theme, 'diffRemovedLineNumberBg', variant, overrides), context)),
   };
   const regions = Object.fromEntries(Object.entries(REGION_DONORS).map(([name, [source, attributes]]) => [name, {
-    foreground: toHex(composite(selectedColor(theme, source, variant), panel)), attributes,
+    foreground: toHex(composite(selectedColor(theme, source, variant, overrides), panel)), attributes,
   }]));
   const roles = Object.fromEntries(Object.entries(ROLE_DONORS).map(([name, [foregroundName, backgroundName, attributes]]) => {
     const background = surface[backgroundName];
     return [name, {
-      foreground: toHex(composite(selectedColor(theme, foregroundName, variant), sourceColor({}, background, variant))),
+      foreground: toHex(composite(selectedColor(theme, foregroundName, variant, overrides), sourceColor({}, background, variant))),
       background,
       attributes,
     }];
@@ -252,7 +254,7 @@ test('all 64 generated palettes retain exact provenance, 44 regions and 28 opaqu
       assert.ok(Array.isArray(style.attributes), `${entry.id}/${name}`);
       assert.deepEqual(style.attributes, name === 'errorFrame' ? ['bold'] : [], `${entry.id}/${name}`);
     }
-    const expected = expectedPalette(sourceTheme(family), variant);
+    const expected = expectedPalette(sourceTheme(family), variant, variant === 'light' ? LIGHT_OVERLAYS[family] ?? {} : {});
     assert.deepEqual(palette.regions, expected.regions, `${entry.id} region color/font mapping follows primary source`);
     assert.deepEqual(palette.roles, expected.roles, `${entry.id} role colors and surfaces follow primary source`);
   }
@@ -289,6 +291,21 @@ test('GitHub Dark and Gruvbox Dark keep literal TUI role, syntax and authored di
   assert.deepEqual(gruvbox.roles.removedSign, { foreground: '#fb4934', background: '#2a2222', attributes: [] });
   assert.deepEqual(gruvbox.regions['syntax-comment'], { foreground: '#928374', attributes: ['italic'] });
   assert.deepEqual(gruvbox.regions['syntax-keyword'], { foreground: '#fb4934', attributes: ['italic'] });
+});
+test('Kanagawa Light preserves its approved removed-sign color', () => {
+  const kanagawa = paletteFile('kanagawa-light');
+  assert.deepEqual(kanagawa.roles.removedSign, { foreground: '#d61f1f', background: '#f2dada', attributes: [] });
+});
+
+test('catalogue replacement refuses a missing closer before the later availability array', () => {
+  const start = 'export const THEME_CATALOGUE: readonly ThemeCatalogueEntry[] = Object.freeze([';
+  const valid = `${start}\n  { id: 'aura-dark', label: 'Aura Dark' },\n]);\nexport const themeEntry = (id: string) => id;`;
+  assert.equal(replaceCatalogueBlock(valid, 'replacement'), 'replacement\nexport const themeEntry = (id: string) => id;');
+
+  const malformed = `${start}\n  { id: 'aura-dark', label: 'Aura Dark' },\nexport const themeEntry = (id: string) => id;\n` +
+    `const darkOnlyFamilyIds = new Set([\n  'aura',\n]);`;
+  assert.throws(() => replaceCatalogueBlock(malformed, 'replacement'), /bounded THEME_CATALOGUE block/u);
+  assert.match(malformed, /darkOnlyFamilyIds/u);
 });
 
 test('nonopaque source backgrounds and role foregrounds use the specified single integer composite', () => {

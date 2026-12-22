@@ -2,7 +2,7 @@ import { readableDiagnosticText as safe } from '../diagnostics/debug-log.ts';
 import { displayPath } from '../rendering/text/display-path.ts';
 import type { ThemePreference, ThemeVariant } from '../appearance/theme-preference.ts';
 import { SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION } from '../occipital/wire/semantic-protocol.ts';
-import { THEME_FAMILIES, themeFamilyEntry } from '../themes/catalogue.ts';
+import { THEME_FAMILIES, themeFamilyEntry, themeFamilyHasSelectableLight } from '../themes/catalogue.ts';
 import { resolveTheme } from '../themes/selection.ts';
 import type { TidyMenuAction, TidyMenuSnapshot, TidyMenuPage, TidyMenuRow, TidyMenuIntent, TidyMenuCommandIntent } from './menu-contract.ts';
 
@@ -11,6 +11,8 @@ interface MenuView {
   themeLoadFailed: boolean;
   query?: string;
   sessionName?: string;
+  themeSavedChoice?: ThemePreference;
+  themePreviewTarget?: { value: string; choice: ThemePreference };
 }
 const titles: Record<TidyMenuPage, string> = { root: 'Tidy UI', themes: 'Code color theme', support: 'Status & troubleshooting',
   service: 'Highlighting service details', logs: 'Diagnostic logs', cache: 'Display cache', cacheActivity: 'Layout cache activity' };
@@ -18,6 +20,10 @@ const onOff = (value: boolean) => value ? 'On' : 'Off';
 export const menuPageTitle = (page: TidyMenuPage) => titles[page];
 export function menuNavigation(confirm: string | undefined, cancel: string | undefined): string {
   return ['↑↓ Navigate', confirm && `${confirm} Select`, cancel].filter(Boolean).join(' · ');
+}
+
+export function menuCanToggleThemeVariant(choice: ThemePreference): choice is Extract<ThemePreference, { kind: 'theme' }> {
+  return choice.kind === 'theme' && (choice.variant === 'light' || themeFamilyHasSelectableLight(choice.id));
 }
 
 export function themeLabels(themes: typeof THEME_FAMILIES): string[] {
@@ -36,23 +42,52 @@ export function menuRows(page: TidyMenuPage, state: TidyMenuSnapshot, view: Menu
   const item = (value: string, label: string, help: string, intent: TidyMenuIntent,
     valueText?: string, submenu = false, disabled = false): TidyMenuRow => ({ value, label, help, intent, valueText, submenu, disabled });
   switch (page) {
-    case 'root': return [
-      item('appearance', 'Tidy UI appearance', 'Style cards, messages, input and footer.', { kind: 'toggle', key: 'appearanceEnabled' }, onOff(state.appearanceEnabled)),
-      item('themes', 'Code color theme', 'Choose colors for Bash and file previews.', { kind: 'navigate', page: 'themes' }, selectedLabel(state), true),
-      item('theme-variant', 'Code color variant', 'Switch between dark and light palettes.', { kind: 'toggleVariant' }, state.selected.variant === 'dark' ? 'Dark' : 'Light', false, state.selected.kind === 'pi'),
-      item('colors', 'Set terminal colors from Pi theme', 'Use Pi colors for terminal background and text.', { kind: 'toggle', key: 'terminalColorsEnabled' }, onOff(state.terminalColorsEnabled)),
-      item('support', 'Status & troubleshooting', 'Check status and troubleshoot display issues.', { kind: 'navigate', page: 'support' }, state.health?.active ? 'Issues' : undefined, true),
-      item('close', 'Close', 'Close this menu.', { kind: 'close' }),
-    ];
+    case 'root': {
+      const hasLight = state.selected.kind !== 'theme' || themeFamilyHasSelectableLight(state.selected.id);
+      const variantLabel = state.selected.variant === 'dark' ? 'Dark' : hasLight ? 'Light' : 'Light (legacy)';
+      const variantHelp = state.selected.kind === 'theme' && !hasLight
+        ? state.selected.variant === 'light' ? 'Saved Light is legacy; switch to Dark explicitly.' : 'This family has no selectable Light palette.'
+        : 'Switch between dark and light palettes.';
+      return [
+        item('appearance', 'Tidy UI appearance', 'Style cards, messages, input and footer.', { kind: 'toggle', key: 'appearanceEnabled' }, onOff(state.appearanceEnabled)),
+        item('themes', 'Code color theme', 'Choose colors for Bash and file previews.', { kind: 'navigate', page: 'themes' }, selectedLabel(state), true),
+        item('theme-variant', 'Code color variant', variantHelp, { kind: 'toggleVariant' }, variantLabel,
+          false, !menuCanToggleThemeVariant(state.selected)),
+        item('colors', 'Set terminal colors from Pi theme', 'Use Pi colors for terminal background and text.', { kind: 'toggle', key: 'terminalColorsEnabled' }, onOff(state.terminalColorsEnabled)),
+        item('support', 'Status & troubleshooting', 'Check status and troubleshoot display issues.', { kind: 'navigate', page: 'support' }, state.health?.active ? 'Issues' : undefined, true),
+        item('close', 'Close', 'Close this menu.', { kind: 'close' }),
+      ];
+    }
     case 'themes': {
       if (view.themeLoading || view.themeLoadFailed) return [back];
       const query = (view.query ?? '').toLocaleLowerCase();
       const labels = themeLabels(THEME_FAMILIES);
-      const choices = [item('theme:pi', 'Follow Pi theme', 'Use Pi’s code colors.', { kind: 'choosePi' }, state.selected.kind === 'pi' ? 'Selected' : undefined),
-        ...THEME_FAMILIES.map((family, index) => item(`theme:${family.id}`, labels[index]!, 'Preview this family before saving.',
-          { kind: 'chooseFamily', id: family.id }, state.selected.kind === 'theme' && state.selected.id === family.id ? 'Selected' : undefined))];
-      return [...choices.filter(choice => choice.label.toLocaleLowerCase().includes(query) ||
-        choice.value.slice(6).toLocaleLowerCase().includes(query)), back];
+      const savedChoice = view.themeSavedChoice ?? state.selected;
+      const previewTarget = view.themePreviewTarget;
+      const selectedChoice = previewTarget?.choice ?? savedChoice;
+      const selectedFamily = selectedChoice.kind === 'theme' ? themeFamilyEntry(selectedChoice.id)?.id : undefined;
+      const choices = [{
+        row: item('theme:pi', 'Follow Pi theme', 'Use Pi’s code colors.', { kind: 'choosePi' }, selectedChoice.kind === 'pi' ? 'Selected' : undefined),
+        searchLabel: 'Follow Pi theme',
+        searchId: 'pi',
+      }, ...THEME_FAMILIES.map((family, index) => {
+        const hasLight = themeFamilyHasSelectableLight(family.id);
+        const value = `theme:${family.id}`;
+        const selected = selectedFamily === family.id;
+        const choice = previewTarget?.value === value ? previewTarget.choice : savedChoice;
+        const legacyLight = choice.kind === 'theme' && choice.variant === 'light' &&
+          themeFamilyEntry(choice.id)?.id === family.id && !hasLight;
+        const suffix = hasLight ? '' : legacyLight ? ' (legacy Light)' : ' (Dark only)';
+        const help = legacyLight ? 'Saved Light is legacy; use the root variant control to switch explicitly to Dark.'
+          : hasLight ? 'Preview this family before saving.' : 'Preview the Dark palette; Light is not offered for new selections.';
+        return {
+          row: item(value, `${labels[index]}${suffix}`, help, { kind: 'chooseFamily', id: family.id }, selected ? 'Selected' : undefined),
+          searchLabel: labels[index]!,
+          searchId: family.id,
+        };
+      })];
+      return [...choices.filter(choice => choice.searchLabel.toLocaleLowerCase().includes(query) ||
+        choice.searchId.toLocaleLowerCase().includes(query)).map(choice => choice.row), back];
     }
     case 'support': return [
       item('reapplyAppearance', 'Reapply Tidy UI appearance', 'Retry styling without changing your preference.', { kind: 'maintain', action: 'reapplyAppearance' }),
@@ -76,13 +111,16 @@ export function menuRows(page: TidyMenuPage, state: TidyMenuSnapshot, view: Menu
 export function menuThemeChoice(intent: TidyMenuIntent, variant: ThemeVariant | undefined): ThemePreference | undefined {
   if (!variant) return undefined;
   if (intent.kind === 'choosePi') return { kind: 'pi', variant };
-  if (intent.kind === 'chooseFamily' && themeFamilyEntry(intent.id)) return { kind: 'theme', id: intent.id, variant };
+  if (intent.kind === 'chooseFamily') {
+    const family = themeFamilyEntry(intent.id);
+    return family ? { kind: 'theme', id: intent.id, variant: themeFamilyHasSelectableLight(family.id) ? variant : 'dark' } : undefined;
+  }
   return undefined;
 }
 export function menuAction(intent: TidyMenuCommandIntent, state: TidyMenuSnapshot, variant: ThemeVariant | undefined): TidyMenuAction | undefined {
   switch (intent.kind) {
     case 'toggle': return { kind: 'switch', key: intent.key, value: !state[intent.key] };
-    case 'toggleVariant': return state.selected.kind === 'theme'
+    case 'toggleVariant': return menuCanToggleThemeVariant(state.selected)
       ? { kind: 'theme', choice: { kind: 'theme', id: state.selected.id, variant: state.selected.variant === 'dark' ? 'light' : 'dark' } } : undefined;
     case 'choosePi':
     case 'chooseFamily': {

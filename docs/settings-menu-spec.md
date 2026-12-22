@@ -40,7 +40,11 @@ The first page contains:
 
 - **Tidy UI appearance** — requested styling for eligible cards, messages, input and footer.
 - **Code color theme** — opens the family picker; it does not change Pi's overall theme.
-- **Code color variant** — toggles Dark/Light for the chosen family and confirms the pair immediately. With Follow Pi selected it remains visible in the dim color, but is disabled: keyboard and wheel navigation skip it, and neither pointer nor keyboard confirmation can change it. The remembered variant is retained for the next owned family.
+- **Code color variant** — confirms a change of variant immediately.
+  The control is disabled under Follow Pi and when the selected family offers only Dark and Dark is active.
+  Disabled controls remain visible but dim; keyboard and wheel navigation skip them and pointer or keyboard activation has no effect.
+  Follow Pi retains the remembered variant.
+  A previously saved Light selection for a Dark-only family can still switch to Dark, but cannot switch back in the menu.
 - **Set terminal colors from Pi theme** — apply Pi's theme to the terminal background and default text color, separate from card styling.
 - **Status & troubleshooting** — actual appearance/color/highlighting state and less frequent controls.
 - **Close**.
@@ -59,7 +63,20 @@ Appearance Off leaves the menu and independent logging usable. On/Off values sho
 
 When there is room for the selected theme and search, one blank row follows the last wrapped row of `Selected: …`. With enough list space, blank rows follow the search field and the visible `Back` item, and dim lines separate `Follow Pi theme` from the owned families and `Back` from the preceding choice. Each line has a two-column inset from both sides of the content area. A line appears only when both adjacent items are visible and the insets leave room for at least one line character. A `Back`-only result has no line. These rows are decoration: they do not enter the native list, affect its item count, or accept clicks. A valid press on a list item can still confirm that item if recentering puts a decorative row under the release point. A scrolling window budgets at most one line because it cannot show both ends of the list. Short windows keep choices and the native scroll indicator ahead of decoration. If all choices and lines fit, the picker does not reserve a row for a scroll indicator. The blank below `Back` precedes the scroll indicator or footer divider and is omitted before sacrificing a visible choice in a complete list. The theme picker does not display a selected-item description. Loading and failure messages and palette warnings remain visible when space permits.
 
-The searchable, scrollable list offers **Follow Pi theme**, 32 owned TUI theme families, and **Back**: 34 rows, not one row per light/dark palette. Dark and Light are selected separately on the root page. Choosing an owned family from Follow Pi uses the remembered variant, initially Dark; changing that variant afterward is a second confirmed action. Follow Pi uses the common semantic definition through the same Rust resolver as every owned palette. An independent selection owns all prepared Bash/read/edit/write text-card colors, not only syntax tokens. Read's opaque host image block is borrowed without recoloring its pixels or native fallback; compact read remains a summary rather than preparing a hidden themed body. Pi's editor, summaries and global theme are unchanged. Search matches family display names and stable family IDs, not separate concrete palette variants. Duplicate/control-like labels are disambiguated without using their text as action identity; terminal controls are escaped.
+The searchable list offers **Follow Pi theme**, 32 owned theme families and **Back**: 34 rows, not one per concrete palette.
+The root page selects Dark or Light where both are available.
+Choosing a family uses the remembered variant, initially Dark, unless that family only offers Dark.
+Previewing a Dark-only row does not change the variant used to preview the next family.
+Confirmation saves the previewed pair.
+An existing Light preference remains valid even when that family no longer offers Light for new choices.
+Loading it, revisiting its row or cancelling a preview does not convert it to Dark.
+
+Follow Pi uses the common semantic definition through the same Rust resolver as every owned palette.
+An independent selection owns all prepared Bash/read/edit/write text-card colors, not only syntax tokens.
+Read's opaque host image block is borrowed without recoloring its pixels or native fallback; compact read remains a summary rather than preparing a hidden themed body.
+Pi's editor, summaries and global theme are unchanged.
+Search matches family display names and stable family IDs, not separate concrete palette variants.
+Duplicate/control-like labels are disambiguated without using their text as action identity; terminal controls are escaped.
 
 The internal selected preference is one family/Follow-Pi choice plus its remembered variant. Its pure model (`ThemePreference`, `ThemeVariant`, copying and equality) lives in import-free `src/appearance/theme-preference.ts`. `src/application/settings.ts` remains the persistence boundary: it owns the saved `SyntaxTheme` shape, normalizes persisted variants and legacy family IDs, and converts a selected choice to its settings patch. It does not re-export the pure model. `resolveTheme` maps a known family and variant to one existing concrete palette ID; effective/ready palette identities and asset lookup remain concrete. Follow Pi ignores the variant for painting, not for remembering the preference.
 

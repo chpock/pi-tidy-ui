@@ -26,6 +26,16 @@ The GUI-only families `amoled`, `oc-2`, `onedarkpro` and `shadesofpurple` are ab
 
 `src/themes/catalogue.ts` owns concrete IDs/labels and the derived family catalogue. Settings carry a family plus a separate remembered variant; `resolveTheme` resolves that pair to a concrete entry such as `github-light`, with identity `owned-palette-v2:<id>`. Follow Pi remembers the variant only for a future owned selection. Loading checks the exact manifest entry before forming a fixed package-relative filename; settings are never arbitrary paths.
 
+All 64 assets remain loadable.
+The picker offers Dark only for `aura`, `ayu`, `catppuccin-frappe`, `catppuccin-macchiato`, `cobalt2`,
+`everforest`, `material`, `matrix`, `monokai`, `nord`, `osaka-jade`, `palenight`, `solarized`, `synthwave84` and `vesper`.
+The other 17 families offer both variants.
+An explicit Light preference still resolves to its own asset in either group.
+Night Owl Light now has a light background; choose Dark for the previous appearance.
+
+The asset provenance identifies the OpenCode base.
+See [Light palette adaptations](opencode-tui-mapping.md#light-palette-adaptations) for additional sources, licenses and offline changes.
+
 Each asset has **revision 2**, its manifest-matching ID/label, provenance (`repository`, pinned commit, exact TUI source path and variant), exactly 44 `regions` and exactly 28 `roles`. A region is a six-digit RGB string or `{foreground,attributes}`. Attributes are unique names from bold, italic, underline, faint and strike. Each card role is exactly `{foreground,background,attributes}`, with opaque six-digit RGB; only `errorFrame` has `['bold']`, all other card attributes are empty. Unknown/missing keys, malformed colors/fonts, old revisions and non-TUI provenance reject the whole file. Runtime data has no alpha, inheritance, palette references, CSS evaluation, custom scope selectors or user-theme directory.
 
 Reads are bounded to **32 KiB** before parsing. The loader checks regular-file status, size and exact bytes read, then validates the full schema before constructing funded tables. Merely opening the theme page or previewing a choice changes local state without reading its asset, preparing card input or starting a provider. The first live card requesting it performs the bounded read. A matching warm owner shares its retained store and funds only a lease header: no reopening, rereading or recompilation. Repeated paint visits perform no input lookup. The menu-only, cold-load, second-owner and settled warm-render I/O/counter controls cover these boundaries.

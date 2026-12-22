@@ -5,7 +5,7 @@ import { setImmediate as turn } from 'node:timers/promises';
 import { stripVTControlCharacters as plain } from 'node:util';
 import { getKeybindings, visibleWidth } from '@earendil-works/pi-tui';
 import { TidyMenu } from '../../../src/menu/tidy-menu.ts';
-import { themeLabels } from '../../../src/application/menu-model.ts';
+import { themeLabels, menuRows } from '../../../src/application/menu-model.ts';
 import type { TidyMenuOwner, TidyMenuSnapshot, TidyMenuAction } from '../../../src/application/menu-contract.ts';
 import { DataBudget } from '../../../src/resources/data-budget.ts';
 import { SyntaxRuntime } from '../../../src/application/syntax-runtime.ts';
@@ -757,7 +757,7 @@ test('root width still grows with the current theme label but stays bounded', ()
 test('theme picker measures the full fixed catalogue, not only visible or searched choices', async () => {
   const f = fixture(); native(f); const root = f.menu.preferredWidth();
   await f.select('Code color theme'); const themes = f.menu.preferredWidth();
-  const labelWidth = Math.max(...themeLabels(THEME_FAMILIES).map(visibleWidth));
+  const labelWidth = Math.max(...menuRows('themes', f.state, { themeLoading: false, themeLoadFailed: false }).map(row => visibleWidth(row.label)));
   const expected = Math.min(72, Math.max(4 + labelWidth + visibleWidth('Selected'),
     visibleWidth('Code color theme'), visibleWidth('↑↓ Navigate · Enter Select · Esc Back')) + 2);
   assert.equal(themes, expected, 'full local palette catalogue determines picker width, even when the root page is wider');
@@ -1016,7 +1016,7 @@ test('theme preview: loading from a cancelled visit cannot establish a later vis
   f.render(); await f.key('\r'); await f.key('\x1b');
   f.state.selected = preference('aura-light');
   await f.key('\r'); pending[1]!(); await turn(); f.render();
-  await f.key('\x1b[B'); assert.deepEqual(f.state.selected, preference('ayu-light'));
+  await f.key('\x1b[B'); assert.deepEqual(f.state.selected, preference('ayu-dark'));
   pending[0]!(); await turn(); f.render();
   await f.key('\x1b'); assert.deepEqual(f.state.selected, preference('aura-light'));
   assert.equal(f.calls.length, 0);
@@ -1054,8 +1054,10 @@ for (const finish of ['escape', 'confirm'] as const) test(`settings sync: extern
 
 for (const variant of ['dark', 'light'] as const) for (const finish of ['escape', 'confirm'] as const)
   test(`settings sync: ${variant} picker preview keeps its pair across an opposite-variant publication until ${finish}`, async () => {
-    const f = fixture(); f.state.selected = { kind: 'pi', variant }; native(f);
-    await f.select('Code color theme'); await f.key('\x1b[B');
+    const f = fixture(); f.state.selected = variant === 'light' ? preference('aura', 'light') : { kind: 'pi', variant }; native(f);
+    await f.select('Code color theme');
+    if (variant === 'light') { await f.key('\x1b[B'); await f.key('\x1b[A'); }
+    else await f.key('\x1b[B');
     const preview = preference('aura', variant), external = preference('ayu', variant === 'dark' ? 'light' : 'dark');
     assert.deepEqual(f.state.selected, preview);
     const previews = f.previews.length;
@@ -1111,6 +1113,196 @@ test('theme picker offers families and root variant control follows the confirme
   assert.deepEqual(f.calls, [{ kind: 'theme', choice: { kind: 'theme', id: 'github', variant: 'dark' } }]);
   assert.deepEqual(f.state.selected, { kind: 'theme', id: 'github', variant: 'dark' });
 });
+for (const variant of ['dark', 'light'] as const) test(`dark-only family previews and confirms Dark from a ${variant} visit despite external publication`, async () => {
+  const f = fixture(); native(f); f.state.selected = preference('github', variant);
+  try {
+    await f.select('Code color theme'); await f.key('aura');
+    const preview = preference('aura', 'dark');
+    assert.deepEqual(f.previews.at(-1), preview);
+    assert.deepEqual(f.state.selected, preview);
+    assert.equal(f.menu.preferencesChanged(preference('vesper', 'light')), true, 'external confirmation is held behind the local preview');
+    await f.key('\r');
+    assert.deepEqual(f.calls, [{ kind: 'theme', choice: preview }]);
+    assert.deepEqual(f.state.selected, preview);
+  } finally { f.menu.dispose(); }
+});
+for (const [id, label, nextId, nextLabel] of [
+  ['aura', 'Aura', 'carbonfox', 'Carbonfox'], ['ayu', 'Ayu', 'carbonfox', 'Carbonfox'],
+  ['catppuccin-frappe', 'Catppuccin Frappe', 'cursor', 'Cursor'],
+  ['catppuccin-macchiato', 'Catppuccin Macchiato', 'cursor', 'Cursor'], ['cobalt2', 'Cobalt2', 'cursor', 'Cursor'],
+  ['everforest', 'Everforest', 'flexoki', 'Flexoki'], ['material', 'Material', 'mercury', 'Mercury'],
+  ['matrix', 'Matrix', 'mercury', 'Mercury'], ['monokai', 'Monokai', 'nightowl', 'Night Owl'],
+  ['nord', 'Nord', 'one-dark-light', 'One Dark'], ['osaka-jade', 'Osaka Jade', 'rosepine', 'Rose Pine'],
+  ['palenight', 'Palenight', 'rosepine', 'Rose Pine'], ['solarized', 'Solarized', 'tokyonight', 'Tokyonight'],
+  ['synthwave84', "Synthwave '84", 'tokyonight', 'Tokyonight'], ['vesper', 'Vesper', 'zenburn', 'Zenburn'],
+] as const) test(`unconfirmed ${label} Dark preview preserves the next unrestricted ${nextLabel} Light preview`, async () => {
+  const f = fixture(); native(f); const original = preference('github', 'light'); f.state.selected = original;
+  const focus = async (label: string) => {
+    let direction = '\x1b[B';
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const selected = f.render().find(row => /^│?→ /u.test(row));
+      if (selected?.includes(label)) return;
+      await f.key(direction);
+      const next = f.render().find(row => /^│?→ /u.test(row));
+      if (next === selected) direction = direction === '\x1b[B' ? '\x1b[A' : '\x1b[B';
+    }
+    assert.fail(`Could not preview ${label}: ${f.render().join('\n')}`);
+  };
+  try {
+    await f.select('Code color theme');
+    await focus(`${label} (Dark only)`);
+    const dark = preference(id, 'dark');
+    assert.deepEqual(f.previews.at(-1), dark, `${label} previews Dark for a new choice`);
+    assert.deepEqual(f.state.selected, dark);
+    assert.deepEqual(f.calls, [], 'the Dark-only preview remains unconfirmed');
+
+    await focus(nextLabel);
+    const light = preference(nextId, 'light');
+    assert.deepEqual(f.previews.at(-1), light, 'the next unrestricted preview retains the visit’s Light variant');
+    assert.deepEqual(f.state.selected, light);
+    assert.deepEqual(f.calls, []);
+
+    await f.key('\x1b');
+    assert.deepEqual(f.state.selected, original, 'cancellation restores the original confirmed pair');
+    assert.deepEqual(f.previews.at(-1), original);
+    assert.deepEqual(f.calls, []);
+  } finally { f.menu.dispose(); }
+});
+test('saved restricted Light stays visible when its picker row is revisited and changes only by explicit Dark action', async () => {
+  const f = fixture(); native(f); f.state.selected = preference('aura', 'light');
+  const legacy = preference('aura', 'light');
+  try {
+    await f.select('Code color theme');
+    assert.deepEqual(f.state.selected, legacy);
+    assert.equal(f.previews.length, 0, 'opening on a saved legacy row is not a preview');
+    assert.ok(f.render().some(row => row.includes('Aura') && /legacy Light/u.test(row)), 'the saved pair is visibly marked as legacy');
+    await f.key('\x1b[B');
+    assert.deepEqual(f.state.selected, preference('ayu', 'dark'));
+    assert.ok(f.render().some(row => row.includes('Aura') && /legacy Light/u.test(row)), 'the saved Aura Light remains marked during an Ayu preview');
+    await f.key('\x1b[A');
+    assert.deepEqual(f.state.selected, legacy, 'returning to the saved family does not silently replace Light with Dark');
+    assert.deepEqual(f.previews.at(-1), legacy);
+    assert.deepEqual(f.calls, []);
+    await f.key('\x1b');
+    assert.deepEqual(f.state.selected, legacy, 'cancelling retains the saved legacy pair');
+    await f.select('Code color variant');
+    assert.deepEqual(f.calls, [{ kind: 'theme', choice: preference('aura', 'dark') }], 'the root variant control makes the Dark switch explicit');
+  } finally { f.menu.dispose(); }
+});
+
+test('external confirmation moves legacy hints while the outstanding preview remains selected', async () => {
+  const f = fixture(70, 100); native(f); f.state.selected = preference('aura', 'light');
+  const external = preference('vesper', 'light');
+  try {
+    await f.select('Code color theme');
+    await f.key('\x1b[B');
+    assert.deepEqual(f.state.selected, preference('ayu', 'dark'));
+    f.state.selected = external;
+    assert.equal(f.menu.preferencesChanged(external), true);
+    const rows = f.render();
+    assert.ok(rows.some(row => row.includes('Vesper (legacy Light)')), `latest confirmed legacy pair is shown:\n${rows.join('\n')}`);
+    assert.ok(rows.some(row => row.includes('Aura (Dark only)')), `the old saved family no longer carries the legacy hint:\n${rows.join('\n')}`);
+    assert.match(rows.find(row => row.includes('Ayu (Dark only)')) ?? '', /Selected/u, 'the pending preview remains selected');
+    await f.key('\r');
+    assert.deepEqual(f.calls, [{ kind: 'theme', choice: preference('ayu', 'dark') }], 'confirmation uses the outstanding preview identity');
+    assert.deepEqual(f.state.selected, preference('ayu', 'dark'));
+  } finally { f.menu.dispose(); }
+});
+
+test('same-family legacy preview wins over a conflicting external pair until cancellation', async () => {
+  const f = fixture(70, 100); native(f); f.state.selected = preference('aura', 'light');
+  const external = preference('aura', 'dark');
+  try {
+    await f.select('Code color theme');
+    await f.key('\x1b[B');
+    await f.key('\x1b[A');
+    assert.deepEqual(f.state.selected, preference('aura', 'light'));
+    f.state.selected = external;
+    assert.equal(f.menu.preferencesChanged(external), true);
+    const rows = f.render();
+    assert.match(rows.find(row => row.includes('Aura (legacy Light)')) ?? '', /Selected/u, 'the outstanding Aura Light preview controls its row hint and selection');
+    await f.key('\x1b');
+    assert.deepEqual(f.state.selected, external, 'cancelling uses the latest Aura Dark confirmation');
+  } finally { f.menu.dispose(); }
+});
+
+test('legacy Light to Dark save failure survives automatic disabled-row correction', async () => {
+  const f = fixture(); f.state.selected = preference('aura', 'light'); f.render();
+  let complete!: (result: { ok: false; message: string }) => void;
+  f.perform = action => {
+    f.calls.push(action);
+    if (action.kind === 'theme') {
+      f.state.selected = action.choice;
+      f.menu.preferencesChanged(action.choice);
+    }
+    return new Promise(resolve => { complete = resolve; });
+  };
+  try {
+    await f.key('\x1b[B');
+    assert.ok(f.render().some(row => row.includes('→ Code color variant')));
+    await f.key('\r');
+    assert.deepEqual(f.state.selected, preference('aura', 'dark'));
+    assert.ok(!f.render().some(row => row.includes('→ Code color variant')), 'automatic correction removes focus from the newly disabled variant row');
+    complete({ ok: false, message: 'Theme applied for now, but not saved: permission denied.' });
+    await turn();
+    assert.match(helpRows(f.render())[0]!, /Theme applied for now, but not saved: permission denied/u);
+    assert.deepEqual(f.calls, [{ kind: 'theme', choice: preference('aura', 'dark') }]);
+  } finally { f.menu.dispose(); }
+});
+
+test('same-family legacy preview keeps its target through query refinement after external Dark, then confirms Light', async () => {
+  const f = fixture(70, 100); native(f); f.state.selected = preference('aura', 'light');
+  const legacy = preference('aura', 'light'), external = preference('aura', 'dark');
+  try {
+    await f.select('Code color theme');
+    await f.key('aur');
+    assert.deepEqual(f.previews.at(-1), legacy, 'search first previews the saved legacy pair');
+    f.state.selected = external;
+    assert.equal(f.menu.preferencesChanged(external), true);
+    const beforeRefinement = f.previews.length;
+    await f.key('a');
+    assert.deepEqual(f.previews.at(-1), legacy, 'refining the same family preserves the outstanding legacy Light preview pair');
+    assert.equal(f.previews.length, beforeRefinement, 'refining the same selected family does not recompute its outstanding target');
+    assert.ok(f.render().some(row => row.includes('Aura (legacy Light)') && row.includes('Selected')));
+    await f.key('\r');
+    assert.deepEqual(f.calls, [{ kind: 'theme', choice: legacy }], 'confirmation commits the preserved Light preview');
+    assert.deepEqual(f.state.selected, legacy);
+  } finally { f.menu.dispose(); }
+});
+
+test('same-family legacy preview keeps its target through query refinement after external Dark, then cancellation restores Dark', async () => {
+  const f = fixture(70, 100); native(f); f.state.selected = preference('aura', 'light');
+  const legacy = preference('aura', 'light'), external = preference('aura', 'dark');
+  try {
+    await f.select('Code color theme');
+    await f.key('aur');
+    assert.deepEqual(f.previews.at(-1), legacy, 'search first previews the saved legacy pair');
+    f.state.selected = external;
+    assert.equal(f.menu.preferencesChanged(external), true);
+    const beforeRefinement = f.previews.length;
+    await f.key('a');
+    assert.deepEqual(f.previews.at(-1), legacy, 'refining the same family preserves the outstanding legacy Light preview pair');
+    assert.equal(f.previews.length, beforeRefinement, 'refining the same selected family does not recompute its outstanding target');
+    await f.key('\x1b');
+    assert.deepEqual(f.previews.at(-1), external, 'cancellation rolls back to the latest external confirmation');
+    assert.deepEqual(f.state.selected, external);
+    assert.deepEqual(f.calls, []);
+  } finally { f.menu.dispose(); }
+});
+
+test('restricted Dark root variant activation rechecks the current pair before acting', async () => {
+  const f = fixture(); native(f); f.state.selected = preference('aura', 'light');
+  try {
+    f.render(); await f.key('\x1b[B');
+    assert.ok(f.render().some(row => row.includes('→ ') && row.includes('Code color variant')));
+    const external = preference('aura', 'dark');
+    f.state.selected = external;
+    assert.equal(f.menu.preferencesChanged(external), false);
+    f.menu.handleInput('\r'); await turn();
+    assert.deepEqual(f.calls, [], 'a stale enabled row cannot switch current Dark back to unavailable Light');
+    assert.deepEqual(f.state.selected, external);
+  } finally { f.menu.dispose(); }
+});
 
 test('Pi disables root variant choice and keyboard/wheel/pointer cannot select it', async () => {
   const f = fixture();
@@ -1134,6 +1326,29 @@ test('Pi disables root variant choice and keyboard/wheel/pointer cannot select i
 });
 
 
+test('Dark-only family disables root variant choice and keyboard/wheel/pointer cannot select Light', async () => {
+  const f = fixture(); native(f); f.state.selected = preference('aura', 'dark');
+  try {
+    const rows = f.render();
+    const variantRow = rows.findIndex(row => row.includes('Code color variant'));
+    assert.ok(variantRow >= 0, `root exposes variant row: ${rows.join('\n')}`);
+    assert.ok(rows[variantRow]?.includes('Dark'), 'root reports the selected Dark palette');
+
+    await f.key('\x1b[B');
+    assert.ok(f.render().some(row => row.includes('→ Set terminal colors from Pi theme')), 'keyboard skips unavailable Light');
+    await f.key('\x1b[A');
+    f.menu.handleMouse({ type: 'wheel', button: 'left', wheelDelta: 1, x: 4, y: 0, screenX: 4, screenY: 0,
+      width: 70, height: rows.length, shift: false, alt: false, ctrl: false });
+    assert.ok(f.render().some(row => row.includes('→ Set terminal colors from Pi theme')), 'wheel skips unavailable Light');
+
+    const event = { button: 'left' as const, x: 4, y: variantRow, screenX: 4, screenY: variantRow,
+      width: 70, height: rows.length, shift: false, alt: false, ctrl: false };
+    f.menu.handleMouse({ ...event, type: 'press' }); f.render();
+    f.menu.handleMouse({ ...event, type: 'click' }); await turn(); f.render();
+    assert.deepEqual(f.calls, []);
+    assert.deepEqual(f.state.selected, preference('aura', 'dark'));
+  } finally { f.menu.dispose(); }
+});
 test('accepted root press survives recentering onto the disabled variant row', async () => {
   const f = fixture(70, 12); f.render();
   await f.key('\x1b[B'); await f.key('\x1b[B');

@@ -7,6 +7,19 @@ been reconstructed.
 
 ## [Unreleased]
 
+### Changed
+
+- The code theme picker now offers Dark for all 32 families and Light for 17.
+  Previously saved Light choices still load, even for families now marked Dark only.
+  If you switch away from one of those Light choices, you cannot select it again in the menu.
+- Eleven Light palettes use revised colors for code and card surfaces.
+  Follow Pi and the Dark palettes are unchanged.
+
+### Fixed
+
+- Night Owl Light now has a light background instead of duplicating Night Owl Dark.
+  This also affects saved Light selections. Choose Night Owl Dark to keep the previous appearance.
+
 ## [0.5.1] - 2026-12-16
 
 ### Breaking changes

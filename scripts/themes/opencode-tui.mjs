@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
+const LIGHT_ONLY_OVERLAYS = JSON.parse(readFileSync(join(ROOT, 'scripts/themes/light-overlays.json'), 'utf8'));
 const INPUT_DIR = join(ROOT, 'tests/fixtures/opencode-tui/assets');
 const OUTPUT_DIR = join(ROOT, 'src/themes/palettes');
 const COMMIT = '810c0eba1a7348036f8bdf61e6632d0c36c6876c';
@@ -31,6 +32,11 @@ const FAMILIES = [
   ['rosepine', 'Rose Pine'], ['solarized', 'Solarized'], ['synthwave84', "Synthwave '84"],
   ['tokyonight', 'Tokyonight'], ['vercel', 'Vercel'], ['vesper', 'Vesper'], ['zenburn', 'Zenburn'],
 ].filter(([id]) => id !== 'lucent-orng');
+const LIGHT_OVERLAY_FAMILIES = [
+  'dracula', 'kanagawa', 'nightowl', 'one-dark', 'gruvbox', 'tokyonight',
+  'cursor', 'vercel', 'rosepine', 'catppuccin', 'opencode',
+];
+const LIGHT_OVERLAY_FAMILY_SET = new Set(LIGHT_OVERLAY_FAMILIES);
 
 const REGION_DONORS = {
   'syntax-comment': ['syntaxComment', ['italic']],
@@ -78,11 +84,39 @@ const REGION_DONORS = {
   'markdown-code-fence': ['markdownCode', []],
   'markdown-quote-border': ['markdownBlockQuote', ['italic']],
 };
+const SOURCE_COLOR_KEYS = new Set([
+  ...Object.values(REGION_DONORS).map(([name]) => name),
+  'backgroundPanel', 'background', 'text', 'textMuted', 'diffContextBg', 'diffAddedBg', 'diffRemovedBg',
+  'diffAddedLineNumberBg', 'diffRemovedLineNumberBg', 'diffLineNumber', 'diffHighlightAdded', 'diffHighlightRemoved',
+]);
 
 const ANSI = [
   '#000000', '#800000', '#008000', '#808000', '#000080', '#800080', '#008080', '#c0c0c0',
   '#808080', '#ff0000', '#00ff00', '#ffff00', '#0000ff', '#ff00ff', '#00ffff', '#ffffff',
 ];
+export function validateLightOnlyOverlays(overlays) {
+  if (!overlays || typeof overlays !== 'object' || Array.isArray(overlays)) {
+    throw new Error('Light donor table must be an object');
+  }
+  const families = Object.keys(overlays);
+  if (families.length !== LIGHT_OVERLAY_FAMILIES.length || families.some(family => !LIGHT_OVERLAY_FAMILY_SET.has(family))) {
+    throw new Error(`Light donor table must contain exactly these family IDs: ${LIGHT_OVERLAY_FAMILIES.join(', ')}`);
+  }
+  for (const family of LIGHT_OVERLAY_FAMILIES) {
+    const entry = overlays[family];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) || Object.keys(entry).length === 0) {
+      throw new Error(`Light donor table entry for "${family}" must be a non-empty source-token map`);
+    }
+    for (const [name, value] of Object.entries(entry)) {
+      if (!SOURCE_COLOR_KEYS.has(name)) throw new Error(`Unknown source token key "${name}" for "${family}"`);
+      if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/u.test(value)) {
+        throw new Error(`Invalid canonical RGB color for Light donor "${family}.${name}"`);
+      }
+    }
+  }
+}
+
+validateLightOnlyOverlays(LIGHT_ONLY_OVERLAYS);
 
 export function parseHexColor(value) {
   if (typeof value !== 'string' || !/^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/iu.test(value)) {
@@ -138,11 +172,11 @@ function sourcePath(family) {
   return `packages/tui/src/theme/assets/${family}.json`;
 }
 
-function themeColors(theme, variant) {
+function themeColors(theme, variant, overrides) {
   const cache = new Map();
   return name => {
     if (!cache.has(name)) {
-      const value = theme.theme[name];
+      const value = overrides?.[name] ?? theme.theme[name];
       if (value === undefined) throw new Error(`Required TUI theme input "${name}" is missing`);
       const color = resolveColorValue(theme, value, variant);
       if (color.a === 0) throw new Error(`Required TUI theme input "${name}" is transparent`);
@@ -171,7 +205,9 @@ function roleStyle(colors, foregroundName, background, attributes) {
 }
 
 export function generatePalette(family, label, variant, sourceTheme) {
-  const colors = themeColors(sourceTheme, variant);
+  if (variant !== 'dark' && variant !== 'light') throw new Error(`Unsupported TUI palette variant "${variant}"`);
+  const overrides = variant === 'light' ? LIGHT_ONLY_OVERLAYS[family] : undefined;
+  const colors = themeColors(sourceTheme, variant, overrides);
   const panelBase = requireOpaque(colors('backgroundPanel'), 'backgroundPanel');
   const contextBase = requireOpaque(colors('diffContextBg'), 'diffContextBg');
   const panel = hexColor(panelBase);
@@ -242,14 +278,15 @@ function catalogueBlockText() {
   return lines.join('\n');
 }
 
-function replaceCatalogueBlock(source, replacement) {
+export function replaceCatalogueBlock(source, replacement) {
   const starts = [...source.matchAll(/^export const THEME_CATALOGUE: readonly ThemeCatalogueEntry\[\] = Object\.freeze\(\[$/gmu)];
-  const ends = [...source.matchAll(/^\]\);$/gmu)];
-  if (starts.length !== 1 || ends.length !== 1 || ends[0].index <= starts[0].index) {
-    throw new Error('Expected exactly one bounded THEME_CATALOGUE block in src/themes/catalogue.ts');
-  }
+  if (starts.length !== 1) throw new Error('Expected exactly one bounded THEME_CATALOGUE block in src/themes/catalogue.ts');
   const start = starts[0].index;
-  const end = ends[0].index + ends[0][0].length;
+  const nextDeclaration = [...source.matchAll(/^(?:export\s+)?(?:const|let|var|function|class|interface|type)\b/gmu)].find(match => match.index > start);
+  const ends = [...source.matchAll(/^\]\);$/gmu)].filter(match => match.index > start && (!nextDeclaration || match.index < nextDeclaration.index));
+  if (ends.length !== 1) throw new Error('Expected exactly one bounded THEME_CATALOGUE block in src/themes/catalogue.ts');
+  const endMatch = ends[0];
+  const end = endMatch.index + endMatch[0].length;
   return `${source.slice(0, start)}${replacement}${source.slice(end)}`;
 }
 

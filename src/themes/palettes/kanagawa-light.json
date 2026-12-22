@@ -10,207 +10,207 @@
   },
   "regions": {
     "syntax-comment": {
-      "foreground": "#9e9389",
+      "foreground": "#847c68",
       "attributes": [
         "italic"
       ]
     },
     "syntax-regexp": {
-      "foreground": "#957fb8",
+      "foreground": "#624c83",
       "attributes": []
     },
     "syntax-string": {
-      "foreground": "#98bb6c",
+      "foreground": "#5a7939",
       "attributes": []
     },
     "syntax-keyword": {
-      "foreground": "#957fb8",
+      "foreground": "#624c83",
       "attributes": [
         "italic"
       ]
     },
     "syntax-primitive": {
-      "foreground": "#2d4f67",
+      "foreground": "#2864aa",
       "attributes": []
     },
     "syntax-operator": {
-      "foreground": "#d27e99",
+      "foreground": "#754921",
       "attributes": []
     },
     "syntax-variable": {
-      "foreground": "#54433a",
+      "foreground": "#43436c",
       "attributes": []
     },
     "syntax-property": {
-      "foreground": "#54433a",
+      "foreground": "#43436c",
       "attributes": []
     },
     "syntax-type": {
-      "foreground": "#c38d9d",
+      "foreground": "#187572",
       "attributes": []
     },
     "syntax-constant": {
-      "foreground": "#d7a657",
+      "foreground": "#a33b65",
       "attributes": []
     },
     "syntax-punctuation": {
-      "foreground": "#54433a",
+      "foreground": "#545464",
       "attributes": []
     },
     "syntax-warning": {
-      "foreground": "#d7a657",
+      "foreground": "#a04f00",
       "attributes": [
         "bold"
       ]
     },
     "syntax-critical": {
-      "foreground": "#e82424",
+      "foreground": "#c84053",
       "attributes": [
         "bold"
       ]
     },
     "syntax-diff-add": {
-      "foreground": "#98bb6c",
+      "foreground": "#5a7939",
       "attributes": []
     },
     "syntax-diff-delete": {
-      "foreground": "#e82424",
+      "foreground": "#c84053",
       "attributes": []
     },
     "syntax-diff-unknown": {
-      "foreground": "#9e9389",
+      "foreground": "#847c68",
       "attributes": []
     },
     "markdown-heading": {
-      "foreground": "#957fb8",
+      "foreground": "#624c83",
       "attributes": [
         "bold"
       ]
     },
     "markdown-link": {
-      "foreground": "#2d4f67",
+      "foreground": "#2864aa",
       "attributes": [
         "underline"
       ]
     },
     "markdown-link-text": {
-      "foreground": "#76946a",
+      "foreground": "#a33b65",
       "attributes": [
         "underline"
       ]
     },
     "markdown-code": {
-      "foreground": "#98bb6c",
+      "foreground": "#5a7939",
       "attributes": []
     },
     "markdown-block-quote": {
-      "foreground": "#9e9389",
+      "foreground": "#847c68",
       "attributes": [
         "italic"
       ]
     },
     "markdown-strong": {
-      "foreground": "#d7a657",
+      "foreground": "#a04f00",
       "attributes": [
         "bold"
       ]
     },
     "markdown-horizontal-rule": {
-      "foreground": "#9e9389",
+      "foreground": "#847c68",
       "attributes": []
     },
     "markdown-list-item": {
-      "foreground": "#2d4f67",
+      "foreground": "#2864aa",
       "attributes": []
     },
     "markdown-list-enumeration": {
-      "foreground": "#2d4f67",
+      "foreground": "#2864aa",
       "attributes": []
     },
     "markdown-image": {
-      "foreground": "#2d4f67",
+      "foreground": "#2864aa",
       "attributes": [
         "underline"
       ]
     },
     "markdown-image-text": {
-      "foreground": "#76946a",
+      "foreground": "#a33b65",
       "attributes": [
         "underline"
       ]
     },
     "markdown-code-block": {
-      "foreground": "#98bb6c",
+      "foreground": "#5a7939",
       "attributes": []
     },
     "syntax-number": {
-      "foreground": "#d7a657",
+      "foreground": "#a33b65",
       "attributes": []
     },
     "syntax-language-constant": {
-      "foreground": "#d7a657",
+      "foreground": "#a33b65",
       "attributes": []
     },
     "syntax-parameter": {
-      "foreground": "#54433a",
+      "foreground": "#43436c",
       "attributes": []
     },
     "syntax-function-builtin": {
-      "foreground": "#e82424",
+      "foreground": "#c84053",
       "attributes": []
     },
     "syntax-command": {
-      "foreground": "#2d4f67",
+      "foreground": "#2864aa",
       "attributes": []
     },
     "syntax-escape": {
-      "foreground": "#957fb8",
+      "foreground": "#624c83",
       "attributes": []
     },
     "syntax-string-delimiter": {
-      "foreground": "#98bb6c",
+      "foreground": "#5a7939",
       "attributes": []
     },
     "syntax-tag": {
-      "foreground": "#e82424",
+      "foreground": "#c84053",
       "attributes": []
     },
     "syntax-attribute": {
-      "foreground": "#d7a657",
+      "foreground": "#a04f00",
       "attributes": []
     },
     "syntax-preprocessor": {
-      "foreground": "#957fb8",
+      "foreground": "#624c83",
       "attributes": [
         "italic"
       ]
     },
     "syntax-diff-header": {
-      "foreground": "#2d4f67",
+      "foreground": "#2864aa",
       "attributes": []
     },
     "markdown-heading-marker": {
-      "foreground": "#957fb8",
+      "foreground": "#624c83",
       "attributes": [
         "bold"
       ]
     },
     "markdown-code-delimiter": {
-      "foreground": "#98bb6c",
+      "foreground": "#5a7939",
       "attributes": []
     },
     "markdown-link-delimiter": {
-      "foreground": "#76946a",
+      "foreground": "#a33b65",
       "attributes": [
         "underline"
       ]
     },
     "markdown-code-fence": {
-      "foreground": "#98bb6c",
+      "foreground": "#5a7939",
       "attributes": []
     },
     "markdown-quote-border": {
-      "foreground": "#9e9389",
+      "foreground": "#847c68",
       "attributes": [
         "italic"
       ]
@@ -218,124 +218,124 @@
   },
   "roles": {
     "panel": {
-      "foreground": "#54433a",
-      "background": "#eae4d7",
+      "foreground": "#545464",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "plain": {
-      "foreground": "#54433a",
-      "background": "#eae4d7",
+      "foreground": "#545464",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "code": {
-      "foreground": "#54433a",
-      "background": "#eae4d7",
+      "foreground": "#545464",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "output": {
-      "foreground": "#54433a",
-      "background": "#eae4d7",
+      "foreground": "#545464",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "empty": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "padding": {
-      "foreground": "#54433a",
-      "background": "#eae4d7",
+      "foreground": "#545464",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "service": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "muted": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "footer": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "reminder": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "overflow": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "diagnostic": {
-      "foreground": "#e82424",
-      "background": "#eae4d7",
+      "foreground": "#c84053",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "title": {
-      "foreground": "#54433a",
-      "background": "#eae4d7",
+      "foreground": "#545464",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "prompt": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "frame": {
-      "foreground": "#f2e9de",
-      "background": "#eae4d7",
+      "foreground": "#d5cea3",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "error": {
-      "foreground": "#e82424",
-      "background": "#eae4d7",
+      "foreground": "#c84053",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "errorFrame": {
-      "foreground": "#e82424",
-      "background": "#eae4d7",
+      "foreground": "#c84053",
+      "background": "#f2ecbc",
       "attributes": [
         "bold"
       ]
     },
     "warning": {
-      "foreground": "#d7a657",
-      "background": "#eae4d7",
+      "foreground": "#a04f00",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "gutter": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "numbers": {
-      "foreground": "#9e9389",
-      "background": "#eae4d7",
+      "foreground": "#847c68",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "contextCode": {
-      "foreground": "#54433a",
-      "background": "#eae4d7",
+      "foreground": "#545464",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "contextGutter": {
       "foreground": "#65615c",
-      "background": "#eae4d7",
+      "background": "#f2ecbc",
       "attributes": []
     },
     "addedCode": {
-      "foreground": "#54433a",
+      "foreground": "#545464",
       "background": "#eaf3e4",
       "attributes": []
     },
     "removedCode": {
-      "foreground": "#54433a",
+      "foreground": "#545464",
       "background": "#fbe6e6",
       "attributes": []
     },
@@ -350,7 +350,7 @@
       "attributes": []
     },
     "addedSign": {
-      "foreground": "#89af5b",
+      "foreground": "#5a7939",
       "background": "#dde8d6",
       "attributes": []
     },

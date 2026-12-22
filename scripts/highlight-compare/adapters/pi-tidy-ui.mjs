@@ -8,7 +8,7 @@ import { digest } from '../model.mjs';
 import { mapPiDiffView, verifyPiDiffPaint } from './pi-diff.mjs';
 
 import { chooseTheme } from '../../../tests/fixtures/syntax/syntax-cli-support.mjs';
-import { THEME_FAMILIES } from '../../../src/themes/catalogue.ts';
+import { THEME_FAMILIES, themeFamilyHasSelectableLight } from '../../../src/themes/catalogue.ts';
 import { enableComparisonUnicode11 } from '../unicode11.mjs';
 
 export function supportsThemeFamily(family) { return THEME_FAMILIES.some(entry => entry.id === family); }
@@ -45,6 +45,17 @@ export function validatePiReadiness(sample, fixture, theme, variant, call) {
     preparationSemantics: 'Request-time outcomes are history, not final paint authority.', sample };
 }
 
+export async function waitForSelectedTheme(captureSettled, name, family, variant, signal) {
+  for (let attempt = 1; ; attempt++) {
+    signal.throwIfAborted();
+    const capture = await captureSettled(`${name}-${attempt}`, { screen: false, signal });
+    const client = capture.sample?.client;
+    if (client?.selected?.kind === 'theme' && client.selected.id === family && client.selected.variant === variant &&
+      client.effective?.kind === 'theme' && client.effective.id === `${family}-${variant}`) return capture;
+    await new Promise(resolve => setTimeout(resolve, 30));
+  }
+}
+
 export function savedPiSession(directory, fixture) {
   mkdirSync(directory, { recursive: true });
   const manager = SessionManager.create(directory, join(directory, 'sessions'));
@@ -66,6 +77,17 @@ export function savedPiSession(directory, fixture) {
   return { file: manager.getSessionFile(), call, args, details };
 }
 
+export function withSavedThemePreference(settings, family, variant) {
+  return { ...settings, syntaxTheme: { kind: 'theme', id: family }, syntaxThemeVariant: variant };
+}
+
+function setHiddenLightPreference(path, family) {
+  assert.ok(supportsThemeFamily(family), `known Pi theme family ${family}`);
+  assert.equal(themeFamilyHasSelectableLight(family), false, `${family} remains hidden from new Light selection`);
+  const current = JSON.parse(readFileSync(path, 'utf8'));
+  writeFileSync(path, JSON.stringify(withSavedThemePreference(current, family, 'light')));
+}
+
 async function collectPiFrames({ inputs, fixture, families, variant, dimensions, output, onFrame }) {
   const helper = validateNative(inputs), colocated = join(root, process.platform === 'win32' ? 'occipital.exe' : 'occipital');
   if (!existsSync(colocated)) { copyFileSync(helper.path, colocated); chmodSync(colocated, 0o700); }
@@ -82,8 +104,20 @@ async function collectPiFrames({ inputs, fixture, families, variant, dimensions,
   try {
     enableComparisonUnicode11(terminal.term);
     await terminal.ready();
+    const configPath = join(terminal.agent, 'extensions/pi-tidy-ui/config.json');
     for (const [index, family] of families.entries()) {
-      if (index) await chooseTheme(terminal, `${family}-${variant}`);
+      if (index) {
+        if (variant === 'light' && !themeFamilyHasSelectableLight(family)) {
+          setHiddenLightPreference(configPath, family);
+          const selection = await waitForSelectedTheme(
+            (name, options) => terminal.captureSettled(name, options),
+            `sweep-${index}-${family}-selection`, family, variant, AbortSignal.timeout(12_000));
+          assert.deepEqual(selection.sample.client.selected, { kind: 'theme', id: family, variant },
+            `Pi selected the saved hidden Light preference for ${family}`);
+          assert.equal(selection.sample.client.effective.id, `${family}-${variant}`,
+            `Pi applied the saved hidden Light preference for ${family}`);
+        } else await chooseTheme(terminal, `${family}-${variant}`);
+      }
       const capture = await terminal.captureSettled(`sweep-${index}-${family}`, index === 0 ? { action: async () => terminal.send('\x0f') } : {});
       let readiness = validatePiReadiness(capture.sample, fixture, family, variant, saved.call), diffMap, geometry;
       const pages = [{ screen: capture.screen, cells: capture.cells, width: dimensions.columns, rows: dimensions.rows, receipt: capture.receipt }];

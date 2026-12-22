@@ -20,7 +20,7 @@
       "attributes": []
     },
     "syntax-string": {
-      "foreground": "#b57614",
+      "foreground": "#975c0e",
       "attributes": []
     },
     "syntax-keyword": {
@@ -100,7 +100,7 @@
       ]
     },
     "markdown-code": {
-      "foreground": "#b57614",
+      "foreground": "#975c0e",
       "attributes": []
     },
     "markdown-block-quote": {
@@ -140,7 +140,7 @@
       ]
     },
     "markdown-code-block": {
-      "foreground": "#b57614",
+      "foreground": "#975c0e",
       "attributes": []
     },
     "syntax-number": {
@@ -168,7 +168,7 @@
       "attributes": []
     },
     "syntax-string-delimiter": {
-      "foreground": "#b57614",
+      "foreground": "#975c0e",
       "attributes": []
     },
     "syntax-tag": {
@@ -196,7 +196,7 @@
       ]
     },
     "markdown-code-delimiter": {
-      "foreground": "#b57614",
+      "foreground": "#975c0e",
       "attributes": []
     },
     "markdown-link-delimiter": {
@@ -206,7 +206,7 @@
       ]
     },
     "markdown-code-fence": {
-      "foreground": "#b57614",
+      "foreground": "#975c0e",
       "attributes": []
     },
     "markdown-quote-border": {
@@ -219,104 +219,104 @@
   "roles": {
     "panel": {
       "foreground": "#3c3836",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "plain": {
       "foreground": "#3c3836",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "code": {
       "foreground": "#3c3836",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "output": {
       "foreground": "#3c3836",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "empty": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "padding": {
       "foreground": "#3c3836",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "service": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "muted": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "footer": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "reminder": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "overflow": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "diagnostic": {
       "foreground": "#9d0006",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "title": {
       "foreground": "#3c3836",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "prompt": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "frame": {
-      "foreground": "#fbf1c7",
-      "background": "#ebdbb2",
+      "foreground": "#d5c4a1",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "error": {
       "foreground": "#9d0006",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "errorFrame": {
       "foreground": "#9d0006",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": [
         "bold"
       ]
     },
     "warning": {
       "foreground": "#af3a03",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "gutter": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "numbers": {
       "foreground": "#7c6f64",
-      "background": "#ebdbb2",
+      "background": "#fbf1c7",
       "attributes": []
     },
     "contextCode": {

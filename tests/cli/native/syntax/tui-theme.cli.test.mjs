@@ -2,13 +2,16 @@ import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
+import { foregroundAnsi, rgbColor } from '@earendil-works/pi-tui';
 import { PiTerminal, until as waitForTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
-import { nativeReady } from '../../../fixtures/syntax/syntax-observation.mjs';
-import { prepareSyntaxNative, captureThenRenderDiagnostics, chooseTheme, settledStats, persisted, until, finish } from '../../../fixtures/syntax/syntax-cli-support.mjs';
+import { nativeReady, readPendingJson } from '../../../fixtures/syntax/syntax-observation.mjs';
+import { prepareSyntaxNative, captureThenRenderDiagnostics, chooseTheme, waitForSavedThemePreference, settledStats, persisted, until, finish } from '../../../fixtures/syntax/syntax-cli-support.mjs';
+import { collectPiSweep, withSavedThemePreference } from '../../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const rgb = hex => Number.parseInt(hex.replace('#', ''), 16);
@@ -36,16 +39,16 @@ async function savedCards() {
   return { directory, session, bytes: readFileSync(session) };
 }
 
-// Independently transcribed from pinned TUI assets, not the generated palettes.
+// Expectations follow pinned TUI sources except Vercel Light's curated #368544 added-sign override.
 const expected = {
   'github-dark': { panel: '#010409', context: '#010409', added: '#033a16', removed: '#67060c', addedGutter: '#033a16', removedGutter: '#67060c',
     numbers: '#8b949e', diffNumbers: '#95999e', addedSign: '#3fb950', removedSign: '#f85149', comment: '#8b949e' },
   'vercel-light': { panel: '#fafafa', context: '#ffffff', added: '#e6f9e9', removed: '#fdeced', addedGutter: '#d6f5d6', removedGutter: '#ffe5e5',
-    numbers: '#666666', diffNumbers: '#666666', addedSign: '#46a758', removedSign: '#e5484d', comment: '#888888' },
+    numbers: '#666666', diffNumbers: '#666666', addedSign: '#368544', removedSign: '#e5484d', comment: '#888888' },
   'opencode-dark': { panel: '#141414', context: '#141414', added: '#20303b', removed: '#37222c', addedGutter: '#1b2b34', removedGutter: '#2d1f26',
     numbers: '#808080', diffNumbers: '#8f8f8f', addedSign: '#b8db87', removedSign: '#e26a75', comment: '#808080' },
 };
-
+const vercelAddedSignIndex = 65;
 function row(dump, marker) {
   const y = dump.screen.findIndex(text => text.includes(marker));
   assert.ok(y >= 0, `physical ${marker} row`);
@@ -57,8 +60,8 @@ function assertColors(dump, id, syntax = true) {
   assert.equal(context.cells[context.x].bg, rgb(e.context), `${id}/unchanged diff background`);
   for (const [r, foreground, background] of [[plain, e.numbers, e.panel], [context, e.diffNumbers, e.context]]) {
     const x = r.text.lastIndexOf('1', r.x - 1); assert.ok(x >= 0, 'physical line number');
-    assert.equal(r.cells[x].fg, rgb(foreground), `${id}/number foreground`);
-    assert.equal(r.cells[x].bg, rgb(background), `${id}/number background`);
+    assert.equal(r.cells[x].fg, rgb(foreground), `${id}/line number foreground`);
+    assert.equal(r.cells[x].bg, rgb(background), `${id}/line number background`);
   }
   for (const [marker, sign, background, gutter, foreground] of [
     ['const TUI_NEW', '+', e.added, e.addedGutter, e.addedSign],
@@ -76,18 +79,44 @@ function assertColors(dump, id, syntax = true) {
     assert.ok(r.cells[r.x].italic, `${id}/${marker} italic`);
   }
 }
+function encodeColor(hex) {
+  const value = rgb(hex), color = rgbColor(value >>> 16 & 255, value >>> 8 & 255, value & 255);
+  const match = /\x1b\[38;5;(\d+)m/u.exec(foregroundAnsi(color, '256color'));
+  assert.ok(match, `Pi's public foreground encoder emits a 256-color control for ${hex}`);
+  return Number(match[1]);
+}
+test('theme selection waits for the requested family after stale same-variant settings', async () => {
+  const stale = { syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'light' };
+  const requested = { syntaxTheme: { kind: 'theme', id: 'ayu' }, syntaxThemeVariant: 'light' };
+  const snapshots = [stale, stale, requested];
+  let reads = 0;
+  const saved = await waitForSavedThemePreference(() => snapshots[Math.min(reads++, snapshots.length - 1)],
+    { familyId: 'ayu', variant: 'light' });
+  assert.equal(reads, 3, 'the old family with the requested variant is not accepted as saved');
+  assert.deepEqual(saved, requested);
+});
 
-function commentsPainted(terminal, id) {
+test('hidden Light preference merge preserves unrelated saved settings', () => {
+  const settings = { syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'light', terminalColorsEnabled: false };
+  assert.deepEqual(withSavedThemePreference(settings, 'ayu', 'light'),
+    { syntaxTheme: { kind: 'theme', id: 'ayu' }, syntaxThemeVariant: 'light', terminalColorsEnabled: false });
+});
+
+function commentsPainted(terminal, id, mode = 'truecolor') {
   if (terminal.rendering) return false;
-  const screen = terminal.screen(), buffer = terminal.term.buffer.active;
+  const screen = terminal.screen(), buffer = terminal.term.buffer.active, color = expected[id].comment;
+  const paletteIndex = mode === '256color' ? encodeColor(color) : undefined;
   return commentMarkers.every(marker => {
     const y = screen.findIndex(line => line.includes(marker));
     const cell = y < 0 ? undefined : buffer.getLine(buffer.viewportY + y)?.getCell(screen[y].indexOf(marker));
-    return cell?.isFgRGB() && cell.getFgColor() === rgb(expected[id].comment) && cell.isItalic();
+    const colorMatches = mode === '256color'
+      ? cell?.isFgPalette() && cell.getFgColor() === paletteIndex
+      : cell?.isFgRGB() && cell.getFgColor() === rgb(color);
+    return colorMatches && cell.isItalic();
   });
 }
 
-async function waitForReplayPaint(terminal, id, signal, alreadyRefused = false) {
+async function waitForReplayPaint(terminal, id, signal, alreadyRefused = false, mode = 'truecolor') {
   const checkRefusal = () => {
     signal.throwIfAborted();
     const failures = terminal.events().filter(event => event.type === 'syntax_native_reply' && event.reply.status === 'error');
@@ -103,14 +132,14 @@ async function waitForReplayPaint(terminal, id, signal, alreadyRefused = false) 
   const paint = `${id} physical comment paint (${terminal.output})`;
   const first = await waitForTerminal(() => {
     const retry = checkRefusal();
-    return commentsPainted(terminal, id) ? 'painted' : retry && 'retry';
+    return commentsPainted(terminal, id, mode) ? 'painted' : retry && 'retry';
   }, paint);
   if (first === 'retry') {
     // No outstanding job does not mean the edit is ready while its 60-second retry is pending.
     // Observe only terminal bytes and replies here; a fence or command can request a frame.
     await waitForTerminal(() => {
       checkRefusal();
-      return commentsPainted(terminal, id);
+      return commentsPainted(terminal, id, mode);
     }, `${paint} after retry`, 75000);
   }
   return checkRefusal();
@@ -120,6 +149,10 @@ function sourceWork(stats) {
   return { requests: stats.counts.sourceRequests, styles: stats.counts.styleRequests, pi: stats.counts.piBridges,
     dispatches: stats.source.dispatches, lines: stats.source.committedLineCalls, bytes: stats.source.committedLineBytes,
     tails: stats.source.tailCalls, prepared: stats.source.preparedBytes };
+}
+function assertSourceWorkBaseline(work, label) {
+  assert.ok(work.requests > 0 && work.styles > 0 && work.dispatches > 0, `${label} has positive SOURCE/STYLE work`);
+  assert.equal(work.pi, 0, `${label} uses no Pi classification`);
 }
 
 for (const mode of ['fullscreen', 'regular']) test(`TUI palettes CLI: ${mode} authored code/context/gutters/fonts, source reuse, native Off and saved replay`,
@@ -137,7 +170,7 @@ for (const mode of ['fullscreen', 'regular']) test(`TUI palettes CLI: ${mode} au
       await settledStats(live, 'tui-initial', s => nativeReady(s) && s.client.effective.id === 'github-dark');
       const initial = await captureThenRenderDiagnostics(live, 'tui-github'); assertColors(initial, 'github-dark');
       const baseline = sourceWork(initial.sample), original = persisted(initial);
-      assert.ok(baseline.dispatches > 0); assert.equal(baseline.pi, 0);
+      assertSourceWorkBaseline(baseline, 'TUI palette baseline');
       for (const id of ['vercel-light', 'opencode-dark', 'github-dark']) {
         await chooseTheme(live, id);
         await settledStats(live, `tui-ready-${id}`, s => nativeReady(s) && s.client.effective.id === id);
@@ -170,9 +203,154 @@ for (const mode of ['fullscreen', 'regular']) test(`TUI palettes CLI: ${mode} au
       assert.deepEqual(persisted(restored), original);
       assert.equal(replay.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0);
       assert.deepEqual(readFileSync(saved.session), saved.bytes);
-      console.log(JSON.stringify({ mode, initial: live.output, replay: replay.output, sourceWork: baseline, themeSourceDelta: 0, resizeSourceDelta: 0 }));
+      console.log(JSON.stringify({ mode, initial: live.output, replay: replay.output, sourceWork: baseline, themeSourceWorkDelta: 0, resizeSourceWorkDelta: 0 }));
       await finish(replay);
     } finally {
       await runCleanupSteps(() => closeTerminals(terminals), () => rm(saved.directory, { recursive: true, force: true }));
     }
   });
+for (const mode of ['fullscreen', 'regular']) test(`TUI palette picker: legacy Light preview, cancellation and Dark-only confirmation in ${mode} Pi`,
+  { timeout: 120000 }, async () => {
+    const saved = await savedCards(), terminals = [];
+    const initialChoice = { syntaxTheme: { kind: 'theme', id: 'aura' }, syntaxThemeVariant: 'light' };
+    const initialConfig = `${JSON.stringify(initialChoice, null, 2)}\n`;
+    const terminal = new PiTerminal(`tui-legacy-light-${mode}`, { mode, session: saved.session, dimensions: { columns: 72, rows: 100 },
+      extensions: [fixture], extraEnv: { ...descriptor, TIDY_UI_TEST_CARD_OBSERVE: '1', TIDY_UI_TEST_THEME_PREVIEW: '1',
+        TIDY_UI_TEST_SYNTAX_CONFIG: initialConfig } });
+    terminals.push(terminal);
+    const configPath = join(terminal.agent, 'extensions/pi-tidy-ui/config.json');
+    try {
+      await terminal.ready();
+      const initialState = await settledStats(terminal, 'tui-legacy-light-initial', s => nativeReady(s) && s.client.effective.id === 'aura-light');
+      assert.deepEqual(initialState.client.selected, { kind: 'theme', id: 'aura', variant: 'light' });
+      const original = await captureThenRenderDiagnostics(terminal, 'tui-legacy-light-initial-paint');
+      const baseline = sourceWork(original.sample), originalSaves = original.sample.counts.themeSaves;
+      const originalConfig = readFileSync(configPath, 'utf8');
+      assert.deepEqual(JSON.parse(originalConfig).syntaxTheme, initialChoice.syntaxTheme);
+      assert.equal(JSON.parse(originalConfig).syntaxThemeVariant, 'light');
+      assertSourceWorkBaseline(baseline, 'legacy Light menu baseline');
+      const originalTraffic = terminal.events().filter(event => ['call', 'result', 'model_context'].includes(event.type));
+      const originalSession = readFileSync(saved.session);
+      await terminal.openTidyMenu();
+      const legacyVariantRow = await terminal.selectTidyItem('Code color variant', false);
+      assert.ok(legacyVariantRow.includes('Light (legacy)'), 'the saved Light choice is shown as legacy, not rewritten');
+      await terminal.selectTidyItem('Code color theme');
+      terminal.send('Ayu');
+      await terminal.waitForScreen(() => terminal.tidyRows().some(row => row.startsWith('→ ') && row.includes('Ayu')), 'Ayu search result');
+      const ayuPreviewRow = await terminal.selectTidyItem('Ayu (Dark only)', false);
+      assert.ok(ayuPreviewRow.includes('Dark only'), 'the new picker marks Ayu as Dark-only');
+      const preview = await settledStats(terminal, 'tui-legacy-light-ayu-preview', s => nativeReady(s) && s.client.effective.id === 'ayu-dark');
+      assert.deepEqual(preview.client.selected, { kind: 'theme', id: 'ayu', variant: 'dark' }, 'preview applies Ayu Dark session-locally');
+      assert.equal(preview.counts.themeSaves, originalSaves, 'the non-activating preview does not save a theme');
+      assert.equal(readFileSync(configPath, 'utf8'), originalConfig, 'preview leaves the saved Aura Light pair byte-identical');
+      assert.deepEqual(sourceWork(preview), baseline, 'preview does not repeat SOURCE or STYLE work');
+      terminal.send('\x1b');
+      await until(() => terminal.tidyRows().some(row => row.includes('Code color theme')), 'theme preview cancellation returns to the root menu');
+      const cancelled = await settledStats(terminal, 'tui-legacy-light-cancelled', s => nativeReady(s) && s.client.effective.id === 'aura-light');
+      assert.deepEqual(cancelled.client.selected, initialState.client.selected);
+      assert.equal(cancelled.counts.themeSaves, originalSaves, 'cancellation does not save a theme');
+      assert.equal(readFileSync(configPath, 'utf8'), originalConfig, 'cancellation retains the saved Aura Light pair');
+      assert.deepEqual(sourceWork(cancelled), baseline, 'cancellation does not repeat SOURCE or STYLE work');
+      await terminal.closeTidyMenu();
+      const cancelledPaint = await captureThenRenderDiagnostics(terminal, 'tui-legacy-light-cancelled-paint');
+      assert.equal(cancelledPaint.sample.client.effective.id, 'aura-light');
+      assert.deepEqual(persisted(cancelledPaint), persisted(original));
+      await terminal.openTidyMenu();
+      await terminal.selectTidyItem('Code color theme');
+      terminal.send('Ayu');
+      await terminal.waitForScreen(() => terminal.tidyRows().some(row => row.startsWith('→ ') && row.includes('Ayu')), 'Ayu confirmation result');
+      await terminal.selectTidyItem('Ayu (Dark only)');
+      const confirmedConfig = await waitForSavedThemePreference(() => readPendingJson(configPath), { familyId: 'ayu', variant: 'dark' });
+      await terminal.closeTidyMenu();
+      const confirmed = await settledStats(terminal, 'tui-legacy-light-ayu-confirmed', s => nativeReady(s) && s.client.effective.id === 'ayu-dark');
+      const confirmedPaint = await captureThenRenderDiagnostics(terminal, 'tui-legacy-light-ayu-confirmed-paint');
+      assert.deepEqual(confirmed.client.selected, { kind: 'theme', id: 'ayu', variant: 'dark' });
+      assert.equal(confirmed.counts.themeSaves, originalSaves + 1, 'confirmation persists exactly one theme change');
+      assert.deepEqual(confirmedConfig.syntaxTheme, { kind: 'theme', id: 'ayu' });
+      assert.equal(confirmedConfig.syntaxThemeVariant, 'dark');
+      assert.deepEqual(sourceWork(confirmed), baseline, 'confirmation does not repeat SOURCE or STYLE work');
+      assert.equal(confirmedPaint.sample.client.effective.id, 'ayu-dark');
+      assert.deepEqual(persisted(confirmedPaint), persisted(original));
+      assert.deepEqual(terminal.events().filter(event => ['call', 'result', 'model_context'].includes(event.type)), originalTraffic);
+      assert.deepEqual(readFileSync(saved.session), originalSession, 'preview and confirmation do not change saved tool traffic');
+      await finish(terminal);
+    } finally { await closeTerminals(terminals); await rm(saved.directory, { recursive: true, force: true }); }
+  });
+
+test('TUI palette picker resolves the unique Catppuccin Macchiato Dark row at 40 columns', { timeout: 120000 }, async () => {
+  const saved = await savedCards(), terminals = [];
+  const terminal = new PiTerminal('tui-catppuccin-macchiato-dark-40', { mode: 'fullscreen', session: saved.session,
+    dimensions: { columns: 40, rows: 100 }, extensions: [fixture], extraEnv: { ...descriptor,
+      TIDY_UI_TEST_CARD_OBSERVE: '1', TIDY_UI_TEST_THEME_PREVIEW: '1',
+      TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'dark' }) } });
+  terminals.push(terminal);
+  try {
+    await terminal.ready();
+    const choice = await chooseTheme(terminal, 'catppuccin-macchiato-dark');
+    assert.equal(choice.ellipsized, true, `the narrow picker exposes an explicit ellipsis: ${choice.visibleLabel}`);
+    assert.equal(choice.expectedLabel, 'Catppuccin Macchiato (Dark only)');
+    assert.ok(choice.visibleLabel.endsWith('…'));
+    assert.deepEqual(choice.saved.syntaxTheme, { kind: 'theme', id: 'catppuccin-macchiato' });
+    assert.equal(choice.saved.syntaxThemeVariant, 'dark');
+    const confirmed = await settledStats(terminal, 'tui-catppuccin-macchiato-dark-40-confirmed',
+      sample => nativeReady(sample) && sample.client.effective.id === 'catppuccin-macchiato-dark');
+    assert.deepEqual(confirmed.client.selected, { kind: 'theme', id: 'catppuccin-macchiato', variant: 'dark' });
+    await finish(terminal);
+  } finally { await closeTerminals(terminals); await rm(saved.directory, { recursive: true, force: true }); }
+});
+
+test('TUI palette CLI: Vercel Light added sign uses the pinned 256-color output', { timeout: 180000 }, async () => {
+  const saved = await savedCards(), terminals = [];
+  const terminal = new PiTerminal('tui-palette-vercel-256color', { mode: 'fullscreen', session: saved.session, dimensions: { columns: 100, rows: 100 },
+    extensions: [fixture], extraEnv: { ...descriptor, TIDY_UI_TEST_CARD_OBSERVE: '1',
+      TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'theme', id: 'vercel' }, syntaxThemeVariant: 'light' }),
+      PI_TRUE_COLOR: '0' } });
+  terminals.push(terminal);
+  try {
+    await terminal.ready();
+    await waitForReplayPaint(terminal, 'vercel-light', AbortSignal.timeout(120000), false, '256color');
+    await settledStats(terminal, 'tui-vercel-256color-ready', s => nativeReady(s) && s.client.effective.id === 'vercel-light');
+    const dump = await captureThenRenderDiagnostics(terminal, 'tui-vercel-256color');
+    const changed = row(dump, 'const TUI_NEW');
+    const sign = changed.text.lastIndexOf('+', changed.x - 1);
+    assert.ok(sign >= 0, 'physical added diff sign');
+    const screenRow = dump.screen.findIndex(line => line.includes('const TUI_NEW'));
+    const cell = screenRow < 0 ? undefined : dump.cells[screenRow]?.[sign];
+    assert.ok(cell, 'detached capture contains the physical added-sign cell');
+    assert.equal(cell.fgMode, 2 << 24, 'the detached frame records an indexed foreground mode');
+    assert.equal(encodeColor(expected['vercel-light'].addedSign), vercelAddedSignIndex, 'the pinned Pi encoder vector is stable');
+    assert.equal(cell.fg, vercelAddedSignIndex, 'the detached Vercel Light sign uses its indexed color');
+    assert.deepEqual(readFileSync(saved.session), saved.bytes, 'indexed palette rendering leaves saved tool traffic unchanged');
+    assert.equal(terminal.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0);
+    await finish(terminal);
+  } finally { await closeTerminals(terminals); await rm(saved.directory, { recursive: true, force: true }); }
+});
+
+test('Pi-only comparison sweep transitions through hidden Light themes in one session', { timeout: 300000 }, async () => {
+  const { readInputs } = await import('../../../../scripts/test/context.mjs');
+  const { loadFixtures } = await import('../../../../scripts/highlight-compare/fixtures.mjs');
+  const comparisonFixture = loadFixtures(resolve('tests/fixtures/highlight-compare')).fixtures.find(item => item.id === 'python-core');
+  assert.ok(comparisonFixture, 'pinned Python source specimen is available');
+  const families = ['github', 'aura', 'ayu', 'github'];
+  await mkdir(resolve('.test-artifacts'), { recursive: true });
+  const output = await mkdtemp(join(resolve('.test-artifacts'), 'tui-pi-light-transition-'));
+  const frames = [];
+  try {
+    await collectPiSweep({ inputs: readInputs(), fixture: comparisonFixture, families, variant: 'light',
+      dimensions: { columns: 42, rows: 60 }, output,
+      onFrame: async frame => { frames.push(frame); } });
+    assert.deepEqual(frames.map(frame => frame.family), families);
+    const receipts = frames.map(frame => frame.raw.pages[0].receipt);
+    assert.equal(new Set(receipts.map(receipt => receipt.id)).size, families.length, 'each theme capture has its own native receipt ID');
+    assert.ok(receipts.every((receipt, index) => index === 0 || receipt.generation === receipts[index - 1].generation && receipt.frames > receipts[index - 1].frames),
+      'each transition is captured after a later settled render in the same Pi TUI generation');
+    for (const [index, frame] of frames.entries()) {
+      const family = families[index];
+      assert.equal(frame.raw.readiness.status, 'ready');
+      assert.deepEqual(frame.raw.readiness.sample.client.selected, { kind: 'theme', id: family, variant: 'light' });
+      assert.equal(frame.raw.effectiveTheme.evidence.id, `${family}-light`);
+    }
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+});

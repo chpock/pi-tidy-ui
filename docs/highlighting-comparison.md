@@ -70,10 +70,13 @@ node scripts/highlight-compare/run.mjs sweep --inputs "$INPUTS" \
 ```
 
 The initial theme comes from the private configuration.
-For later selections OpenCode uses `/themes`, while Pi uses the Code color theme menu.
+For later selections OpenCode uses `/themes` and Pi normally uses the Code color theme menu.
+For a Light variant no longer offered in the Pi menu, the comparison adapter updates the saved theme pair in the isolated Pi profile instead.
+It waits for Pi to report the requested selection and effective palette before collecting a fresh frame.
+This exercises the same saved preferences that remain valid for existing users without making the variant selectable in the menu.
 OpenCode can preview a result before confirmation and persist its selection after the dialog closes.
 Check the new completed frame and saved selection independently; the original `tui.json` stays unchanged.
-Every requested family must be selectable by both OpenCode and pi-tidy-ui.
+Both applications must support every requested family.
 The sweep preflights the complete ordered list before starting either collection and rejects native-only or Pi-only families.
 A rejected list retains the CLI's run diagnostics and fixture record; no application collector starts, so no per-application frame or capture directories are created.
 For example, OpenCode's `lucent-orng` family is not available in pi-tidy-ui and must not be included.

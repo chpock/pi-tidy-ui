@@ -59,3 +59,14 @@ export function themeFamilyEntry(id: string): ThemeFamilyEntry | undefined {
   const family = themeFamilyId(id);
   return family ? familyEntries.get(family) : undefined;
 }
+
+const darkOnlyFamilyIds = new Set([
+  'aura', 'ayu', 'catppuccin-frappe', 'catppuccin-macchiato', 'cobalt2', 'everforest', 'material', 'matrix',
+  'monokai', 'nord', 'osaka-jade', 'palenight', 'solarized', 'synthwave84', 'vesper',
+]);
+
+/** Unknown saved IDs remain outside this new-picker restriction. */
+export function themeFamilyHasSelectableLight(id: string): boolean {
+  const family = themeFamilyId(id);
+  return family === undefined || !darkOnlyFamilyIds.has(family);
+}

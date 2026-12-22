@@ -49,7 +49,7 @@ const menuDataDependencies = new Map([
     ['src/appearance/theme-preference.ts', { types: ['ThemePreference', 'ThemeVariant'] }],
     ['src/diagnostics/debug-log.ts', { values: ['readableDiagnosticText'] }],
     ['src/rendering/text/display-path.ts', { values: ['displayPath'] }],
-    ['src/themes/catalogue.ts', { values: ['THEME_FAMILIES', 'themeFamilyEntry'] }],
+    ['src/themes/catalogue.ts', { values: ['THEME_FAMILIES', 'themeFamilyEntry', 'themeFamilyHasSelectableLight'] }],
     ['src/themes/selection.ts', { values: ['resolveTheme'] }],
     ['src/occipital/wire/semantic-protocol.ts', { values: ['SEMANTIC_PROTOCOL_VERSION'] }],
   ])],
@@ -299,7 +299,7 @@ test('menu data boundary accepts narrow data and helpers without granting their 
   ]) assert.doesNotThrow(() => assertMenuDataImports(contract, parseSource(contract, text)), text);
   for (const text of [
     "import { readableDiagnosticText as safe } from '../diagnostics/debug-log.ts';",
-    "import { THEME_FAMILIES, themeFamilyEntry as family } from '../themes/catalogue.ts';",
+    "import { THEME_FAMILIES, themeFamilyEntry as family, themeFamilyHasSelectableLight } from '../themes/catalogue.ts';",
   ]) assert.doesNotThrow(() => assertMenuDataImports(model, parseSource(model, text)), text);
   assert.doesNotThrow(() => assertMenuDataImports(cache, parseSource(cache,
     "import type { CacheMenuSnapshot } from './menu-contract.ts';")));

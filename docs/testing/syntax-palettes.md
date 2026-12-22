@@ -39,14 +39,22 @@ changing palette selection, lease ownership, funding, or card preparation.
 
 TUI authoring checks compare the 32-family/64-asset catalogue with pinned built-ins minus the
 explicit transparency exclusion, validate all 44 regions/28 roles in both output modes, and retain
-independent upstream vectors alongside generator reproducibility. Separate physical context-row
-checks distinguish plain numbers, unchanged-diff numbers, code surfaces and padding; low authored
-contrast must survive without repair.
+independent upstream vectors alongside generator reproducibility.
+Check curated Light inputs separately from the upstream baseline.
+Verify that changes affect only the intended variants and that pinned inputs remain unchanged.
+Compare actual neighboring token colors as well as foreground contrast on the panel and diff surfaces.
+A contrast count alone cannot detect two previously distinct roles becoming indistinguishable.
+Separate physical context-row checks distinguish plain numbers, unchanged-diff numbers, code surfaces and padding.
+The runtime must preserve authored colors even when their contrast is low.
 
 `tui-theme.cli.test.mjs` checks independently transcribed GitHub Dark, Vercel Light and native
-OpenCode Dark RGB on real CLI cells in both terminal modes, including italic comments in
+OpenCode Dark colors on real CLI cells in both terminal modes, including italic comments in
 Bash/plain source/diff context, distinct numbers and surfaces, theme/resize work counters, native
 Off and data-preserving saved-session replay.
+It also checks a representative Vercel Light added-sign cell in indexed 256-color output.
+The actual PTY cell must use index 65, matching the prepared Pi 1.0.1 public encoder for `#368544`.
+A real menu test starts from saved legacy Aura Light, previews and cancels Ayu Dark without a save,
+then confirms Ayu Dark with one settings write in both fullscreen and regular Pi modes.
 
 Existing live syntax controls additionally execute real scripted tool traffic before replay. See
 [TUI correspondence](../syntax/opencode-tui-mapping.md).

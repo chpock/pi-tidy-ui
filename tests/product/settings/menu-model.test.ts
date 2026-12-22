@@ -48,6 +48,49 @@ test('theme model filters by family identity without manufacturing unavailable o
   assert.deepEqual(menuRows('themes', snapshot, { ...view, query: 'no-matching-family' }).map(row => row.value), ['back']);
 });
 
+test('theme search uses stable family labels and IDs instead of variant status suffixes', () => {
+  const snapshot = state();
+  for (const selected of [
+    { kind: 'theme' as const, id: 'aura', variant: 'light' as const },
+    { kind: 'theme' as const, id: 'ayu', variant: 'dark' as const },
+  ]) {
+    snapshot.selected = selected;
+    assert.deepEqual(menuRows('themes', snapshot, { ...view, query: 'dark' }).map(row => row.value), ['theme:one-dark', 'back']);
+    assert.deepEqual(menuRows('themes', snapshot, { ...view, query: 'Aura aura' }).map(row => row.value), ['back']);
+    assert.deepEqual(menuRows('themes', snapshot, { ...view, query: 'aura' }).map(row => row.value), ['theme:aura', 'back']);
+  }
+});
+test('theme selection offers Dark only for approved families and retains saved legacy Light', () => {
+  const darkOnly = ['aura', 'ayu', 'catppuccin-frappe', 'catppuccin-macchiato', 'cobalt2', 'everforest', 'material',
+    'matrix', 'monokai', 'nord', 'osaka-jade', 'palenight', 'solarized', 'synthwave84', 'vesper'];
+  const snapshot = state();
+  for (const id of darkOnly) {
+    const row = menuRows('themes', snapshot, view).find(candidate => candidate.value === `theme:${id}`);
+    assert.ok(row, `${id} remains in the family picker`);
+    assert.match(row.label, /Dark only/u, `${id} identifies its selectable Dark-only palette`);
+    for (const variant of ['dark', 'light'] as const)
+      assert.deepEqual(menuThemeChoice({ kind: 'chooseFamily', id }, variant), { kind: 'theme', id, variant: 'dark' }, `${id} from ${variant}`);
+    snapshot.selected = { kind: 'theme', id, variant: 'dark' };
+    const darkControl = menuRows('root', snapshot, view).find(candidate => candidate.value === 'theme-variant');
+    assert.equal(darkControl?.disabled, true, `${id} Dark cannot toggle to unavailable Light`);
+    assert.equal(darkControl?.valueText, 'Dark', `${id} reports its selected palette`);
+    assert.match(darkControl?.help ?? '', /no selectable Light palette/u, `${id} explains the disabled variant control`);
+    assert.equal(menuAction({ kind: 'toggleVariant' }, snapshot, 'dark'), undefined, `${id} refuses a stale Dark-to-Light activation`);
+    snapshot.selected = { kind: 'theme', id, variant: 'light' };
+    const legacy = menuRows('themes', snapshot, view).find(candidate => candidate.value === `theme:${id}`);
+    assert.match(legacy?.label ?? '', /legacy.*light|light.*legacy/iu, `${id} marks the saved Light pair as legacy`);
+    const legacyControl = menuRows('root', snapshot, view).find(candidate => candidate.value === 'theme-variant');
+    assert.equal(legacyControl?.disabled, false, `${id} legacy Light permits an explicit Dark switch`);
+    assert.equal(legacyControl?.valueText, 'Light (legacy)', `${id} labels the saved pair without implying a new Light option`);
+    assert.deepEqual(menuAction({ kind: 'toggleVariant' }, snapshot, 'light'), { kind: 'theme', choice: { kind: 'theme', id, variant: 'dark' } }, `${id} legacy Light switches to Dark`);
+  }
+  const unrestrictedLight = ['carbonfox', 'catppuccin', 'cursor', 'dracula', 'flexoki', 'github', 'gruvbox', 'kanagawa',
+    'mercury', 'nightowl', 'one-dark', 'opencode', 'orng', 'rosepine', 'tokyonight', 'vercel', 'zenburn'];
+  assert.equal(unrestrictedLight.length, 17);
+  for (const id of unrestrictedLight)
+    assert.deepEqual(menuThemeChoice({ kind: 'chooseFamily', id }, 'light'), { kind: 'theme', id, variant: 'light' }, `${id} retains selectable Light`);
+});
+
 test('switch intentions resolve against current state rather than displayed On or Off', () => {
   for (const [page, key] of [['root', 'appearanceEnabled'], ['root', 'terminalColorsEnabled'],
     ['support', 'nativeHighlightingEnabled'], ['logs', 'loggingEnabled']] as const) {

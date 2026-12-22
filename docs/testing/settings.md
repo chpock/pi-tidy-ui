@@ -273,6 +273,12 @@ separate Dark/Light root control uses the public dim role under Follow Pi, stays
 keyboard/wheel navigation, rejects pointer/confirm activation and cannot retain focus when an
 external change disables it.
 
+Separate the 49 new menu choices from the 64 loadable pairs.
+For each Dark-only family, verify that a Light visit previews and confirms Dark for a new choice,
+but that the next unrestricted preview still uses Light if the first was not confirmed.
+Check a saved legacy Light pair through load, rollback, external change and explicit switch to Dark.
+Reject a stale attempt to toggle back to Light, including a pointer press spanning a state change.
+
 Cover retained variants under Follow Pi, missing/unsupported values defaulting to Dark, known
 concrete-ID aliases without suffix-based variant inference, untouched bytes on read/watch, strict
 update patches, and one canonical split-key patch per confirmation. Variant-only external changes

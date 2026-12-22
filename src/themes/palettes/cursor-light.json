@@ -10,7 +10,7 @@
   },
   "regions": {
     "syntax-comment": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": [
         "italic"
       ]
@@ -20,7 +20,7 @@
       "attributes": []
     },
     "syntax-string": {
-      "foreground": "#9e94d5",
+      "foreground": "#7967b5",
       "attributes": []
     },
     "syntax-keyword": {
@@ -30,7 +30,7 @@
       ]
     },
     "syntax-primitive": {
-      "foreground": "#db704b",
+      "foreground": "#b55331",
       "attributes": []
     },
     "syntax-operator": {
@@ -58,7 +58,7 @@
       "attributes": []
     },
     "syntax-warning": {
-      "foreground": "#db704b",
+      "foreground": "#a84c2d",
       "attributes": [
         "bold"
       ]
@@ -78,7 +78,7 @@
       "attributes": []
     },
     "syntax-diff-unknown": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": []
     },
     "markdown-heading": {
@@ -94,7 +94,7 @@
       ]
     },
     "markdown-link-text": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": [
         "underline"
       ]
@@ -104,7 +104,7 @@
       "attributes": []
     },
     "markdown-block-quote": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": [
         "italic"
       ]
@@ -116,7 +116,7 @@
       ]
     },
     "markdown-horizontal-rule": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": []
     },
     "markdown-list-item": {
@@ -134,7 +134,7 @@
       ]
     },
     "markdown-image-text": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": [
         "underline"
       ]
@@ -160,7 +160,7 @@
       "attributes": []
     },
     "syntax-command": {
-      "foreground": "#db704b",
+      "foreground": "#b55331",
       "attributes": []
     },
     "syntax-escape": {
@@ -168,7 +168,7 @@
       "attributes": []
     },
     "syntax-string-delimiter": {
-      "foreground": "#9e94d5",
+      "foreground": "#7967b5",
       "attributes": []
     },
     "syntax-tag": {
@@ -176,7 +176,7 @@
       "attributes": []
     },
     "syntax-attribute": {
-      "foreground": "#db704b",
+      "foreground": "#a84c2d",
       "attributes": []
     },
     "syntax-preprocessor": {
@@ -186,7 +186,7 @@
       ]
     },
     "syntax-diff-header": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": []
     },
     "markdown-heading-marker": {
@@ -200,7 +200,7 @@
       "attributes": []
     },
     "markdown-link-delimiter": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": [
         "underline"
       ]
@@ -210,7 +210,7 @@
       "attributes": []
     },
     "markdown-quote-border": {
-      "foreground": "#5c5c5c",
+      "foreground": "#5f5f5f",
       "attributes": [
         "italic"
       ]
@@ -219,104 +219,104 @@
   "roles": {
     "panel": {
       "foreground": "#141414",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "plain": {
       "foreground": "#141414",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "code": {
       "foreground": "#141414",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "output": {
       "foreground": "#141414",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "empty": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "padding": {
       "foreground": "#141414",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "service": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "muted": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "footer": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "reminder": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "overflow": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "diagnostic": {
       "foreground": "#cf2d56",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "title": {
       "foreground": "#141414",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "prompt": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "frame": {
-      "foreground": "#fcfcfc",
-      "background": "#f3f3f3",
+      "foreground": "#d9d9d9",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "error": {
       "foreground": "#cf2d56",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "errorFrame": {
       "foreground": "#cf2d56",
-      "background": "#f3f3f3",
+      "background": "#fcfcfc",
       "attributes": [
         "bold"
       ]
     },
     "warning": {
-      "foreground": "#db704b",
-      "background": "#f3f3f3",
+      "foreground": "#a84c2d",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "gutter": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "numbers": {
-      "foreground": "#5c5c5c",
-      "background": "#f3f3f3",
+      "foreground": "#5f5f5f",
+      "background": "#fcfcfc",
       "attributes": []
     },
     "contextCode": {
@@ -331,12 +331,12 @@
     },
     "addedCode": {
       "foreground": "#141414",
-      "background": "#d9e6e2",
+      "background": "#e1eeea",
       "attributes": []
     },
     "removedCode": {
       "foreground": "#141414",
-      "background": "#f0e3e7",
+      "background": "#f8ecef",
       "attributes": []
     },
     "addedGutter": {
@@ -350,12 +350,12 @@
       "attributes": []
     },
     "addedSign": {
-      "foreground": "#55a583",
+      "foreground": "#1f7857",
       "background": "#d9e6e2",
       "attributes": []
     },
     "removedSign": {
-      "foreground": "#e75e78",
+      "foreground": "#b32949",
       "background": "#f0e3e7",
       "attributes": []
     }
