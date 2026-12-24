@@ -10,7 +10,7 @@ export type LiteralPaint = { normal: AnsiStyle; added: AnsiStyle; removed: AnsiS
  * Rejection or an exception leaves its release to that same caller's finally. */
 export function compileCardStyles(roles: Readonly<Record<CardRole, ConcreteStyle>>,
   enumerate: (consume: (style: ConcreteStyle, detachedNative?: boolean) => void) => boolean, mode: TerminalColorMode,
-  reserve: (styleCount: number) => DataCharge | undefined, preparedRoles?: Readonly<Record<CardRole, AnsiStyle>>) {
+  reserve: (literalCount: number) => DataCharge | undefined, preparedRoles?: Readonly<Record<CardRole, AnsiStyle>>, comment?: ConcreteStyle) {
   let count = 0; if (!enumerate(() => count++)) return;
   const charge = reserve(count); if (!charge) return;
   const table = new Map<ConcreteStyle, LiteralPaint>(), compiled = {} as Record<CardRole, AnsiStyle>;
@@ -33,6 +33,10 @@ export function compileCardStyles(roles: Readonly<Record<CardRole, ConcreteStyle
     table.set(style, entry);
   };
   if (!enumerate(add)) return;
-  for (const role of CARD_ROLES) { const style = roles[role]; add(style); compiled[role] = table.get(style)!.normal; }
-  return { charge, table, roles: compiled, add };
+  for (const role of CARD_ROLES) {
+    const style = roles[role], normal = known.get(style) ?? table.get(style)?.normal ?? compileStyleAnsi(style, mode);
+    known.set(style, normal); compiled[role] = normal;
+  }
+  const groupComment = comment ? known.get(comment) ?? table.get(comment)?.normal ?? compileStyleAnsi(comment, mode) : undefined;
+  return { charge, table, roles: compiled, comment: groupComment };
 }

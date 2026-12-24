@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "gruvbox-dark",
   "label": "Gruvbox Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#d3869b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#79bec6",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a8db64",
+      "attributes": []
     }
   },
   "roles": {

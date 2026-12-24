@@ -17,6 +17,7 @@ function theme(mode: 'truecolor' | '256color', faint = true) {
   for (const role of Object.keys(getThemeByName('dark')!.colors))
     (backgroundRoles.has(role) ? bg : fg)[role] = backgroundRoles.has(role) ? '#101010' : '#123456';
   fg.mdCode = ''; fg.syntaxNumber = 6; fg.accent = 2;
+  fg.syntaxType = '#aa0000'; fg.toolOutput = '#00bb00'; fg.syntaxFunction = '#0000cc';
   return new Theme(fg as ConstructorParameters<typeof Theme>[0], bg as ConstructorParameters<typeof Theme>[1], mode,
     { dim: faint ? ['syntaxComment'] : [] });
 }
@@ -26,11 +27,19 @@ test('Pi bindings: sample all stable slots once through the public prefix API, n
   const values = samplePiBindings({ getFgAnsi(role) { seen.push(role); return native.getFgAnsi(role); } });
   assert.deepEqual([...new Set(seen)].sort(), [...PI_DIRECT_BINDINGS].sort());
   assert.equal(seen.length, PI_DIRECT_BINDINGS.length);
-  const slot = (region: keyof typeof PI_REGION_ROLES) => PI_RULE_BINDINGS.indexOf(region);
+  const slot = (region: string) => PI_RULE_BINDINGS.indexOf(region as typeof PI_RULE_BINDINGS[number]);
   assert.deepEqual(values[slot('syntax-comment')], { ink: { kind: 'rgb', r: 18, g: 52, b: 86 }, attributes: 8, attribute_mask: 31 });
   assert.deepEqual(values[slot('syntax-keyword')], { ink: { kind: 'rgb', r: 18, g: 52, b: 86 }, attributes: 0, attribute_mask: 31 });
   assert.deepEqual(values[slot('syntax-number')]!.ink, { kind: 'indexed', index: 6 });
   assert.deepEqual(values[slot('markdown-strong')]!.ink, { kind: 'indexed', index: 2 });
+  assert.deepEqual(values[slot('syntax-receiver')]!.ink, { kind: 'rgb', r: 170, g: 0, b: 0 });
+  assert.deepEqual(values[slot('syntax-member')]!.ink, { kind: 'rgb', r: 0, g: 187, b: 0 });
+  assert.deepEqual(values[slot('syntax-call')]!.ink, { kind: 'rgb', r: 0, g: 0, b: 204 });
+  const roles = PI_REGION_ROLES as unknown as Record<string, string>;
+  assert.equal(roles['syntax-receiver'], 'syntaxType');
+  assert.equal(roles['syntax-member'], 'toolOutput');
+  assert.equal(roles['syntax-call'], 'syntaxFunction');
+  assert.equal(seen.filter(role => role === 'toolOutput').length, 1, 'the direct member binding is sampled once');
 });
 
 test('Pi bindings: preserve the actual terminal mode instead of inventing RGB for indexed colors', () => {

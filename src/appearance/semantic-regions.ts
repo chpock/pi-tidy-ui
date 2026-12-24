@@ -9,5 +9,6 @@ export const SEMANTIC_REGIONS = Object.freeze([
   'syntax-number', 'syntax-language-constant', 'syntax-parameter', 'syntax-function-builtin', 'syntax-command',
   'syntax-escape', 'syntax-string-delimiter', 'syntax-tag', 'syntax-attribute', 'syntax-preprocessor', 'syntax-diff-header',
   'markdown-heading-marker', 'markdown-code-delimiter', 'markdown-link-delimiter', 'markdown-code-fence', 'markdown-quote-border',
+  'syntax-receiver', 'syntax-member', 'syntax-call',
 ] as const);
 export type SemanticRegion = typeof SEMANTIC_REGIONS[number];

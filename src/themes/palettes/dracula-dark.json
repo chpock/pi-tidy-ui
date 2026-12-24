@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "dracula-dark",
   "label": "Dracula Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#a19eff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#b3d9af",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#8fd900",
+      "attributes": []
     }
   },
   "roles": {

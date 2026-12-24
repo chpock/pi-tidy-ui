@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "catppuccin-dark",
   "label": "Catppuccin Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#fab387",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffecf6",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a19dd9",
+      "attributes": []
     }
   },
   "roles": {

@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "rosepine-dark",
   "label": "Rose Pine Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#c4a7e7",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#bfffeb",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ef997a",
+      "attributes": []
     }
   },
   "roles": {

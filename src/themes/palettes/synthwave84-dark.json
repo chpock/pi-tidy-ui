@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "synthwave84-dark",
   "label": "Synthwave '84 Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#c79cff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#abe3c6",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#d7a700",
+      "attributes": []
     }
   },
   "roles": {

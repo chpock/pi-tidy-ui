@@ -4,7 +4,7 @@ The Occipital daemon owns one theme-independent SOURCE parser and one generic ST
 
 ## One classifier, local color adapters
 
-`src/appearance/semantic-regions.ts` defines the order of the 44 local binding slots.
+`src/appearance/semantic-regions.ts` defines the order of the 47 local binding slots.
 `src/syntax/semantic-rules.ts` uses them in the generic scope rules sent to Occipital.
 Context-qualified rules use the nearest matching owner/boundary while the same Rust scorer retains absolute stack-depth specificity and full-stack exclusions.
 An inactive qualified rule contributes no winner.
@@ -13,10 +13,10 @@ TypeScript object-key qualification belongs to this shared rule contract, not Ru
 The region slots stay distinct through classification even where an adapter maps several to the same color.
 `src/syntax/pi-adapter.ts` maps them to public Pi roles, including which roles supply marker colors and typography.
 Follow Pi derives diff backgrounds and optional marker foregrounds separately under `src/syntax/pi-derivation/`.
-An owned palette instead supplies all 44 foreground bindings from bundled OpenCode **TUI** inputs, without sampling Pi roles or applying Follow Pi's derivation.
+An owned palette supplies all 47 foreground bindings from validated bundled data. The original 44 mappings use OpenCode **TUI** inputs; three static accents add receiver, member and call colors. It does not sample Pi roles or apply Follow Pi's derivation.
 Both use the terminal ink conversion in `src/appearance/terminal-ink.ts`.
 Neither adapter changes source identity, parsing or geometry.
-The [TUI correspondence table](opencode-tui-mapping.md) specifies the owned donors, fonts, alpha backdrops and intentional category collapses; it does not claim identical parsers or capture taxonomies.
+The [TUI correspondence table](opencode-tui-mapping.md) specifies the owned donors, fonts, alpha backdrops and intentional category collapses; [static semantic accents](opencode-tui-mapping.md#static-semantic-accents) document the three added palette-specific values. Neither claims identical parsers or capture taxonomies.
 
 ## Bundled owned palette data
 
@@ -24,7 +24,7 @@ The package contains **64** manifest-owned JSON assets under `src/themes/palette
 
 The GUI-only families `amoled`, `oc-2`, `onedarkpro` and `shadesofpurple` are absent. Native `opencode` is a distinct family, **not** an alias for `oc-2`. An old removed selection remains saved and follows the ordinary missing-theme notice and whole-card Follow Pi fallback until the user chooses another family; reading never rewrites configuration.
 
-`src/themes/catalogue.ts` owns concrete IDs/labels and the derived family catalogue. Settings carry a family plus a separate remembered variant; `resolveTheme` resolves that pair to a concrete entry such as `github-light`, with identity `owned-palette-v2:<id>`. Follow Pi remembers the variant only for a future owned selection. Loading checks the exact manifest entry before forming a fixed package-relative filename; settings are never arbitrary paths.
+`src/themes/catalogue.ts` owns concrete IDs/labels and the derived family catalogue. Settings carry a family plus a separate remembered variant; `resolveTheme` resolves that pair to a concrete entry such as `github-light`, with identity `owned-palette-v3:<id>`. Follow Pi remembers the variant only for a future owned selection. Loading checks the exact manifest entry before forming a fixed package-relative filename; settings are never arbitrary paths.
 
 All 64 assets remain loadable.
 The picker offers Dark only for `aura`, `ayu`, `catppuccin-frappe`, `catppuccin-macchiato`, `cobalt2`,
@@ -36,7 +36,15 @@ Night Owl Light now has a light background; choose Dark for the previous appeara
 The asset provenance identifies the OpenCode base.
 See [Light palette adaptations](opencode-tui-mapping.md#light-palette-adaptations) for additional sources, licenses and offline changes.
 
-Each asset has **revision 2**, its manifest-matching ID/label, provenance (`repository`, pinned commit, exact TUI source path and variant), exactly 44 `regions` and exactly 28 `roles`. A region is a six-digit RGB string or `{foreground,attributes}`. Attributes are unique names from bold, italic, underline, faint and strike. Each card role is exactly `{foreground,background,attributes}`, with opaque six-digit RGB; only `errorFrame` has `['bold']`, all other card attributes are empty. Unknown/missing keys, malformed colors/fonts, old revisions and non-TUI provenance reject the whole file. Runtime data has no alpha, inheritance, palette references, CSS evaluation, custom scope selectors or user-theme directory.
+Each asset has **revision 3**, its manifest-matching ID and label, provenance (`repository`, pinned commit, exact TUI source path and variant), exactly 47 `regions` and exactly 28 `roles`.
+Forty-four regions preserve the TUI-derived mapping. The receiver, member and call colors come from the [static accent table](opencode-tui-mapping.md#static-semantic-accents).
+
+The generator writes each region as `{foreground,attributes}` with a six-digit RGB foreground.
+The loader also accepts a six-digit RGB string for a region with no attributes.
+Attributes are unique names from bold, italic, underline, faint and strike.
+Each card role is exactly `{foreground,background,attributes}`, with opaque six-digit RGB. Only `errorFrame` has `['bold']`; all other card attributes are empty.
+Unknown or missing keys, malformed colors or fonts, old revisions and non-TUI provenance reject the whole file.
+Runtime data has no alpha, inheritance, palette references, CSS evaluation, custom scope selectors or user-theme directory.
 
 Reads are bounded to **32 KiB** before parsing. The loader checks regular-file status, size and exact bytes read, then validates the full schema before constructing funded tables. Merely opening the theme page or previewing a choice changes local state without reading its asset, preparing card input or starting a provider. The first live card requesting it performs the bounded read. A matching warm owner shares its retained store and funds only a lease header: no reopening, rereading or recompilation. Repeated paint visits perform no input lookup. The menu-only, cold-load, second-owner and settled warm-render I/O/counter controls cover these boundaries.
 
@@ -114,6 +122,9 @@ The meanings and final Follow Pi bindings below are independent of TUI authoring
 | `markdown-link-delimiter` | Link/image punctuation | `linkDelimiter` policy |
 | `markdown-code-fence` | Block-code fence markers | exact `mdCodeBlockBorder` |
 | `markdown-quote-border` | Quote-prefix marker | exact `mdQuoteBorder` |
+| `syntax-receiver` | JavaScript/TypeScript/TSX `this` and `super`; Java receivers remain `syntax-variable` because the grammar also gives `Box.class` the same scope | `syntaxType` |
+| `syntax-member` | Selected TypeScript/TSX properties and Go member names; a Go method reference can also match | `toolOutput` |
+| `syntax-call` | Selected JavaScript/Java/TypeScript/TSX invocation names; TypeScript/TSX construction counts as invocation, not declaration | `syntaxFunction` |
 
 Reference-definition URLs remain links because the grammar does not encode their consumers. Parameter ownership comes from grammar context, not spelling. See [the rule table](follow-pi.md#semantic-rule-table) for paths/precedence.
 

@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "monokai-dark",
   "label": "Monokai Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#be9fff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#d7dcff",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#8bff93",
+      "attributes": []
     }
   },
   "roles": {

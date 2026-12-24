@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "cursor-dark",
   "label": "Cursor Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#f6e77b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#cbbeff",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#b3c37d",
+      "attributes": []
     }
   },
   "roles": {

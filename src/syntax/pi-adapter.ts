@@ -6,7 +6,7 @@ export const PI_DIRECT_BINDINGS = Object.freeze([
   'syntaxComment', 'syntaxKeyword', 'syntaxString', 'syntaxNumber', 'syntaxType',
   'syntaxFunction', 'syntaxVariable', 'syntaxOperator', 'syntaxPunctuation',
   'mdHeading', 'mdLink', 'mdLinkUrl', 'mdCode', 'mdCodeBlock', 'mdQuote', 'mdListBullet', 'mdHr',
-  'mdQuoteBorder', 'mdCodeBlockBorder', 'error', 'warning', 'toolDiffAdded', 'toolDiffRemoved', 'accent',
+  'mdQuoteBorder', 'mdCodeBlockBorder', 'error', 'warning', 'toolDiffAdded', 'toolDiffRemoved', 'accent', 'toolOutput',
 ] as const satisfies readonly ThemeColor[]);
 
 const marker = (ink: ThemeColor, typography: ThemeColor = ink) => Object.freeze({ ink, typography });
@@ -71,6 +71,9 @@ export const PI_REGION_ROLES = Object.freeze({
   'markdown-link-delimiter': 'mdLink',
   'markdown-code-fence': 'mdCodeBlockBorder',
   'markdown-quote-border': 'mdQuoteBorder',
+  'syntax-receiver': 'syntaxType',
+  'syntax-member': 'toolOutput',
+  'syntax-call': 'syntaxFunction',
 } as const satisfies Record<SemanticRegion, ThemeColor>);
 
 export function piBindingInkRole(binding: SemanticRegion): ThemeColor {

@@ -31,13 +31,24 @@ function color(hex: string) {
 }
 function ink(hex: string, mode: TerminalColorMode): LiteralInk { return outputInk(color(hex), mode); }
 
-test('all 64 TUI palettes supply every authored role and 44 bindings in both output modes', () => {
+const ATTRIBUTE_BITS = Object.freeze({ bold: 1, italic: 2, underline: 4, faint: 8, strike: 16 });
+
+test('all 64 TUI palettes supply every authored role and exact 47 semantic bindings in both output modes', () => {
   assert.equal(THEME_CATALOGUE.length, 64);
+  assert.equal(SEMANTIC_REGIONS.length, 47);
+  assert.deepEqual(SEMANTIC_REGIONS.slice(-3), ['syntax-receiver', 'syntax-member', 'syntax-call']);
   for (const theme of THEME_CATALOGUE) for (const mode of ['truecolor', '256color'] as const) {
     const palette = sampleOwnedPalette(theme.id, mode), data = validateOwnedPaletteData(paletteFile(theme.id), theme.id);
-    assert.equal(palette.bindings.length, SEMANTIC_REGIONS.length, `${theme.id}/${mode}`);
+    assert.equal(palette.bindings.length, 47, `${theme.id}/${mode}`);
     assert.deepEqual(Object.keys(palette.roles).sort(), [...CARD_ROLES].sort(), `${theme.id}/${mode}`);
     assert.deepEqual(Object.keys(palette.compiledRoles).sort(), [...CARD_ROLES].sort(), `${theme.id}/${mode}`);
+    const expectedBindings = SEMANTIC_REGIONS.map(region => {
+      const input = data.regions[region];
+      return { ink: ink(input.foreground, mode),
+        attributes: input.attributes.reduce((bits, name) => bits | ATTRIBUTE_BITS[name as keyof typeof ATTRIBUTE_BITS], 0),
+        attribute_mask: 31 };
+    });
+    assert.deepEqual(palette.bindings, expectedBindings, `${theme.id}/${mode}/semantic bindings`);
     for (const role of CARD_ROLES) {
       assert.deepEqual(palette.roles[role].foreground, ink(data.roles[role].foreground, mode), `${theme.id}/${mode}/${role}/foreground`);
       assert.deepEqual(palette.roles[role].background, ink(data.roles[role].background, mode), `${theme.id}/${mode}/${role}/background`);
@@ -45,6 +56,27 @@ test('all 64 TUI palettes supply every authored role and 44 bindings in both out
   }
 });
 
+test('owned palette revision 3 applies exact receiver/member/call inks and refuses stale or mixed assets', () => {
+  const input = paletteFile('github-dark');
+  assert.equal(input.revision, 3);
+  const expected = {
+    'syntax-receiver': '#7fa5ff',
+    'syntax-member': '#c9d967',
+    'syntax-call': '#dfa3ed',
+  } as const;
+  assert.deepEqual(Object.keys(input.regions).slice(-3), Object.keys(expected));
+  for (const [region, foreground] of Object.entries(expected))
+    assert.deepEqual(input.regions[region], { foreground, attributes: [] }, region);
+  const parsed = parseOwnedPaletteData(input, input.id, 'truecolor');
+  for (const [region, foreground] of Object.entries(expected)) {
+    const slot = SEMANTIC_REGIONS.indexOf(region as typeof SEMANTIC_REGIONS[number]);
+    assert.deepEqual(parsed.bindings[slot], { ink: ink(foreground, 'truecolor'), attributes: 0, attribute_mask: 31 }, region);
+  }
+  const stale = structuredClone(input); stale.revision = 2;
+  assert.throws(() => validateOwnedPaletteData(stale, stale.id), /invalid owned palette data/);
+  const mixed = structuredClone(input); delete mixed.regions['syntax-member'];
+  assert.throws(() => validateOwnedPaletteData(mixed, mixed.id), /invalid owned palette data/);
+});
 test('owned palette inputs compile each role once, share warm owners, and release prior stores across all 64 choices', () => {
   const owner = new PaletteInputOwner(), budget = new DataBudget(1_000_000), funding = { budget, grant: (bytes: number) => budget.reserve(bytes) };
   type Lease = NonNullable<ReturnType<PaletteInputOwner['prepare']>>;

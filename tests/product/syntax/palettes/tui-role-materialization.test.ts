@@ -14,7 +14,7 @@ const roleNames = ['panel', 'plain', 'code', 'output', 'empty', 'padding', 'serv
   'addedCode', 'addedGutter', 'addedSign', 'removedCode', 'removedGutter', 'removedSign', 'contextCode', 'contextGutter'];
 const style = (foreground: string, background: string, attributes: string[] = []) => ({ foreground, background, attributes });
 function input(): any {
-  return { revision: 2, id: 'github-dark', label: 'GitHub Dark',
+  return { revision: 3, id: 'github-dark', label: 'GitHub Dark',
     source: { repository: 'anomalyco/opencode', commit: '810c0eba1a7348036f8bdf61e6632d0c36c6876c',
       path: 'packages/tui/src/theme/assets/github.json', variant: 'dark' },
     regions: Object.fromEntries(SEMANTIC_REGIONS.map(region => [region, { foreground: '#c9d1d9', attributes: [] }])),
@@ -54,7 +54,7 @@ test('TUI role materialization preserves independent context, code, gutter and s
 
 test('TUI role schema rejects old GUI provenance and incomplete, extra or malformed role data', () => {
   const bad: any[] = [];
-  const old = input(); old.revision = 1; bad.push(old);
+  const old = input(); old.revision = 2; bad.push(old);
   const gui = input(); gui.source.path = 'packages/ui/src/theme/themes/github.json'; bad.push(gui);
   const variant = input(); variant.source.variant = 'light'; bad.push(variant);
   const donor = input(); donor.source.path = 'packages/tui/src/theme/assets/gruvbox.json'; bad.push(donor);

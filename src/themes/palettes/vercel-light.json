@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "vercel-light",
   "label": "Vercel Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#a36300",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#2462bc",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#84428a",
+      "attributes": []
     }
   },
   "roles": {

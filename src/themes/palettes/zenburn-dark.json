@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "zenburn-dark",
   "label": "Zenburn Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#afc494",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#cafdff",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#efbcd9",
+      "attributes": []
     }
   },
   "roles": {

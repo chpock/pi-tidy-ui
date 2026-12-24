@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "tokyonight-dark",
   "label": "Tokyonight Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#c0c468",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffedbb",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a9a4d5",
+      "attributes": []
     }
   },
   "roles": {

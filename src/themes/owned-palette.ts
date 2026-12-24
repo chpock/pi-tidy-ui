@@ -67,7 +67,7 @@ function regionStyle(value: unknown): { foreground: string; attributes: string[]
 export function validateOwnedPaletteData(value: unknown, id: string) {
   const entry = themeEntry(id);
   if (!entry || !record(value) || !exact(value, ['revision', 'id', 'label', 'source', 'regions', 'roles'])
-    || value.revision !== 2 || value.id !== entry.id || value.label !== entry.label || !record(value.source)
+    || value.revision !== 3 || value.id !== entry.id || value.label !== entry.label || !record(value.source)
     || !exact(value.source, ['repository', 'commit', 'path', 'variant'])
     || value.source.repository !== 'anomalyco/opencode' || typeof value.source.commit !== 'string' || !/^[a-f0-9]{40}$/.test(value.source.commit)
     || value.source.path !== `packages/tui/src/theme/assets/${id.replace(/-(?:dark|light)$/u, '')}.json`

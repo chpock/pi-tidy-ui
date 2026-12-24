@@ -7,6 +7,15 @@ been reconstructed.
 
 ## [Unreleased]
 
+### Changed
+
+- Code cards now distinguish `this` and `super` in JavaScript, TypeScript and TSX,
+  selected members in TypeScript, TSX and Go, and calls in JavaScript, TypeScript, TSX and Java.
+  Bundled palettes provide separate colors for these roles. Follow Pi uses the current Pi theme’s
+  type, tool output and function colors, so calls can still look like declarations.
+- Card preparation uses less of the highlighting budget by preparing diff backgrounds only
+  for text ranges that can use them.
+
 ## [0.5.2] - 2026-12-22
 
 ### Changed

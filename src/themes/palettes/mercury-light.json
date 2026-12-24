@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "mercury-light",
   "label": "Mercury Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#912622",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#766490",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#582cb6",
+      "attributes": []
     }
   },
   "roles": {

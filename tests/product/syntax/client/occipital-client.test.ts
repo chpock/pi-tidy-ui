@@ -230,7 +230,7 @@ test('explicit preference before start is not overwritten by startup restore; kn
   assert.equal(Object.hasOwn(f.peer.calls[1]!.request.sources[0], 'fingerprint'), false);
   f.peer.answerSource(1); await settle(); nativeStyles(f.c); f.peer.answerStyle(2); await settle();
   assert.ok(f.c.sourceWork.displayBasis('one')); assert.equal(f.peer.calls[2]!.request.rules.revision, 2);
-  assert.equal(f.peer.calls[2]!.request.rules.binding_slots, 44);
+  assert.equal(f.peer.calls[2]!.request.rules.binding_slots, 47);
   assert.equal(f.c.broker.stats().successfulClassifications, 1); assert.equal(f.c.broker.stats().styleDispatches, 1);
 });
 

@@ -32,7 +32,7 @@ host semantic update
 | Retained data | Grants/charges, text and semantic captures, context leases, styles and ready payloads | [Storage](syntax/storage.md) |
 | Card preparation and paint | `CardSources`, measured geometry, display signatures and borrowed accepted visits | [Prepared cards](syntax/prepared-cards.md) |
 | Follow Pi | Public color sampling, complete binding/semantic-rule tables, role-specific derivatives and typography | [Follow Pi reference](syntax/follow-pi.md) |
-| Local palettes | 44 common semantic slots, public Pi adapter, owned palette inputs and complete card roles | [Palette ownership](syntax/palettes.md) |
+| Local palettes | 47 common semantic slots, public Pi adapter, owned palette inputs and complete card roles | [Palette ownership](syntax/palettes.md) |
 | Color mathematics | Color representations, quantization, contrast and differentiated diff-surface algorithms | [Color model](color-model.md) |
 
 The highlighting owner supplies its unchanged [workload policy](syntax/work.md#highlighting-volume-policy) to native decoders; the native layer owns the separate DATA carrier ceiling, not a hidden UI policy. Caller-funded available bytes remain an independent bound.

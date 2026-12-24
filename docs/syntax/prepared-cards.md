@@ -128,7 +128,18 @@ A source result provides semantic coverage, not an ANSI string. The controllerâ€
 
 Its paint token includes the accepted group publication, selected palette and matching Pi projections, not merely the requested choice. `src/syntax/card-coverage.ts` captures source byte ranges and indexed styles from the validated publication. Native style expressions keep their original binding slots and attribute masks so they can be bound to a new palette. Pi fallback ranges keep their literal colors, qualified by the source version and Pi palette. Both forms pay from the same budget before allocation. Neither owns a lease, a parser context or permission to classify. Capture holds one group borrow across all members. The borrow validates the complete group at entry and exit, not once per member.
 
-`src/rendering/card-styles.ts` counts the accepted literals and structural roles, then funds and compiles their normal and diff-surface variants. Within that compilation, detached Occipital literals with the same concrete foreground, background and font attributes share one set of compiled variants, even when they came from different syntax contexts. Pi projections and structural roles retain their existing treatment. The temporary lookup is discarded before publication. This lets the painter join adjacent glyphs with the same style without comparing colors during render. The allowance is 2,560 policy bytes per enumerated style, before sharing. One grant pays for the complete compilation, with separate charges for the structural roles and the range lookup. Native Off releases the lookup and coverage after outstanding reads return; structural roles remain available even if replacement funding is refused. The ready structural roles supply the row backgrounds. Token styles cannot choose a different card surface.
+`src/rendering/card-styles.ts` prepares only the normal style for each structural role and the optional group comment.
+Only styles used by text ranges need all four variants: normal, added, removed and context.
+If a range uses a structural role's style, it shares the normal style and still gets all three diff variants.
+The structural roles supply the row backgrounds. Token styles cannot choose a different card surface.
+
+Detached Occipital literals with identical foreground, background and font attributes share one set of variants within a compilation.
+The painter can then join adjacent glyphs without comparing colors during render.
+The temporary lookup is discarded before publication.
+
+One grant funds compilation before allocation. The structural charge is 4,096 policy bytes plus 640 per role and 640 for the group comment when present.
+The range lookup costs 512 per source slot plus 2,560 per enumerated range literal before sharing.
+Native Off releases the lookup and coverage after outstanding reads return. Structural roles remain available even if replacement funding is refused.
 
 Adoption rechecks owner, mutation, input and previous paint. It discards incomplete candidates and keeps the last compatible paint. A new publication can retain the old paint stamp when visible effects are equal. Acceptance installs the value before notifying the renderer. Predecessor and candidate charges overlap until each operation or borrow unwinds.
 

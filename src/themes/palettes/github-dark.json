@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "github-dark",
   "label": "GitHub Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#7fa5ff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#c9d967",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#dfa3ed",
+      "attributes": []
     }
   },
   "roles": {

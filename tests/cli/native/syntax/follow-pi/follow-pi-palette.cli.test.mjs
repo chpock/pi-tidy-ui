@@ -8,9 +8,10 @@ import { PiTerminal } from '../../../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals } from '../../../../fixtures/terminal/terminal-cleanup.mjs';
 import { createSyntaxStockReferences, assertSyntaxStockReference } from '../../../../fixtures/syntax/syntax-stock-reference.mjs';
 import { fileSourceEvents, semanticPhaseReady, semanticStyle } from '../../../../fixtures/syntax/syntax-observation.mjs';
-import { paintPreviewProof, paintProof, publications } from '../../../../fixtures/syntax/palettes/follow-pi-physical.mjs';
+import { paintPreviewProof, paintProof, publications, publicInk, spans } from '../../../../fixtures/syntax/palettes/follow-pi-physical.mjs';
 import { followPiEditExcerpts } from '../../../../fixtures/syntax/palettes/follow-pi-source.ts';
 import { prepareSyntaxNative, stats, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, until, syntaxReady, expressionForeground } from '../../../../fixtures/syntax/syntax-cli-support.mjs';
+import { SEMANTIC_REGIONS } from '../../../../../src/appearance/semantic-regions.ts';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const markers = ['FOLLOW_PI_BASH', 'FOLLOW_PI_HEADING', 'gone', 'fixed', 'FOLLOW_PI_TAIL'];
@@ -395,3 +396,175 @@ test('Follow Pi CLI: file reveal times out without cancelling real SOURCE, on li
     await finish(replay); assert.deepEqual(readFileSync(saved.session), bytes);
   } finally { await closeTerminals(terminals); }
 });
+
+const followPiFileWitnesses = [
+  { path: 'semantic-standalone.tsx', marker: 'FOLLOW_PI_STANDALONE_LOCAL' },
+  { path: 'semantic-embedded.html', marker: 'FOLLOW_PI_EMBEDDED_LOCAL' },
+];
+const sourceMeasurements = sample => ({ sourceSegments: sample.localWork.sourceSegments,
+  sourceSegmentUnits: sample.localWork.sourceSegmentUnits, sourceSegmentsByMarker: sample.localWork.sourceSegmentsByMarker });
+function postShutdownJournal(terminal) {
+  const journal = { traffic: [], providerErrorCount: 0 };
+  for (const line of readFileSync(join(terminal.output, 'events.jsonl'), 'utf8').split('\n')) {
+    if (!line) continue;
+    const event = JSON.parse(line);
+    if (event.type === 'provider_error') journal.providerErrorCount++;
+    else if (['call', 'result', 'model_context'].includes(event.type)) journal.traffic.push(event);
+  }
+  return journal;
+}
+function assertMeasuredFileWitnesses(sample, phase) {
+  for (const { marker } of followPiFileWitnesses) {
+    const count = sample.localWork.sourceSegmentsByMarker?.[marker];
+    assert.ok(Number.isSafeInteger(count) && count > 0, `${phase}: measured source rows for ${marker}`);
+  }
+}
+function assertFileSourceWitnesses(terminal, phase) {
+  const events = terminal.events();
+  for (const { path, marker } of followPiFileWitnesses) {
+    const offered = events.filter(event => event.type === 'syntax_native_dispatch' && event.kind === 'source')
+      .flatMap(event => (event.payload.sources ?? []).map(source => ({ event, source })))
+      .find(({ source }) => source.hint?.path === path && source.text.includes(marker));
+    assert.ok(offered, `${phase}: actual native SOURCE dispatch for ${path}`);
+    const reply = events.find(event => event.type === 'syntax_native_reply' && event.kind === 'source'
+      && event.payload.ticket === offered.event.payload.ticket);
+    assert.ok(reply?.reply?.status === 'ok' && reply.reply.body.sources.some(source => source.key === offered.source.key),
+      `${phase}: successful native SOURCE reply for ${path}`);
+    assert.ok(semanticStyle(events, marker), `${phase}: actual generic STYLE for ${path}`);
+  }
+}
+
+for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: standalone TSX and embedded HTML JavaScript use exact public Pi inks in ${output} and replay`,
+  { timeout: 120000 }, async () => {
+    const terminals = [], markers = ['this', 'propStandalone', 'trim', 'FOLLOW_PI_STANDALONE_LOCAL', 'super', 'propEmbedded', 'toUpperCase', 'value', 'FOLLOW_PI_EMBEDDED_LOCAL'];
+    const create = (name, options = {}) => {
+      const terminal = new PiTerminal(`follow-pi-semantic-${output}-${name}`, { mode: 'fullscreen', tidyUi: false, extensions: [fixture],
+        dimensions: { columns: 120, rows: 100 }, extraEnv: { ...descriptor, PI_TRUE_COLOR: output === 'truecolor' ? '1' : '0',
+          TIDY_UI_TEST_CARD_OBSERVE: '1', TIDY_UI_TEST_PALETTE_OBSERVE: '1', TIDY_UI_TEST_PALETTE_THEMES: '1',
+          TIDY_UI_TEST_HIGHLIGHTING_LIMITS: '1', TIDY_UI_TEST_FOLLOW_PI_SOURCE_MEASURE: '1',
+          TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'pi' } }) }, ...options });
+      terminals.push(terminal); return terminal;
+    };
+    const standalone = [
+      'class Standalone {',
+      '  propStandalone = 1;',
+      '  read(input: string) { return this.propStandalone + input.trim().length; }',
+      '}',
+      'const FOLLOW_PI_STANDALONE_LOCAL = new Standalone().propStandalone;',
+      'function render(field: { value: string }) { return <input title={field.value} />; }',
+    ].join('\n');
+    const embedded = [
+      '<!doctype html>',
+      '<html><body><script>',
+      'class Base { propEmbedded = 1; }',
+      'class Embedded extends Base {',
+      '  read(input) { return super.propEmbedded + input.toUpperCase().length; }',
+      '}',
+      'const FOLLOW_PI_EMBEDDED_LOCAL = new Embedded().propEmbedded;',
+      '</script></body></html>',
+    ].join('\n');
+    const selectedRegions = [
+      { marker: 'this', region: 'syntax-receiver', role: 'syntaxType' },
+      { marker: 'propStandalone', region: 'syntax-member', role: 'toolOutput' },
+      { marker: 'trim', region: 'syntax-call', role: 'syntaxFunction' },
+      { marker: 'FOLLOW_PI_STANDALONE_LOCAL', region: 'syntax-variable', role: 'syntaxVariable' },
+      { marker: 'value', region: 'syntax-member', role: 'toolOutput' },
+      { marker: 'super', region: 'syntax-receiver', role: 'syntaxType' },
+      { marker: 'propEmbedded', region: 'syntax-variable', role: 'syntaxVariable' },
+      { marker: 'toUpperCase', region: 'syntax-call', role: 'syntaxFunction' },
+      { marker: 'FOLLOW_PI_EMBEDDED_LOCAL', region: 'syntax-variable', role: 'syntaxVariable' },
+    ];
+    const assertReady = async (terminal, sample, phase) => {
+      assert.ok(await semanticPhaseReady(() => sample, () => terminal.events(), markers, 'pi'), `${phase}: all actual SOURCE/STYLE replies`);
+    };
+    const assertSemanticPaint = (terminal, dump) => {
+      const roleNames = ['syntaxPunctuation', 'toolOutput', 'syntaxVariable', 'syntaxType', 'syntaxFunction'];
+      const inks = new Map(roleNames.map(role => [role, publicInk(dump, role)]));
+      const mode = output === 'truecolor' ? 3 << 24 : 2 << 24;
+      assert.ok(roleNames.every(role => inks.get(role).fgMode === mode), 'the actual Pi theme emits the requested terminal mode');
+      assert.equal(new Set(roleNames.map(role => `${inks.get(role).fgMode}:${inks.get(role).fg}`)).size, roleNames.length,
+        'custom public theme distinguishes punctuation, output, variable, type and function roles');
+      for (const { marker, region, role } of selectedRegions) {
+        const resolved = semanticStyle(terminal.events(), marker);
+        assert.ok(resolved, `actual native STYLE for ${marker}`);
+        assert.equal(resolved.expression.foreground.kind, 'binding', `${marker} uses its semantic binding`);
+        assert.equal(SEMANTIC_REGIONS[resolved.expression.foreground.slot], region, `${marker} selects ${region}`);
+        const expected = inks.get(role), painted = spans(dump, marker);
+        assert.ok(painted.every(({ cells }) => cells.every(cell => cell.fg === expected.fg && cell.fgMode === expected.fgMode)),
+          `${marker} physical cells use the selected public Pi ${role} ink`);
+      }
+      // The standalone TSX fixture supplies the punctuation witness; the embedded HTML case checks nested JavaScript names and calls.
+      for (const marker of ['propStandalone']) {
+        const expected = inks.get('syntaxPunctuation');
+        const dots = spans(dump, marker).filter(({ y, x }) => dump.screen[y][x - 1] === '.');
+        assert.ok(dots.length > 0, `${marker} has a physical accessor punctuation cell`);
+        const mismatches = dots.filter(({ y, x }) => dump.cells[y][x - 1].fg !== expected.fg || dump.cells[y][x - 1].fgMode !== expected.fgMode)
+          .map(({ y, x }) => ({ text: dump.screen[y].slice(x - 2, x + marker.length + 2), actualFg: dump.cells[y][x - 1].fg,
+            actualMode: dump.cells[y][x - 1].fgMode, expectedFg: expected.fg, expectedMode: expected.fgMode }));
+        assert.deepEqual(mismatches, [], `${marker} accessor uses public Pi syntaxPunctuation`);
+      }
+    };
+    try {
+      const live = create('live'); await live.ready(); await syntaxReady(live);
+      writeFileSync(join(live.output, 'highlighting-limits.json'), JSON.stringify({ calls: [
+        { name: 'write', arguments: { path: 'semantic-standalone.tsx', content: standalone } },
+        { name: 'write', arguments: { path: 'semantic-embedded.html', content: embedded } }
+      ] }));
+      await live.run('highlighting-limits-write');
+      const baseline = await captureThenRenderDiagnostics(live, 'semantic-pi-baseline');
+      await assertReady(live, baseline.sample, 'live baseline');
+      assertFileSourceWitnesses(live, 'live cold files');
+      assertMeasuredFileWitnesses(baseline.sample, 'live cold measurement');
+      const liveSessionBytes = readFileSync(baseline.session), liveTraffic = traffic(live);
+      const liveRecords = persisted(baseline), liveCards = body(baseline), liveMeasurements = sourceMeasurements(baseline.sample);
+      await live.command('/tidy-ui-palette-theme semantic-roles');
+      const selected = await captureThenRenderDiagnostics(live, 'semantic-pi-custom');
+      await assertReady(live, selected.sample, 'live custom theme'); assertSemanticPaint(live, selected);
+      assert.deepEqual(traffic(live), liveTraffic, 'live recoloring adds no provider or tool traffic');
+      assert.deepEqual(persisted(selected), liveRecords, 'live recoloring preserves persisted records');
+      assert.deepEqual(body(selected), liveCards, 'live recoloring preserves card text');
+      assert.ok(readFileSync(baseline.session).equals(liveSessionBytes), 'the original live session bytes remain unchanged');
+      assert.ok(readFileSync(selected.session).equals(liveSessionBytes), 'the recolored live snapshot has the original session bytes');
+      assert.deepEqual(sourceMeasurements(selected.sample), liveMeasurements, 'live recoloring performs no additional source measurement');
+      assert.equal(selected.sample.counts.sourceRequests, baseline.sample.counts.sourceRequests, 'recoloring reuses actual source requests');
+      assert.equal(selected.sample.counts.styleRequests, baseline.sample.counts.styleRequests, 'recoloring reuses generic STYLE results');
+      assert.ok(selected.sample.localWork.paletteSamples > baseline.sample.localWork.paletteSamples, 'the changed public theme is sampled');
+      const session = baseline.session, workspace = live.work;
+      await finish(live);
+      const liveJournalAfterShutdown = postShutdownJournal(live);
+      assert.deepEqual(liveJournalAfterShutdown.traffic, liveTraffic, 'live recoloring remains traffic-free through shutdown');
+      assert.equal(liveJournalAfterShutdown.providerErrorCount, 0, 'live journal has zero provider_error records after shutdown');
+      assert.ok(readFileSync(session).equals(liveSessionBytes), 'live shutdown preserves the original session bytes');
+
+      const replay = create('replay', { session, workspace }); await replay.ready(); await syntaxReady(replay);
+      const replayBaseline = await captureThenRenderDiagnostics(replay, 'semantic-replay-baseline');
+      await assertReady(replay, replayBaseline.sample, 'replay baseline');
+      assertFileSourceWitnesses(replay, 'replay cold files');
+      assertMeasuredFileWitnesses(replayBaseline.sample, 'replay cold measurement');
+      const replaySessionBytes = readFileSync(replayBaseline.session), replayTraffic = traffic(replay);
+      const replayRecords = persisted(replayBaseline), replayCards = body(replayBaseline);
+      const replayMeasurements = sourceMeasurements(replayBaseline.sample);
+      assert.ok(replaySessionBytes.equals(liveSessionBytes), 'replay starts from the original live session bytes');
+      await replay.command('/tidy-ui-palette-theme semantic-roles');
+      const replayed = await captureThenRenderDiagnostics(replay, 'semantic-replay-custom');
+      await assertReady(replay, replayed.sample, 'replay custom theme'); assertSemanticPaint(replay, replayed);
+      assert.deepEqual(traffic(replay), replayTraffic, 'replay recoloring adds no provider or tool traffic');
+      assert.deepEqual(persisted(replayed), replayRecords, 'replay recoloring preserves persisted records');
+      assert.deepEqual(body(replayed), replayCards, 'replay recoloring preserves card text');
+      assert.deepEqual(sourceMeasurements(replayed.sample), replayMeasurements, 'replay recoloring performs no additional source measurement');
+      assert.equal(replayed.sample.counts.sourceRequests, replayBaseline.sample.counts.sourceRequests, 'replay recolor requests no new source');
+      assert.equal(replayed.sample.counts.styleRequests, replayBaseline.sample.counts.styleRequests, 'replay recolor requests no new styles');
+      assert.deepEqual(body(replayed), liveCards, 'replay preserves the original live card text');
+      assert.deepEqual(persisted(replayed), liveRecords, 'replay preserves the original live persisted records');
+      assert.ok(readFileSync(replayed.session).equals(liveSessionBytes), 'replay preserves the original live session bytes');
+      assert.ok(readFileSync(session).equals(liveSessionBytes), 'replay does not mutate the source session');
+      await finish(replay);
+      const replayJournalAfterShutdown = postShutdownJournal(replay);
+      assert.deepEqual(replayJournalAfterShutdown.traffic, replayTraffic, 'saved replay adds no provider/tool activity through shutdown');
+      assert.equal(replayJournalAfterShutdown.traffic.length, 0, 'saved replay has zero provider/tool activity through shutdown');
+      assert.equal(replayJournalAfterShutdown.providerErrorCount, 0, 'saved replay has zero provider_error records after shutdown');
+      assert.ok(readFileSync(replayed.session).equals(liveSessionBytes), 'replay shutdown preserves the original session bytes');
+      console.log(JSON.stringify({ followPiSemanticPhysical: { output, sourceRequests: selected.sample.counts.sourceRequests,
+        styleRequests: selected.sample.counts.styleRequests, paletteSamples: selected.sample.localWork.paletteSamples, replayTraffic: 0 } }));
+    } finally { await closeTerminals(terminals); }
+  });

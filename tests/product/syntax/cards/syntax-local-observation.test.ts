@@ -30,6 +30,14 @@ function fileInput(call: ToolCallFixture, revision: number, sourceRevision = rev
   const reader = fileToolReaderFixture(call);
   return { kind: 'file' as const, reader, diagnostics: reader.diagnostics('full'), revision, sourceRevision, serviceRevision, palette, mode: 'truecolor' as const };
 }
+function paintAllocationBytes(ticket: Parameters<typeof CardSources.prototype.prepare>[0]) {
+  const state = ticket.state.deref();
+  if (!state?.paint) throw new Error('paint allocation measurement requires accepted paint');
+  const { paint, slots, display } = state;
+  const literals = [...paint.native.values(), ...paint.pi.values()].reduce((count, member) => count + member.literals.length, 0);
+  const comment = display?.kind === 'file' && !!display.group?.explanation;
+  return 4096 + (CARD_ROLES.length + Number(comment)) * 640 + literals * 2560 + slots.size * 512;
+}
 
 function writeCaptureJournal(gate: ReturnType<typeof createWriteCaptureGate>, observe: (event: WriteCaptureObservation) => void = () => {}) {
   return {
@@ -468,13 +476,13 @@ test('write capture review F1: empty dark roles cannot certify refused light rep
     recover: async () => assert.fail('disabled provider must not be acquired'),
     workerUnavailable: async () => assert.fail('disabled provider has no worker'),
     exhaustedRoute: async () => assert.fail('disabled provider has no route'), request: () => assert.fail('no native work') }); sources.setEnabled(false);
-  let palette = 1, deny = false, refused = 0;
+  let palette = 1, deny = false, refused = 0, deniedPaintBytes = 0;
   const funding = sources.geometryFunding.bind(sources);
   t.mock.method(sources, 'geometryFunding', (...args: Parameters<typeof funding>) => {
     const current = funding(...args); if (!current) return current;
     return { ...current, grant(bytes: number) {
-      // The existing role-table funding seam, not an invented product limit.
-      if (deny && bytes === 4096 + CARD_ROLES.length * 2560) { refused++; return undefined; }
+      // Deny the actual normal-only structural paint grant, not an invented product limit.
+      if (deny && bytes === deniedPaintBytes) { refused++; return undefined; }
       return current.grant(bytes);
     } };
   });
@@ -490,6 +498,7 @@ test('write capture review F1: empty dark roles cannot certify refused light rep
   try {
     cards.updateDisplay(owner, input(1)); cards.useful(owner, 1); sources.flush();
     const dark = await hostCells(roles()); assert.equal(events.at(-1)?.status, 'ready'); await gate.wait();
+    deniedPaintBytes = paintAllocationBytes(ticket!.deref()!);
     themes.initTheme('light', false); palette = 2; deny = true;
     assert.equal(cards.updateDisplay(owner, input(2)), true); cards.prepare(ticket!.deref()!);
     const retained = await hostCells(roles()), state = ticket!.deref()!.state.deref()!;

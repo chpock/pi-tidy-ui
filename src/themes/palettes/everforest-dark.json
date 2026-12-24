@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "everforest-dark",
   "label": "Everforest Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#ffacdd",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#f6edaa",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#9aedcf",
+      "attributes": []
     }
   },
   "roles": {

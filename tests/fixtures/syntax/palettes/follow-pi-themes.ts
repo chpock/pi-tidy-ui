@@ -20,6 +20,8 @@ export function followPiTheme(name: string, mode: TerminalColorMode, base: Theme
   } else if (name === 'saturated') {
     Object.assign(fg, { mdHeading: '#ffcc33', syntaxString: '#55dd99', mdCode: '#bb88ff', mdLink: '#55bbff' });
     Object.assign(bg, { toolPendingBg: '#121822', toolSuccessBg: '#1c3d32', toolErrorBg: '#442b30' });
+  } else if (name === 'semantic-roles') {
+    Object.assign(fg, { syntaxPunctuation: '#0000ff', toolOutput: '#ff0000', syntaxVariable: '#00ff00', syntaxType: '#ffff00', syntaxFunction: '#00ffff' });
   } else if (name === 'low-contrast') {
     for (const key of Object.keys(fg)) fg[key] = '#555555';
     for (const key of Object.keys(bg)) bg[key] = '#777777';

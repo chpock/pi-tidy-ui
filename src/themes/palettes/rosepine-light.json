@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "rosepine-light",
   "label": "Rose Pine Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#88729e",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#642f65",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#9a4d15",
+      "attributes": []
     }
   },
   "roles": {

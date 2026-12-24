@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "mercury-dark",
   "label": "Mercury Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#ecc684",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#6ddbd9",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#d2a8fa",
+      "attributes": []
     }
   },
   "roles": {

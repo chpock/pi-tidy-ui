@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "kanagawa-dark",
   "label": "Kanagawa Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#9ba34b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffedef",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a6aaec",
+      "attributes": []
     }
   },
   "roles": {

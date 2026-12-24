@@ -38,7 +38,7 @@ each denied funding reservation. Run the relevant `settings` and `syntax` groups
 changing palette selection, lease ownership, funding, or card preparation.
 
 TUI authoring checks compare the 32-family/64-asset catalogue with pinned built-ins minus the
-explicit transparency exclusion, validate all 44 regions/28 roles in both output modes, and retain
+explicit transparency exclusion, validate all 47 regions/28 roles in both output modes, and retain
 independent upstream vectors alongside generator reproducibility.
 Check curated Light inputs separately from the upstream baseline.
 Verify that changes affect only the intended variants and that pinned inputs remain unchanged.
@@ -70,6 +70,9 @@ code/diff surfaces. For Follow Pi, test truecolor and 256-color independently: e
 marker must pass separation and contrast after encoding in that mode, or keep its exact parent
 binding. For bundled TUI palettes, use the same authored marker RGB without contrast repair.
 Expect literal RGB in truecolor and the selected Pi encoder’s palette index in 256-color output.
+The semantic-role physical test uses distinct public Pi inks to check receiver, member, call,
+variable and punctuation paint on standalone TSX and HTML-embedded JavaScript, in both output modes.
+It also checks saved replay and confirms recoloring adds no SOURCE or STYLE requests.
 
 A saved Pi 1.0.0 swatch is a reference for that encoder only, not the current test minimum.
 Recompute against the complete finalized palette before emitting swatches. Inspect whole source at

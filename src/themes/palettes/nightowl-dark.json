@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "nightowl-dark",
   "label": "Night Owl Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#f78c6c",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#f9bff5",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#6ca8be",
+      "attributes": []
     }
   },
   "roles": {

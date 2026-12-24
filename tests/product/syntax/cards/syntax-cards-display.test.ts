@@ -42,6 +42,72 @@ async function collectFilePayload(reference: WeakRef<object>, description = 'dem
 }
 
 function rowsFromLayout(output: CardRows) { const result: string[] = []; assert.equal(output.visitRows((_index, row) => result.push(row)), true); return result; }
+type PaintStateProbe = { slots: ReadonlyMap<unknown, unknown>; display?: { kind: string; group?: { explanation?: unknown } };
+  paint?: { table: ReadonlyMap<object, object>; native: ReadonlyMap<unknown, { literals: readonly object[] }>;
+    pi: ReadonlyMap<unknown, { literals: readonly object[] }> } };
+function paintGrantProbe(f: ReturnType<typeof fixture>, owner: Owner) {
+  const state = cardState(f.cards, owner) as unknown as PaintStateProbe | undefined;
+  const paint = state?.paint;
+  assert.ok(state && paint);
+  const literals = [...paint.native.values(), ...paint.pi.values()].flatMap(member => member.literals);
+  const comment = state.display?.kind === 'file' && !!state.display.group?.explanation;
+  const coverageBytes = literals.length * 2560 + state.slots.size * 512;
+  return { bytes: 4096 + (CARD_ROLES.length + Number(comment)) * 640 + coverageBytes, coverageBytes,
+    literalCount: literals.length, literalKeys: new Set(literals).size, tableEntries: paint.table.size,
+    materializedEntries: new Set(paint.table.values()).size, slots: state.slots.size, comment: !!comment };
+}
+function trackAcceptedGeometryGrants(f: ReturnType<typeof fixture>) {
+  const accepted: number[] = [], original = f.sources.geometryFunding, funding = original.bind(f.sources);
+  f.sources.geometryFunding = group => {
+    const current = funding(group);
+    return current && { budget: current.budget, grant(bytes: number) {
+      const grant = current.grant(bytes);
+      if (grant) accepted.push(bytes);
+      return grant;
+    } };
+  };
+  return { accepted, restore: () => { f.sources.geometryFunding = original; } };
+}
+
+async function prepareBashCard(f: ReturnType<typeof fixture>, owner: Owner, text: string, accepted: readonly number[]) {
+  const start = accepted.length;
+  f.use(owner, bash(text, true)); await settle();
+  for (let index = 0; index < f.calls.length; index++) {
+    const call = f.calls[index]!;
+    if (call.done) continue;
+    if (call.request.op === 'styles.resolve') f.answerStyle(index, 11);
+    else {
+      assert.equal(call.request.op, 'highlight');
+      assert.equal(call.request.sources[0].text, text);
+      f.answerSource(index, text);
+    }
+    await settle();
+  }
+  return accepted.slice(start);
+}
+
+function verifyBashColor(f: ReturnType<typeof fixture>, owner: Owner, text: string) {
+  const key = f.cards.identities(owner)[0]!.key;
+  inspect(f, owner, (display, paint) => {
+    assert.equal(display.kind, 'bash');
+    let covered = 0;
+    assert.equal(paint.basis(key, (basis, ranges) => {
+      assert.equal(basis, text);
+      assert.equal(ranges((start, end, style) => {
+        assert.equal(start, covered); assert.ok(end > start); covered = end;
+        assert.match(style.open, /38;2;11;2;3/u, `${text} uses its accepted native color`);
+      }), true);
+    }), true, `accepted color coverage remains readable for ${text}`);
+    assert.equal(covered, Buffer.byteLength(text));
+  });
+}
+
+function verifyBashPaintGrant(f: ReturnType<typeof fixture>, owner: Owner, phaseGrants: readonly number[], label: string) {
+  const probe = paintGrantProbe(f, owner), exactGrants = phaseGrants.filter(bytes => bytes === probe.bytes);
+  assert.equal(probe.tableEntries, probe.literalKeys, 'the four-surface table contains only distinct coverage literals');
+  assert.equal(exactGrants.length, 1, `${label} accepted its formula-sized paint grant in this phase`);
+  return { ...probe, diagnostic: `${label}: expected paint grant ${probe.bytes}; accepted phase grants ${phaseGrants.join(',')}; exact paint grants=${exactGrants.length}; literals=${probe.literalCount}; tableKeys=${probe.tableEntries}; fourSurfaceEntries=${probe.materializedEntries}; slots=${probe.slots}; comment=${probe.comment}` };
+}
 
 test('file preview identity separates bounded excerpts from full saved-file preparation', async () => {
   const f = fixture(), owner: Owner = {};
@@ -1128,7 +1194,7 @@ for (const refusal of ['palette', 'table'] as const) test(`terminal mode stays o
   const funding = f.sources.geometryFunding.bind(f.sources);
   let active = true, denied = 0;
   const beforePalette = f.env.paletteInputBytes.length;
-  const deniedAllocation = refusal === 'palette' ? 128 * 1024 : 4096 + CARD_ROLES.length * 2560 + 512;
+  const deniedAllocation = refusal === 'palette' ? 128 * 1024 : paintGrantProbe(f, owner).bytes;
   t.mock.method(f.sources, 'geometryFunding', (...args: Parameters<typeof funding>) => {
     const current = funding(...args);
     return current && { budget: current.budget, grant(bytes: number) {
@@ -1170,7 +1236,7 @@ test('performance readiness rejects retained FILE colors after a new-mode paint 
   assert.equal(preparedCardReady(f.cards, owner), true);
 
   const funding = f.sources.geometryFunding.bind(f.sources);
-  const tableBytes = 4096 + CARD_ROLES.length * 2560 + 512;
+  const tableBytes = paintGrantProbe(f, owner).bytes;
   let deny = true, refused = 0;
   t.mock.method(f.sources, 'geometryFunding', (...args: Parameters<typeof funding>) => {
     const current = funding(...args);
@@ -1654,52 +1720,58 @@ for (const kind of ['bash', 'file'] as const) test(`${kind} rows do not reset AN
   });
 });
 
-test('both Bash cards keep their accepted colors within one shared 460 KiB budget', async () => {
+test('both Bash cards keep their accepted colors within one shared 460 KiB budget', async t => {
   const f = fixture(true, { retention: { maxBytes: 460 * 1024 } }), first = {}, later = {};
-  f.theme();
-  async function prepare(owner: Owner, text: string) {
-    f.use(owner, bash(text, true)); await settle();
-    for (let index = 0; index < f.calls.length; index++) {
-      const call = f.calls[index]!;
-      if (call.done) continue;
-      if (call.request.op === 'styles.resolve') f.answerStyle(index, 11);
-      else {
-        assert.equal(call.request.op, 'highlight');
-        assert.equal(call.request.sources[0].text, text);
-        f.answerSource(index, text);
-      }
-      await settle();
-    }
-  }
-  function verifyColor(owner: Owner, text: string) {
-    const key = f.cards.identities(owner)[0]!.key;
-    inspect(f, owner, (display, paint) => {
-      assert.equal(display.kind, 'bash');
-      let covered = 0;
-      assert.equal(paint.basis(key, (basis, ranges) => {
-        assert.equal(basis, text);
-        assert.equal(ranges((start, end, style) => {
-          assert.equal(start, covered); assert.ok(end > start); covered = end;
-          assert.match(style.open, /38;2;11;2;3/u, `${text} uses its accepted native color`);
-        }), true);
-      }), true, `accepted color coverage remains readable for ${text}`);
-      assert.equal(covered, Buffer.byteLength(text));
-    });
-  }
-  await prepare(first, 'echo FIRST'); verifyColor(first, 'echo FIRST');
-  const firstKey = f.cards.identities(first)[0]!.key;
-  assert.notEqual(f.sources.status(firstKey)?.generation, undefined);
-  await prepare(later, 'echo LATER'); verifyColor(later, 'echo LATER');
-  assert.equal(f.sources.status(firstKey)?.generation, undefined, 'ordinary preparation of the second card evicted the first parser entry');
-  verifyColor(first, 'echo FIRST');
+  const tracked = trackAcceptedGeometryGrants(f);
+  t.after(tracked.restore); f.theme();
+  const firstPaint = verifyBashPaintGrant(f, first, await prepareBashCard(f, first, 'echo FIRST', tracked.accepted), 'echo FIRST');
+  t.diagnostic(firstPaint.diagnostic); verifyBashColor(f, first, 'echo FIRST');
+  const firstKey = f.cards.identities(first)[0]!.key, firstGeneration = f.sources.status(firstKey)?.generation;
+  assert.notEqual(firstGeneration, undefined, 'the first parser entry exists before the second card is prepared');
+  const laterPaint = verifyBashPaintGrant(f, later, await prepareBashCard(f, later, 'echo LATER', tracked.accepted), 'echo LATER');
+  t.diagnostic(laterPaint.diagnostic); verifyBashColor(f, later, 'echo LATER'); verifyBashColor(f, first, 'echo FIRST');
+  const afterSecondGeneration = f.sources.status(firstKey)?.generation;
+  assert.notEqual(afterSecondGeneration, undefined, 'the ordinary two-card workload no longer supplies enough pressure to evict the first parser');
+  const finalFunding = f.sources.geometryFunding()!, beforeWarm = finalFunding.budget.stats();
+  t.diagnostic(`no-pressure first parser generation before/after second=${firstGeneration}/${afterSecondGeneration}; accepted paint grants=${firstPaint.bytes}/${laterPaint.bytes}; retained=${beforeWarm.retainedBytes}; limit=${beforeWarm.limit}`);
   const requests = f.calls.length;
   for (let i = 0; i < 50; i++) { f.cards.useful(first, 1); f.cards.useful(later, 1); }
-  await settle(); verifyColor(first, 'echo FIRST'); verifyColor(later, 'echo LATER');
+  await settle(); verifyBashColor(f, first, 'echo FIRST'); verifyBashColor(f, later, 'echo LATER');
   assert.equal(f.calls.length, requests);
-  const funding = f.sources.geometryFunding()!;
-  assert.ok(funding.budget.stats().retainedBytes <= 460 * 1024);
-  assert.equal(funding.budget.stats().outstandingPeakBytes, 0);
-  f.cards.remove(first); verifyColor(later, 'echo LATER'); f.cards.remove(later);
+  const stats = finalFunding.budget.stats();
+  assert.ok(stats.retainedBytes <= 460 * 1024);
+  assert.equal(stats.outstandingPeakBytes, 0);
+  t.diagnostic(`warm request delta=${f.calls.length - requests}; retained=${stats.retainedBytes}; outstanding=${stats.outstandingPeakBytes}; limit=${stats.limit}`);
+  f.cards.remove(first); verifyBashColor(f, later, 'echo LATER'); f.cards.remove(later);
+});
+
+test('explicit budget pressure evicts the first Bash parser while retaining both accepted colors', async t => {
+  const f = fixture(true, { retention: { maxBytes: 460 * 1024 } }), first = {}, later = {};
+  const tracked = trackAcceptedGeometryGrants(f);
+  t.after(tracked.restore); f.theme();
+  const firstPaint = verifyBashPaintGrant(f, first, await prepareBashCard(f, first, 'echo FIRST', tracked.accepted), 'echo FIRST');
+  t.diagnostic(firstPaint.diagnostic); verifyBashColor(f, first, 'echo FIRST');
+  const firstKey = f.cards.identities(first)[0]!.key, firstGeneration = f.sources.status(firstKey)?.generation;
+  assert.notEqual(firstGeneration, undefined, 'the first parser entry exists before deliberate pressure');
+  const budget = f.sources.geometryFunding()!.budget, beforePressure = budget.stats();
+  const pressureBytes = beforePressure.limit - beforePressure.retainedBytes - beforePressure.outstandingPeakBytes + 1;
+  const pressure = f.sources.geometryFunding()!.grant(pressureBytes);
+  assert.ok(pressure, 'the over-budget admission succeeds only after parser retention frees space');
+  pressure.close(); await settle();
+  assert.equal(f.sources.status(firstKey)?.generation, undefined, 'the controlled pressure actually evicted the first parser generation');
+  verifyBashColor(f, first, 'echo FIRST');
+  const laterPaint = verifyBashPaintGrant(f, later, await prepareBashCard(f, later, 'echo LATER', tracked.accepted), 'echo LATER');
+  t.diagnostic(laterPaint.diagnostic); verifyBashColor(f, later, 'echo LATER'); verifyBashColor(f, first, 'echo FIRST');
+  const requests = f.calls.length;
+  for (let i = 0; i < 50; i++) { f.cards.useful(first, 1); f.cards.useful(later, 1); }
+  await settle(); verifyBashColor(f, first, 'echo FIRST'); verifyBashColor(f, later, 'echo LATER');
+  assert.equal(f.calls.length, requests, 'warm visits do not repeat SOURCE or STYLE work after parser eviction');
+  assert.equal(f.sources.status(firstKey)?.generation, undefined, 'warm visits do not reparse the evicted first card');
+  const stats = budget.stats();
+  assert.ok(stats.retainedBytes <= 460 * 1024);
+  assert.equal(stats.outstandingPeakBytes, 0);
+  t.diagnostic(`forced first-generation eviction ${firstGeneration}->undefined; accepted paint grants=${firstPaint.bytes}/${laterPaint.bytes}; retained=${stats.retainedBytes}; outstanding=${stats.outstandingPeakBytes}; limit=${stats.limit}; warm request delta=${f.calls.length - requests}`);
+  f.cards.remove(first); verifyBashColor(f, later, 'echo LATER'); f.cards.remove(later);
 });
 
 test('turning Occipital Off returns unused paint credit after an outstanding card read', async () => {
@@ -1708,6 +1780,8 @@ test('turning Occipital Off returns unused paint credit after an outstanding car
   f.answerSource(0, text); await settle();
   f.answerStyle(1, 37); await settle();
   const key = f.cards.identities(owner)[0]!.key, budget = f.sources.geometryFunding()!.budget;
+  const coverageBytes = paintGrantProbe(f, owner).coverageBytes;
+  assert.ok(coverageBytes > 0, 'the accepted paint retains coverage credit while the read is borrowed');
   f.env.enabled = false; f.sources.setEnabled(false);
   const { limit, retainedBytes, outstandingPeakBytes } = budget.stats();
   const occupied = budget.reserve(limit - retainedBytes - outstandingPeakBytes)!;
@@ -1718,10 +1792,10 @@ test('turning Occipital Off returns unused paint credit after an outstanding car
       assert.ok(paint.ranges(key)); code = paint.roles.code.open;
       f.cards.metadataChanged();
       assert.equal(paint.ranges(key), undefined, 'the old read loses authority immediately');
-      assert.equal(budget.reserve(16 * 1024), undefined, 'the outstanding read still pays for its held paint');
+      assert.equal(budget.reserve(coverageBytes), undefined, 'the outstanding read still pays for its held coverage');
     }), false);
-    const released = budget.reserve(16 * 1024);
-    assert.ok(released, 'Off returns the unused table credit without waiting for funding of replacement paint');
+    const released = budget.reserve(coverageBytes);
+    assert.ok(released, 'Off returns unused coverage credit after the old read unwinds');
     released.close();
     inspect(f, owner, (_display, paint) => {
       assert.equal(paint.ranges(key), undefined);

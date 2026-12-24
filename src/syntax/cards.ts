@@ -749,14 +749,12 @@ export class CardSources<Owner extends object> {
       ? materializeStyle({ foreground: { kind: 'binding', slot: commentSlot }, background: { kind: 'inherit' }, attributes: 0, attribute_mask: 0 },
         read.bindings, roles.output, roles.panel.background) : undefined;
     const stage = compileCardStyles(roles, consume => {
-      for (const role of CARD_ROLES) consume(roles[role]);
-      if (comment) consume(comment);
       for (const member of coverage.native.values()) for (const style of member.literals) consume(style, true);
       for (const member of coverage.pi.values()) for (const style of member.literals) consume(style);
       return read.isValid;
-    }, input.mode, count => this.fundTerminalPaint(funding, attempt, count, state.slots.size, !!comment), target.group ? undefined : read.compiledRoles);
+    }, input.mode, count => this.fundTerminalPaint(funding, attempt, count, state.slots.size, !!comment), target.group ? undefined : read.compiledRoles, comment);
     if (!stage) return;
-    const groupComment = comment && stage.table.get(comment)!.normal;
+    const groupComment = stage.comment;
     const signature = [...CARD_ROLES.map(role => stage.roles[role].open), ...(groupComment ? [groupComment.open] : [])].join('|');
     const publication = ++this.publication;
     const { group, identity, isOwned, token, effects, eligibility } = target;
@@ -768,14 +766,13 @@ export class CardSources<Owner extends object> {
       paletteRevision: input.palette, publication, paintStamp: same ? previous.paintStamp : publication,
       origin: isOwned ? 'owned' : 'pi', mode: input.mode, token, effects, eligibility, signature };
   }
-  private fundTerminalPaint(funding: GeometryFunding, attempt: PaintAttempt, styles: number, slots: number, comment: boolean): DataCharge | undefined {
-    const total = 4096 + styles * 2560 + slots * 512;
+  private fundTerminalPaint(funding: GeometryFunding, attempt: PaintAttempt, literals: number, slots: number, comment: boolean): DataCharge | undefined {
+    const roles = 4096 + (CARD_ROLES.length + Number(comment)) * 640;
+    const total = roles + literals * 2560 + slots * 512;
     const grant = funding.grant(total);
     if (!grant) return;
     try {
       if (grant.budget !== funding.budget) throw new Error('foreign card funding');
-      // Off keeps one normal style per role, not the range lookup or its diff variants.
-      const roles = 4096 + (CARD_ROLES.length + Number(comment)) * (2560 / 4);
       attempt.charge = grant.consume(roles);
       attempt.holds.push(grant.consume(total - roles));
       return attempt.charge;

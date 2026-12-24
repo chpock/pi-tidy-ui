@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "catppuccin-macchiato-light",
   "label": "Catppuccin Macchiato Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#f5a97f",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffefdf",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#c0b8ea",
+      "attributes": []
     }
   },
   "roles": {

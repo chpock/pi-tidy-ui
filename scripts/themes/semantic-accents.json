@@ -1,0 +1,898 @@
+{
+  "aura-dark": {
+    "syntax-receiver": {
+      "foreground": "#9dff65",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#c3c48b",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ff9dbc",
+      "attributes": []
+    }
+  },
+  "aura-light": {
+    "syntax-receiver": {
+      "foreground": "#9dff65",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#c3c48b",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ff9dbc",
+      "attributes": []
+    }
+  },
+  "ayu-dark": {
+    "syntax-receiver": {
+      "foreground": "#d2a6ff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#40e4ee",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ffcfb2",
+      "attributes": []
+    }
+  },
+  "ayu-light": {
+    "syntax-receiver": {
+      "foreground": "#d2a6ff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#40e4ee",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ffcfb2",
+      "attributes": []
+    }
+  },
+  "carbonfox-dark": {
+    "syntax-receiver": {
+      "foreground": "#3ddbd9",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffc1ee",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#6a95f8",
+      "attributes": []
+    }
+  },
+  "carbonfox-light": {
+    "syntax-receiver": {
+      "foreground": "#0f5e60",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#002f38",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#3463c3",
+      "attributes": []
+    }
+  },
+  "catppuccin-dark": {
+    "syntax-receiver": {
+      "foreground": "#fab387",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffecf6",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a19dd9",
+      "attributes": []
+    }
+  },
+  "catppuccin-frappe-dark": {
+    "syntax-receiver": {
+      "foreground": "#ef9f76",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#faedb2",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a1b9f8",
+      "attributes": []
+    }
+  },
+  "catppuccin-frappe-light": {
+    "syntax-receiver": {
+      "foreground": "#ef9f76",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#faedb2",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a1b9f8",
+      "attributes": []
+    }
+  },
+  "catppuccin-light": {
+    "syntax-receiver": {
+      "foreground": "#a32300",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#6d6926",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#2a5bbc",
+      "attributes": []
+    }
+  },
+  "catppuccin-macchiato-dark": {
+    "syntax-receiver": {
+      "foreground": "#f5a97f",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffefdf",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#c0b8ea",
+      "attributes": []
+    }
+  },
+  "catppuccin-macchiato-light": {
+    "syntax-receiver": {
+      "foreground": "#f5a97f",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffefdf",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#c0b8ea",
+      "attributes": []
+    }
+  },
+  "cobalt2-dark": {
+    "syntax-receiver": {
+      "foreground": "#ff8da6",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffdeb9",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#c0da71",
+      "attributes": []
+    }
+  },
+  "cobalt2-light": {
+    "syntax-receiver": {
+      "foreground": "#d10011",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#2c2b00",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#9a6f00",
+      "attributes": []
+    }
+  },
+  "cursor-dark": {
+    "syntax-receiver": {
+      "foreground": "#f6e77b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#cbbeff",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#b3c37d",
+      "attributes": []
+    }
+  },
+  "cursor-light": {
+    "syntax-receiver": {
+      "foreground": "#b8448b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#002f35",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#933918",
+      "attributes": []
+    }
+  },
+  "dracula-dark": {
+    "syntax-receiver": {
+      "foreground": "#a19eff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#b3d9af",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#8fd900",
+      "attributes": []
+    }
+  },
+  "dracula-light": {
+    "syntax-receiver": {
+      "foreground": "#644ac9",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#4a1500",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#4f6637",
+      "attributes": []
+    }
+  },
+  "everforest-dark": {
+    "syntax-receiver": {
+      "foreground": "#ffacdd",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#f6edaa",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#9aedcf",
+      "attributes": []
+    }
+  },
+  "everforest-light": {
+    "syntax-receiver": {
+      "foreground": "#bb2780",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#c9232b",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#827000",
+      "attributes": []
+    }
+  },
+  "flexoki-dark": {
+    "syntax-receiver": {
+      "foreground": "#8b7ec8",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#abcd5b",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ff7768",
+      "attributes": []
+    }
+  },
+  "flexoki-light": {
+    "syntax-receiver": {
+      "foreground": "#5e409d",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#00576d",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#724504",
+      "attributes": []
+    }
+  },
+  "github-dark": {
+    "syntax-receiver": {
+      "foreground": "#7fa5ff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#c9d967",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#dfa3ed",
+      "attributes": []
+    }
+  },
+  "github-light": {
+    "syntax-receiver": {
+      "foreground": "#256777",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#894e3b",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#8a2cb4",
+      "attributes": []
+    }
+  },
+  "gruvbox-dark": {
+    "syntax-receiver": {
+      "foreground": "#d3869b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#79bec6",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a8db64",
+      "attributes": []
+    }
+  },
+  "gruvbox-light": {
+    "syntax-receiver": {
+      "foreground": "#8f3f71",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#07506e",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#1f5b1c",
+      "attributes": []
+    }
+  },
+  "kanagawa-dark": {
+    "syntax-receiver": {
+      "foreground": "#9ba34b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffedef",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a6aaec",
+      "attributes": []
+    }
+  },
+  "kanagawa-light": {
+    "syntax-receiver": {
+      "foreground": "#ab2a64",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#4d2743",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#766ca8",
+      "attributes": []
+    }
+  },
+  "material-dark": {
+    "syntax-receiver": {
+      "foreground": "#c3e88d",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffb29c",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a2bce9",
+      "attributes": []
+    }
+  },
+  "material-light": {
+    "syntax-receiver": {
+      "foreground": "#8c1dd3",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#421d00",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#53658e",
+      "attributes": []
+    }
+  },
+  "matrix-dark": {
+    "syntax-receiver": {
+      "foreground": "#ffa83d",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#a2da76",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#8295ff",
+      "attributes": []
+    }
+  },
+  "matrix-light": {
+    "syntax-receiver": {
+      "foreground": "#882cbb",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#481700",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#5e6dd0",
+      "attributes": []
+    }
+  },
+  "mercury-dark": {
+    "syntax-receiver": {
+      "foreground": "#ecc684",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#6ddbd9",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#d2a8fa",
+      "attributes": []
+    }
+  },
+  "mercury-light": {
+    "syntax-receiver": {
+      "foreground": "#912622",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#766490",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#582cb6",
+      "attributes": []
+    }
+  },
+  "monokai-dark": {
+    "syntax-receiver": {
+      "foreground": "#be9fff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#d7dcff",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#8bff93",
+      "attributes": []
+    }
+  },
+  "monokai-light": {
+    "syntax-receiver": {
+      "foreground": "#d5038e",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#174224",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#9a6d00",
+      "attributes": []
+    }
+  },
+  "nightowl-dark": {
+    "syntax-receiver": {
+      "foreground": "#f78c6c",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#f9bff5",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#6ca8be",
+      "attributes": []
+    }
+  },
+  "nightowl-light": {
+    "syntax-receiver": {
+      "foreground": "#991d76",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#113994",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#5b2daa",
+      "attributes": []
+    }
+  },
+  "nord-dark": {
+    "syntax-receiver": {
+      "foreground": "#c8ce99",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#f2ac9b",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#b2c6f5",
+      "attributes": []
+    }
+  },
+  "nord-light": {
+    "syntax-receiver": {
+      "foreground": "#72719e",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#976c2c",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#296d7a",
+      "attributes": []
+    }
+  },
+  "one-dark-dark": {
+    "syntax-receiver": {
+      "foreground": "#acd88d",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffc3c4",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#89dcfc",
+      "attributes": []
+    }
+  },
+  "one-dark-light": {
+    "syntax-receiver": {
+      "foreground": "#925500",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#da2b6c",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#6260bb",
+      "attributes": []
+    }
+  },
+  "opencode-dark": {
+    "syntax-receiver": {
+      "foreground": "#94d29e",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#f2e96d",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ffc0d3",
+      "attributes": []
+    }
+  },
+  "opencode-light": {
+    "syntax-receiver": {
+      "foreground": "#8a2f07",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#b61a55",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#5964ab",
+      "attributes": []
+    }
+  },
+  "orng-dark": {
+    "syntax-receiver": {
+      "foreground": "#fff2a6",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ff89a4",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#c1820c",
+      "attributes": []
+    }
+  },
+  "orng-light": {
+    "syntax-receiver": {
+      "foreground": "#905f00",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#b61a55",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#972c00",
+      "attributes": []
+    }
+  },
+  "osaka-jade-dark": {
+    "syntax-receiver": {
+      "foreground": "#d2689c",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffbdb5",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a69765",
+      "attributes": []
+    }
+  },
+  "osaka-jade-light": {
+    "syntax-receiver": {
+      "foreground": "#9b5d78",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#3e2100",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#195846",
+      "attributes": []
+    }
+  },
+  "palenight-dark": {
+    "syntax-receiver": {
+      "foreground": "#eb9f6b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffedbb",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#d6cdff",
+      "attributes": []
+    }
+  },
+  "palenight-light": {
+    "syntax-receiver": {
+      "foreground": "#ae2dbe",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#3d2f00",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#1570b4",
+      "attributes": []
+    }
+  },
+  "rosepine-dark": {
+    "syntax-receiver": {
+      "foreground": "#c4a7e7",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#bfffeb",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ef997a",
+      "attributes": []
+    }
+  },
+  "rosepine-light": {
+    "syntax-receiver": {
+      "foreground": "#88729e",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#642f65",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#9a4d15",
+      "attributes": []
+    }
+  },
+  "solarized-dark": {
+    "syntax-receiver": {
+      "foreground": "#d8af60",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#5ccac1",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#9ea1ff",
+      "attributes": []
+    }
+  },
+  "solarized-light": {
+    "syntax-receiver": {
+      "foreground": "#bc196f",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#866400",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#00649e",
+      "attributes": []
+    }
+  },
+  "synthwave84-dark": {
+    "syntax-receiver": {
+      "foreground": "#c79cff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#abe3c6",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#d7a700",
+      "attributes": []
+    }
+  },
+  "synthwave84-light": {
+    "syntax-receiver": {
+      "foreground": "#9c27b0",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#461900",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#c25400",
+      "attributes": []
+    }
+  },
+  "tokyonight-dark": {
+    "syntax-receiver": {
+      "foreground": "#c0c468",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffedbb",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#a9a4d5",
+      "attributes": []
+    }
+  },
+  "tokyonight-light": {
+    "syntax-receiver": {
+      "foreground": "#655726",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#bc0400",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#4422be",
+      "attributes": []
+    }
+  },
+  "vercel-dark": {
+    "syntax-receiver": {
+      "foreground": "#d89400",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#00ceef",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#b36cb2",
+      "attributes": []
+    }
+  },
+  "vercel-light": {
+    "syntax-receiver": {
+      "foreground": "#a36300",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#2462bc",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#84428a",
+      "attributes": []
+    }
+  },
+  "vesper-dark": {
+    "syntax-receiver": {
+      "foreground": "#c9a469",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffc0e2",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#aed6ad",
+      "attributes": []
+    }
+  },
+  "vesper-light": {
+    "syntax-receiver": {
+      "foreground": "#257372",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#002f38",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#966d4c",
+      "attributes": []
+    }
+  },
+  "zenburn-dark": {
+    "syntax-receiver": {
+      "foreground": "#afc494",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#cafdff",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#efbcd9",
+      "attributes": []
+    }
+  },
+  "zenburn-light": {
+    "syntax-receiver": {
+      "foreground": "#73722f",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#002f38",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#266977",
+      "attributes": []
+    }
+  }
+}

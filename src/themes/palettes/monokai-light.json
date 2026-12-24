@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "monokai-light",
   "label": "Monokai Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#d5038e",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#174224",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#9a6d00",
+      "attributes": []
     }
   },
   "roles": {

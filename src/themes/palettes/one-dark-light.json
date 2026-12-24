@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "one-dark-light",
   "label": "One Dark Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#925500",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#da2b6c",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#6260bb",
+      "attributes": []
     }
   },
   "roles": {

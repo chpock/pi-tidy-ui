@@ -159,10 +159,11 @@ removed native-theme behavior.
   equality alone can pass on fallback paint. Descriptor controls require the exact six advertised
   operations and reject the removed theme-refresh operation.
 
-  The actual classifier corpus also checks the 44 common semantic slots, declaration-owned
-  parameter qualification and grammar contexts without a matching variable scope. Require a
-  positive measured-row count for the unique shebang fixture before asserting that width-only warm
-  frames add no measurements.
+  The native corpus checks selected mappings of the 47-slot classifier, including receivers and
+  calls in HTML-embedded JavaScript, declaration-owned parameters and grammar contexts without
+  a matching variable scope.
+  Require a positive measured-row count for the unique shebang fixture before asserting that
+  width-only warm frames add no measurements.
 
   Do not substitute source-payload checks or in-memory renderer tests for the physical color
   assertions. Refresh the prepared source snapshot, run affected `syntax` groups and

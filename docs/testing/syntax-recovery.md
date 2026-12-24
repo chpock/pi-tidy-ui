@@ -433,13 +433,15 @@ and observes a matching eviction receipt before PageDown. It inspects the first 
 cells before a frame-requesting fence, repeats the round-trip, resizes, and requires unchanged
 SOURCE/STYLE counters.
 
-SDK checks in `syntax-cards-display.test.ts` make ordinary preparation of a second card evict the
-first parser entry at 460 KiB and require both cards to keep their colors.
-They retain Pi-only FILE ranges without reclassification and cover rebinding, corrected Bash text
-and a same-turn Occipital Off→On.
-A budget control holds the remaining credit during Off and verifies that discarded lookups return
-usable credit only after the old read unwinds, while structural roles remain available without
-replacement.
+SDK checks in `syntax-cards-display.test.ts` keep both Bash colors within a shared 460 KiB budget.
+The ordinary two-card case records each card's accepted paint grant separately; normal-only
+structural paint lets both cards fit without evicting the first parser. A separate over-budget
+geometry grant verifies that the first parser is actually evicted while both accepted colors stay
+readable and warm visits issue no repeat SOURCE/STYLE requests. Other checks retain Pi-only FILE
+ranges through parser pressure and cover rebinding, corrected Bash text and a same-turn
+Occipital Off→On. A budget control holds the remaining credit during Off and verifies that
+discarded lookups return usable credit only after the old read unwinds, while structural roles
+remain available without replacement.
 
 Multi-segment edit controls in `card-layout.test.ts` count one full group borrow at capture and
 zero parser validity checks when reading the accepted ranges.

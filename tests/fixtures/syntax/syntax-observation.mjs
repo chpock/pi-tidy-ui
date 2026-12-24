@@ -41,7 +41,7 @@ export function semanticStyle(events, marker, _palette, language) {
     if (event.type !== 'syntax_native_reply' || event.kind !== 'style' || event.reply.status !== 'ok'
       || event.payload.vocabulary !== sourceEvent.reply.body.vocabulary) continue;
     const rules = event.payload.rules;
-    if (!rules || rules.revision !== 2 || rules.binding_slots !== 44) continue;
+    if (!rules || rules.revision !== 2 || rules.binding_slots !== 47) continue;
     const index = paths(event.payload.contexts).findIndex(path => path.length === context.length && path.every((word, i) => word === context[i]));
     if (index >= 0) return { expression: event.reply.body.styles[event.reply.body.indices[index] - 1], sourceEvent, styleEvent: event };
   }

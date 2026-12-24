@@ -12,13 +12,17 @@ type AuthoringModule = {
   generatePalette: (...args: any[]) => any;
   resolveColorValue: (theme: any, value: any, variant: string) => SourceColor;
   replaceCatalogueBlock: (source: string, replacement: string) => string;
+  validateSemanticAccents: (value: unknown) => void;
 };
 const authoringUrl = new URL('../../../../scripts/themes/opencode-tui.mjs', import.meta.url).href;
-const { generatePalette, resolveColorValue, replaceCatalogueBlock } = await import(authoringUrl) as AuthoringModule;
+const { generatePalette, resolveColorValue, replaceCatalogueBlock, validateSemanticAccents } = await import(authoringUrl) as AuthoringModule;
 const fixtureRoot = fileURLToPath(new URL('../../../fixtures/opencode-tui/', import.meta.url));
 const sourceRoot = join(fixtureRoot, 'assets');
 const metadata = JSON.parse(readFileSync(join(fixtureRoot, 'metadata.json'), 'utf8'));
 const LIGHT_OVERLAYS: Record<string, Record<string, string>> = JSON.parse(readFileSync(new URL('../../../../scripts/themes/light-overlays.json', import.meta.url), 'utf8'));
+const SEMANTIC_ACCENTS: Record<string, Record<string, { foreground: string; attributes: string[] }>> =
+  JSON.parse(readFileSync(new URL('../../../../scripts/themes/semantic-accents.json', import.meta.url), 'utf8'));
+const SEMANTIC_ACCENT_REGIONS = ['syntax-receiver', 'syntax-member', 'syntax-call'] as const;
 const ROLE_NAMES = [
   'panel', 'plain', 'code', 'output', 'empty', 'padding', 'service', 'muted', 'footer', 'reminder', 'overflow',
   'diagnostic', 'title', 'prompt', 'frame', 'error', 'errorFrame', 'warning', 'gutter', 'numbers', 'contextCode',
@@ -142,7 +146,8 @@ function toHex(color: SourceColor): string {
   return `#${[color.r, color.g, color.b].map(part => part.toString(16).padStart(2, '0')).join('')}`;
 }
 
-function expectedPalette(theme: any, variant: string, overrides: Record<string, string>) {
+function expectedPalette(theme: any, variant: string, overrides: Record<string, string>,
+  accents: Record<string, { foreground: string; attributes: string[] }>) {
   const panel = opaqueColor(theme, 'backgroundPanel', variant, overrides);
   const context = opaqueColor(theme, 'diffContextBg', variant, overrides);
   const surface: Record<string, string> = {
@@ -153,9 +158,12 @@ function expectedPalette(theme: any, variant: string, overrides: Record<string, 
     addedGutter: toHex(composite(selectedColor(theme, 'diffAddedLineNumberBg', variant, overrides), context)),
     removedGutter: toHex(composite(selectedColor(theme, 'diffRemovedLineNumberBg', variant, overrides), context)),
   };
-  const regions = Object.fromEntries(Object.entries(REGION_DONORS).map(([name, [source, attributes]]) => [name, {
-    foreground: toHex(composite(selectedColor(theme, source, variant, overrides), panel)), attributes,
-  }]));
+  const regions: Record<string, { foreground: string; attributes: string[] }> = Object.fromEntries(
+    Object.entries(REGION_DONORS).map(([name, [source, attributes]]) => [name, {
+      foreground: toHex(composite(selectedColor(theme, source, variant, overrides), panel)), attributes,
+    }]),
+  );
+  for (const name of SEMANTIC_ACCENT_REGIONS) regions[name] = accents[name]!;
   const roles = Object.fromEntries(Object.entries(ROLE_DONORS).map(([name, [foregroundName, backgroundName, attributes]]) => {
     const background = surface[backgroundName];
     return [name, {
@@ -180,6 +188,29 @@ function upstreamNamesFromIndex() {
   const block = source.slice(start, end);
   return [...block.matchAll(/^\s*(?:\["([^"]+)"\]\s*:|([A-Za-z][\w-]*)\s*(?::|,))/gmu)].map(match => match[1] ?? match[2] ?? '');
 }
+
+test('semantic accents exactly cover all 64 concrete palettes and only receiver, member and call', () => {
+  const ids = THEME_CATALOGUE.map(({ id }) => id).sort();
+  assert.equal(ids.length, 64);
+  assert.deepEqual(Object.keys(SEMANTIC_ACCENTS).sort(), ids);
+  assert.doesNotThrow(() => validateSemanticAccents(SEMANTIC_ACCENTS));
+  for (const id of ids) {
+    const accents = SEMANTIC_ACCENTS[id]!;
+    assert.deepEqual(Object.keys(accents).sort(), [...SEMANTIC_ACCENT_REGIONS].sort(), id);
+    for (const region of SEMANTIC_ACCENT_REGIONS) {
+      const style = accents[region]!;
+      assert.deepEqual(Object.keys(style).sort(), ['attributes', 'foreground'], `${id}/${region}`);
+      assert.match(style.foreground, /^#[\da-f]{6}$/u, `${id}/${region}`);
+      assert.deepEqual(style.attributes, [], `${id}/${region}`);
+    }
+  }
+  const missingPalette = structuredClone(SEMANTIC_ACCENTS);
+  delete missingPalette[ids[0]!];
+  assert.throws(() => validateSemanticAccents(missingPalette), /exactly the 64 selected palette IDs/u);
+  const extraRegion = structuredClone(SEMANTIC_ACCENTS);
+  extraRegion[ids[0]!]!.unexpected = { foreground: '#ffffff', attributes: [] };
+  assert.throws(() => validateSemanticAccents(extraRegion), /exactly receiver, member and call/u);
+});
 
 test('catalogue is exactly the selected 32 pinned OpenCode TUI families with separate dark/light variants', () => {
   const sourceNames: string[] = metadata.builtinThemeNames;
@@ -222,16 +253,18 @@ test('catalogue is exactly the selected 32 pinned OpenCode TUI families with sep
   assert.equal(themeEntry('opencode-dark')?.label, 'OpenCode Dark');
 });
 
-test('all 64 generated palettes retain exact provenance, 44 regions and 28 opaque card roles', () => {
-  assert.deepEqual(Object.keys(REGION_DONORS).sort(), [...SEMANTIC_REGIONS].sort());
-  assert.equal(SEMANTIC_REGIONS.length, 44);
+test('all 64 generated palettes retain exact provenance, 47 regions and 28 opaque card roles', () => {
+  assert.deepEqual(Object.keys(REGION_DONORS).sort(),
+    SEMANTIC_REGIONS.filter(region => !SEMANTIC_ACCENT_REGIONS.includes(region as typeof SEMANTIC_ACCENT_REGIONS[number])).sort());
+  assert.deepEqual(SEMANTIC_REGIONS.slice(-3), SEMANTIC_ACCENT_REGIONS);
+  assert.equal(SEMANTIC_REGIONS.length, 47);
   assert.deepEqual(Object.keys(ROLE_DONORS).sort(), [...ROLE_NAMES].sort());
   for (const entry of THEME_CATALOGUE) {
     const variant = entry.id.endsWith('-dark') ? 'dark' : 'light';
     const family = entry.id.slice(0, -(variant.length + 1));
     const palette = paletteFile(entry.id);
     assert.deepEqual(Object.keys(palette).sort(), ['id', 'label', 'regions', 'revision', 'roles', 'source'].sort(), entry.id);
-    assert.equal(palette.revision, 2, entry.id);
+    assert.equal(palette.revision, 3, entry.id);
     assert.equal(palette.id, entry.id);
     assert.equal(palette.label, entry.label);
     assert.deepEqual(palette.source, {
@@ -254,7 +287,8 @@ test('all 64 generated palettes retain exact provenance, 44 regions and 28 opaqu
       assert.ok(Array.isArray(style.attributes), `${entry.id}/${name}`);
       assert.deepEqual(style.attributes, name === 'errorFrame' ? ['bold'] : [], `${entry.id}/${name}`);
     }
-    const expected = expectedPalette(sourceTheme(family), variant, variant === 'light' ? LIGHT_OVERLAYS[family] ?? {} : {});
+    const expected = expectedPalette(sourceTheme(family), variant, variant === 'light' ? LIGHT_OVERLAYS[family] ?? {} : {},
+      SEMANTIC_ACCENTS[entry.id]!);
     assert.deepEqual(palette.regions, expected.regions, `${entry.id} region color/font mapping follows primary source`);
     assert.deepEqual(palette.roles, expected.roles, `${entry.id} role colors and surfaces follow primary source`);
   }

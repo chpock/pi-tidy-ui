@@ -11,7 +11,7 @@ import { fingerprintRules } from '../../../../../src/occipital/wire/style-rules.
 import { ownedStyleSelection } from '../../../../fixtures/syntax/palettes/owned-style-selection.ts';
 
 const piPreference: ThemePreference = { kind: 'pi', variant: 'dark' };
-const native = { id: 'gruvbox-dark', label: 'Gruvbox Dark', fingerprint: 'owned-palette-v2:gruvbox-dark' };
+const native = { id: 'gruvbox-dark', label: 'Gruvbox Dark', fingerprint: 'owned-palette-v3:gruvbox-dark' };
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: unknown) => void;
   const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });

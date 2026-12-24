@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "dracula-light",
   "label": "Dracula Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#644ac9",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#4a1500",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#4f6637",
+      "attributes": []
     }
   },
   "roles": {

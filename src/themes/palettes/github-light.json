@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "github-light",
   "label": "GitHub Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#256777",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#894e3b",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#8a2cb4",
+      "attributes": []
     }
   },
   "roles": {

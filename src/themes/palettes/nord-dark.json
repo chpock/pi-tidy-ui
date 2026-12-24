@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "nord-dark",
   "label": "Nord Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#c8ce99",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#f2ac9b",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#b2c6f5",
+      "attributes": []
     }
   },
   "roles": {

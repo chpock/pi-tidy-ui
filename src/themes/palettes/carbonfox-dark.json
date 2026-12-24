@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "carbonfox-dark",
   "label": "Carbonfox Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#3ddbd9",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffc1ee",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#6a95f8",
+      "attributes": []
     }
   },
   "roles": {

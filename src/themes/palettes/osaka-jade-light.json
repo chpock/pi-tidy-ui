@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "osaka-jade-light",
   "label": "Osaka Jade Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#9b5d78",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#3e2100",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#195846",
+      "attributes": []
     }
   },
   "roles": {

@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "nightowl-light",
   "label": "Night Owl Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#991d76",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#113994",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#5b2daa",
+      "attributes": []
     }
   },
   "roles": {

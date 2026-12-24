@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const LIGHT_ONLY_OVERLAYS = JSON.parse(readFileSync(join(ROOT, 'scripts/themes/light-overlays.json'), 'utf8'));
+const SEMANTIC_ACCENTS = JSON.parse(readFileSync(join(ROOT, 'scripts/themes/semantic-accents.json'), 'utf8'));
 const INPUT_DIR = join(ROOT, 'tests/fixtures/opencode-tui/assets');
 const OUTPUT_DIR = join(ROOT, 'src/themes/palettes');
 const COMMIT = '810c0eba1a7348036f8bdf61e6632d0c36c6876c';
@@ -18,7 +19,7 @@ const REGION_ORDER = [
   'markdown-code-block', 'syntax-number', 'syntax-language-constant', 'syntax-parameter', 'syntax-function-builtin',
   'syntax-command', 'syntax-escape', 'syntax-string-delimiter', 'syntax-tag', 'syntax-attribute', 'syntax-preprocessor',
   'syntax-diff-header', 'markdown-heading-marker', 'markdown-code-delimiter', 'markdown-link-delimiter',
-  'markdown-code-fence', 'markdown-quote-border',
+  'markdown-code-fence', 'markdown-quote-border', 'syntax-receiver', 'syntax-member', 'syntax-call',
 ];
 
 const FAMILIES = [
@@ -37,6 +38,34 @@ const LIGHT_OVERLAY_FAMILIES = [
   'cursor', 'vercel', 'rosepine', 'catppuccin', 'opencode',
 ];
 const LIGHT_OVERLAY_FAMILY_SET = new Set(LIGHT_OVERLAY_FAMILIES);
+const SEMANTIC_ACCENT_REGIONS = Object.freeze(['syntax-receiver', 'syntax-member', 'syntax-call']);
+
+export function validateSemanticAccents(accents) {
+  const ids = FAMILIES.flatMap(([family]) => ['dark', 'light'].map(variant => `${family}-${variant}`));
+  if (!accents || typeof accents !== 'object' || Array.isArray(accents)
+    || Object.keys(accents).length !== ids.length || ids.some(id => !Object.hasOwn(accents, id))) {
+    throw new Error('Semantic accent table must contain exactly the 64 selected palette IDs');
+  }
+  for (const id of ids) {
+    const entry = accents[id];
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+      || Object.keys(entry).length !== SEMANTIC_ACCENT_REGIONS.length
+      || SEMANTIC_ACCENT_REGIONS.some(region => !Object.hasOwn(entry, region))) {
+      throw new Error(`Semantic accent entry for "${id}" must contain exactly receiver, member and call`);
+    }
+    for (const region of SEMANTIC_ACCENT_REGIONS) {
+      const style = entry[region];
+      if (!style || typeof style !== 'object' || Array.isArray(style)
+        || Object.keys(style).length !== 2 || !Object.hasOwn(style, 'foreground') || !Object.hasOwn(style, 'attributes')
+        || typeof style.foreground !== 'string' || !/^#[0-9a-f]{6}$/u.test(style.foreground)
+        || !Array.isArray(style.attributes) || style.attributes.length !== 0) {
+        throw new Error(`Semantic accent "${id}.${region}" must be canonical RGB with no attributes`);
+      }
+    }
+  }
+}
+
+validateSemanticAccents(SEMANTIC_ACCENTS);
 
 const REGION_DONORS = {
   'syntax-comment': ['syntaxComment', ['italic']],
@@ -217,9 +246,18 @@ export function generatePalette(family, label, variant, sourceTheme) {
   const removedBackground = background('diffRemovedBg', panelBase);
   const addedGutterBackground = background('diffAddedLineNumberBg', contextBase);
   const removedGutterBackground = background('diffRemovedLineNumberBg', contextBase);
+  const accentEntry = SEMANTIC_ACCENTS[`${family}-${variant}`];
+  if (!accentEntry) throw new Error(`Missing semantic accents for "${family}-${variant}"`);
   const regions = {};
   for (const name of REGION_ORDER) {
-    const [source, attributes] = REGION_DONORS[name];
+    const accent = accentEntry[name];
+    if (accent) {
+      regions[name] = { foreground: accent.foreground, attributes: [...accent.attributes] };
+      continue;
+    }
+    const donor = REGION_DONORS[name];
+    if (!donor) throw new Error(`Missing semantic region source for "${name}"`);
+    const [source, attributes] = donor;
     regions[name] = {
       foreground: hexColor(flatten(colors(source), panelBase)),
       attributes,
@@ -256,7 +294,7 @@ export function generatePalette(family, label, variant, sourceTheme) {
     removedSign: roleStyle(colors, 'diffHighlightRemoved', removedGutterBackground, []),
   };
   return {
-    revision: 2,
+    revision: 3,
     id: `${family}-${variant}`,
     label: `${label} ${variant === 'dark' ? 'Dark' : 'Light'}`,
     source: { repository: REPOSITORY, commit: COMMIT, path: sourcePath(family), variant },

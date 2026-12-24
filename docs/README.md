@@ -42,7 +42,7 @@ If you are interested in **Occipital as a daemon**, start directly with its [sta
 | [Prepared cards](syntax/prepared-cards.md) | Logical card models and canonical source segments, caller-owned deferred construction/append rollback, cold coordinates versus useful joining, render-facing values, coherent paint and accepted borrowed visits |
 | [Shebang hints](syntax/shebang-hints.md) | Curated interpreter map, exact line-1 provenance, `env` subset, generic language selector, optional-path fallback, source identity and per-side diff painting |
 | [Follow Pi](syntax/follow-pi.md) | Public Pi binding and semantic-rule tables, role-specific derived colors, provenance, contrast/quantization, font composition and rationale |
-| [Palette ownership](syntax/palettes.md) | Common 44-slot classifier, family/variant resolution to bundled concrete palette data, funded input leases, 28 complete card roles and authored TUI diff surfaces |
+| [Palette ownership](syntax/palettes.md) | Common 47-slot classifier, family/variant resolution to bundled concrete palette data, funded input leases, 28 complete card roles and authored TUI diff surfaces |
 | [TUI theme correspondence](syntax/opencode-tui-mapping.md) | Pinned OpenCode TUI catalogue/source, offline generation, all donor/font mappings, alpha backdrops and intentional classification limits |
 | [Color model](color-model.md) | Shared output conversion, Follow Pi diff derivation and uncorrected authored TUI surfaces |
 

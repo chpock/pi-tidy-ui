@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "opencode-light",
   "label": "OpenCode Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#8a2f07",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#b61a55",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#5964ab",
+      "attributes": []
     }
   },
   "roles": {

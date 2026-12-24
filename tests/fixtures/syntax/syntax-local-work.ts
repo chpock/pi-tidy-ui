@@ -28,7 +28,9 @@ function watchesBashSource(reader: object, watches: (text: string) => boolean): 
   return values.some((value: unknown) => typeof value === 'string' && watches(value));
 }
 
-export function observeSyntaxLocalWork(watches: (text: string) => boolean = selectedSyntaxSource) {
+
+export function observeSyntaxLocalWork(watches: (text: string) => boolean = selectedSyntaxSource, sourceMarkers: readonly string[] = []) {
+  const sourceSegmentsByMarker: Record<string, number> = Object.fromEntries(sourceMarkers.map(marker => [marker, 0]));
   let sourceSegments = 0, sourceSegmentUnits = 0, shebangFileSegments = 0, prefixScalarReads = 0, basisDepth = 0, sourceUpdateDepth = 0;
   const segment = Intl.Segmenter.prototype.segment, scalar = String.prototype.codePointAt, update = CardSources.prototype.updateDisplay;
   const cards = CardSources.prototype as unknown as { updateBashPrefix(state: unknown): void };
@@ -38,6 +40,7 @@ export function observeSyntaxLocalWork(watches: (text: string) => boolean = sele
       const stack = new Error().stack;
       if (stack?.includes('measured-rows.ts')) {
         sourceSegments++; sourceSegmentUnits += text.length;
+        for (const marker of sourceMarkers) if (text.includes(marker)) sourceSegmentsByMarker[marker] = (sourceSegmentsByMarker[marker] ?? 0) + 1;
         if (text.includes('SHEBANG_FILE_ONLY_MEASURE_7F3A')) shebangFileSegments++;
       }
     }
@@ -64,7 +67,8 @@ export function observeSyntaxLocalWork(watches: (text: string) => boolean = sele
   String.prototype.codePointAt = observedScalar;
   cards.updateBashPrefix = observedPrefix;
   return {
-    snapshot: () => ({ sourceSegments, sourceSegmentUnits, shebangFileSegments, prefixScalarReads }),
+    snapshot: () => ({ sourceSegments, sourceSegmentUnits,
+      ...(sourceMarkers.length ? { sourceSegmentsByMarker: { ...sourceSegmentsByMarker } } : {}), shebangFileSegments, prefixScalarReads }),
     restore() {
       if (Intl.Segmenter.prototype.segment === observedSegment) Intl.Segmenter.prototype.segment = segment;
       if (String.prototype.codePointAt === observedScalar) String.prototype.codePointAt = scalar;

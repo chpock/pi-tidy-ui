@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "ayu-dark",
   "label": "Ayu Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#d2a6ff",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#40e4ee",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#ffcfb2",
+      "attributes": []
     }
   },
   "roles": {

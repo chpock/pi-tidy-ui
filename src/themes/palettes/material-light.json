@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "material-light",
   "label": "Material Light",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#8c1dd3",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#421d00",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#53658e",
+      "attributes": []
     }
   },
   "roles": {

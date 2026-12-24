@@ -1,5 +1,5 @@
 {
-  "revision": 2,
+  "revision": 3,
   "id": "palenight-dark",
   "label": "Palenight Dark",
   "source": {
@@ -214,6 +214,18 @@
       "attributes": [
         "italic"
       ]
+    },
+    "syntax-receiver": {
+      "foreground": "#eb9f6b",
+      "attributes": []
+    },
+    "syntax-member": {
+      "foreground": "#ffedbb",
+      "attributes": []
+    },
+    "syntax-call": {
+      "foreground": "#d6cdff",
+      "attributes": []
     }
   },
   "roles": {
