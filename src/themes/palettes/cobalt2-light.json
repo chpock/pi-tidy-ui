@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "cobalt2-light",
   "label": "Cobalt2 Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#ffebee",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

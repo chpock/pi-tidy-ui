@@ -16,7 +16,7 @@ test('every family and variant resolves to its existing concrete palette asset',
     assert.ok(entry, `existing concrete asset ${concreteId}`);
     const resolved = resolveTheme({ kind: 'theme', id, variant });
     assert.deepEqual(resolved, {
-      effective: { kind: 'theme', id: concreteId, label: entry.label, fingerprint: `owned-palette-v3:${concreteId}` },
+      effective: { kind: 'theme', id: concreteId, label: entry.label, fingerprint: `owned-palette-v4:${concreteId}` },
       missing: false,
     }, `${id}/${variant} keeps the concrete palette identity ${concreteId}`);
   }

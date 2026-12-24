@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "flexoki-dark",
   "label": "Flexoki Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#251515",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

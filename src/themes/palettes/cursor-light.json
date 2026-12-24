@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "cursor-light",
   "label": "Cursor Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#f0e3e7",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

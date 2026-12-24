@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "carbonfox-dark",
   "label": "Carbonfox Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#2a1216",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

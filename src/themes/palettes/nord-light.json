@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "nord-light",
   "label": "Nord Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#e5e9f0",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

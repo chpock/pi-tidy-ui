@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "zenburn-dark",
   "label": "Zenburn Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#5f4f4f",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

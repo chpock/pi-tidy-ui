@@ -48,12 +48,25 @@ A contrast count alone cannot detect two previously distinct roles becoming indi
 Separate physical context-row checks distinguish plain numbers, unchanged-diff numbers, code surfaces and padding.
 The runtime must preserve authored colors even when their contrast is low.
 
+For [indexed backgrounds](../syntax/indexed-backgrounds.md), verify the selected index on actual cells, not just its decoded RGB.
+Check that unlisted roles still use the prepared Pi encoder, Truecolor keeps every original RGB and all foregrounds and attributes stay unchanged.
+Test ordinary and context rows separately. In Everforest Dark, verify that added and removed content, gutters and signs retain their own backgrounds.
+Check invalid keys, out-of-range and fractional indices, missing maps and stale revisions through whole-asset rejection.
+Include an unaffected variant, replay and warm-render work counters.
+
 `tui-theme.cli.test.mjs` checks independently transcribed GitHub Dark, Vercel Light and native
 OpenCode Dark colors on real CLI cells in both terminal modes, including italic comments in
 Bash/plain source/diff context, distinct numbers and surfaces, theme/resize work counters, native
 Off and data-preserving saved-session replay.
-It also checks a representative Vercel Light added-sign cell in indexed 256-color output.
-The actual PTY cell must use index 65, matching the prepared Pi 1.0.1 public encoder for `#368544`.
+In 256-color mode, the Vercel Light added-sign foreground must use index 65 in the actual terminal cell,
+matching the prepared Pi 1.0.1 public encoder for `#368544`.
+
+The indexed background test switches restored cards through Nord Dark, Everforest Dark and Solarized Dark
+in both color modes.
+It samples four rows per frame to check the exact background indices and authored Truecolor RGB,
+text and relative row positions, saved messages and unchanged highlighting counters.
+Everforest keeps its existing backgrounds for added and removed code, gutters and signs.
+
 A real menu test starts from saved legacy Aura Light, previews and cancels Ayu Dark without a save,
 then confirms Ayu Dark with one settings write in both fullscreen and regular Pi modes.
 

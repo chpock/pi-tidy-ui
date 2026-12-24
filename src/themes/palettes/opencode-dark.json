@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "opencode-dark",
   "label": "OpenCode Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#2d1f26",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

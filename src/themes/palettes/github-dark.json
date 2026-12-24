@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "github-dark",
   "label": "GitHub Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#67060c",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

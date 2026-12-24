@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "everforest-dark",
   "label": "Everforest Dark",
   "source": {
@@ -371,5 +371,29 @@
       "background": "#2d1f26",
       "attributes": []
     }
+  },
+  "indexedBackgrounds": {
+    "panel": 237,
+    "plain": 237,
+    "code": 237,
+    "output": 237,
+    "empty": 237,
+    "padding": 237,
+    "service": 237,
+    "muted": 237,
+    "footer": 237,
+    "reminder": 237,
+    "overflow": 237,
+    "diagnostic": 237,
+    "title": 237,
+    "prompt": 237,
+    "frame": 237,
+    "error": 237,
+    "errorFrame": 237,
+    "warning": 237,
+    "gutter": 237,
+    "numbers": 237,
+    "contextCode": 237,
+    "contextGutter": 237
   }
 }

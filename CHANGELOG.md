@@ -14,9 +14,13 @@ been reconstructed.
   Bundled palettes provide separate colors for these roles. Follow Pi uses the current Pi theme’s
   type, tool output and function colors, so calls can still look like declarations.
 - Selected owned palettes now use eleven fixed foreground overrides to separate nearby type, function-name,
-  number and attribute colors. All other palette assignments and Follow Pi remain unchanged.
+  number and attribute colors. Follow Pi remains unchanged.
 - Card preparation uses less of the highlighting budget by preparing diff backgrounds only
   for text ranges that can use them.
+- In 256-color terminals, Nord Dark, Everforest Dark and Solarized Dark use darker card backgrounds
+  to make text easier to read. Solarized Dark trades its teal background for dark gray.
+  Everforest Dark keeps its existing backgrounds for added and removed lines.
+  Truecolor backgrounds are unchanged.
 
 ## [0.5.2] - 2026-12-22
 

@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "solarized-dark",
   "label": "Solarized Dark",
   "source": {
@@ -371,5 +371,35 @@
       "background": "#073642",
       "attributes": []
     }
+  },
+  "indexedBackgrounds": {
+    "panel": 236,
+    "plain": 236,
+    "code": 236,
+    "output": 236,
+    "empty": 236,
+    "padding": 236,
+    "service": 236,
+    "muted": 236,
+    "footer": 236,
+    "reminder": 236,
+    "overflow": 236,
+    "diagnostic": 236,
+    "title": 236,
+    "prompt": 236,
+    "frame": 236,
+    "error": 236,
+    "errorFrame": 236,
+    "warning": 236,
+    "gutter": 236,
+    "numbers": 236,
+    "addedCode": 236,
+    "addedGutter": 236,
+    "addedSign": 236,
+    "removedCode": 236,
+    "removedGutter": 236,
+    "removedSign": 236,
+    "contextCode": 236,
+    "contextGutter": 236
   }
 }

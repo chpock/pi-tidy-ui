@@ -38,7 +38,11 @@ test('all 64 TUI palettes supply every authored role and exact 47 semantic bindi
   assert.equal(SEMANTIC_REGIONS.length, 47);
   assert.deepEqual(SEMANTIC_REGIONS.slice(-3), ['syntax-receiver', 'syntax-member', 'syntax-call']);
   for (const theme of THEME_CATALOGUE) for (const mode of ['truecolor', '256color'] as const) {
-    const palette = sampleOwnedPalette(theme.id, mode), data = validateOwnedPaletteData(paletteFile(theme.id), theme.id);
+    const input = paletteFile(theme.id);
+    const indexedBackgrounds = structuredClone(input.indexedBackgrounds);
+    const data = validateOwnedPaletteData(input, theme.id), palette = sampleOwnedPalette(theme.id, mode);
+    assert.ok(indexedBackgrounds && typeof indexedBackgrounds === 'object', `${theme.id} has the required indexed background map`);
+    assert.deepEqual(data.indexedBackgrounds, indexedBackgrounds, `${theme.id} validation preserves the raw indexed background map`);
     assert.equal(palette.bindings.length, 47, `${theme.id}/${mode}`);
     assert.deepEqual(Object.keys(palette.roles).sort(), [...CARD_ROLES].sort(), `${theme.id}/${mode}`);
     assert.deepEqual(Object.keys(palette.compiledRoles).sort(), [...CARD_ROLES].sort(), `${theme.id}/${mode}`);
@@ -51,14 +55,17 @@ test('all 64 TUI palettes supply every authored role and exact 47 semantic bindi
     assert.deepEqual(palette.bindings, expectedBindings, `${theme.id}/${mode}/semantic bindings`);
     for (const role of CARD_ROLES) {
       assert.deepEqual(palette.roles[role].foreground, ink(data.roles[role].foreground, mode), `${theme.id}/${mode}/${role}/foreground`);
-      assert.deepEqual(palette.roles[role].background, ink(data.roles[role].background, mode), `${theme.id}/${mode}/${role}/background`);
+      const index = indexedBackgrounds[role];
+      const background = mode === '256color' && index !== undefined ? { kind: 'indexed', index } : ink(data.roles[role].background, mode);
+      assert.deepEqual(palette.roles[role].background, background, `${theme.id}/${mode}/${role}/background`);
     }
   }
 });
 
-test('owned palette revision 3 applies exact receiver/member/call inks and refuses stale or mixed assets', () => {
+test('owned palette revision 4 applies exact receiver/member/call inks and refuses stale or mixed assets', () => {
   const input = paletteFile('github-dark');
-  assert.equal(input.revision, 3);
+  assert.equal(input.revision, 4);
+  assert.deepEqual(input.indexedBackgrounds, {}, 'unaffected GitHub Dark uses Pi conversion');
   const expected = {
     'syntax-receiver': '#7fa5ff',
     'syntax-member': '#c9d967',
@@ -72,7 +79,7 @@ test('owned palette revision 3 applies exact receiver/member/call inks and refus
     const slot = SEMANTIC_REGIONS.indexOf(region as typeof SEMANTIC_REGIONS[number]);
     assert.deepEqual(parsed.bindings[slot], { ink: ink(foreground, 'truecolor'), attributes: 0, attribute_mask: 31 }, region);
   }
-  const stale = structuredClone(input); stale.revision = 2;
+  const stale = structuredClone(input); stale.revision = 3;
   assert.throws(() => validateOwnedPaletteData(stale, stale.id), /invalid owned palette data/);
   const mixed = structuredClone(input); delete mixed.regions['syntax-member'];
   assert.throws(() => validateOwnedPaletteData(mixed, mixed.id), /invalid owned palette data/);
@@ -188,7 +195,7 @@ test('owned palette parser accepts 32 KiB and rejects valid palettes one byte ov
   assert.throws(() => parseOwnedPaletteBytes(oversized), /invalid owned palette data/);
 });
 
-test('owned palette rejects missing/extra regions and malformed styles before materializing inputs', () => {
+test('owned palette rejects missing/extra regions and malformed styles', () => {
   const missing = paletteFile(); delete missing.regions['syntax-comment'];
   assert.throws(() => parseOwnedPaletteData(missing, missing.id, 'truecolor'), /invalid owned palette data/);
   const extra = paletteFile(); extra.regions['unknown-region'] = '#aabbcc';
@@ -255,11 +262,12 @@ test('failed owned identity refreshes and lazily reacquires its Pi fallback afte
   assert.equal(budget.stats().retainedBytes, 0);
 });
 
-test('known missing, corrupt and incomplete palette assets notify once, retain status, and release on selection change', async () => {
+test('known missing, corrupt, incomplete and invalid indexed palette assets notify once and recover', async () => {
   const native = getThemeByName('dark')!;
   const theme = { colors: native.colors, getFgAnsi: native.getFgAnsi.bind(native), getBgAnsi: native.getBgAnsi.bind(native) };
   const selected = resolveTheme({ kind: 'theme', id: 'gruvbox', variant: 'dark' }).effective;
-  const target = fileURLToPath(new URL('../../../../src/themes/palettes/gruvbox-dark.json', import.meta.url));
+  assert.equal(selected.id, 'gruvbox-dark', 'fallback fixture matches the selected palette');
+  const target = fileURLToPath(new URL(`../../../../src/themes/palettes/${selected.id}.json`, import.meta.url));
   const directory = fs.mkdtempSync(join(tmpdir(), 'toolview-palette-failure-'));
   const corruptPath = join(directory, 'replacement.json');
   const originalOpen = fs.openSync;
@@ -275,9 +283,17 @@ test('known missing, corrupt and incomplete palette assets notify once, retain s
   Object.defineProperty(fs, 'openSync', { configurable: true, writable: true, value: intercepted });
   syncBuiltinESMExports();
   try {
-    const incomplete = paletteFile(); delete incomplete.regions['syntax-comment'];
+    const incomplete = paletteFile(selected.id); delete incomplete.regions['syntax-comment'];
+    const invalidIndexed = paletteFile(selected.id);
+    assert.equal(invalidIndexed.id, selected.id, 'invalid-map fixture is the selected asset');
+    assert.deepEqual(invalidIndexed.indexedBackgrounds, {}, 'selected Gruvbox Dark starts with a valid empty map');
+    const validIndexedBase = structuredClone(invalidIndexed);
+    invalidIndexed.indexedBackgrounds = { panel: 15 };
+    assert.deepEqual({ ...invalidIndexed, indexedBackgrounds: validIndexedBase.indexedBackgrounds }, validIndexedBase,
+      'invalid-map fixture changes only the selected asset’s indexed map');
     const cases: readonly [string, string | undefined][] = [
       ['missing', undefined], ['corrupt', '{'], ['incomplete', JSON.stringify(incomplete)],
+      ['invalid indexed background', JSON.stringify(invalidIndexed)],
     ];
     for (const [name, contents] of cases) {
       replacement = contents === undefined ? undefined : corruptPath;

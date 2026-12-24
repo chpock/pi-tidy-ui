@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "mercury-dark",
   "label": "Mercury Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#4a3546",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

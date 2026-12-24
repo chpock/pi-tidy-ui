@@ -48,6 +48,10 @@ The 28 local roles preserve OpenCode's ordinary panel and separate diff surfaces
 
 The role map intentionally keeps ordinary numbers (`textMuted`) distinct from diff line numbers (`diffLineNumber`), and context code/gutter distinct from the panel. No `card` object or GUI palette donor is retained in generated assets.
 
+When adding a theme, start with normal Pi conversion for every background.
+See [Choosing card backgrounds for 256-color terminals](indexed-backgrounds.md) before adding any `indexedBackgrounds` entries.
+These entries select a terminal index after the RGB roles have been authored. They never change the RGB inputs used for compositing.
+
 ## Original 44-region TUI approximation
 
 The 44 common regions start from the established TUI-derived mapping. Eleven palette-specific overrides replace foreground only for the approved neighboring-role cases below; donor attributes remain unchanged. The three added receiver/member/call regions use the static accents below, not TUI donor roles. This table is an explicit color/typography approximation of TUI `getSyntaxRules`, not a claim of parser or renderer parity. Color names below are fields in the resolved TUI theme. Any region not listed in a special row uses an empty attribute list.

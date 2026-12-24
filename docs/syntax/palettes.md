@@ -24,7 +24,10 @@ The package contains **64** manifest-owned JSON assets under `src/themes/palette
 
 The GUI-only families `amoled`, `oc-2`, `onedarkpro` and `shadesofpurple` are absent. Native `opencode` is a distinct family, **not** an alias for `oc-2`. An old removed selection remains saved and follows the ordinary missing-theme notice and whole-card Follow Pi fallback until the user chooses another family; reading never rewrites configuration.
 
-`src/themes/catalogue.ts` owns concrete IDs/labels and the derived family catalogue. Settings carry a family plus a separate remembered variant; `resolveTheme` resolves that pair to a concrete entry such as `github-light`, with identity `owned-palette-v3:<id>`. Follow Pi remembers the variant only for a future owned selection. Loading checks the exact manifest entry before forming a fixed package-relative filename; settings are never arbitrary paths.
+`src/themes/catalogue.ts` owns concrete IDs and labels and the derived family catalogue.
+Settings carry a family plus a separate remembered variant; `resolveTheme` resolves that pair to a concrete entry such as `github-light`, with identity `owned-palette-v4:<id>`.
+Follow Pi remembers the variant only for a future owned selection.
+Loading checks the exact manifest entry before forming a fixed package-relative filename; settings are never arbitrary paths.
 
 All 64 assets remain loadable.
 The picker offers Dark only for `aura`, `ayu`, `catppuccin-frappe`, `catppuccin-macchiato`, `cobalt2`,
@@ -36,13 +39,20 @@ Night Owl Light now has a light background; choose Dark for the previous appeara
 The asset provenance identifies the OpenCode base.
 See [Light palette adaptations](opencode-tui-mapping.md#light-palette-adaptations) for additional sources, licenses and offline changes.
 
-Each asset has **revision 3**, its manifest-matching ID and label, provenance (`repository`, pinned commit, exact TUI source path and variant), exactly 47 `regions` and exactly 28 `roles`.
+Each asset has **revision 4**, its manifest-matching ID and label, provenance (`repository`, pinned commit, exact TUI source path and variant), exactly 47 `regions`, exactly 28 `roles` and a required `indexedBackgrounds` object.
 The 44 common regions start from TUI-derived mappings. Eleven region/variant entries across nine palette IDs replace only their foreground through the static override table. The receiver, member and call colors come from the [static accent table](opencode-tui-mapping.md#static-semantic-accents).
 
 The generator writes each region as `{foreground,attributes}` with a six-digit RGB foreground.
 The loader also accepts a six-digit RGB string for a region with no attributes.
 Attributes are unique names from bold, italic, underline, faint and strike.
 Each card role is exactly `{foreground,background,attributes}`, with opaque six-digit RGB. Only `errorFrame` has `['bold']`; all other card attributes are empty.
+
+`indexedBackgrounds` maps a subset of the 28 card role names to integer terminal indices from 16 through 255.
+An empty object means normal Pi conversion everywhere. A missing object, unknown role or invalid index rejects the asset even in Truecolor.
+Only in 256-color mode does a listed role use its index instead of converting its RGB background.
+The map never affects foregrounds, typography, Follow Pi or terminal defaults.
+The [authoring guide](indexed-backgrounds.md) explains when to add an entry and how to choose its value.
+
 Unknown or missing keys, malformed colors or fonts, old revisions and non-TUI provenance reject the whole file.
 Runtime data has no alpha, inheritance, palette references, CSS evaluation, custom scope selectors or user-theme directory.
 

@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "catppuccin-light",
   "label": "Catppuccin Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#e9d3d6",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

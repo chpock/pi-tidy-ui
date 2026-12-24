@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "vercel-light",
   "label": "Vercel Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#ffe5e5",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

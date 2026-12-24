@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "gruvbox-light",
   "label": "Gruvbox Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#d3bdb9",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

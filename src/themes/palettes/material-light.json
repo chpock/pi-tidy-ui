@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "material-light",
   "label": "Material Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#ffebee",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

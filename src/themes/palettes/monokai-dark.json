@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "monokai-dark",
   "label": "Monokai Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#3a1a1a",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

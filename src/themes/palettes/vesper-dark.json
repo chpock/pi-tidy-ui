@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "vesper-dark",
   "label": "Vesper Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#281a1a",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

@@ -47,9 +47,16 @@ Role foregrounds and enabled fonts come from their mapped public foreground role
 
 ### Owned palette diff composition
 
-Owned revision-3 assets contain all 28 opaque role styles. Ordinary code/panel use TUI `backgroundPanel`; diff context uses `diffContextBg`; added/removed content and gutters use their respective authored diff fields. Ordinary numbers use `textMuted`, diff numbers use `diffLineNumber`, and signs use `diffHighlightAdded`/`diffHighlightRemoved`. The separate context roles prevent those values from recoloring plain file views.
+Owned revision-4 assets contain all 28 opaque role styles.
+Ordinary code and panel use TUI `backgroundPanel`; diff context uses `diffContextBg`; added and removed content and gutters use their respective authored diff fields.
+Ordinary numbers use `textMuted`, diff numbers use `diffLineNumber`, and signs use `diffHighlightAdded`/`diffHighlightRemoved`.
+The separate context roles prevent those values from recoloring plain file views.
 
-Authoring resolves source references/variants and composites nonzero alpha once over the declared opaque surface, with nearest-integer channel rounding. The [mapping table](syntax/opencode-tui-mapping.md) records each backdrop and the limits of this normalization; fully transparent `lucent-orng` is excluded. Runtime loading performs only validation, terminal output conversion and one compilation per role. It does not derive tint, search contrast, adjust foregrounds or invent a missing variant. Truecolor retains the authored literal RGB; 256-color uses the common encoder without a contrast-repair pass. Low authored contrast is preserved, not certified as readable.
+Authoring resolves source references and variants and composites nonzero alpha once over the declared opaque surface, with nearest-integer channel rounding.
+The [mapping table](syntax/opencode-tui-mapping.md) records each backdrop and the limits of this normalization; fully transparent `lucent-orng` is excluded.
+Truecolor retains the authored RGB.
+In 256-color mode, the loader uses the [explicit background index](syntax/indexed-backgrounds.md) for a listed card role and Pi's normal conversion for every other color.
+It compiles each role once per cold store. It does not derive tint, search for contrast or modify foregrounds.
 
 Follow Pi's derivation uses Pi TUI's sRGB/Oklab routines, not OKHSL. Its displacement/contrast checks describe the application encoder, not a terminal's customized indexed palette. Owned palettes share output conversion but none of that numerical admission policy.
 

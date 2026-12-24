@@ -505,7 +505,7 @@ for (const extra of [true, false]) test(`host frozen Bash recolors its retained 
   f.render(tool); await settled(); f.render(tool); await settled();
   assert.equal(f.calls.length, sources, 'recoloring frozen scopes needs no SOURCE');
   assert.equal(f.env.styleRequests.length, styleRequests, 'palette changes do not dispatch another generic STYLE request');
-  assert.equal(f.sources.displayBasis(key)?.palette, 'theme:gruvbox-dark:owned-palette-v3:gruvbox-dark:truecolor', 'frozen display publishes the selected palette identity');
+  assert.equal(f.sources.displayBasis(key)?.palette, 'theme:gruvbox-dark:owned-palette-v4:gruvbox-dark:truecolor', 'frozen display publishes the selected palette identity');
 });
 
 for (const occupied of [true, false]) test(`host rollback to a cached owned palette ${occupied ? 'does not wait for both occupied DATA credits' : '(control: free credits)'}`, async () => {
@@ -515,10 +515,10 @@ for (const occupied of [true, false]) test(`host rollback to a cached owned pale
   const tool = written(f, 'const rollback = 1;'); f.render(tool); await settled();
   answer(f, 0, 'const rollback = 1;'); await settled(); f.render(tool); await settled();
   const key = f.env.keys[0]!;
-  assert.equal(f.sources.displayBasis(key)?.palette, `theme:${first.id}:owned-palette-v3:${first.id}:truecolor`);
+  assert.equal(f.sources.displayBasis(key)?.palette, `theme:${first.id}:owned-palette-v4:${first.id}:truecolor`);
   await select(second); f.render(tool); await settled();
   f.render(tool); await settled();
-  assert.equal(f.sources.displayBasis(key)?.palette, `theme:${second.id}:owned-palette-v3:${second.id}:truecolor`);
+  assert.equal(f.sources.displayBasis(key)?.palette, `theme:${second.id}:owned-palette-v4:${second.id}:truecolor`);
   if (occupied) {
     for (const command of ['echo held-one', 'echo held-two']) { const held = f.tool('bash', { command }); held.setArgsComplete(); f.render(held); }
     await settled(); assert.equal(f.calls.length, 3, 'both physical DATA credits are held by unrelated source work');
@@ -527,7 +527,7 @@ for (const occupied of [true, false]) test(`host rollback to a cached owned pale
   await select(first); f.render(tool); await settled(); f.render(tool); await settled();
   assert.equal(f.env.styleRequests.length, styles, 'the revisited theme is fully cached');
   assert.equal(f.calls.length, sources);
-  assert.equal(f.sources.displayBasis(key)?.palette, `theme:${first.id}:owned-palette-v3:${first.id}:truecolor`, 'cached rollback publishes before unrelated work settles');
+  assert.equal(f.sources.displayBasis(key)?.palette, `theme:${first.id}:owned-palette-v4:${first.id}:truecolor`, 'cached rollback publishes before unrelated work settles');
 });
 
 test('host Bash fallback stays full-command toolTitle with zero Pi during startup off and no-start', async () => {
@@ -1246,7 +1246,7 @@ for (const occupied of [true, false]) test(`syntax host: cached Follow Pi rollba
   const initialRows = f.render(tool);
    f.env.selected = palettePreference(owned); f.adapter.syntaxMetadataChanged(); await settled();
   f.render(tool); await settled(); f.render(tool); await settled();
-  assert.equal(f.sources.displayBasis(key)?.palette, `theme:${owned}:owned-palette-v3:${owned}:truecolor`, 'owned palette display');
+  assert.equal(f.sources.displayBasis(key)?.palette, `theme:${owned}:owned-palette-v4:${owned}:truecolor`, 'owned palette display');
   if (occupied) {
     for (const command of ['echo held-one', 'echo held-two']) { const held = f.tool('bash', { command }); held.setArgsComplete(); f.render(held); }
     await settled(); assert.equal(f.calls.length, 3, 'both physical DATA credits held by unrelated SOURCE');

@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "cursor-dark",
   "label": "Cursor Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#35101f",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

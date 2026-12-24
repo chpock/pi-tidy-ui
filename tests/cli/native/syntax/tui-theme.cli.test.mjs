@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
-import { foregroundAnsi, rgbColor } from '@earendil-works/pi-tui';
+import { backgroundAnsi, foregroundAnsi, rgbColor } from '@earendil-works/pi-tui';
 import { PiTerminal, until as waitForTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
 import { nativeReady, readPendingJson } from '../../../fixtures/syntax/syntax-observation.mjs';
@@ -48,11 +48,75 @@ const expected = {
   'opencode-dark': { panel: '#141414', context: '#141414', added: '#20303b', removed: '#37222c', addedGutter: '#1b2b34', removedGutter: '#2d1f26',
     numbers: '#808080', diffNumbers: '#8f8f8f', addedSign: '#b8db87', removedSign: '#e26a75', comment: '#808080' },
 };
+const everforestDiffRoles = new Set(['addedCode', 'removedCode', 'addedGutter', 'removedGutter', 'addedSign', 'removedSign']);
+const physicalBackgroundRows = [
+  { marker: '// TUI_PLAIN', samples: [{ role: 'code', column: item => item.x }] },
+  { marker: '// TUI_CONTEXT', samples: [
+    { role: 'contextCode', column: item => item.x },
+    { role: 'contextGutter', column: item => item.text.lastIndexOf('1', item.x - 1) },
+  ] },
+  { marker: 'const TUI_NEW', samples: [
+    { role: 'addedCode', column: item => item.x },
+    { role: 'addedGutter', column: item => item.text.lastIndexOf('2', item.x - 1) },
+    { role: 'addedSign', column: item => item.text.lastIndexOf('+', item.x - 1) },
+  ] },
+  { marker: 'const TUI_OLD', samples: [
+    { role: 'removedCode', column: item => item.x },
+    { role: 'removedGutter', column: item => item.text.lastIndexOf('2', item.x - 1) },
+    { role: 'removedSign', column: item => item.text.lastIndexOf('-', item.x - 1) },
+  ] },
+];
+const physicalRoles = physicalBackgroundRows.flatMap(({ samples }) => samples.map(({ role }) => role));
+const uniformBackgrounds = hex => Object.fromEntries(physicalRoles.map(role => [role, hex]));
+const physicalBackgroundRgb = {
+  'nord-dark': uniformBackgrounds('#3b4252'),
+  'everforest-dark': {
+    ...uniformBackgrounds('#333c43'),
+    addedCode: '#20303b', addedGutter: '#1b2b34', addedSign: '#1b2b34',
+    removedCode: '#37222c', removedGutter: '#2d1f26', removedSign: '#2d1f26',
+  },
+  'solarized-dark': uniformBackgrounds('#073642'),
+};
+function encodeBackground(hex) {
+  const value = rgb(hex), color = rgbColor(value >>> 16 & 255, value >>> 8 & 255, value & 255);
+  const match = /\x1b\[48;5;(\d+)m/u.exec(backgroundAnsi(color, '256color'));
+  assert.ok(match, `Pi's public background encoder emits a 256-color control for ${hex}`);
+  return Number(match[1]);
+}
+function expectedPhysicalBackground(id, role, mode) {
+  const background = physicalBackgroundRgb[id]?.[role];
+  assert.ok(background, `independent RGB expectation exists for ${id}/${role}`);
+  if (mode === 'truecolor') return { bgMode: 3 << 24, bg: rgb(background) };
+  const indexed = id === 'nord-dark' ? 237 : id === 'solarized-dark' ? 236
+    : id === 'everforest-dark' && !everforestDiffRoles.has(role) ? 237 : undefined;
+  return { bgMode: 2 << 24, bg: indexed ?? encodeBackground(background) };
+}
+function capturePhysicalBackgrounds(dump) {
+  const rows = new Map(physicalBackgroundRows.map(({ marker }) => [marker, row(dump, marker)]));
+  const backgrounds = {};
+  for (const { marker, samples } of physicalBackgroundRows) {
+    const item = rows.get(marker);
+    for (const { role, column } of samples) {
+      const x = column(item), cell = item.cells[x];
+      assert.ok(x >= 0 && cell, `${marker}/${role} has a physical terminal cell`);
+      backgrounds[role] = { bgMode: cell.bgMode, bg: cell.bg };
+    }
+  }
+  const firstY = rows.get(physicalBackgroundRows[0].marker).y;
+  const geometry = physicalBackgroundRows.map(({ marker }) => {
+    const item = rows.get(marker);
+    return { marker, text: item.text, x: item.x, y: item.y - firstY };
+  });
+  return { backgrounds, geometry };
+}
+function expectedPhysicalBackgrounds(id, mode) {
+  return Object.fromEntries(physicalRoles.map(role => [role, expectedPhysicalBackground(id, role, mode)]));
+}
 const vercelAddedSignIndex = 65;
 function row(dump, marker) {
   const y = dump.screen.findIndex(text => text.includes(marker));
   assert.ok(y >= 0, `physical ${marker} row`);
-  return { text: dump.screen[y], cells: dump.cells[y], x: dump.screen[y].indexOf(marker) };
+  return { y, text: dump.screen[y], cells: dump.cells[y], x: dump.screen[y].indexOf(marker) };
 }
 function assertColors(dump, id, syntax = true) {
   const e = expected[id], plain = row(dump, '// TUI_PLAIN'), context = row(dump, '// TUI_CONTEXT');
@@ -146,13 +210,14 @@ async function waitForReplayPaint(terminal, id, signal, alreadyRefused = false, 
 }
 
 function sourceWork(stats) {
-  return { requests: stats.counts.sourceRequests, styles: stats.counts.styleRequests, pi: stats.counts.piBridges,
-    dispatches: stats.source.dispatches, lines: stats.source.committedLineCalls, bytes: stats.source.committedLineBytes,
-    tails: stats.source.tailCalls, prepared: stats.source.preparedBytes };
+  return { requests: stats.counts.sourceRequests, styles: stats.counts.styleRequests, piBridges: stats.counts.piBridges,
+    piCaptures: stats.counts.piCaptures, dispatches: stats.source.dispatches, lines: stats.source.committedLineCalls,
+    bytes: stats.source.committedLineBytes, tails: stats.source.tailCalls, prepared: stats.source.preparedBytes };
 }
 function assertSourceWorkBaseline(work, label) {
   assert.ok(work.requests > 0 && work.styles > 0 && work.dispatches > 0, `${label} has positive SOURCE/STYLE work`);
-  assert.equal(work.pi, 0, `${label} uses no Pi classification`);
+  assert.equal(work.piBridges, 0, `${label} uses no Pi bridge`);
+  assert.equal(work.piCaptures, 0, `${label} performs no Pi source capture`);
 }
 
 for (const mode of ['fullscreen', 'regular']) test(`TUI palettes CLI: ${mode} authored code/context/gutters/fonts, source reuse, native Off and saved replay`,
@@ -326,6 +391,49 @@ test('TUI palette CLI: Vercel Light added sign uses the pinned 256-color output'
   } finally { await closeTerminals(terminals); await rm(saved.directory, { recursive: true, force: true }); }
 });
 
+test('TUI indexed backgrounds preserve diff roles, truecolor and saved-card work across theme switches', { timeout: 180000 }, async t => {
+  const saved = await savedCards(), terminals = [], targets = ['nord-dark', 'everforest-dark', 'solarized-dark'];
+  const actual = {}, expected = {};
+  try {
+    for (const mode of ['truecolor', '256color']) {
+      const extraEnv = { ...descriptor, TIDY_UI_TEST_CARD_OBSERVE: '1',
+        TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'dark' }) };
+      if (mode === '256color') extraEnv.PI_TRUE_COLOR = '0';
+      const terminal = new PiTerminal(`tui-indexed-${mode}-saved`, { mode: 'fullscreen', session: saved.session,
+        dimensions: { columns: 100, rows: 100 }, extensions: [fixture], extraEnv });
+      terminals.push(terminal);
+      await terminal.ready();
+      await waitForReplayPaint(terminal, 'github-dark', t.signal, false, mode);
+      await settledStats(terminal, `tui-indexed-${mode}-initial`, sample => nativeReady(sample) && sample.client.effective.id === 'github-dark');
+      const initial = await captureThenRenderDiagnostics(terminal, `tui-indexed-${mode}-initial`);
+      const baseline = sourceWork(initial.sample), original = persisted(initial), initialFrame = capturePhysicalBackgrounds(initial);
+      assertSourceWorkBaseline(baseline, `${mode} restored-card baseline`);
+      for (const id of targets) {
+        await chooseTheme(terminal, id);
+        await settledStats(terminal, `tui-indexed-${mode}-${id}-ready`, sample => nativeReady(sample) && sample.client.effective.id === id);
+        const dump = await captureThenRenderDiagnostics(terminal, `tui-indexed-${mode}-${id}`);
+        const key = `${mode}/${id}`, observed = capturePhysicalBackgrounds(dump);
+        actual[key] = observed.backgrounds;
+        expected[key] = expectedPhysicalBackgrounds(id, mode);
+        assert.deepEqual(sourceWork(dump.sample), baseline, `${key} theme switch adds no SOURCE/STYLE or Pi work`);
+        assert.deepEqual(observed.geometry, initialFrame.geometry, `${key} keeps the saved-card rows and geometry`);
+        assert.deepEqual(persisted(dump), original, `${key} preserves saved tool messages`);
+      }
+      assert.equal(terminal.events().filter(event => ['call', 'result', 'model_context', 'provider_error'].includes(event.type)).length, 0,
+        `${mode} performs no tool or model work`);
+      assert.deepEqual(readFileSync(saved.session), saved.bytes, `${mode} does not rewrite the saved session`);
+      console.log(JSON.stringify({ mode, output: terminal.output, sourceWork: baseline, themeSourceWorkDelta: 0 }));
+      await finish(terminal);
+    }
+    for (const role of everforestDiffRoles) {
+      assert.notEqual(expectedPhysicalBackground('everforest-dark', role, '256color').bg, 237,
+        `Everforest ${role} remains a distinct authored diff surface`);
+    }
+    assert.deepEqual(actual, expected, 'real Pi cells use only approved indexed backgrounds and retain authored RGB in Truecolor');
+  } finally {
+    await runCleanupSteps(() => closeTerminals(terminals), () => rm(saved.directory, { recursive: true, force: true }));
+  }
+});
 test('Pi-only comparison sweep transitions through hidden Light themes in one session', { timeout: 300000 }, async () => {
   const { readInputs } = await import('../../../../scripts/test/context.mjs');
   const { loadFixtures } = await import('../../../../scripts/highlight-compare/fixtures.mjs');

@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "vercel-dark",
   "label": "Vercel Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#3c1618",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

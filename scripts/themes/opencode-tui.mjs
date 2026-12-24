@@ -34,6 +34,26 @@ const FAMILIES = [
   ['rosepine', 'Rose Pine'], ['solarized', 'Solarized'], ['synthwave84', "Synthwave '84"],
   ['tokyonight', 'Tokyonight'], ['vercel', 'Vercel'], ['vesper', 'Vesper'], ['zenburn', 'Zenburn'],
 ].filter(([id]) => id !== 'lucent-orng');
+// Role groups are explicit: equal authored RGB values do not imply shared surfaces.
+const ORDINARY_BACKGROUND_ROLES = Object.freeze([
+  'panel', 'plain', 'code', 'output', 'empty', 'padding', 'service', 'muted', 'footer', 'reminder', 'overflow',
+  'diagnostic', 'title', 'prompt', 'frame', 'error', 'errorFrame', 'warning', 'gutter', 'numbers',
+]);
+const DIFF_BACKGROUND_ROLES = Object.freeze([
+  'addedCode', 'addedGutter', 'addedSign', 'removedCode', 'removedGutter', 'removedSign',
+]);
+const CONTEXT_BACKGROUND_ROLES = Object.freeze(['contextCode', 'contextGutter']);
+const ALL_CARD_ROLES = Object.freeze([...ORDINARY_BACKGROUND_ROLES, ...DIFF_BACKGROUND_ROLES, ...CONTEXT_BACKGROUND_ROLES]);
+const EVERFOREST_BACKGROUND_ROLES = Object.freeze([...ORDINARY_BACKGROUND_ROLES, ...CONTEXT_BACKGROUND_ROLES]);
+const INDEXED_BACKGROUND_GROUPS = Object.freeze({
+  'nord-dark': Object.freeze({ index: 237, roles: ALL_CARD_ROLES }),
+  'everforest-dark': Object.freeze({ index: 237, roles: EVERFOREST_BACKGROUND_ROLES }),
+  'solarized-dark': Object.freeze({ index: 236, roles: ALL_CARD_ROLES }),
+});
+function indexedBackgroundsFor(id) {
+  const group = INDEXED_BACKGROUND_GROUPS[id];
+  return group ? Object.fromEntries(group.roles.map(role => [role, group.index])) : {};
+}
 const LIGHT_OVERLAY_FAMILIES = [
   'dracula', 'kanagawa', 'nightowl', 'one-dark', 'gruvbox', 'tokyonight',
   'cursor', 'vercel', 'rosepine', 'catppuccin', 'opencode',
@@ -296,13 +316,15 @@ export function generatePalette(family, label, variant, sourceTheme) {
     addedSign: roleStyle(colors, 'diffHighlightAdded', addedGutterBackground, []),
     removedSign: roleStyle(colors, 'diffHighlightRemoved', removedGutterBackground, []),
   };
+  const id = `${family}-${variant}`;
   return {
-    revision: 3,
-    id: `${family}-${variant}`,
+    revision: 4,
+    id,
     label: `${label} ${variant === 'dark' ? 'Dark' : 'Light'}`,
     source: { repository: REPOSITORY, commit: COMMIT, path: sourcePath(family), variant },
     regions,
     roles,
+    indexedBackgrounds: indexedBackgroundsFor(id),
   };
 }
 

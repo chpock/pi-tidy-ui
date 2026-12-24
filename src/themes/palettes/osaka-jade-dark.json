@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "osaka-jade-dark",
   "label": "Osaka Jade Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#1f1212",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "one-dark-light",
   "label": "One Dark Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#f5e2e1",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

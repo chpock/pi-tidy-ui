@@ -77,6 +77,20 @@ const ROLE_NAMES = [
   'diagnostic', 'title', 'prompt', 'frame', 'error', 'errorFrame', 'warning', 'gutter', 'numbers', 'contextCode',
   'contextGutter', 'addedCode', 'removedCode', 'addedGutter', 'removedGutter', 'addedSign', 'removedSign',
 ];
+const EVERFOREST_INDEXED_BACKGROUND_ROLES = [
+  'panel', 'plain', 'code', 'output', 'empty', 'padding', 'service', 'muted', 'footer', 'reminder', 'overflow',
+  'diagnostic', 'title', 'prompt', 'frame', 'error', 'errorFrame', 'warning', 'gutter', 'numbers', 'contextCode',
+  'contextGutter',
+];
+const INDEXED_BACKGROUND_GROUPS: Record<string, { index: number; roles: readonly string[] }> = {
+  'nord-dark': { index: 237, roles: ROLE_NAMES },
+  'everforest-dark': { index: 237, roles: EVERFOREST_INDEXED_BACKGROUND_ROLES },
+  'solarized-dark': { index: 236, roles: ROLE_NAMES },
+};
+function expectedIndexedBackgrounds(id: string): Record<string, number> {
+  const group = INDEXED_BACKGROUND_GROUPS[id];
+  return group ? Object.fromEntries(group.roles.map(role => [role, group.index])) : {};
+}
 const REGION_DONORS: Record<string, readonly [string, string[]]> = {
   'syntax-comment': ['syntaxComment', ['italic']],
   'syntax-regexp': ['syntaxKeyword', []],
@@ -307,19 +321,23 @@ test('catalogue is exactly the selected 32 pinned OpenCode TUI families with sep
   assert.equal(themeEntry('opencode-dark')?.label, 'OpenCode Dark');
 });
 
-test('all 64 generated palettes retain exact provenance, 47 regions and 28 opaque card roles', () => {
+test('all 64 generated v4 palettes retain provenance and exact indexed background role groups', () => {
   assert.deepEqual(REGION_COLOR_OVERRIDES, APPROVED_REGION_OVERRIDES);
   assert.deepEqual(Object.keys(REGION_DONORS).sort(),
     SEMANTIC_REGIONS.filter(region => !SEMANTIC_ACCENT_REGIONS.includes(region as typeof SEMANTIC_ACCENT_REGIONS[number])).sort());
   assert.deepEqual(SEMANTIC_REGIONS.slice(-3), SEMANTIC_ACCENT_REGIONS);
   assert.equal(SEMANTIC_REGIONS.length, 47);
   assert.deepEqual(Object.keys(ROLE_DONORS).sort(), [...ROLE_NAMES].sort());
+  assert.equal(INDEXED_BACKGROUND_GROUPS['nord-dark']!.roles.length, 28);
+  assert.equal(INDEXED_BACKGROUND_GROUPS['everforest-dark']!.roles.length, 22);
+  assert.equal(INDEXED_BACKGROUND_GROUPS['solarized-dark']!.roles.length, 28);
   for (const entry of THEME_CATALOGUE) {
     const variant = entry.id.endsWith('-dark') ? 'dark' : 'light';
     const family = entry.id.slice(0, -(variant.length + 1));
     const palette = paletteFile(entry.id);
-    assert.deepEqual(Object.keys(palette).sort(), ['id', 'label', 'regions', 'revision', 'roles', 'source'].sort(), entry.id);
-    assert.equal(palette.revision, 3, entry.id);
+    assert.deepEqual(Object.keys(palette).sort(), ['id', 'indexedBackgrounds', 'label', 'regions', 'revision', 'roles', 'source'].sort(), entry.id);
+    assert.equal(palette.revision, 4, entry.id);
+    assert.deepEqual(palette.indexedBackgrounds, expectedIndexedBackgrounds(entry.id), `${entry.id}/indexed backgrounds`);
     assert.equal(palette.id, entry.id);
     assert.equal(palette.label, entry.label);
     assert.deepEqual(palette.source, {

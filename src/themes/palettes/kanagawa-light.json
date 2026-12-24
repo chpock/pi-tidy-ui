@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "kanagawa-light",
   "label": "Kanagawa Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#f2dada",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "solarized-light",
   "label": "Solarized Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#eee8d5",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "rosepine-dark",
   "label": "Rose Pine Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#3a1f2d",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

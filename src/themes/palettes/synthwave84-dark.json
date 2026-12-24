@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "synthwave84-dark",
   "label": "Synthwave '84 Dark",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#3a1a2a",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

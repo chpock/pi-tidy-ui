@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "catppuccin-macchiato-light",
   "label": "Catppuccin Macchiato Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#2f242b",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }

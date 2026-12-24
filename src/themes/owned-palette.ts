@@ -66,14 +66,14 @@ function regionStyle(value: unknown): { foreground: string; attributes: string[]
 }
 export function validateOwnedPaletteData(value: unknown, id: string) {
   const entry = themeEntry(id);
-  if (!entry || !record(value) || !exact(value, ['revision', 'id', 'label', 'source', 'regions', 'roles'])
-    || value.revision !== 3 || value.id !== entry.id || value.label !== entry.label || !record(value.source)
+  if (!entry || !record(value) || !exact(value, ['revision', 'id', 'label', 'source', 'regions', 'roles', 'indexedBackgrounds'])
+    || value.revision !== 4 || value.id !== entry.id || value.label !== entry.label || !record(value.source)
     || !exact(value.source, ['repository', 'commit', 'path', 'variant'])
     || value.source.repository !== 'anomalyco/opencode' || typeof value.source.commit !== 'string' || !/^[a-f0-9]{40}$/.test(value.source.commit)
     || value.source.path !== `packages/tui/src/theme/assets/${id.replace(/-(?:dark|light)$/u, '')}.json`
     || (value.source.variant !== 'light' && value.source.variant !== 'dark') || !id.endsWith(`-${value.source.variant}`)
     || !record(value.regions) || !exact(value.regions, SEMANTIC_REGIONS)
-    || !record(value.roles) || !exact(value.roles, CARD_ROLES)) invalidPalette();
+    || !record(value.roles) || !exact(value.roles, CARD_ROLES) || !record(value.indexedBackgrounds)) invalidPalette();
   const regions = {} as Record<typeof SEMANTIC_REGIONS[number], { foreground: string; attributes: string[] }>;
   for (const region of SEMANTIC_REGIONS) regions[region] = regionStyle(value.regions[region]);
   const roles = {} as Record<CardRole, { foreground: string; background: string; attributes: string[] }>;
@@ -84,13 +84,22 @@ export function validateOwnedPaletteData(value: unknown, id: string) {
     if (role === 'errorFrame' ? normalized.attributes.length !== 1 || normalized.attributes[0] !== 'bold' : normalized.attributes.length !== 0) invalidPalette();
     roles[role] = { ...normalized, background: input.background };
   }
-  return { regions, roles };
+  const indexedBackgrounds = {} as Partial<Record<CardRole, number>>;
+  for (const role of Object.keys(value.indexedBackgrounds)) {
+    const index = value.indexedBackgrounds[role];
+    if (!CARD_ROLES.includes(role as CardRole) || typeof index !== 'number' || !Number.isInteger(index) || index < 16 || index > 255) invalidPalette();
+    indexedBackgrounds[role as CardRole] = index;
+  }
+  return { regions, roles, indexedBackgrounds };
 }
 function ink(hex: string, mode: TerminalColorMode) {
   return outputInk(parseHexColor(hex), mode);
 }
-function style(foreground: string, background: string, mode: TerminalColorMode, attributes = 0): ConcreteStyle {
-  return Object.freeze({ foreground: ink(foreground, mode), background: ink(background, mode), attributes });
+function style(foreground: string, background: string, mode: TerminalColorMode, attributes = 0, indexedBackground?: number): ConcreteStyle {
+  const resolvedBackground = mode === '256color' && indexedBackground !== undefined
+    ? Object.freeze({ kind: 'indexed' as const, index: indexedBackground })
+    : ink(background, mode);
+  return Object.freeze({ foreground: ink(foreground, mode), background: resolvedBackground, attributes });
 }
 
 export interface PaletteInputData {
@@ -111,7 +120,7 @@ export function parseOwnedPaletteData(value: unknown, id: string, mode: Terminal
   for (const role of CARD_ROLES) {
     const input = palette.roles[role];
     const attributes = input.attributes.reduce((bits, name) => bits | attributeBits[name as keyof typeof attributeBits], 0);
-    roles[role] = style(input.foreground, input.background, mode, attributes);
+    roles[role] = style(input.foreground, input.background, mode, attributes, palette.indexedBackgrounds[role]);
   }
   const compiledRoles = {} as Record<CardRole, AnsiStyle>;
   for (const role of CARD_ROLES) compiledRoles[role] = compileStyleAnsi(roles[role], mode);

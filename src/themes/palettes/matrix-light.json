@@ -1,5 +1,5 @@
 {
-  "revision": 3,
+  "revision": 4,
   "id": "matrix-light",
   "label": "Matrix Light",
   "source": {
@@ -371,5 +371,6 @@
       "background": "#f2d2d2",
       "attributes": []
     }
-  }
+  },
+  "indexedBackgrounds": {}
 }
