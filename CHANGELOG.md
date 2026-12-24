@@ -13,6 +13,8 @@ been reconstructed.
   selected members in TypeScript, TSX and Go, and calls in JavaScript, TypeScript, TSX and Java.
   Bundled palettes provide separate colors for these roles. Follow Pi uses the current Pi theme’s
   type, tool output and function colors, so calls can still look like declarations.
+- Selected owned palettes now use eleven fixed foreground overrides to separate nearby type, function-name,
+  number and attribute colors. All other palette assignments and Follow Pi remain unchanged.
 - Card preparation uses less of the highlighting budget by preparing diff backgrounds only
   for text ranges that can use them.
 

@@ -30,7 +30,7 @@
       ]
     },
     "syntax-primitive": {
-      "foreground": "#a277ff",
+      "foreground": "#efb1ff",
       "attributes": []
     },
     "syntax-operator": {
@@ -46,7 +46,7 @@
       "attributes": []
     },
     "syntax-type": {
-      "foreground": "#a277ff",
+      "foreground": "#c5a0ff",
       "attributes": []
     },
     "syntax-constant": {

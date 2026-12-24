@@ -1,0 +1,31 @@
+{
+  "aura-dark": {
+    "syntax-type": "#c5a0ff",
+    "syntax-primitive": "#efb1ff"
+  },
+  "github-dark": {
+    "syntax-type": "#ffab66"
+  },
+  "github-light": {
+    "syntax-type": "#a0261b"
+  },
+  "gruvbox-dark": {
+    "syntax-type": "#72c77c"
+  },
+  "mercury-dark": {
+    "syntax-type": "#9addf6"
+  },
+  "mercury-light": {
+    "syntax-type": "#005f75"
+  },
+  "nord-dark": {
+    "syntax-type": "#c0e4c2"
+  },
+  "everforest-dark": {
+    "syntax-number": "#ffa982",
+    "syntax-attribute": "#ffa982"
+  },
+  "flexoki-light": {
+    "syntax-attribute": "#994d76"
+  }
+}

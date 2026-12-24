@@ -43,6 +43,7 @@ independent upstream vectors alongside generator reproducibility.
 Check curated Light inputs separately from the upstream baseline.
 Verify that changes affect only the intended variants and that pinned inputs remain unchanged.
 Compare actual neighboring token colors as well as foreground contrast on the panel and diff surfaces.
+For sparse foreground overrides, compare only their reviewed neighbors after the prepared Pi encoder in truecolor and 256-color modes; keep exact authored RGB in the existing mapping expectation.
 A contrast count alone cannot detect two previously distinct roles becoming indistinguishable.
 Separate physical context-row checks distinguish plain numbers, unchanged-diff numbers, code surfaces and padding.
 The runtime must preserve authored colors even when their contrast is low.

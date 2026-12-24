@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { foregroundAnsi, rgbColor } from '@earendil-works/pi-tui';
 import { THEME_CATALOGUE, THEME_FAMILIES, themeEntry, themeFamilyId } from '../../../../src/themes/catalogue.ts';
 import { SEMANTIC_REGIONS } from '../../../../src/appearance/semantic-regions.ts';
 
@@ -22,7 +23,55 @@ const metadata = JSON.parse(readFileSync(join(fixtureRoot, 'metadata.json'), 'ut
 const LIGHT_OVERLAYS: Record<string, Record<string, string>> = JSON.parse(readFileSync(new URL('../../../../scripts/themes/light-overlays.json', import.meta.url), 'utf8'));
 const SEMANTIC_ACCENTS: Record<string, Record<string, { foreground: string; attributes: string[] }>> =
   JSON.parse(readFileSync(new URL('../../../../scripts/themes/semantic-accents.json', import.meta.url), 'utf8'));
+const REGION_COLOR_OVERRIDES: Record<string, Record<string, string>> =
+  JSON.parse(readFileSync(new URL('../../../../scripts/themes/syntax-region-overrides.json', import.meta.url), 'utf8'));
 const SEMANTIC_ACCENT_REGIONS = ['syntax-receiver', 'syntax-member', 'syntax-call'] as const;
+const APPROVED_REGION_OVERRIDES = {
+  'aura-dark': { 'syntax-type': '#c5a0ff', 'syntax-primitive': '#efb1ff' },
+  'github-dark': { 'syntax-type': '#ffab66' },
+  'github-light': { 'syntax-type': '#a0261b' },
+  'gruvbox-dark': { 'syntax-type': '#72c77c' },
+  'mercury-dark': { 'syntax-type': '#9addf6' },
+  'mercury-light': { 'syntax-type': '#005f75' },
+  'nord-dark': { 'syntax-type': '#c0e4c2' },
+  'everforest-dark': { 'syntax-number': '#ffa982', 'syntax-attribute': '#ffa982' },
+  'flexoki-light': { 'syntax-attribute': '#994d76' },
+} as const;
+const TYPE_PALETTE_IDS = [
+  'aura-dark', 'github-dark', 'github-light', 'gruvbox-dark', 'mercury-dark', 'mercury-light', 'nord-dark',
+] as const;
+const TYPE_REGION_PAIRS = [
+  ['syntax-type', 'syntax-parameter'], ['syntax-type', 'syntax-variable'],
+] as const;
+const OUTPUT_MODES = ['truecolor', '256color'] as const;
+
+function emittedAnsi(hex: string, mode: typeof OUTPUT_MODES[number]): string {
+  const channels = [1, 3, 5].map(offset => Number.parseInt(hex.slice(offset, offset + 2), 16));
+  return foregroundAnsi(rgbColor(channels[0]!, channels[1]!, channels[2]!), mode);
+}
+
+test('approved neighboring syntax colors remain distinct after Pi encoding in both modes', () => {
+  const pairs: Array<readonly [string, string, string]> = [
+    ...TYPE_PALETTE_IDS.flatMap(id => TYPE_REGION_PAIRS.map(([left, right]) => [id, left, right] as const)),
+    ['aura-dark', 'syntax-primitive', 'syntax-parameter'],
+    ['aura-dark', 'syntax-primitive', 'syntax-variable'],
+    ['aura-dark', 'syntax-primitive', 'syntax-type'],
+    ['everforest-dark', 'syntax-number', 'syntax-parameter'],
+    ['everforest-dark', 'syntax-attribute', 'syntax-tag'],
+    ['flexoki-light', 'syntax-attribute', 'syntax-tag'],
+  ];
+  const palettes = new Map([...new Set(pairs.map(([id]) => id))].map(id => [id, paletteFile(id)]));
+  const mismatches: string[] = [];
+  for (const mode of OUTPUT_MODES) {
+    for (const [id, left, right] of pairs) {
+      const palette = palettes.get(id)!;
+      const leftAnsi = emittedAnsi(palette.regions[left].foreground, mode);
+      const rightAnsi = emittedAnsi(palette.regions[right].foreground, mode);
+      if (leftAnsi === rightAnsi) mismatches.push(`${id}/${mode}: ${left} and ${right} both emit ${JSON.stringify(leftAnsi)}`);
+    }
+  }
+  assert.deepEqual(mismatches, [], mismatches.join('\n'));
+});
 const ROLE_NAMES = [
   'panel', 'plain', 'code', 'output', 'empty', 'padding', 'service', 'muted', 'footer', 'reminder', 'overflow',
   'diagnostic', 'title', 'prompt', 'frame', 'error', 'errorFrame', 'warning', 'gutter', 'numbers', 'contextCode',
@@ -147,7 +196,7 @@ function toHex(color: SourceColor): string {
 }
 
 function expectedPalette(theme: any, variant: string, overrides: Record<string, string>,
-  accents: Record<string, { foreground: string; attributes: string[] }>) {
+  accents: Record<string, { foreground: string; attributes: string[] }>, paletteId: string) {
   const panel = opaqueColor(theme, 'backgroundPanel', variant, overrides);
   const context = opaqueColor(theme, 'diffContextBg', variant, overrides);
   const surface: Record<string, string> = {
@@ -163,6 +212,11 @@ function expectedPalette(theme: any, variant: string, overrides: Record<string, 
       foreground: toHex(composite(selectedColor(theme, source, variant, overrides), panel)), attributes,
     }]),
   );
+  for (const [name, foreground] of Object.entries(REGION_COLOR_OVERRIDES[paletteId] ?? {})) {
+    const region = regions[name];
+    assert.ok(region, `region override has an existing donor: ${paletteId}/${name}`);
+    regions[name] = { ...region, foreground };
+  }
   for (const name of SEMANTIC_ACCENT_REGIONS) regions[name] = accents[name]!;
   const roles = Object.fromEntries(Object.entries(ROLE_DONORS).map(([name, [foregroundName, backgroundName, attributes]]) => {
     const background = surface[backgroundName];
@@ -254,6 +308,7 @@ test('catalogue is exactly the selected 32 pinned OpenCode TUI families with sep
 });
 
 test('all 64 generated palettes retain exact provenance, 47 regions and 28 opaque card roles', () => {
+  assert.deepEqual(REGION_COLOR_OVERRIDES, APPROVED_REGION_OVERRIDES);
   assert.deepEqual(Object.keys(REGION_DONORS).sort(),
     SEMANTIC_REGIONS.filter(region => !SEMANTIC_ACCENT_REGIONS.includes(region as typeof SEMANTIC_ACCENT_REGIONS[number])).sort());
   assert.deepEqual(SEMANTIC_REGIONS.slice(-3), SEMANTIC_ACCENT_REGIONS);
@@ -288,7 +343,7 @@ test('all 64 generated palettes retain exact provenance, 47 regions and 28 opaqu
       assert.deepEqual(style.attributes, name === 'errorFrame' ? ['bold'] : [], `${entry.id}/${name}`);
     }
     const expected = expectedPalette(sourceTheme(family), variant, variant === 'light' ? LIGHT_OVERLAYS[family] ?? {} : {},
-      SEMANTIC_ACCENTS[entry.id]!);
+      SEMANTIC_ACCENTS[entry.id]!, entry.id);
     assert.deepEqual(palette.regions, expected.regions, `${entry.id} region color/font mapping follows primary source`);
     assert.deepEqual(palette.roles, expected.roles, `${entry.id} role colors and surfaces follow primary source`);
   }
@@ -373,4 +428,10 @@ test('TUI color parser selects modes, follows defs before theme references, and 
   assert.throws(() => generatePalette('example', 'Example', 'dark', {
     defs: { first: 'second', second: 'first' }, theme: { backgroundPanel: 'first' },
   }), /Circular/u);
+});
+test('region overrides still require their pinned TUI donor input', () => {
+  const theme = structuredClone(sourceTheme('github'));
+  delete theme.theme.syntaxType;
+  assert.throws(() => generatePalette('github', 'GitHub', 'dark', theme),
+    /Required TUI theme input "syntaxType" is missing/u);
 });

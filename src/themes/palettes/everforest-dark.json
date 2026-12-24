@@ -144,7 +144,7 @@
       "attributes": []
     },
     "syntax-number": {
-      "foreground": "#e69875",
+      "foreground": "#ffa982",
       "attributes": []
     },
     "syntax-language-constant": {
@@ -176,7 +176,7 @@
       "attributes": []
     },
     "syntax-attribute": {
-      "foreground": "#e69875",
+      "foreground": "#ffa982",
       "attributes": []
     },
     "syntax-preprocessor": {

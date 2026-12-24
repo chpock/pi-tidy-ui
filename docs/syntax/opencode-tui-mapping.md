@@ -50,7 +50,7 @@ The role map intentionally keeps ordinary numbers (`textMuted`) distinct from di
 
 ## Original 44-region TUI approximation
 
-The original 44 common regions retain their established TUI-derived mapping. The three added receiver/member/call regions use the static accents below, not TUI donor roles. This table is an explicit color/typography approximation of TUI `getSyntaxRules`, not a claim of parser or renderer parity. Color names below are fields in the resolved TUI theme. Any region not listed in a special row uses an empty attribute list.
+The 44 common regions start from the established TUI-derived mapping. Eleven palette-specific overrides replace foreground only for the approved neighboring-role cases below; donor attributes remain unchanged. The three added receiver/member/call regions use the static accents below, not TUI donor roles. This table is an explicit color/typography approximation of TUI `getSyntaxRules`, not a claim of parser or renderer parity. Color names below are fields in the resolved TUI theme. Any region not listed in a special row uses an empty attribute list.
 
 | Common region(s) | TUI color | Attributes |
 |---|---|---|
@@ -77,7 +77,27 @@ The original 44 common regions retain their established TUI-derived mapping. The
 | `markdown-horizontal-rule` | `markdownHorizontalRule` | none |
 | `markdown-list-item`, `markdown-list-enumeration` | `markdownListItem` | none |
 
-The collapsed local taxonomy cannot express every TUI scope difference. For example, TUI's `tag.attribute` uses `syntaxKeyword`, while the common `syntax-attribute` category also contains general `attribute`/`annotation`, which use `warning`; the common semantic vocabulary has no narrower tag-attribute slot. Built-in markdown list markers use `markup.list`, so both local list categories use `markdownListItem` rather than treating TUI's separately exposed but unused `markdownListEnumeration` theme color as a donor. Likewise the common categories share TUI colors where their original grammar distinctions are unavailable; link delimiter underline is later cleared by the existing classifier's delimiter rule. This original 44-region TUI-derived table does not add GUI-derived marker shades.
+### Selected neighboring-role foreground overrides
+
+`scripts/themes/syntax-region-overrides.json` lists only these concrete palette/region foreground pairs. The generator applies them in the existing region mapping loop and retains the donor's attributes. All other bindings, card roles, source fixtures and Follow Pi behavior remain unchanged.
+
+| Palette | Region | Foreground | Neighboring regions checked |
+|---|---|---|---|
+| `aura-dark` | `syntax-type` | `#c5a0ff` | `syntax-parameter`, `syntax-variable` |
+| `aura-dark` | `syntax-primitive` | `#efb1ff` | `syntax-parameter`, `syntax-variable`, revised `syntax-type` |
+| `github-dark` | `syntax-type` | `#ffab66` | `syntax-parameter`, `syntax-variable` |
+| `github-light` | `syntax-type` | `#a0261b` | `syntax-parameter`, `syntax-variable` |
+| `gruvbox-dark` | `syntax-type` | `#72c77c` | `syntax-parameter`, `syntax-variable` |
+| `mercury-dark` | `syntax-type` | `#9addf6` | `syntax-parameter`, `syntax-variable` |
+| `mercury-light` | `syntax-type` | `#005f75` | `syntax-parameter`, `syntax-variable` |
+| `nord-dark` | `syntax-type` | `#c0e4c2` | `syntax-parameter`, `syntax-variable` |
+| `everforest-dark` | `syntax-number` | `#ffa982` | `syntax-parameter` |
+| `everforest-dark` | `syntax-attribute` | `#ffa982` | `syntax-tag` |
+| `flexoki-light` | `syntax-attribute` | `#994d76` | `syntax-tag` |
+
+The palette regression checks these 20 selected pairings in both modes by comparing the foreground sequences emitted by the prepared Pi color encoder. It does not apply a universal contrast threshold.
+
+The collapsed local taxonomy cannot express every TUI scope difference. For example, TUI's `tag.attribute` uses `syntaxKeyword`, while the common `syntax-attribute` category also contains general `attribute`/`annotation`, which use `warning`; the common semantic vocabulary has no narrower tag-attribute slot. Built-in markdown list markers use `markup.list`, so both local list categories use `markdownListItem` rather than treating TUI's separately exposed but unused `markdownListEnumeration` theme color as a donor. Likewise the common categories share TUI colors where their original grammar distinctions are unavailable; link delimiter underline is later cleared by the existing classifier's delimiter rule. The TUI donor mapping does not add GUI-derived marker shades.
 
 Other deliberate collapses remain. The TUI's call-specific syntax colors do not have one-to-one common slots: only selected JavaScript/Java/TypeScript/TSX calls use `syntax-call`, while calls in other grammars may still collapse into generic variable/function categories. Specialized import/function/type keywords versus the generic italic keyword category, and builtin versus ordinary type/variable/constant owners also remain collapsed. One heading category cannot express the TUI level-one-only underline. Existing emphasis and strikethrough are independent font modifiers, not additional foreground categories, so the palette cannot supply their separate TUI foregrounds. Per-token backgrounds such as inline-code backgrounds are likewise outside the semantic binding contract. These remaining distinctions cannot be reconstructed by replacing palette data alone.
 
@@ -87,7 +107,7 @@ The [palette reference](palettes.md) defines the data format, validation and run
 
 The pinned TUI themes do not expose receiver, member and invocation categories as separate syntax colors. `scripts/themes/semantic-accents.json` therefore stores the approved foreground and empty-attribute value for each of those three semantic regions in all 64 concrete palettes. The offline generator copies these values directly; it does not search colors at runtime or infer them from a TUI role.
 
-The values were selected offline to stay near each palette's authored function hue while separating the new categories from neighboring syntax colors and maintaining contrast on the fixed card surfaces. This is a palette-specific design choice, not a universal contrast threshold or a runtime transformation. The original 44 TUI-derived region values, 28 card roles and pinned TUI source inputs remain unchanged; revision 3 adds only these three static regions.
+The values were selected offline to stay near each palette's authored function hue while separating the new categories from neighboring syntax colors and maintaining contrast on the fixed card surfaces. This is a palette-specific design choice, not a universal contrast threshold or a runtime transformation. These three values add only the receiver, member and call regions in revision 3; their donor mappings remain separate from the sparse foreground overrides above. The 28 card roles and pinned TUI source inputs remain unchanged.
 
 ## Third-party notices for Light palette adaptations
 

@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const LIGHT_ONLY_OVERLAYS = JSON.parse(readFileSync(join(ROOT, 'scripts/themes/light-overlays.json'), 'utf8'));
 const SEMANTIC_ACCENTS = JSON.parse(readFileSync(join(ROOT, 'scripts/themes/semantic-accents.json'), 'utf8'));
+const REGION_COLOR_OVERRIDES = JSON.parse(readFileSync(join(ROOT, 'scripts/themes/syntax-region-overrides.json'), 'utf8'));
 const INPUT_DIR = join(ROOT, 'tests/fixtures/opencode-tui/assets');
 const OUTPUT_DIR = join(ROOT, 'src/themes/palettes');
 const COMMIT = '810c0eba1a7348036f8bdf61e6632d0c36c6876c';
@@ -249,6 +250,7 @@ export function generatePalette(family, label, variant, sourceTheme) {
   const accentEntry = SEMANTIC_ACCENTS[`${family}-${variant}`];
   if (!accentEntry) throw new Error(`Missing semantic accents for "${family}-${variant}"`);
   const regions = {};
+  const regionOverrides = REGION_COLOR_OVERRIDES[`${family}-${variant}`] ?? {};
   for (const name of REGION_ORDER) {
     const accent = accentEntry[name];
     if (accent) {
@@ -258,8 +260,9 @@ export function generatePalette(family, label, variant, sourceTheme) {
     const donor = REGION_DONORS[name];
     if (!donor) throw new Error(`Missing semantic region source for "${name}"`);
     const [source, attributes] = donor;
+    const donorForeground = hexColor(flatten(colors(source), panelBase));
     regions[name] = {
-      foreground: hexColor(flatten(colors(source), panelBase)),
+      foreground: regionOverrides[name] ?? donorForeground,
       attributes,
     };
   }
