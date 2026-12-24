@@ -21,7 +21,7 @@ async function until(check, label) {
   for (const end = Date.now() + 12000; Date.now() < end;) {
     const value = await check(); if (value) return value; await pause(25);
   }
-  throw new Error(`Timed out: ${label}`);
+  throw new Error(`Timed out: ${typeof label === 'function' ? label() : label}`);
 }
 async function reaped(pid) {
   await until(() => { try { process.kill(pid, 0); return false; } catch (error) { if (error.code === 'ESRCH') return true; throw error; } }, 'owned process reaping');
@@ -147,8 +147,17 @@ test('native v4 semantic RPC: shared source and generic style routes preserve pe
     const retainedRules = await a.call('styles.resolve', generic(first.contexts));
     assert.equal(retainedRules.status, 'ok'); assert.equal(retainedRules.body.rules, ruleFingerprint, 'generic rules survive SOURCE append without a profile receipt');
     const old = await a.call('describe', { v: 3 }); assert.equal(old.error.code, 'protocol_mismatch'); assert.equal(old.error.execution, 'not_started');
+    // Route close sends Goodbye without waiting for remote lease retirement; B's success only proves its route still works.
     await a.close(); const afterPeer = await b.call('highlight', data({ sources: [source('survivor', 'let survivor = 1;\n')] })); assert.equal(afterPeer.status, 'ok');
-    const after = await b.call('describe'); assert.equal(after.body.runtime.leases, 0); assert.equal(after.body.runtime.data_jobs, 0);
+    let lastCounters;
+    const after = await until(async () => {
+      const current = await b.call('describe');
+      assert.equal(current.status, 'ok'); assert.equal(current.instance, instance);
+      const { routes, leases, data_jobs: dataJobs, pid } = current.body.runtime;
+      assert.equal(pid, descriptor.body.runtime.pid);
+      lastCounters = { routes, leases, data_jobs: dataJobs };
+      return routes === 1 && leases === 0 && dataJobs === 0 ? current : undefined;
+    }, () => `surviving-route cleanup; last counters=${JSON.stringify(lastCounters)}`);
     assert.equal(before.body.runtime.leases, 1);
     console.log(JSON.stringify({ semanticSharedV4: true, node: process.version, sourceNativeTree: inputs.source.nativeTree,
       helperSha256: inputs.native.sha256, hostSha256: inputs.sharedHost.sha256, managedPid: descriptor.body.runtime.pid,
