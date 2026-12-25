@@ -1,7 +1,17 @@
 {
   "aura-dark": {
+    "syntax-comment": "#929292",
     "syntax-type": "#c5a0ff",
     "syntax-primitive": "#efb1ff"
+  },
+  "aura-light": {
+    "syntax-comment": "#929292"
+  },
+  "cursor-dark": {
+    "syntax-comment": "#8a8a8a"
+  },
+  "dracula-dark": {
+    "syntax-comment": "#8393c5"
   },
   "github-dark": {
     "syntax-type": "#ffab66"
@@ -22,10 +32,71 @@
     "syntax-type": "#c0e4c2"
   },
   "everforest-dark": {
+    "syntax-comment": "#8e998c",
     "syntax-number": "#ffa982",
     "syntax-attribute": "#ffa982"
   },
+  "everforest-light": {
+    "syntax-comment": "#777e75"
+  },
+  "flexoki-dark": {
+    "syntax-comment": "#7b7a75"
+  },
   "flexoki-light": {
     "syntax-attribute": "#994d76"
+  },
+  "kanagawa-dark": {
+    "syntax-comment": "#87867d"
+  },
+  "kanagawa-light": {
+    "syntax-comment": "#756e61"
+  },
+  "material-dark": {
+    "syntax-comment": "#77939f"
+  },
+  "material-light": {
+    "syntax-comment": "#62747c"
+  },
+  "matrix-light": {
+    "syntax-comment": "#596959"
+  },
+  "monokai-dark": {
+    "syntax-comment": "#8f8a73"
+  },
+  "one-dark-dark": {
+    "syntax-comment": "#848b96"
+  },
+  "one-dark-light": {
+    "syntax-comment": "#707178"
+  },
+  "orng-light": {
+    "syntax-comment": "#717171"
+  },
+  "osaka-jade-dark": {
+    "syntax-comment": "#757c74"
+  },
+  "palenight-dark": {
+    "syntax-comment": "#818aad"
+  },
+  "palenight-light": {
+    "syntax-comment": "#697791"
+  },
+  "rosepine-dark": {
+    "syntax-comment": "#817d96"
+  },
+  "rosepine-light": {
+    "syntax-comment": "#787275"
+  },
+  "solarized-dark": {
+    "syntax-comment": "#71858a"
+  },
+  "solarized-light": {
+    "syntax-comment": "#777f7f"
+  },
+  "vesper-light": {
+    "syntax-comment": "#767676"
+  },
+  "zenburn-dark": {
+    "syntax-comment": "#a0b99b"
   }
 }

@@ -15,7 +15,7 @@ import { collectPiSweep, withSavedThemePreference } from '../../../../scripts/hi
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const rgb = hex => Number.parseInt(hex.replace('#', ''), 16);
-const commentMarkers = ['// TUI_PLAIN', '// TUI_CONTEXT', '# TUI_COMMENT'];
+const commentMarkers = ['// TUI_PLAIN', '// TUI_CONTEXT', '// TUI_ADDED', '// TUI_REMOVED', '# TUI_COMMENT'];
 const editPath = 'tui-diff.ts';
 
 async function savedCards() {
@@ -25,8 +25,8 @@ async function savedCards() {
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
   const cards = [
     { name: 'write', args: { path: 'tui-plain.ts', content: '// TUI_PLAIN\nconst TUI_WRITE=3;' }, details: {} },
-    { name: 'edit', args: { path: editPath, oldText: '// TUI_CONTEXT\nconst TUI_OLD=1;', newText: '// TUI_CONTEXT\nconst TUI_NEW=2;' },
-      details: { diff: ' 1 // TUI_CONTEXT\n-2 const TUI_OLD=1;\n+2 const TUI_NEW=2;' } },
+    { name: 'edit', args: { path: editPath, oldText: '// TUI_CONTEXT\nconst TUI_OLD=1; // TUI_REMOVED', newText: '// TUI_CONTEXT\nconst TUI_NEW=2; // TUI_ADDED' },
+      details: { diff: ' 1 // TUI_CONTEXT\n-2 const TUI_OLD=1; // TUI_REMOVED\n+2 const TUI_NEW=2; // TUI_ADDED' } },
     { name: 'bash', args: { command: 'printf "TUI_BASH"; # TUI_COMMENT' }, details: { exit_code: 0 } },
   ];
   for (const [i, card] of cards.entries()) {
@@ -39,8 +39,8 @@ async function savedCards() {
   return { directory, session, bytes: readFileSync(session) };
 }
 
-// Expectations follow pinned TUI sources except reviewed diff signs: GitHub Dark added gutter/sign
-// (#b4b9bc/#60d881) and Vercel Light added/removed signs (#368544/#dc2847).
+// Expectations follow pinned TUI sources except reviewed syntax-comment overrides (including Aura Light #929292,
+// Cursor Dark #8a8a8a and Zenburn Dark #a0b99b) and diff-role colors: GitHub Dark added gutter/sign and Vercel signs.
 const expected = {
   'github-dark': { panel: '#010409', context: '#010409', added: '#033a16', removed: '#67060c', addedGutter: '#033a16', removedGutter: '#67060c',
     numbers: '#8b949e', diffNumbers: '#95999e', addedSign: '#60d881', removedSign: '#f85149', comment: '#8b949e' },
@@ -48,6 +48,9 @@ const expected = {
     numbers: '#666666', diffNumbers: '#666666', addedSign: '#368544', removedSign: '#dc2847', comment: '#888888' },
   'opencode-dark': { panel: '#141414', context: '#141414', added: '#20303b', removed: '#37222c', addedGutter: '#1b2b34', removedGutter: '#2d1f26',
     numbers: '#808080', diffNumbers: '#8f8f8f', addedSign: '#b8db87', removedSign: '#e26a75', comment: '#808080' },
+  'aura-light': { comment: '#929292' },
+  'cursor-dark': { comment: '#8a8a8a' },
+  'zenburn-dark': { comment: '#a0b99b' },
 };
 const everforestDiffRoles = new Set(['addedCode', 'removedCode', 'addedGutter', 'removedGutter', 'addedSign', 'removedSign']);
 const physicalBackgroundRows = [
@@ -105,16 +108,31 @@ const physicalBackgroundRgb = {
     addedCode: '#253433', addedGutter: '#303f40', addedSign: '#303f40',
     removedCode: '#3f2a39', removedGutter: '#4a3546', removedSign: '#4a3546',
   },
+  'aura-light': {
+    ...uniformBackgrounds('#15141b'), addedCode: '#354933', addedGutter: '#162620', addedSign: '#162620',
+    removedCode: '#3f191a', removedGutter: '#26161a', removedSign: '#26161a',
+  },
+  'opencode-dark': {
+    ...uniformBackgrounds('#141414'), addedCode: '#20303b', addedGutter: '#1b2b34', addedSign: '#1b2b34',
+    removedCode: '#37222c', removedGutter: '#2d1f26', removedSign: '#2d1f26',
+  },
+  'zenburn-dark': {
+    ...uniformBackgrounds('#4f4f4f'), addedCode: '#4f5f4f', addedGutter: '#4f5f4f', addedSign: '#4f5f4f',
+    removedCode: '#5f4f4f', removedGutter: '#5f4f4f', removedSign: '#5f4f4f',
+  },
 };
 const physicalIndexedBackgrounds = {
   'nord-dark': Object.fromEntries(physicalRoles.map(role => [role, 237])),
-  'everforest-dark': Object.fromEntries(physicalRoles.filter(role => !everforestDiffRoles.has(role)).map(role => [role, 237])),
+  'everforest-dark': { ...Object.fromEntries(physicalRoles.filter(role => !everforestDiffRoles.has(role)).map(role => [role, 237])), addedCode: 235 },
   'solarized-dark': Object.fromEntries(physicalRoles.map(role => [role, 236])),
   'gruvbox-light': { addedCode: 194, addedGutter: 194, addedSign: 194, removedCode: 224, removedGutter: 224, removedSign: 224 },
   'tokyonight-light': { addedCode: 194, addedGutter: 194, addedSign: 194 },
   'cursor-dark': { addedCode: 236 },
   'github-dark': { addedCode: 236 },
   'mercury-dark': { removedGutter: 53, removedSign: 53 },
+  'aura-light': { addedCode: 236 },
+  'opencode-dark': { addedCode: 236 },
+  'zenburn-dark': { addedCode: 237, removedCode: 52, addedGutter: 22, addedSign: 22 },
 };
 const physicalDiffForegroundRgb = {
   'tokyonight-light': { removedSign: '#cc2549' },
@@ -122,6 +140,8 @@ const physicalDiffForegroundRgb = {
   'cursor-dark': { addedGutter: '#b4bab7', addedSign: '#85ce9a' },
   'github-dark': { addedGutter: '#b4b9bc', addedSign: '#60d881' },
   'nord-dark': { removedSign: '#d27b87' },
+  'aura-light': { addedGutter: '#93bda5' },
+  'opencode-dark': { addedGutter: '#93bec2' },
 };
 function encodeBackground(hex) {
   const value = rgb(hex), color = rgbColor(value >>> 16 & 255, value >>> 8 & 255, value & 255);
@@ -200,6 +220,36 @@ function expectedPhysicalDiffForegrounds(id, mode) {
     fgMode: mode === 'truecolor' ? 3 << 24 : 2 << 24,
     fg: mode === 'truecolor' ? rgb(hex) : encodeColor(hex),
   }]));
+}
+function captureCommentCells(dump, id, mode) {
+  const color = expected[id]?.comment;
+  assert.ok(color, `${id} has an independently selected comment foreground`);
+  const fgMode = mode === 'truecolor' ? 3 << 24 : 2 << 24;
+  const fg = mode === 'truecolor' ? rgb(color) : encodeColor(color);
+  const actual = {}, expectedPaint = {};
+  for (const marker of commentMarkers) {
+    const item = row(dump, marker), delimiter = marker.startsWith('//') ? '//' : marker[0];
+    const text = marker.slice(delimiter.length).trimStart()[0];
+    const textX = item.x + marker.indexOf(text, delimiter.length);
+    const surface = marker === '// TUI_CONTEXT' ? 'contextCode'
+      : marker === '// TUI_ADDED' ? 'addedCode'
+        : marker === '// TUI_REMOVED' ? 'removedCode' : 'code';
+    const sample = x => {
+      const cell = item.cells[x];
+      assert.ok(cell, `${id}/${marker} has a physical comment cell at ${x}`);
+      return { fgMode: cell.fgMode, fg: cell.fg, italic: Boolean(cell.italic), bgMode: cell.bgMode, bg: cell.bg };
+    };
+    const expectedCell = { fgMode, fg, italic: true, ...expectedPhysicalBackground(id, surface, mode) };
+    actual[marker] = {
+      delimiter: Array.from({ length: delimiter.length }, (_, index) => sample(item.x + index)),
+      text: sample(textX),
+    };
+    expectedPaint[marker] = {
+      delimiter: Array.from({ length: delimiter.length }, () => expectedCell),
+      text: expectedCell,
+    };
+  }
+  return { actual, expected: expectedPaint };
 }
 test('theme selection waits for the requested family after stale same-variant settings', async () => {
   const stale = { syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'light' };
@@ -445,33 +495,48 @@ test('TUI palette CLI: Vercel Light added sign uses the pinned 256-color output'
 
 test('TUI diff readability preserves approved backgrounds and foregrounds in both modes', { timeout: 180000 }, async t => {
   const saved = await savedCards(), terminals = [], targets = [
-    'nord-dark', 'everforest-dark', 'solarized-dark', 'gruvbox-light', 'tokyonight-light',
-    'vercel-light', 'cursor-dark', 'github-dark', 'mercury-dark',
+    'github-dark', 'nord-dark', 'everforest-dark', 'solarized-dark', 'gruvbox-light', 'tokyonight-light',
+    'vercel-light', 'cursor-dark', 'github-dark', 'mercury-dark', 'opencode-dark', 'zenburn-dark',
   ];
-  const actual = { backgrounds: {}, foregrounds: {} }, expected = { backgrounds: {}, foregrounds: {} };
+  const actual = { backgrounds: {}, foregrounds: {}, comments: {} }, expectedPaint = { backgrounds: {}, foregrounds: {}, comments: {} };
   try {
     for (const mode of ['truecolor', '256color']) {
       const extraEnv = { ...descriptor, TIDY_UI_TEST_CARD_OBSERVE: '1',
-        TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'dark' }) };
+        TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'theme', id: 'aura' }, syntaxThemeVariant: 'light' }) };
       if (mode === '256color') extraEnv.PI_TRUE_COLOR = '0';
       const terminal = new PiTerminal(`tui-diff-readability-${mode}-saved`, { mode: 'fullscreen', session: saved.session,
         dimensions: { columns: 100, rows: 100 }, extensions: [fixture], extraEnv });
       terminals.push(terminal);
       await terminal.ready();
-      await waitForReplayPaint(terminal, 'github-dark', t.signal, false, mode);
-      await settledStats(terminal, `tui-diff-readability-${mode}-initial`, sample => nativeReady(sample) && sample.client.effective.id === 'github-dark');
+      await waitForReplayPaint(terminal, 'aura-light', t.signal, false, mode);
+      await settledStats(terminal, `tui-diff-readability-${mode}-initial`, sample => nativeReady(sample) && sample.client.effective.id === 'aura-light');
       const initial = await captureThenRenderDiagnostics(terminal, `tui-diff-readability-${mode}-initial`);
-      const baseline = sourceWork(initial.sample), original = persisted(initial), initialFrame = capturePhysicalBackgrounds(initial);
+      assert.deepEqual(initial.sample.client.selected, { kind: 'theme', id: 'aura', variant: 'light' }, 'saved-only Aura Light remains loadable');
+      const baseline = sourceWork(initial.sample), original = persisted(initial), initialFrame = capturePhysicalBackgrounds(initial, 'aura-light');
       assertSourceWorkBaseline(baseline, `${mode} restored-card baseline`);
-      for (const id of targets) {
+      const initialKey = `${mode}/aura-light`, initialComments = captureCommentCells(initial, 'aura-light', mode);
+      actual.backgrounds[initialKey] = initialFrame.backgrounds;
+      expectedPaint.backgrounds[initialKey] = expectedPhysicalBackgrounds('aura-light', mode);
+      actual.foregrounds[initialKey] = initialFrame.foregrounds;
+      expectedPaint.foregrounds[initialKey] = expectedPhysicalDiffForegrounds('aura-light', mode);
+      actual.comments[initialKey] = initialComments.actual;
+      expectedPaint.comments[initialKey] = initialComments.expected;
+      for (const [visitIndex, id] of targets.entries()) {
+        const visit = `${String(visitIndex).padStart(2, '0')}-${id}`;
+        const capture = `tui-diff-readability-${mode}-${visit}`;
         await chooseTheme(terminal, id);
-        await settledStats(terminal, `tui-diff-readability-${mode}-${id}-ready`, sample => nativeReady(sample) && sample.client.effective.id === id);
-        const dump = await captureThenRenderDiagnostics(terminal, `tui-diff-readability-${mode}-${id}`);
-        const key = `${mode}/${id}`, observed = capturePhysicalBackgrounds(dump, id);
+        await settledStats(terminal, `${capture}-ready`, sample => nativeReady(sample) && sample.client.effective.id === id);
+        const dump = await captureThenRenderDiagnostics(terminal, capture);
+        const key = `${mode}/${visit}`, observed = capturePhysicalBackgrounds(dump, id);
         actual.backgrounds[key] = observed.backgrounds;
-        expected.backgrounds[key] = expectedPhysicalBackgrounds(id, mode);
+        expectedPaint.backgrounds[key] = expectedPhysicalBackgrounds(id, mode);
         actual.foregrounds[key] = observed.foregrounds;
-        expected.foregrounds[key] = expectedPhysicalDiffForegrounds(id, mode);
+        expectedPaint.foregrounds[key] = expectedPhysicalDiffForegrounds(id, mode);
+        if (expected[id]?.comment) {
+          const comments = captureCommentCells(dump, id, mode);
+          actual.comments[key] = comments.actual;
+          expectedPaint.comments[key] = comments.expected;
+        }
         assert.deepEqual(sourceWork(dump.sample), baseline, `${key} theme switch adds no SOURCE/STYLE or Pi work`);
         assert.deepEqual(observed.geometry, initialFrame.geometry, `${key} keeps the saved-card rows and geometry`);
         assert.deepEqual(persisted(dump), original, `${key} preserves saved tool messages`);
@@ -486,11 +551,12 @@ test('TUI diff readability preserves approved backgrounds and foregrounds in bot
       assert.notEqual(expectedPhysicalBackground('everforest-dark', role, '256color').bg, 237,
         `Everforest ${role} remains a distinct authored diff surface`);
     }
-    assert.deepEqual(actual, expected, 'real Pi cells match approved diff backgrounds and foregrounds in both modes');
+    assert.deepEqual(actual, expectedPaint, 'real Pi cells match approved diff backgrounds, foregrounds and comments in both modes');
   } finally {
     await runCleanupSteps(() => closeTerminals(terminals), () => rm(saved.directory, { recursive: true, force: true }));
   }
 });
+
 test('Pi-only comparison sweep transitions through hidden Light themes in one session', { timeout: 300000 }, async () => {
   const { readInputs } = await import('../../../../scripts/test/context.mjs');
   const { loadFixtures } = await import('../../../../scripts/highlight-compare/fixtures.mjs');

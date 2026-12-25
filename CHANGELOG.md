@@ -19,13 +19,19 @@ been reconstructed.
   for text ranges that can use them.
 - In 256-color terminals, Nord Dark, Everforest Dark and Solarized Dark use darker card backgrounds
   to make text easier to read. Solarized Dark trades its teal background for dark gray.
-  Everforest Dark keeps its existing backgrounds for added and removed lines.
+  Everforest Dark uses a darker gray behind added code than behind unchanged lines.
   Truecolor backgrounds are unchanged.
 - In 256-color diffs, Gruvbox Light and Tokyo Night Light separate additions from unchanged lines.
   Cursor Dark and GitHub Dark keep the green number column but use dark gray behind added code.
   Mercury Dark uses the deletion background behind the line number and minus sign.
 - In both color modes, Cursor Dark and GitHub Dark use higher-contrast numbers and plus signs
   on added lines. Tokyo Night Light, Vercel Light and Nord Dark use higher-contrast minus signs.
+- Comments are easier to read in 32 bundled palette variants, including eight Light variants
+  still available through saved settings. Some use a different comment color, others a darker
+  diff background in 256 colors, and some use both. Follow Pi is unchanged.
+- Aura, Catppuccin Dark, OpenCode Dark and Tokyo Night Dark tint added line numbers in both
+  color modes. In 256 colors, Zenburn Dark separates additions from deletions and marks the
+  addition column in green.
 
 ## [0.5.2] - 2026-12-22
 

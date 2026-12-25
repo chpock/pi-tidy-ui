@@ -58,6 +58,8 @@ These substitutions affect both Truecolor and 256-color output, not the syntax c
 | Tokyo Night Light | `removedSign` `#cc2549` | Darken the minus against the light number column. |
 | Vercel Light | `removedSign` `#dc2847` | Make the minus stand out without darkening the code background. |
 | Nord Dark | `removedSign` `#d27b87` | Lighten the minus where changed lines share the panel background. |
+| Aura Dark, saved Aura Light and Catppuccin Dark | `addedGutter` `#93bda5` | Mark additions beside the dark code area without turning the number column green. |
+| OpenCode Dark and Tokyo Night Dark | `addedGutter` `#93bec2` | Keep a teal accent beside the plus even when added code uses a gray background. |
 
 When adding a theme, start with normal Pi conversion for every background.
 See [Choosing card backgrounds for 256-color terminals](indexed-backgrounds.md) before adding any `indexedBackgrounds` entries.
@@ -65,7 +67,11 @@ These entries select a terminal index after the RGB roles have been authored. Th
 
 ## Original 44-region TUI approximation
 
-The 44 common regions start from the established TUI-derived mapping. Eleven palette-specific overrides replace foreground only for the approved neighboring-role cases below; donor attributes remain unchanged. The three added receiver/member/call regions use the static accents below, not TUI donor roles. This table is an explicit color/typography approximation of TUI `getSyntaxRules`, not a claim of parser or renderer parity. Color names below are fields in the resolved TUI theme. Any region not listed in a special row uses an empty attribute list.
+The 44 common regions start from the established TUI-derived mapping.
+Palette-specific foregrounds distinguish neighboring roles and improve comment contrast without replacing the donor's attributes.
+The three added receiver/member/call regions use the static accents below, not TUI donor roles.
+This table approximates the colors and typography of TUI `getSyntaxRules`, not its parser or renderer.
+Color names below are fields in the resolved TUI theme. Any region not listed in a special row uses an empty attribute list.
 
 | Common region(s) | TUI color | Attributes |
 |---|---|---|
@@ -92,9 +98,21 @@ The 44 common regions start from the established TUI-derived mapping. Eleven pal
 | `markdown-horizontal-rule` | `markdownHorizontalRule` | none |
 | `markdown-list-item`, `markdown-list-enumeration` | `markdownListItem` | none |
 
+### Comment foregrounds
+
+The generator resolves `syntaxComment` even when it replaces the foreground for `syntax-comment`.
+The replacement applies to that region in both color modes, including outside diffs.
+It preserves italics and does not recolor Markdown quotes, service text or other regions that happen to use the same RGB value.
+
+Check comments beside punctuation and code on the ordinary panel, unchanged rows, additions and deletions.
+In Cursor Dark the original `#616161` was faint even on the ordinary panel (2.97:1).
+The replacement `#8a8a8a` gives 5.34:1 there and 4.05:1 on additions in Truecolor.
+If only a converted background causes the loss, prefer a [targeted background exception](indexed-backgrounds.md#diff-backgrounds).
+
 ### Selected neighboring-role foreground overrides
 
-`scripts/themes/syntax-region-overrides.json` lists only these concrete palette/region foreground pairs. The generator applies them in the existing region mapping loop and retains the donor's attributes. All other bindings, card roles, source fixtures and Follow Pi behavior remain unchanged.
+`scripts/themes/syntax-region-overrides.json` records the comment foregrounds and the eleven neighboring-role substitutions below.
+The generator retains the donor's attributes. These substitutions do not affect Follow Pi or change the source fixtures.
 
 | Palette | Region | Foreground | Neighboring regions checked |
 |---|---|---|---|

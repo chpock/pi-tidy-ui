@@ -51,18 +51,39 @@ const INDEXED_BACKGROUND_GROUPS = Object.freeze({
   'solarized-dark': Object.freeze({ index: 236, roles: ALL_CARD_ROLES }),
 });
 const DIFF_INDEXED_BACKGROUND_OVERRIDES = Object.freeze({
-  'gruvbox-light': Object.freeze({ addedCode: 194, addedGutter: 194, addedSign: 194, removedCode: 224, removedGutter: 224, removedSign: 224 }),
-  'tokyonight-light': Object.freeze({ addedCode: 194, addedGutter: 194, addedSign: 194 }),
+  'aura-dark': Object.freeze({ addedCode: 236 }),
+  'aura-light': Object.freeze({ addedCode: 236 }),
+  'catppuccin-dark': Object.freeze({ addedCode: 236 }),
+  'catppuccin-macchiato-dark': Object.freeze({ addedCode: 236 }),
+  'catppuccin-macchiato-light': Object.freeze({ addedCode: 236 }),
+  'cobalt2-dark': Object.freeze({ addedCode: 236 }),
   'cursor-dark': Object.freeze({ addedCode: 236 }),
+  'dracula-dark': Object.freeze({ addedCode: 236 }),
+  'everforest-dark': Object.freeze({ addedCode: 235 }),
   'github-dark': Object.freeze({ addedCode: 236 }),
+  'gruvbox-light': Object.freeze({ addedCode: 194, addedGutter: 194, addedSign: 194, removedCode: 224, removedGutter: 224, removedSign: 224 }),
+  'material-dark': Object.freeze({ addedCode: 236 }),
   'mercury-dark': Object.freeze({ removedGutter: 53, removedSign: 53 }),
+  'monokai-dark': Object.freeze({ addedCode: 236 }),
+  'one-dark-dark': Object.freeze({ addedCode: 236 }),
+  'opencode-dark': Object.freeze({ addedCode: 236 }),
+  'palenight-dark': Object.freeze({ addedCode: 236 }),
+  'synthwave84-dark': Object.freeze({ addedCode: 236 }),
+  'tokyonight-dark': Object.freeze({ addedCode: 236 }),
+  'tokyonight-light': Object.freeze({ addedCode: 194, addedGutter: 194, addedSign: 194 }),
+  'zenburn-dark': Object.freeze({ addedCode: 237, removedCode: 52, addedGutter: 22, addedSign: 22 }),
 });
 const DIFF_ROLE_FOREGROUND_OVERRIDES = Object.freeze({
-  'tokyonight-light': Object.freeze({ removedSign: '#cc2549' }),
-  'vercel-light': Object.freeze({ removedSign: '#dc2847' }),
+  'aura-dark': Object.freeze({ addedGutter: '#93bda5' }),
+  'aura-light': Object.freeze({ addedGutter: '#93bda5' }),
+  'catppuccin-dark': Object.freeze({ addedGutter: '#93bda5' }),
   'cursor-dark': Object.freeze({ addedGutter: '#b4bab7', addedSign: '#85ce9a' }),
   'github-dark': Object.freeze({ addedGutter: '#b4b9bc', addedSign: '#60d881' }),
   'nord-dark': Object.freeze({ removedSign: '#d27b87' }),
+  'opencode-dark': Object.freeze({ addedGutter: '#93bec2' }),
+  'tokyonight-dark': Object.freeze({ addedGutter: '#93bec2' }),
+  'tokyonight-light': Object.freeze({ removedSign: '#cc2549' }),
+  'vercel-light': Object.freeze({ removedSign: '#dc2847' }),
 });
 function indexedBackgroundsFor(id) {
   const group = INDEXED_BACKGROUND_GROUPS[id];

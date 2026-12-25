@@ -10,7 +10,7 @@
   },
   "regions": {
     "syntax-comment": {
-      "foreground": "#7f9f7f",
+      "foreground": "#a0b99b",
       "attributes": [
         "italic"
       ]
@@ -372,5 +372,10 @@
       "attributes": []
     }
   },
-  "indexedBackgrounds": {}
+  "indexedBackgrounds": {
+    "addedCode": 237,
+    "removedCode": 52,
+    "addedGutter": 22,
+    "addedSign": 22
+  }
 }

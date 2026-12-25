@@ -10,7 +10,7 @@
   },
   "regions": {
     "syntax-comment": {
-      "foreground": "#7a8478",
+      "foreground": "#8e998c",
       "attributes": [
         "italic"
       ]
@@ -394,6 +394,7 @@
     "gutter": 237,
     "numbers": 237,
     "contextCode": 237,
-    "contextGutter": 237
+    "contextGutter": 237,
+    "addedCode": 235
   }
 }

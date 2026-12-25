@@ -49,8 +49,10 @@ Separate physical context-row checks distinguish plain numbers, unchanged-diff n
 The runtime must preserve authored colors even when their contrast is low.
 
 For [indexed backgrounds](../syntax/indexed-backgrounds.md), verify the selected index on actual cells, not just its decoded RGB.
-Check that unlisted roles still use the prepared Pi encoder, Truecolor keeps every original RGB and all foregrounds and attributes stay unchanged.
-Test ordinary and context rows separately. In Everforest Dark, verify that added and removed content, gutters and signs retain their own backgrounds.
+Check that unlisted backgrounds still use the prepared Pi encoder and that indexed exceptions never change Truecolor or foregrounds.
+Test ordinary and context rows separately. In Everforest Dark, expect 237 on context and 235 behind added code.
+For comment changes, check the italic text and delimiters next to ordinary code as well as on both sides of a diff.
+Check the line number and sign independently: tinting a number affects both modes, while changing an indexed background affects only one.
 Check invalid keys, out-of-range and fractional indices, missing maps and stale revisions through whole-asset rejection.
 Include an unaffected variant, replay and warm-render work counters.
 
@@ -61,12 +63,13 @@ Off and data-preserving saved-session replay.
 In 256-color mode, the Vercel Light added-sign foreground must use index 65 in the actual terminal cell,
 matching the prepared Pi 1.0.1 public encoder for `#368544`.
 
-The diff readability test switches restored cards through nine variants in both color modes.
+The diff readability test starts with saved Aura Light and switches the restored cards through eleven more variants in each color mode.
+For selected variants it checks the color, background and italics of both comment delimiters and the first letter of the comment.
 It samples ordinary code, context, an addition and a deletion in each frame.
 It checks the backgrounds of code, numbers and signs separately, along with the foregrounds of
 the [adjusted numbers and signs](../syntax/opencode-tui-mapping.md#card-role-donors).
 For example, GitHub Dark must keep the green number column beside dark gray added code in 256 colors.
-Everforest Dark keeps its existing backgrounds for added and removed code, gutters and signs.
+In Everforest Dark, the number column and sign must not inherit the added code background.
 The test also checks text, relative row positions, saved messages and unchanged highlighting counters.
 
 A real menu test starts from saved legacy Aura Light, previews and cancels Ayu Dark without a save,

@@ -10,7 +10,7 @@
   },
   "regions": {
     "syntax-comment": {
-      "foreground": "#847c68",
+      "foreground": "#756e61",
       "attributes": [
         "italic"
       ]

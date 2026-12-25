@@ -352,7 +352,7 @@
       "attributes": []
     },
     "addedGutter": {
-      "foreground": "#8f8f8f",
+      "foreground": "#93bec2",
       "background": "#1b2b34",
       "attributes": []
     },
@@ -372,5 +372,7 @@
       "attributes": []
     }
   },
-  "indexedBackgrounds": {}
+  "indexedBackgrounds": {
+    "addedCode": 236
+  }
 }
