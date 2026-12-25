@@ -48,6 +48,17 @@ The 28 local roles preserve OpenCode's ordinary panel and separate diff surfaces
 
 The role map intentionally keeps ordinary numbers (`textMuted`) distinct from diff line numbers (`diffLineNumber`), and context code/gutter distinct from the panel. No `card` object or GUI palette donor is retained in generated assets.
 
+The generator resolves the donors above even when a palette substitutes a fixed foreground.
+These substitutions affect both Truecolor and 256-color output, not the syntax colors inside the line:
+
+| Variant | Role and RGB foreground | Purpose |
+|---|---|---|
+| Cursor Dark | `addedGutter` `#b4bab7`, `addedSign` `#85ce9a` | Keep the number and plus legible on the green column. |
+| GitHub Dark | `addedGutter` `#b4b9bc`, `addedSign` `#60d881` | Keep the number and plus legible on the green column. |
+| Tokyo Night Light | `removedSign` `#cc2549` | Darken the minus against the light number column. |
+| Vercel Light | `removedSign` `#dc2847` | Make the minus stand out without darkening the code background. |
+| Nord Dark | `removedSign` `#d27b87` | Lighten the minus where changed lines share the panel background. |
+
 When adding a theme, start with normal Pi conversion for every background.
 See [Choosing card backgrounds for 256-color terminals](indexed-backgrounds.md) before adding any `indexedBackgrounds` entries.
 These entries select a terminal index after the RGB roles have been authored. They never change the RGB inputs used for compositing.

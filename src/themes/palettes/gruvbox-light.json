@@ -372,5 +372,12 @@
       "attributes": []
     }
   },
-  "indexedBackgrounds": {}
+  "indexedBackgrounds": {
+    "addedCode": 194,
+    "addedGutter": 194,
+    "addedSign": 194,
+    "removedCode": 224,
+    "removedGutter": 224,
+    "removedSign": 224
+  }
 }

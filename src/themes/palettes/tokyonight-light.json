@@ -367,10 +367,14 @@
       "attributes": []
     },
     "removedSign": {
-      "foreground": "#c53b53",
+      "foreground": "#cc2549",
       "background": "#e7c8cb",
       "attributes": []
     }
   },
-  "indexedBackgrounds": {}
+  "indexedBackgrounds": {
+    "addedCode": 194,
+    "addedGutter": 194,
+    "addedSign": 194
+  }
 }

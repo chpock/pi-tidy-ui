@@ -49,6 +49,27 @@ A terminal can redefine its palette, so these numbers do not describe every disp
   Index 236 sacrifices the teal tint for text legibility. The stripe stands out less against the panel, and comments remain subdued (2.18:1).
   In Nord and Solarized the diff surfaces intentionally follow the panel here. This is an explicit choice, not a rule to replace matching RGB values.
 
+### Diff backgrounds
+
+Check three surfaces separately: the code and its trailing spaces, the line number, and the sign.
+The last two share a column but have separate roles. Change both backgrounds to keep the column continuous.
+
+| Variant | Roles | Default index → chosen index | Reason |
+|---|---|---|---|
+| Gruvbox Light | `addedCode`, `addedGutter`, `addedSign` | 187 → 194 | Separate additions from context. |
+| Gruvbox Light | `removedCode`; `removedGutter`, `removedSign` | 187 → 224; 181 → 224 | Give the whole deletion a pink background instead of marking only the number column. |
+| Tokyo Night Light | `addedCode`, `addedGutter`, `addedSign` | 188 → 194 | Keep context gray and make additions green. |
+| Cursor Dark and GitHub Dark | `addedCode` | 22 → 236 | Use dark gray behind syntax colors. Keep green behind the number and `+` so additions remain easy to locate. |
+| Mercury Dark | `removedGutter`, `removedSign` | 59 → 53 | Match the deletion body and improve contrast for the number and `-`. |
+
+Vercel Light illustrates when to leave the map empty. Both context and removed code convert to white (231).
+Extending the pink number column (224) across a deletion would reduce contrast for all 47 syntax regions.
+Keep the pink column and strengthen the minus sign instead.
+The [card role donors](opencode-tui-mapping.md#card-role-donors) describe the separate foreground choices for both terminal modes.
+
+In a split diff, alignment space on the shorter side uses `empty` across the entire pane width for that row.
+A real blank addition or deletion still has a number and sign. Check both directions before treating an empty area as a missing background.
+
 ## Adding or revising a theme
 
 1. **Generate the RGB baseline first.** Follow the [TUI authoring guide](opencode-tui-mapping.md) for the source variant, alpha compositing, role assignments and accents.

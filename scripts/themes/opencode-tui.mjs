@@ -50,9 +50,26 @@ const INDEXED_BACKGROUND_GROUPS = Object.freeze({
   'everforest-dark': Object.freeze({ index: 237, roles: EVERFOREST_BACKGROUND_ROLES }),
   'solarized-dark': Object.freeze({ index: 236, roles: ALL_CARD_ROLES }),
 });
+const DIFF_INDEXED_BACKGROUND_OVERRIDES = Object.freeze({
+  'gruvbox-light': Object.freeze({ addedCode: 194, addedGutter: 194, addedSign: 194, removedCode: 224, removedGutter: 224, removedSign: 224 }),
+  'tokyonight-light': Object.freeze({ addedCode: 194, addedGutter: 194, addedSign: 194 }),
+  'cursor-dark': Object.freeze({ addedCode: 236 }),
+  'github-dark': Object.freeze({ addedCode: 236 }),
+  'mercury-dark': Object.freeze({ removedGutter: 53, removedSign: 53 }),
+});
+const DIFF_ROLE_FOREGROUND_OVERRIDES = Object.freeze({
+  'tokyonight-light': Object.freeze({ removedSign: '#cc2549' }),
+  'vercel-light': Object.freeze({ removedSign: '#dc2847' }),
+  'cursor-dark': Object.freeze({ addedGutter: '#b4bab7', addedSign: '#85ce9a' }),
+  'github-dark': Object.freeze({ addedGutter: '#b4b9bc', addedSign: '#60d881' }),
+  'nord-dark': Object.freeze({ removedSign: '#d27b87' }),
+});
 function indexedBackgroundsFor(id) {
   const group = INDEXED_BACKGROUND_GROUPS[id];
-  return group ? Object.fromEntries(group.roles.map(role => [role, group.index])) : {};
+  return {
+    ...(group ? Object.fromEntries(group.roles.map(role => [role, group.index])) : {}),
+    ...(DIFF_INDEXED_BACKGROUND_OVERRIDES[id] ?? {}),
+  };
 }
 const LIGHT_OVERLAY_FAMILIES = [
   'dracula', 'kanagawa', 'nightowl', 'one-dark', 'gruvbox', 'tokyonight',
@@ -245,10 +262,11 @@ function flatten(color, background) {
   return color.a === 255 ? color : composite(color, background);
 }
 
-function roleStyle(colors, foregroundName, background, attributes) {
+function roleStyle(colors, foregroundName, background, attributes, foregroundOverride) {
+  // Resolve the pinned donor even when an approved RGB replaces its emitted value.
   const foreground = colors(foregroundName);
   return {
-    foreground: hexColor(flatten(foreground, parseHexColor(background))),
+    foreground: foregroundOverride ?? hexColor(flatten(foreground, parseHexColor(background))),
     background,
     attributes,
   };
@@ -257,6 +275,7 @@ function roleStyle(colors, foregroundName, background, attributes) {
 export function generatePalette(family, label, variant, sourceTheme) {
   if (variant !== 'dark' && variant !== 'light') throw new Error(`Unsupported TUI palette variant "${variant}"`);
   const overrides = variant === 'light' ? LIGHT_ONLY_OVERLAYS[family] : undefined;
+  const roleOverrides = DIFF_ROLE_FOREGROUND_OVERRIDES[`${family}-${variant}`] ?? {};
   const colors = themeColors(sourceTheme, variant, overrides);
   const panelBase = requireOpaque(colors('backgroundPanel'), 'backgroundPanel');
   const contextBase = requireOpaque(colors('diffContextBg'), 'diffContextBg');
@@ -311,10 +330,10 @@ export function generatePalette(family, label, variant, sourceTheme) {
     contextGutter: roleStyle(colors, 'diffLineNumber', context, []),
     addedCode: roleStyle(colors, 'text', addedBackground, []),
     removedCode: roleStyle(colors, 'text', removedBackground, []),
-    addedGutter: roleStyle(colors, 'diffLineNumber', addedGutterBackground, []),
+    addedGutter: roleStyle(colors, 'diffLineNumber', addedGutterBackground, [], roleOverrides.addedGutter),
     removedGutter: roleStyle(colors, 'diffLineNumber', removedGutterBackground, []),
-    addedSign: roleStyle(colors, 'diffHighlightAdded', addedGutterBackground, []),
-    removedSign: roleStyle(colors, 'diffHighlightRemoved', removedGutterBackground, []),
+    addedSign: roleStyle(colors, 'diffHighlightAdded', addedGutterBackground, [], roleOverrides.addedSign),
+    removedSign: roleStyle(colors, 'diffHighlightRemoved', removedGutterBackground, [], roleOverrides.removedSign),
   };
   const id = `${family}-${variant}`;
   return {

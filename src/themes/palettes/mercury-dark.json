@@ -372,5 +372,8 @@
       "attributes": []
     }
   },
-  "indexedBackgrounds": {}
+  "indexedBackgrounds": {
+    "removedGutter": 53,
+    "removedSign": 53
+  }
 }

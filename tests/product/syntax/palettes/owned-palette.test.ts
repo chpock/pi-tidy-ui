@@ -65,7 +65,8 @@ test('all 64 TUI palettes supply every authored role and exact 47 semantic bindi
 test('owned palette revision 4 applies exact receiver/member/call inks and refuses stale or mixed assets', () => {
   const input = paletteFile('github-dark');
   assert.equal(input.revision, 4);
-  assert.deepEqual(input.indexedBackgrounds, {}, 'unaffected GitHub Dark uses Pi conversion');
+  assert.deepEqual(input.indexedBackgrounds, { addedCode: 236 }, 'GitHub Dark has its approved added-code index');
+  assert.deepEqual(paletteFile('gruvbox-dark').indexedBackgrounds, {}, 'unaffected Gruvbox Dark uses Pi conversion');
   const expected = {
     'syntax-receiver': '#7fa5ff',
     'syntax-member': '#c9d967',

@@ -61,11 +61,13 @@ Off and data-preserving saved-session replay.
 In 256-color mode, the Vercel Light added-sign foreground must use index 65 in the actual terminal cell,
 matching the prepared Pi 1.0.1 public encoder for `#368544`.
 
-The indexed background test switches restored cards through Nord Dark, Everforest Dark and Solarized Dark
-in both color modes.
-It samples four rows per frame to check the exact background indices and authored Truecolor RGB,
-text and relative row positions, saved messages and unchanged highlighting counters.
-Everforest keeps its existing backgrounds for added and removed code, gutters and signs.
+The diff readability test switches restored cards through nine variants in both color modes.
+It samples ordinary code, context, an addition and a deletion in each frame.
+It checks the backgrounds of code, numbers and signs separately, along with the foregrounds of
+the [adjusted numbers and signs](../syntax/opencode-tui-mapping.md#card-role-donors).
+For example, GitHub Dark must keep the green number column beside dark gray added code in 256 colors.
+Everforest Dark keeps its existing backgrounds for added and removed code, gutters and signs.
+The test also checks text, relative row positions, saved messages and unchanged highlighting counters.
 
 A real menu test starts from saved legacy Aura Light, previews and cancels Ayu Dark without a save,
 then confirms Ayu Dark with one settings write in both fullscreen and regular Pi modes.

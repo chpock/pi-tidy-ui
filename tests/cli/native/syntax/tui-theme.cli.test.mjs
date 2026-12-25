@@ -39,12 +39,13 @@ async function savedCards() {
   return { directory, session, bytes: readFileSync(session) };
 }
 
-// Expectations follow pinned TUI sources except Vercel Light's curated #368544 added-sign override.
+// Expectations follow pinned TUI sources except reviewed diff signs: GitHub Dark added gutter/sign
+// (#b4b9bc/#60d881) and Vercel Light added/removed signs (#368544/#dc2847).
 const expected = {
   'github-dark': { panel: '#010409', context: '#010409', added: '#033a16', removed: '#67060c', addedGutter: '#033a16', removedGutter: '#67060c',
-    numbers: '#8b949e', diffNumbers: '#95999e', addedSign: '#3fb950', removedSign: '#f85149', comment: '#8b949e' },
+    numbers: '#8b949e', diffNumbers: '#95999e', addedSign: '#60d881', removedSign: '#f85149', comment: '#8b949e' },
   'vercel-light': { panel: '#fafafa', context: '#ffffff', added: '#e6f9e9', removed: '#fdeced', addedGutter: '#d6f5d6', removedGutter: '#ffe5e5',
-    numbers: '#666666', diffNumbers: '#666666', addedSign: '#368544', removedSign: '#e5484d', comment: '#888888' },
+    numbers: '#666666', diffNumbers: '#666666', addedSign: '#368544', removedSign: '#dc2847', comment: '#888888' },
   'opencode-dark': { panel: '#141414', context: '#141414', added: '#20303b', removed: '#37222c', addedGutter: '#1b2b34', removedGutter: '#2d1f26',
     numbers: '#808080', diffNumbers: '#8f8f8f', addedSign: '#b8db87', removedSign: '#e26a75', comment: '#808080' },
 };
@@ -76,6 +77,51 @@ const physicalBackgroundRgb = {
     removedCode: '#37222c', removedGutter: '#2d1f26', removedSign: '#2d1f26',
   },
   'solarized-dark': uniformBackgrounds('#073642'),
+  'gruvbox-light': {
+    ...uniformBackgrounds('#fbf1c7'), contextCode: '#ebdbb2', contextGutter: '#ebdbb2',
+    addedCode: '#dcd8a4', addedGutter: '#cec99e', addedSign: '#cec99e',
+    removedCode: '#e2c7c3', removedGutter: '#d3bdb9', removedSign: '#d3bdb9',
+  },
+  'tokyonight-light': {
+    ...uniformBackgrounds('#e1e2e7'), contextCode: '#d5d6db', contextGutter: '#d5d6db',
+    addedCode: '#d5e5d5', addedGutter: '#c5d5c5', addedSign: '#c5d5c5',
+    removedCode: '#f7d8db', removedGutter: '#e7c8cb', removedSign: '#e7c8cb',
+  },
+  'vercel-light': {
+    ...uniformBackgrounds('#fafafa'), contextCode: '#ffffff', contextGutter: '#ffffff',
+    addedCode: '#e6f9e9', addedGutter: '#d6f5d6', addedSign: '#d6f5d6',
+    removedCode: '#fdeced', removedGutter: '#ffe5e5', removedSign: '#ffe5e5',
+  },
+  'cursor-dark': {
+    ...uniformBackgrounds('#141414'), addedCode: '#1d3024', addedGutter: '#1d3024', addedSign: '#1d3024',
+    removedCode: '#35101f', removedGutter: '#35101f', removedSign: '#35101f',
+  },
+  'github-dark': {
+    ...uniformBackgrounds('#010409'), addedCode: '#033a16', addedGutter: '#033a16', addedSign: '#033a16',
+    removedCode: '#67060c', removedGutter: '#67060c', removedSign: '#67060c',
+  },
+  'mercury-dark': {
+    ...uniformBackgrounds('#10101a'), contextCode: '#1e1e2a', contextGutter: '#1e1e2a',
+    addedCode: '#253433', addedGutter: '#303f40', addedSign: '#303f40',
+    removedCode: '#3f2a39', removedGutter: '#4a3546', removedSign: '#4a3546',
+  },
+};
+const physicalIndexedBackgrounds = {
+  'nord-dark': Object.fromEntries(physicalRoles.map(role => [role, 237])),
+  'everforest-dark': Object.fromEntries(physicalRoles.filter(role => !everforestDiffRoles.has(role)).map(role => [role, 237])),
+  'solarized-dark': Object.fromEntries(physicalRoles.map(role => [role, 236])),
+  'gruvbox-light': { addedCode: 194, addedGutter: 194, addedSign: 194, removedCode: 224, removedGutter: 224, removedSign: 224 },
+  'tokyonight-light': { addedCode: 194, addedGutter: 194, addedSign: 194 },
+  'cursor-dark': { addedCode: 236 },
+  'github-dark': { addedCode: 236 },
+  'mercury-dark': { removedGutter: 53, removedSign: 53 },
+};
+const physicalDiffForegroundRgb = {
+  'tokyonight-light': { removedSign: '#cc2549' },
+  'vercel-light': { removedSign: '#dc2847' },
+  'cursor-dark': { addedGutter: '#b4bab7', addedSign: '#85ce9a' },
+  'github-dark': { addedGutter: '#b4b9bc', addedSign: '#60d881' },
+  'nord-dark': { removedSign: '#d27b87' },
 };
 function encodeBackground(hex) {
   const value = rgb(hex), color = rgbColor(value >>> 16 & 255, value >>> 8 & 255, value & 255);
@@ -87,19 +133,19 @@ function expectedPhysicalBackground(id, role, mode) {
   const background = physicalBackgroundRgb[id]?.[role];
   assert.ok(background, `independent RGB expectation exists for ${id}/${role}`);
   if (mode === 'truecolor') return { bgMode: 3 << 24, bg: rgb(background) };
-  const indexed = id === 'nord-dark' ? 237 : id === 'solarized-dark' ? 236
-    : id === 'everforest-dark' && !everforestDiffRoles.has(role) ? 237 : undefined;
+  const indexed = physicalIndexedBackgrounds[id]?.[role];
   return { bgMode: 2 << 24, bg: indexed ?? encodeBackground(background) };
 }
-function capturePhysicalBackgrounds(dump) {
+function capturePhysicalBackgrounds(dump, id) {
   const rows = new Map(physicalBackgroundRows.map(({ marker }) => [marker, row(dump, marker)]));
-  const backgrounds = {};
+  const backgrounds = {}, foregrounds = {}, foregroundOverrides = physicalDiffForegroundRgb[id] ?? {};
   for (const { marker, samples } of physicalBackgroundRows) {
     const item = rows.get(marker);
     for (const { role, column } of samples) {
       const x = column(item), cell = item.cells[x];
       assert.ok(x >= 0 && cell, `${marker}/${role} has a physical terminal cell`);
       backgrounds[role] = { bgMode: cell.bgMode, bg: cell.bg };
+      if (Object.hasOwn(foregroundOverrides, role)) foregrounds[role] = { fgMode: cell.fgMode, fg: cell.fg };
     }
   }
   const firstY = rows.get(physicalBackgroundRows[0].marker).y;
@@ -107,7 +153,7 @@ function capturePhysicalBackgrounds(dump) {
     const item = rows.get(marker);
     return { marker, text: item.text, x: item.x, y: item.y - firstY };
   });
-  return { backgrounds, geometry };
+  return { backgrounds, foregrounds, geometry };
 }
 function expectedPhysicalBackgrounds(id, mode) {
   return Object.fromEntries(physicalRoles.map(role => [role, expectedPhysicalBackground(id, role, mode)]));
@@ -148,6 +194,12 @@ function encodeColor(hex) {
   const match = /\x1b\[38;5;(\d+)m/u.exec(foregroundAnsi(color, '256color'));
   assert.ok(match, `Pi's public foreground encoder emits a 256-color control for ${hex}`);
   return Number(match[1]);
+}
+function expectedPhysicalDiffForegrounds(id, mode) {
+  return Object.fromEntries(Object.entries(physicalDiffForegroundRgb[id] ?? {}).map(([role, hex]) => [role, {
+    fgMode: mode === 'truecolor' ? 3 << 24 : 2 << 24,
+    fg: mode === 'truecolor' ? rgb(hex) : encodeColor(hex),
+  }]));
 }
 test('theme selection waits for the requested family after stale same-variant settings', async () => {
   const stale = { syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'light' };
@@ -391,30 +443,35 @@ test('TUI palette CLI: Vercel Light added sign uses the pinned 256-color output'
   } finally { await closeTerminals(terminals); await rm(saved.directory, { recursive: true, force: true }); }
 });
 
-test('TUI indexed backgrounds preserve diff roles, truecolor and saved-card work across theme switches', { timeout: 180000 }, async t => {
-  const saved = await savedCards(), terminals = [], targets = ['nord-dark', 'everforest-dark', 'solarized-dark'];
-  const actual = {}, expected = {};
+test('TUI diff readability preserves approved backgrounds and foregrounds in both modes', { timeout: 180000 }, async t => {
+  const saved = await savedCards(), terminals = [], targets = [
+    'nord-dark', 'everforest-dark', 'solarized-dark', 'gruvbox-light', 'tokyonight-light',
+    'vercel-light', 'cursor-dark', 'github-dark', 'mercury-dark',
+  ];
+  const actual = { backgrounds: {}, foregrounds: {} }, expected = { backgrounds: {}, foregrounds: {} };
   try {
     for (const mode of ['truecolor', '256color']) {
       const extraEnv = { ...descriptor, TIDY_UI_TEST_CARD_OBSERVE: '1',
         TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'dark' }) };
       if (mode === '256color') extraEnv.PI_TRUE_COLOR = '0';
-      const terminal = new PiTerminal(`tui-indexed-${mode}-saved`, { mode: 'fullscreen', session: saved.session,
+      const terminal = new PiTerminal(`tui-diff-readability-${mode}-saved`, { mode: 'fullscreen', session: saved.session,
         dimensions: { columns: 100, rows: 100 }, extensions: [fixture], extraEnv });
       terminals.push(terminal);
       await terminal.ready();
       await waitForReplayPaint(terminal, 'github-dark', t.signal, false, mode);
-      await settledStats(terminal, `tui-indexed-${mode}-initial`, sample => nativeReady(sample) && sample.client.effective.id === 'github-dark');
-      const initial = await captureThenRenderDiagnostics(terminal, `tui-indexed-${mode}-initial`);
+      await settledStats(terminal, `tui-diff-readability-${mode}-initial`, sample => nativeReady(sample) && sample.client.effective.id === 'github-dark');
+      const initial = await captureThenRenderDiagnostics(terminal, `tui-diff-readability-${mode}-initial`);
       const baseline = sourceWork(initial.sample), original = persisted(initial), initialFrame = capturePhysicalBackgrounds(initial);
       assertSourceWorkBaseline(baseline, `${mode} restored-card baseline`);
       for (const id of targets) {
         await chooseTheme(terminal, id);
-        await settledStats(terminal, `tui-indexed-${mode}-${id}-ready`, sample => nativeReady(sample) && sample.client.effective.id === id);
-        const dump = await captureThenRenderDiagnostics(terminal, `tui-indexed-${mode}-${id}`);
-        const key = `${mode}/${id}`, observed = capturePhysicalBackgrounds(dump);
-        actual[key] = observed.backgrounds;
-        expected[key] = expectedPhysicalBackgrounds(id, mode);
+        await settledStats(terminal, `tui-diff-readability-${mode}-${id}-ready`, sample => nativeReady(sample) && sample.client.effective.id === id);
+        const dump = await captureThenRenderDiagnostics(terminal, `tui-diff-readability-${mode}-${id}`);
+        const key = `${mode}/${id}`, observed = capturePhysicalBackgrounds(dump, id);
+        actual.backgrounds[key] = observed.backgrounds;
+        expected.backgrounds[key] = expectedPhysicalBackgrounds(id, mode);
+        actual.foregrounds[key] = observed.foregrounds;
+        expected.foregrounds[key] = expectedPhysicalDiffForegrounds(id, mode);
         assert.deepEqual(sourceWork(dump.sample), baseline, `${key} theme switch adds no SOURCE/STYLE or Pi work`);
         assert.deepEqual(observed.geometry, initialFrame.geometry, `${key} keeps the saved-card rows and geometry`);
         assert.deepEqual(persisted(dump), original, `${key} preserves saved tool messages`);
@@ -429,7 +486,7 @@ test('TUI indexed backgrounds preserve diff roles, truecolor and saved-card work
       assert.notEqual(expectedPhysicalBackground('everforest-dark', role, '256color').bg, 237,
         `Everforest ${role} remains a distinct authored diff surface`);
     }
-    assert.deepEqual(actual, expected, 'real Pi cells use only approved indexed backgrounds and retain authored RGB in Truecolor');
+    assert.deepEqual(actual, expected, 'real Pi cells match approved diff backgrounds and foregrounds in both modes');
   } finally {
     await runCleanupSteps(() => closeTerminals(terminals), () => rm(saved.directory, { recursive: true, force: true }));
   }

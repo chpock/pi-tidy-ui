@@ -21,6 +21,11 @@ been reconstructed.
   to make text easier to read. Solarized Dark trades its teal background for dark gray.
   Everforest Dark keeps its existing backgrounds for added and removed lines.
   Truecolor backgrounds are unchanged.
+- In 256-color diffs, Gruvbox Light and Tokyo Night Light separate additions from unchanged lines.
+  Cursor Dark and GitHub Dark keep the green number column but use dark gray behind added code.
+  Mercury Dark uses the deletion background behind the line number and minus sign.
+- In both color modes, Cursor Dark and GitHub Dark use higher-contrast numbers and plus signs
+  on added lines. Tokyo Night Light, Vercel Light and Nord Dark use higher-contrast minus signs.
 
 ## [0.5.2] - 2026-12-22
 

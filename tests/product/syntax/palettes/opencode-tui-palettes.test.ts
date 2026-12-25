@@ -87,9 +87,26 @@ const INDEXED_BACKGROUND_GROUPS: Record<string, { index: number; roles: readonly
   'everforest-dark': { index: 237, roles: EVERFOREST_INDEXED_BACKGROUND_ROLES },
   'solarized-dark': { index: 236, roles: ROLE_NAMES },
 };
+const APPROVED_DIFF_INDEXED_BACKGROUND_OVERRIDES: Record<string, Record<string, number>> = {
+  'gruvbox-light': { addedCode: 194, addedGutter: 194, addedSign: 194, removedCode: 224, removedGutter: 224, removedSign: 224 },
+  'tokyonight-light': { addedCode: 194, addedGutter: 194, addedSign: 194 },
+  'cursor-dark': { addedCode: 236 },
+  'github-dark': { addedCode: 236 },
+  'mercury-dark': { removedGutter: 53, removedSign: 53 },
+};
+const APPROVED_DIFF_ROLE_FOREGROUND_OVERRIDES: Record<string, Record<string, string>> = {
+  'tokyonight-light': { removedSign: '#cc2549' },
+  'vercel-light': { removedSign: '#dc2847' },
+  'cursor-dark': { addedGutter: '#b4bab7', addedSign: '#85ce9a' },
+  'github-dark': { addedGutter: '#b4b9bc', addedSign: '#60d881' },
+  'nord-dark': { removedSign: '#d27b87' },
+};
 function expectedIndexedBackgrounds(id: string): Record<string, number> {
   const group = INDEXED_BACKGROUND_GROUPS[id];
-  return group ? Object.fromEntries(group.roles.map(role => [role, group.index])) : {};
+  return {
+    ...(group ? Object.fromEntries(group.roles.map(role => [role, group.index])) : {}),
+    ...(APPROVED_DIFF_INDEXED_BACKGROUND_OVERRIDES[id] ?? {}),
+  };
 }
 const REGION_DONORS: Record<string, readonly [string, string[]]> = {
   'syntax-comment': ['syntaxComment', ['italic']],
@@ -232,10 +249,11 @@ function expectedPalette(theme: any, variant: string, overrides: Record<string, 
     regions[name] = { ...region, foreground };
   }
   for (const name of SEMANTIC_ACCENT_REGIONS) regions[name] = accents[name]!;
+  const roleOverrides = APPROVED_DIFF_ROLE_FOREGROUND_OVERRIDES[paletteId] ?? {};
   const roles = Object.fromEntries(Object.entries(ROLE_DONORS).map(([name, [foregroundName, backgroundName, attributes]]) => {
     const background = surface[backgroundName];
     return [name, {
-      foreground: toHex(composite(selectedColor(theme, foregroundName, variant, overrides), sourceColor({}, background, variant))),
+      foreground: roleOverrides[name] ?? toHex(composite(selectedColor(theme, foregroundName, variant, overrides), sourceColor({}, background, variant))),
       background,
       attributes,
     }];
@@ -321,7 +339,7 @@ test('catalogue is exactly the selected 32 pinned OpenCode TUI families with sep
   assert.equal(themeEntry('opencode-dark')?.label, 'OpenCode Dark');
 });
 
-test('all 64 generated v4 palettes retain provenance and exact indexed background role groups', () => {
+test('all 64 generated v4 palettes retain provenance, exact regions, roles and indexed backgrounds', () => {
   assert.deepEqual(REGION_COLOR_OVERRIDES, APPROVED_REGION_OVERRIDES);
   assert.deepEqual(Object.keys(REGION_DONORS).sort(),
     SEMANTIC_REGIONS.filter(region => !SEMANTIC_ACCENT_REGIONS.includes(region as typeof SEMANTIC_ACCENT_REGIONS[number])).sort());
@@ -335,6 +353,8 @@ test('all 64 generated v4 palettes retain provenance and exact indexed backgroun
     const variant = entry.id.endsWith('-dark') ? 'dark' : 'light';
     const family = entry.id.slice(0, -(variant.length + 1));
     const palette = paletteFile(entry.id);
+    const generated = generatePalette(family, palette.label.replace(/ (?:Dark|Light)$/u, ''), variant, sourceTheme(family));
+    assert.deepEqual(generated, palette, `${entry.id} generator output matches its checked-in asset`);
     assert.deepEqual(Object.keys(palette).sort(), ['id', 'indexedBackgrounds', 'label', 'regions', 'revision', 'roles', 'source'].sort(), entry.id);
     assert.equal(palette.revision, 4, entry.id);
     assert.deepEqual(palette.indexedBackgrounds, expectedIndexedBackgrounds(entry.id), `${entry.id}/indexed backgrounds`);
@@ -377,9 +397,9 @@ test('GitHub Dark and Gruvbox Dark keep literal TUI role, syntax and authored di
   assert.deepEqual(github.roles.contextGutter, { foreground: '#95999e', background: '#010409', attributes: [] });
   assert.deepEqual(github.roles.addedCode, { foreground: '#c9d1d9', background: '#033a16', attributes: [] });
   assert.deepEqual(github.roles.removedCode, { foreground: '#c9d1d9', background: '#67060c', attributes: [] });
-  assert.deepEqual(github.roles.addedGutter, { foreground: '#95999e', background: '#033a16', attributes: [] });
+  assert.deepEqual(github.roles.addedGutter, { foreground: '#b4b9bc', background: '#033a16', attributes: [] });
   assert.deepEqual(github.roles.removedGutter, { foreground: '#95999e', background: '#67060c', attributes: [] });
-  assert.deepEqual(github.roles.addedSign, { foreground: '#3fb950', background: '#033a16', attributes: [] });
+  assert.deepEqual(github.roles.addedSign, { foreground: '#60d881', background: '#033a16', attributes: [] });
   assert.deepEqual(github.roles.removedSign, { foreground: '#f85149', background: '#67060c', attributes: [] });
   assert.deepEqual(github.regions['syntax-comment'], { foreground: '#8b949e', attributes: ['italic'] });
   assert.deepEqual(github.regions['syntax-keyword'], { foreground: '#ff7b72', attributes: ['italic'] });
@@ -418,11 +438,13 @@ test('catalogue replacement refuses a missing closer before the later availabili
 test('nonopaque source backgrounds and role foregrounds use the specified single integer composite', () => {
   const cursor = paletteFile('cursor-dark');
   assert.deepEqual(cursor.roles.addedCode, { foreground: '#e4e4e4', background: '#1d3024', attributes: [] });
-  assert.deepEqual(cursor.roles.addedGutter, { foreground: '#8c958f', background: '#1d3024', attributes: [] });
+  assert.deepEqual(cursor.roles.addedGutter, { foreground: '#b4bab7', background: '#1d3024', attributes: [] });
+  assert.deepEqual(cursor.roles.removedGutter, { foreground: '#97868d', background: '#35101f', attributes: [] });
   assert.deepEqual(cursor.roles.contextGutter, { foreground: '#878787', background: '#141414', attributes: [] });
 
   const source = sourceTheme('cursor');
   assert.equal(sourceColor(source, source.theme.diffAddedBg, 'dark').a, 0x33);
+  assert.equal(sourceColor(source, source.theme.diffRemovedLineNumberBg, 'dark').a, 0x33);
   assert.equal(sourceColor(source, source.theme.diffLineNumber, 'dark').a, 0x87);
   assert.equal(sourceColor(source, source.theme.backgroundPanel, 'dark').a, 255);
   assert.equal(sourceColor(source, source.theme.diffContextBg, 'dark').a, 255);
@@ -447,9 +469,14 @@ test('TUI color parser selects modes, follows defs before theme references, and 
     defs: { first: 'second', second: 'first' }, theme: { backgroundPanel: 'first' },
   }), /Circular/u);
 });
-test('region overrides still require their pinned TUI donor input', () => {
-  const theme = structuredClone(sourceTheme('github'));
-  delete theme.theme.syntaxType;
-  assert.throws(() => generatePalette('github', 'GitHub', 'dark', theme),
+test('region and role overrides still require their pinned TUI donor inputs', () => {
+  const regionTheme = structuredClone(sourceTheme('github'));
+  delete regionTheme.theme.syntaxType;
+  assert.throws(() => generatePalette('github', 'GitHub', 'dark', regionTheme),
     /Required TUI theme input "syntaxType" is missing/u);
+
+  const roleTheme = structuredClone(sourceTheme('github'));
+  delete roleTheme.theme.diffHighlightAdded;
+  assert.throws(() => generatePalette('github', 'GitHub', 'dark', roleTheme),
+    /Required TUI theme input "diffHighlightAdded" is missing/u);
 });
