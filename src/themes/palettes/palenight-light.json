@@ -362,12 +362,12 @@
       "attributes": []
     },
     "addedSign": {
-      "foreground": "#91b859",
+      "foreground": "#6e8c44",
       "background": "#e8f5e9",
       "attributes": []
     },
     "removedSign": {
-      "foreground": "#e53935",
+      "foreground": "#be2f2c",
       "background": "#ffebee",
       "attributes": []
     }

@@ -337,8 +337,8 @@ test('owned diff roles preserve authored Gruvbox TUI code, gutter, sign and numb
   const expected = {
     panel: ['#ebdbb2', '#3c3836'], numbers: ['#928374', '#3c3836'],
     contextCode: ['#ebdbb2', '#3c3836'], contextGutter: ['#a8a29e', '#3c3836'],
-    addedCode: ['#ebdbb2', '#32302f'], addedGutter: ['#a8a29e', '#2a2827'], addedSign: ['#b8bb26', '#2a2827'],
-    removedCode: ['#ebdbb2', '#322929'], removedGutter: ['#a8a29e', '#2a2222'], removedSign: ['#fb4934', '#2a2222'],
+    addedCode: ['#ebdbb2', '#32302f'], addedGutter: ['#a6cba7', '#2a2827'], addedSign: ['#b8bb26', '#2a2827'],
+    removedCode: ['#ebdbb2', '#322929'], removedGutter: ['#d4aeb2', '#2a2222'], removedSign: ['#fb4934', '#2a2222'],
   };
   for (const mode of ['truecolor', '256color'] as const) {
     const palette = parseOwnedPaletteData(input, input.id, mode);

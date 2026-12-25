@@ -144,6 +144,39 @@ const APPROVED_DIFF_ROLE_FOREGROUND_OVERRIDES: Record<string, Record<string, str
   'tokyonight-dark': { addedGutter: '#93bec2' },
   'tokyonight-light': { removedSign: '#cc2549' },
   'vercel-light': { removedSign: '#dc2847' },
+  'carbonfox-dark': { addedGutter: '#93bda5', removedGutter: '#c99b9e' },
+  'catppuccin-light': { addedSign: '#2b721d' },
+  'catppuccin-macchiato-dark': { addedGutter: '#b4bab7' },
+  'catppuccin-macchiato-light': { addedGutter: '#b4bab7' },
+  'cobalt2-light': { addedSign: '#409343' },
+  'dracula-dark': { addedGutter: '#b4bab7' },
+  'dracula-light': { removedSign: '#be2f2c' },
+  'everforest-light': { addedSign: '#287548', removedSign: '#ce2355' },
+  'flexoki-dark': { addedGutter: '#93bda5', removedGutter: '#c99b9e' },
+  'flexoki-light': { addedSign: '#5c730a' },
+  'gruvbox-dark': { addedGutter: '#a6cba7', removedGutter: '#d4aeb2' },
+  'kanagawa-light': { addedSign: '#287548' },
+  'material-light': { addedSign: '#6e8c44', removedSign: '#be2f2c' },
+  'matrix-dark': { addedGutter: '#93bda5', removedGutter: '#d4aeb2' },
+  'matrix-light': { addedSign: '#287548', removedSign: '#c23535' },
+  'monokai-dark': { addedGutter: '#b4bab7' },
+  'monokai-light': { addedSign: '#6c931e', removedSign: '#ea246b' },
+  'nightowl-dark': { addedGutter: '#93bda5', removedGutter: '#c99b9e' },
+  'nord-light': { addedSign: '#287548' },
+  'one-dark-dark': { addedGutter: '#b4bab7' },
+  'one-dark-light': { removedSign: '#c34a3f' },
+  'opencode-light': { removedSign: '#9e2f42' },
+  'orng-light': { removedSign: '#ce2355' },
+  'osaka-jade-dark': { addedGutter: '#93bda5', removedGutter: '#c99b9e' },
+  'osaka-jade-light': { addedSign: '#287548', removedSign: '#a52f25' },
+  'palenight-light': { addedSign: '#6e8c44', removedSign: '#be2f2c' },
+  'solarized-light': { addedSign: '#647300', removedSign: '#cf2f2c' },
+  'synthwave84-dark': { addedGutter: '#b4bab7' },
+  'synthwave84-light': { addedSign: '#409343', removedSign: '#be2f2c' },
+  'vercel-dark': { addedGutter: '#93bda5' },
+  'vesper-dark': { addedGutter: '#93bda5', removedGutter: '#c99b9e' },
+  'vesper-light': { addedSign: '#287c65', removedSign: '#c26161' },
+  'zenburn-light': { addedGutter: '#247045', removedGutter: '#a42f22' },
 };
 function expectedIndexedBackgrounds(id: string): Record<string, number> {
   const group = INDEXED_BACKGROUND_GROUPS[id];
@@ -456,8 +489,8 @@ test('GitHub Dark and Gruvbox Dark keep literal TUI role, syntax and authored di
   assert.deepEqual(gruvbox.roles.contextGutter, { foreground: '#a8a29e', background: '#3c3836', attributes: [] });
   assert.deepEqual(gruvbox.roles.addedCode, { foreground: '#ebdbb2', background: '#32302f', attributes: [] });
   assert.deepEqual(gruvbox.roles.removedCode, { foreground: '#ebdbb2', background: '#322929', attributes: [] });
-  assert.deepEqual(gruvbox.roles.addedGutter, { foreground: '#a8a29e', background: '#2a2827', attributes: [] });
-  assert.deepEqual(gruvbox.roles.removedGutter, { foreground: '#a8a29e', background: '#2a2222', attributes: [] });
+  assert.deepEqual(gruvbox.roles.addedGutter, { foreground: '#a6cba7', background: '#2a2827', attributes: [] });
+  assert.deepEqual(gruvbox.roles.removedGutter, { foreground: '#d4aeb2', background: '#2a2222', attributes: [] });
   assert.deepEqual(gruvbox.roles.addedSign, { foreground: '#b8bb26', background: '#2a2827', attributes: [] });
   assert.deepEqual(gruvbox.roles.removedSign, { foreground: '#fb4934', background: '#2a2222', attributes: [] });
   assert.deepEqual(gruvbox.regions['syntax-comment'], { foreground: '#928374', attributes: ['italic'] });

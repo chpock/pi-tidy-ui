@@ -63,7 +63,10 @@ Off and data-preserving saved-session replay.
 In 256-color mode, the Vercel Light added-sign foreground must use index 65 in the actual terminal cell,
 matching the prepared Pi 1.0.1 public encoder for `#368544`.
 
-The diff readability test starts with saved Aura Light and switches the restored cards through eleven more variants in each color mode.
+The diff readability test starts with saved Aura Light and switches palettes in both color modes.
+It returns to GitHub Dark after Cursor Dark. Keep both observations under distinct capture names and result keys.
+Sample the actual digits and signs, including numbers on green and signs on light backgrounds.
+Check the emitted foreground and background together: a higher contrast ratio alone does not establish that the sign retained its hue.
 For selected variants it checks the color, background and italics of both comment delimiters and the first letter of the comment.
 It samples ordinary code, context, an addition and a deletion in each frame.
 It checks the backgrounds of code, numbers and signs separately, along with the foregrounds of

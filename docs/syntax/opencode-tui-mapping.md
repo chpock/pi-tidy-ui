@@ -49,7 +49,8 @@ The 28 local roles preserve OpenCode's ordinary panel and separate diff surfaces
 The role map intentionally keeps ordinary numbers (`textMuted`) distinct from diff line numbers (`diffLineNumber`), and context code/gutter distinct from the panel. No `card` object or GUI palette donor is retained in generated assets.
 
 The generator resolves the donors above even when a palette substitutes a fixed foreground.
-These substitutions affect both Truecolor and 256-color output, not the syntax colors inside the line:
+The following examples from `DIFF_ROLE_FOREGROUND_OVERRIDES` in `scripts/themes/opencode-tui.mjs` affect both Truecolor and 256-color output.
+They leave the syntax colors inside the line unchanged.
 
 | Variant | Role and RGB foreground | Purpose |
 |---|---|---|
@@ -60,6 +61,14 @@ These substitutions affect both Truecolor and 256-color output, not the syntax c
 | Nord Dark | `removedSign` `#d27b87` | Lighten the minus where changed lines share the panel background. |
 | Aura Dark, saved Aura Light and Catppuccin Dark | `addedGutter` `#93bda5` | Mark additions beside the dark code area without turning the number column green. |
 | OpenCode Dark and Tokyo Night Dark | `addedGutter` `#93bec2` | Keep a teal accent beside the plus even when added code uses a gray background. |
+| Carbonfox Dark, Flexoki Dark, Night Owl Dark, Osaka Jade Dark and Vesper Dark | `addedGutter` `#93bda5`, `removedGutter` `#c99b9e` | Tint the numbers where added and removed code share a black background in 256 colors. |
+| Catppuccin Macchiato Dark and saved Light, Dracula Dark, Monokai Dark, One Dark and Synthwave84 Dark | `addedGutter` `#b4bab7` | Use a lighter number on the existing green column (index 22). |
+| Saved Vesper Light | `addedSign` `#287c65`, `removedSign` `#c26161` | Darken both signs on pale backgrounds. |
+
+Keep the literal `+` and `-` as the primary direction cues. The terminal can shift a tint or turn it gray.
+Check the number, sign and code separately before changing a background.
+For example, in Osaka Jade Dark a green column (22) would lower the plus sign's contrast from 7.97:1 to 3.02:1.
+Tinting the numbers instead keeps the plus legible and distinguishes the two sides without changing the code background.
 
 When adding a theme, start with normal Pi conversion for every background.
 See [Choosing card backgrounds for 256-color terminals](indexed-backgrounds.md) before adding any `indexedBackgrounds` entries.

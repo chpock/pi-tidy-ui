@@ -40,7 +40,7 @@ async function savedCards() {
 }
 
 // Expectations follow pinned TUI sources except reviewed syntax-comment overrides (including Aura Light #929292,
-// Cursor Dark #8a8a8a and Zenburn Dark #a0b99b) and diff-role colors: GitHub Dark added gutter/sign and Vercel signs.
+// Cursor Dark #8a8a8a and Zenburn Dark #a0b99b) and approved sparse diff-role foreground cues.
 const expected = {
   'github-dark': { panel: '#010409', context: '#010409', added: '#033a16', removed: '#67060c', addedGutter: '#033a16', removedGutter: '#67060c',
     numbers: '#8b949e', diffNumbers: '#95999e', addedSign: '#60d881', removedSign: '#f85149', comment: '#8b949e' },
@@ -120,6 +120,22 @@ const physicalBackgroundRgb = {
     ...uniformBackgrounds('#4f4f4f'), addedCode: '#4f5f4f', addedGutter: '#4f5f4f', addedSign: '#4f5f4f',
     removedCode: '#5f4f4f', removedGutter: '#5f4f4f', removedSign: '#5f4f4f',
   },
+  'osaka-jade-dark': {
+    ...uniformBackgrounds('#1a2520'), addedCode: '#15241c', addedGutter: '#121f18', addedSign: '#121f18',
+    removedCode: '#241515', removedGutter: '#1f1212', removedSign: '#1f1212',
+  },
+  'dracula-dark': {
+    ...uniformBackgrounds('#21222c'), addedCode: '#1a3a1a', addedGutter: '#1a3a1a', addedSign: '#1a3a1a',
+    removedCode: '#3a1a1a', removedGutter: '#3a1a1a', removedSign: '#3a1a1a',
+  },
+  'catppuccin-light': {
+    ...uniformBackgrounds('#e6e9ef'), addedCode: '#d6f0d9', addedGutter: '#c9e3cb', addedSign: '#c9e3cb',
+    removedCode: '#f6dfe2', removedGutter: '#e9d3d6', removedSign: '#e9d3d6',
+  },
+  'dracula-light': {
+    ...uniformBackgrounds('#e8e8e2'), addedCode: '#e0ffe0', addedGutter: '#e0ffe0', addedSign: '#e0ffe0',
+    removedCode: '#ffe0e0', removedGutter: '#ffe0e0', removedSign: '#ffe0e0',
+  },
 };
 const physicalIndexedBackgrounds = {
   'nord-dark': Object.fromEntries(physicalRoles.map(role => [role, 237])),
@@ -133,6 +149,7 @@ const physicalIndexedBackgrounds = {
   'aura-light': { addedCode: 236 },
   'opencode-dark': { addedCode: 236 },
   'zenburn-dark': { addedCode: 237, removedCode: 52, addedGutter: 22, addedSign: 22 },
+  'dracula-dark': { addedCode: 236 },
 };
 const physicalDiffForegroundRgb = {
   'tokyonight-light': { removedSign: '#cc2549' },
@@ -142,6 +159,10 @@ const physicalDiffForegroundRgb = {
   'nord-dark': { removedSign: '#d27b87' },
   'aura-light': { addedGutter: '#93bda5' },
   'opencode-dark': { addedGutter: '#93bec2' },
+  'osaka-jade-dark': { addedGutter: '#93bda5', removedGutter: '#c99b9e' },
+  'dracula-dark': { addedGutter: '#b4bab7' },
+  'catppuccin-light': { addedSign: '#2b721d' },
+  'dracula-light': { removedSign: '#be2f2c' },
 };
 function encodeBackground(hex) {
   const value = rgb(hex), color = rgbColor(value >>> 16 & 255, value >>> 8 & 255, value & 255);
@@ -497,6 +518,7 @@ test('TUI diff readability preserves approved backgrounds and foregrounds in bot
   const saved = await savedCards(), terminals = [], targets = [
     'github-dark', 'nord-dark', 'everforest-dark', 'solarized-dark', 'gruvbox-light', 'tokyonight-light',
     'vercel-light', 'cursor-dark', 'github-dark', 'mercury-dark', 'opencode-dark', 'zenburn-dark',
+    'osaka-jade-dark', 'dracula-dark', 'catppuccin-light', 'dracula-light',
   ];
   const actual = { backgrounds: {}, foregrounds: {}, comments: {} }, expectedPaint = { backgrounds: {}, foregrounds: {}, comments: {} };
   try {

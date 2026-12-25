@@ -32,6 +32,9 @@ been reconstructed.
 - Aura, Catppuccin Dark, OpenCode Dark and Tokyo Night Dark tint added line numbers in both
   color modes. In 256 colors, Zenburn Dark separates additions from deletions and marks the
   addition column in green.
+- In 33 bundled palette variants, including 12 Light variants kept for saved settings, diff cards
+  use higher-contrast line numbers or signs. Tinted numbers help distinguish additions from
+  deletions when their backgrounds look alike in 256 colors. The changes also apply in Truecolor.
 
 ## [0.5.2] - 2026-12-22
 

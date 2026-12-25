@@ -352,12 +352,12 @@
       "attributes": []
     },
     "addedGutter": {
-      "foreground": "#a8a29e",
+      "foreground": "#a6cba7",
       "background": "#2a2827",
       "attributes": []
     },
     "removedGutter": {
-      "foreground": "#a8a29e",
+      "foreground": "#d4aeb2",
       "background": "#2a2222",
       "attributes": []
     },
