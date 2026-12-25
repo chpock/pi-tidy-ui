@@ -30,8 +30,16 @@ Confirmed deletion-only, move-only and unchanged-only calls use a bounded result
 | Only unchanged updates | `← edit a.txt, b.txt [no changes]` |
 
 Unlike the streaming request, the result lists operations in returned order. One move counts as one operation and includes both names. Matching display labels do not merge completed operations.
+The request lists targets, so repeating `a.txt` and `./a.txt` need not repeat a label.
+The result accounts for work: merging two confirmed rows because their labels coincide would silently drop an operation.
+Use the tool name for a summary and a capitalized action for each section of a card.
+For example, deleting `a` and moving `b` to `c` needs `Deleted a` and `Moved b → c` even though neither has a body.
+
 Allow 64 operations, 4,096 UTF-16 units per raw path, 8,192 across raw paths and 8,192 for the formatted list including punctuation and quotes.
 Keep the longest fitting prefix of whole operations on overflow, then `… [list incomplete]` and the original outcome suffix. Neither the tool prefix nor the outcome suffix uses the list budget.
+The path and list limits match the request so the usual shorter argument limits do not hide targets just as the call finishes.
+Clipping through a move would leave a bare path under `[files moved]` with no destination.
+The marker describes lost display detail, not an incomplete execution, so it never replaces the outcome.
 A summary may wrap, but neither clicking nor Ctrl+O opens a card. A mixture of effects uses a [grouped card](edit-card-spec.md#one-card-with-multiple-sections) instead of applying one suffix to unlike operations.
 
 ### Filesystem path display

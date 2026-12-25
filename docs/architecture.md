@@ -79,9 +79,19 @@ Consider a newly completed successful **full-view** `write` with path `demo.ts`,
 
 Read uses the same file pipeline, but begins body preparation only on explicit expansion and takes source from saved result text rather than submitted write arguments. It has no diff or latest-ten membership. Collapse releases its derived full representation while retaining the saved result. Host-owned images are borrowed as opaque rows outside the text/geometry cache, not reconstructed by the syntax service. See the [read contract](read-card-spec.md).
 
-For Hashline, the [host observer](edit-card-spec.md#hashline-request-label) supplies evidence about argument delivery; the adapter owns the patch grammar and interprets saved file outcomes once per observation.
-Routing and recent-card membership use those same outcomes. A single card prepares separate file sections, so line numbers, source language and pane decisions do not cross file boundaries.
-The compact group still validates the evidence and the selected formats. It avoids constructing or highlighting hidden bodies, not checking which operations are safe to present.
+Hashline `edit` illustrates why the host, adapter and card need different units of work.
+The [host observer](edit-card-spec.md#hashline-request-label) can tell whether Pi appended to a string, but only the adapter knows which lines name files.
+The request can contain just `patch`, with no `path` even for one file.
+Requiring an argument path would bypass the custom card before it saw a valid result.
+Supplying the first requested path instead would attach every change to one file, including changes to files in other languages.
+
+The [adapter](tool-adapters.md#evidence-for-a-hashline-result) interprets the saved result once per observation.
+Routing and recent-card membership use the same conclusions about what ran.
+The aggregate diff can contain file headings and restart line numbering.
+Each returned edit therefore supplies its own input to the ordinary diff decoder, with independent numbering, language and pane selection.
+The [preview](edit-card-spec.md#group-preview) still checks which operations can be shown and which visible titles have hidden content.
+It avoids constructing and highlighting the hidden bodies.
+The call remains the unit of interaction and [paint publication](syntax/prepared-cards.md#reading-the-paid-presentation).
 
 The selected-file-view and complete representation paths are in [rendering](rendering.md), [edit](edit-card-spec.md#metadata-and-scope), [write](write-card-spec.md#saved-source-and-classification), and [prepared cards](syntax/prepared-cards.md). [Client requests](syntax/requests.md) and [native requests/resources](occipital/requests-and-resources.md) explain the two sides of step 4. [Follow Pi](syntax/follow-pi.md), [owned palette preparation](syntax/palettes.md) and the [color model](color-model.md) own step 5's exact algorithms.
 

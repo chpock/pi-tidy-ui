@@ -73,6 +73,8 @@ A confirmed final default AFT rollback (`rolledBack: true`) uses those same fail
 The change did not survive, so it does not open automatically or occupy the recent-card window.
 Preserve the saved response and show its explanation through the normal error panel.
 An interim flag, empty diff, zero counts, diagnostic text or invalid syntax alone does not prove a rollback.
+For example, `noOp` can accompany a rollback. It does not turn that failure into a successful unchanged edit.
+Conversely, a Pi error alone does not establish that the tool wrote nothing.
 
 Do not infer success from output, derive a patch from proposed edits or reread the file.
 Empty supported diff metadata gives a titled block. Missing metadata for an established ordinary edit gives an inline success heading.
@@ -115,99 +117,183 @@ Recognize a bracketed source directly, or after a `*** Begin Patch` line; a stil
 A mismatched prefix, non-string `patch` or additional argument restores ordinary formatting immediately.
 The request label does not establish execution or the format of a successful result.
 
+Waiting for the final object would hide the targets during generation, and a count would not tell the reader which files to watch.
+Recognition must be reversible: the wrapper also occurs in other patch formats.
+For example, `*** Update File:` after the wrapper rules out this label, as does a second field, even `preview: false`.
+Do not search later lines for a bracket to restore the match. A replacement argument can qualify again.
+
 Use only line-context source headers and the first `MV` per displayed source.
 Ignore addresses, inserted lines and other directives so an edit to a patch example does not manufacture another target.
 Keep unfinished paths in their supplied form until line end or argument completion.
 Within a header, the last `#` separates the name from its tag. Keep earlier `#` characters as part of the name.
-For example, `[/project/foo#bar#1234]` shows provisional `/project/foo#bar`; the newline completes it to `foo#bar` when the working directory is `/project`.
+For example, `[/project/foo#bar` shows `/project/foo` because `bar` might be the tag.
+Appending `#1234]` brings `bar` back into the provisional name `/project/foo#bar`.
+Only the newline or final arguments complete it to `foo#bar` under `/project`, even if `]` never arrives.
 The tag can be missing or invalid without hiding an identifiable filename; validity is AFT's decision.
+
 Normalize completed paths with the [shared formatter](tool-summary-spec.md#filesystem-path-display), group equal source labels in first-seen order, and show moves as `source → destination`.
 Quote path labels as in ordinary summaries. Changing directory can regroup the bounded supplied paths; it never rereads the patch.
 If normalization leaves only whitespace, the name is unavailable. Use `…` when no source is visible or a move has no visible destination.
+
 For a move, take the rest of the directive line and strip one matching pair of outer quotes.
 `MV x y`, `MV 'x y'` and `MV "x y"` all describe `→ "x y"`; the label does not validate the directive.
 Use the earliest move in a shared display slot rather than predicting which destination would win.
 Keep the bounded supplied paths and their moves so a different working directory can separate previously grouped entries.
+For example, after `a.ts, b.ts`, a growing `[a.ts` temporarily adds a third name: it could still become `a.tsx`.
+Completing the duplicate removes that third entry. A following `MV c.ts` gives `← edit a.ts → c.ts, b.ts`.
+A second `MV d.ts` does not turn the label into a sequence of supposed moves.
 
 Bound scanning to 1,048,576 UTF-16 units of the patch, including ignored directives and data. Appending or repainting does not restart this allowance.
 Allow 4,096 units per source or destination and 8,192 across retained names, including those needed to regroup. Limit the display to 64 distinct source labels and 8,192 formatted units including quotes and separators.
 These limits are inclusive. On overflow, keep the longest fitting prefix of whole entries and reserve space for `… [list incomplete]`; never guess the hidden count.
 If scanning stops inside the first `MV` destination, omit the entire move, including its source. Keep any earlier complete move for the same displayed source.
 The ordinary compact budgets would hide valid targets. The larger limits still protect presentation without changing what AFT receives or Pi saves.
+The scan includes inserted text because even a request naming one short path can contain a very large body.
+Retained names and formatted text need separate limits: shortening can conceal a long input, while quoting can expand a short one.
 
 Before a final result, Ctrl+O shows the same updating label and `Waiting for file content.`
 It never shows a projected change. Mouse clicks do not expand a pending edit.
+Unlike an ordinary pending replacement, a patch may refer to existing rows or copy them between sections.
+Showing a prospective diff would require executing part of the patch against a file version the display does not have.
 Actual execution animates the prefix in both views. A final error colors the compact label red and uses the ordinary expanded error panel, without taking a path from the patch for the panel heading.
+
+#### Recognizing an append
 
 The optional [Pi host observer](../src/host/pi/hashline-arguments.ts) uses the bundled streaming parser introduced in Pi 1.5.0. It marks snapshots only when it can identify their decoded `patch` generation.
 The [request reader](../src/tool-adapters/aft/edit-request.ts) advances over new units for a confirmed append.
 A new decoded string resets progress even if its length is unchanged. Keep evidence weakly attached to the exact Pi snapshot and progress separate for each call.
+A top-level `set` for `patch` starts a new generation, even for a repeated JSON key. An `append` continues it.
+Observe both changes and snapshots: a parser can return an older snapshot again, and a different call's update can expose a correction.
+Do not stamp an old snapshot with the newest generation.
+This observer shares the parser with other tools. Preserve native results and exceptions and restore only methods the observer still owns.
+
+Raising the minimum Pi version would not guarantee this evidence. A provider can bundle its own parser or copy the arguments.
 Pi 1.0.1 and newer hosts without usable evidence use an exact comparison of the previously read prefix on live updates.
 Continue only after an exact prefix match; a shorter value, mismatch or unusable previous value resets progress. Do not assume an object mutated in place still contains the previous argument.
 Borrow the current immutable string when observing the arguments. Never read the previous value back from the live object: it may already have changed before Pi supplies a copy.
 Recheck the argument shape and value on explicit invalidation, argument completion and final results, even if the object is unchanged.
-This avoids silently showing old names after replacement, though the comparisons can cost more than incremental parsing.
+
+Comparing the whole consumed prefix on every small append can take quadratic total work before the scan limit.
+Sampling the tail instead could miss a changed header at the beginning.
 A final correction or a restored call is read from its authoritative arguments, never reconstructed from provider events.
 Body-only updates keep the layout when the label is unchanged. Warm rendering, resizing and spinner frames do not rescan the patch.
-The compatibility tests check both the current path and work counters: correct labels alone would not show that a newer Pi silently fell back to comparing the old prefix.
+The [delivery checks](testing/file-cards.md#hashline-results-and-producer-contracts) count parsing and comparisons separately: the same label can hide a loss of append evidence.
 
 ### Hashline file outcomes
 
 Interpret final file results against the AFT 0.74.0 result contract while retaining support for compatible saved results from earlier versions.
-Classifications establish edits, deletions, moves and attempted failures; the returned file list supplies the order and individual diffs.
+The [adapter's evidence rules](tool-adapters.md#evidence-for-a-hashline-result) establish edits, deletions, moves and attempted failures.
+The returned file list supplies the order and individual diffs.
 Associate paths with the [same normalization used for display](tool-summary-spec.md#filesystem-path-display), independently of quoting and wrapping.
 Match effects and multiplicity, including the two endpoints of a move. Neither array indices nor the proposed patch prove an association.
 AFT 0.74.0 preserves literal Unix backslashes in file rows and classifications ([AFT #1953](https://github.com/cortexkit/aft/issues/1953)).
 If the saved normalized paths do not match, do not guess a substitute path.
 Old saved results with mismatched paths remain unknown after an AFT update; replay uses their saved evidence, not the installed tool version.
 
-Conflicting call-wide claims take precedence (`complete: true` with `partial: true`, for example). Keep the request and add `[outcome unknown]`.
-A complete result with an unusable file list shows `[file details unavailable]` if work is independently confirmed and `[outcome unknown]` otherwise.
-Both summaries preserve the suffix and show no frame, diff, counts, diagnostics or expansion. Neither enters the recent-card window.
-If the list is intact but some outcomes are unknown, show only the confirmed sections and `Some file outcomes are unknown.` in both views.
-Use a group even when only one operation is confirmed: a simple success line would describe the entire call. Unconfirmed operations use no preview places. When none is confirmed, use `[outcome unknown]`.
-In a final partial result, an independently established stop can still be shown without the unusable file details.
-Neither the request nor an aggregate diff can replace a damaged association. A deletion and a surviving empty file can have identical minus rows.
-Editing GitHub comments is outside the supported file-result view.
+For a recognized final non-error file result, check for conflicting claims first, then distinguish missing evidence from stopped execution:
+
+| Saved evidence | Presentation | Why |
+| --- | --- | --- |
+| Conflicting claims about the call, such as `complete: true` and `partial: true` | Request with `[outcome unknown]`, even with readable diffs | Neither claim establishes which changes survived. |
+| Complete call with a missing or damaged file list | Request with `[file details unavailable]` if work is independently confirmed, otherwise `[outcome unknown]` | Skipping a broken row would make a damaged list look complete. |
+| Intact list, no identifiable effect and no established stop | Request with `[outcome unknown]` | Deleting a file and emptying it can produce identical minus rows. |
+| Complete call with only some effects confirmed | One group with those sections and `Some file outcomes are unknown.` once in both views | Even a single confirmed deletion cannot justify a success suffix for the whole call. Missing evidence alone does not signal a stop. |
+| Confirmed work and a consistent final partial result | [Stopped group](#stopped-execution), retaining an independently identified stop even without usable file details | An unknown cause or a missing diff does not erase known work. |
+
+The two request summaries keep the suffix intact in both views, with no frame or expansion. Their paths say what was requested, not what happened.
+They give up counts, diffs and diagnostics: neither an expandable warning card nor a second renderer could settle the outcome.
+They occupy no place in the recent-card window. In a group, neither an unknown effect nor its notice consumes a preview place or increases the hidden count.
+[GitHub comment edits](tool-adapters.md#github-comment-edits) are outside the file-result contract.
 
 A single ordinary edit uses the shared edit card. A confirmed no-change Hashline edit shows `[no changes]` instead.
 Calls consisting entirely of deletions, entirely of moves or entirely of unchanged updates use ordered one-line outcomes, with no diff and no place in the recent-card window.
 A mix of these actions needs separate titles so one suffix does not misdescribe some of the files.
 Use the [bounded result-list format](tool-summary-spec.md#hashline-result-summaries), not request grouping, for these outcomes.
 An unchanged edit among other outcomes gets an `Unchanged` heading. Zero counts identify an unchanged edit only in the context of a confirmed ordinary update without a diff and without contrary evidence.
+Dropping unchanged updates would make them indistinguishable from files that the tool skipped.
+Conversely, a deletion label conveys the effect even when the file was already empty and there are no minus rows to show.
 
 ### One card with multiple sections
 
 One call uses one frame, one expansion choice and one place in the recent-card window regardless of the number of files.
 Keep operations in result order. Separate sections with a blank row; each diff keeps its own path, language, line numbers, context and pane selection.
+An aggregate heading would repeat the file list without saying which action went with which diff.
+Sorting or replaying the request could change which operation gets the preview: AFT can combine repeated sections and pair move endpoints.
 An ordinary edit gets its own diff. Do not show diff or count rows for `Deleted`, `Moved` or `Unchanged` sections.
 A valid diff with no added or removed rows uses the ordinary title-only projection: context is visible only around a change, so it does not make a later section expandable.
+
+`Moved` confirms the relocation, not identical contents.
+In [older saved results](tool-adapters.md#evidence-for-a-hashline-result), moving three lines to a new name could report three additions whether or not one line changed.
+The same title-only presentation also hides real edits in newer, source-relative move diffs and replacement details in older overwrites.
+
+#### Missing and unreadable diffs
+
+Expansion can reveal a hidden body, but it cannot recover a diff that the tool never sent.
 When `diffPreviewOmitted: true` removed the saved bodies, substitute reliable per-file counts for lost edit diffs, not for moves, deletions or unchanged text.
 Show counts only for a nonnegative integer pair with at least one positive side: `1 line added, 1 line removed` or `17 lines added`, for example.
 Give the card a warning stripe and explain the omission once after the operations, in both views, when any operation lost a normally visible diff.
-For example, unchanged `a` and edited `b` with `1/1` show a warning and `← Edited b (…)` in preview. If `b` is ninth, the warning still shows even though the operation does not.
-By contrast, an omitted move or deletion alongside `Unchanged a` needs neither counts nor a truncation warning: neither operation would show a diff.
-A completed move compares the final destination with the original source.
-A move with sufficiently large changes may still exhaust the tool's size budget, but its own counts and diff do not belong in the card.
+The stripe alone does not explain the loss. Check the entire operation list before selecting the preview, without preparing the hidden bodies.
+Counts describe the impact on a file, not its byte size or which file exhausted the budget. They use the same body position as a diff.
+
+For example, consider a group with `diffPreviewOmitted: true`, short titles and no diagnostics:
+
+| Returned operations | Preview | What expansion adds |
+| --- | --- | --- |
+| Unchanged `a`, edited `b` with `1/1` | Both titles, ` (…)` on `b`, shared warning and hint | `1 line added, 1 line removed` under `b` |
+| The same two operations in reverse order | Counts under `b`, both titles and the warning | Nothing; no hint |
+| Moved `a → c`, edited `b` with `1/1` | Move title, `← Edited b (…)`, shared warning and hint | Only the counts for `b`, even if the move exhausted the budget |
+| Deleted `a`, unchanged `b` | Both titles, normal stripe, no warning | Nothing; neither operation would show a diff |
+
+Even a ninth edit outside the preview can require the warning. A move or deletion alone cannot.
+
 For a partial result, put the same notice after the stop: `Diff unavailable: the tool reported truncation.`
 Use the neutral explanation `The tool did not return the file diffs because the response size limit was exceeded.` rather than saying the call succeeded.
-An absent, unflagged body does not establish an omission. A rejected body gets `Diff unavailable: unsupported format.` in its own section without changing the others.
+A stop and a size limit answer different questions. Even a single long line can cause the omission.
+Keep both explanations visible before the final hint. Neither explanation by itself makes expansion useful.
+
+An absent, unflagged body does not establish an omission.
+For example, an older adapter could lose one diff containing `-1 --old` and `+1 ++new` while returning a sibling's diff.
+Those signs are source text. AFT's size limit removes the diffs together; the missing body does not justify a size warning or invented statistics.
+
+A rejected body gets `Diff unavailable: unsupported format.` in its own section without changing the others.
 Reject the affected diff completely, preserving its heading and any independently reliable counts. Do not switch to native rendering or try the other saved representation on expansion.
+Native rendering replaces the whole call. It could show part of a malformed diff while losing other sections or saved errors.
+The same trade-off applies to a single established edit: keeping trustworthy details in both views takes precedence over salvaging readable rows.
+This is distinct from a local refusal to allocate space for an otherwise supported view.
+
+#### Group preview
 
 In preview, take at most eight sections, and show a diff or counts only for the first.
-Put ` (…)` on a later visible heading when its diff or counts are hidden, not when its explanation is still visible.
+Put ` (…)` on a later visible heading only when its diff or counts are hidden. An explanation stays visible even when counts are hidden.
 If `Deleted a` comes first, a later `Edited b (…)` still hides its body in preview. Do not move the edit forward to fill the available rows.
 Pair and wrap the first diff before limiting it to ten screen rows, followed by `…` if cut.
 Wrap each heading and the final hint to at most four screen rows, without middle shortening or special space for the suffix.
 Expand only when details are hidden. `… N more operations (Click to expand)` counts entirely hidden operations, not clipped headings or hidden diff bodies.
-The separate limits prevent a long title or a large operation list from using the whole preview and preserve the order across resizes.
+
+Cutting the whole card after ten rows could hide a later deletion. Titles alone would hide even a short first edit.
+Previewing every file would multiply both height and layout work.
+Using the first operation avoids searching ahead or measuring the whole group to decide what fits, at the cost of sometimes showing no diff.
+
+Eight is a display choice, not a producer limit. Even eight titles can dominate a narrow screen, especially with two paths per move.
+Giving each title its own four rows keeps the same operations visible on resize instead of redistributing a shared row allowance.
+A destination, suffix or part of the hint may disappear at narrow widths. A clipped title still counts as a visible operation.
+The group limits do not shorten standalone edit titles or full views.
+
+#### Stopped execution
 
 A final non-error Hashline result with `complete: false` and `partial: true` describes stopped execution, not an interim Pi update.
 Its card has the warning stripe, muted completed headings and an error-colored failed heading when a stop is identified.
 Keep confirmed operations before the failure and omit operations that were not attempted.
+The stripe signals the stop even above a long diff. The failed heading locates it without marking the earlier changes as failures.
+The first failure ends the sequence. Listing skipped paths would obscure where it stopped; the complete response remains available to the model.
+Keep `Unchanged` sections even if no earlier operation changed text. A `[no changes]` summary would hide the stop.
+
 Reserve one of the eight preview sections for a known failure so the stopping point is never hidden.
 For example, eight applied operations and a named stop show the first seven operations and the stop, with one hidden operation in the hint.
 Keep its explanation outside the title and diff limits. If the failed operation cannot be identified, show `Execution stopped.` without a fabricated title or operation slot.
+Only an attempted operation takes a place. Never infer a failed path from the next requested file.
+The explanation must remain visible: a failed heading alone does not say whether a file may have changed.
+
 For a failed ordinary write, use `Failed to write` and `Execution stopped. The file may have been modified.`
 A failed standalone deletion uses `Failed to delete` and `Execution stopped.` No outcome of the attempted deletion is inferred.
 For a failed move, use `Failed to move <source> → <destination>` and explain the failed step.
@@ -217,6 +303,21 @@ Do not show the incomplete move's destination again as an edit. A completed move
 Backup and file-state check failures use the intended edit, delete or move in the title, with the producer-confirmed reason below it.
 A backup failure does not establish which endpoint was inaccessible; a file-state check may have failed to read a file rather than found changed contents.
 
+For example, if the first move succeeds and the next stops after writing its destination, the two sections are:
+
+```text
+┃ ← Moved a.txt → b.txt
+┃
+┃ ← Failed to move c.txt → d.txt
+┃
+┃ Execution stopped. The destination was written, but the source could not be deleted.
+```
+
+Splitting the second move into an edit and a deletion would count it twice and could push another operation out of the preview.
+If the destination write itself failed, the same heading instead precedes `Execution stopped while writing the destination. It may have been modified.`
+Naming only the destination would lose the attempted move; naming only the source would put the uncertainty on the wrong file.
+See [failure evidence](tool-adapters.md#identifying-the-stopping-point) for the distinction.
+
 ### Diagnostic preview
 
 Both edit views show only eligible errors. Preview gives their text four screen rows in total, separate from the diff, title and operation limits.
@@ -225,7 +326,19 @@ Use no separate raw text cutoff. Unread input alone does not establish overflow:
 Count all eligible errors so the diagnostics service can append `… N more errors` for entirely hidden errors.
 A partially visible last error still enables expansion but does not increase the count. Expanded view shows all eligible errors under ordinary funding limits.
 Diagnostic and operation counts are separate. A change in diagnostics alone does not require a new diff or syntax source.
-Write cards and one-line edit outcomes do not use this preview.
+Write cards, one-line edit outcomes and the single-view omission panel do not use this preview.
+
+A presence notice would hide even a short error and could invite expansion for warnings the full view never shows.
+Apply the allowance once per call. The messages do not necessarily belong to the first file, and an error in the code does not prove that writing it failed.
+An empty display does not prove that analysis completed.
+
+For example, 999 warnings followed by one error must still show that error.
+The fifth eligible error proves overflow but cannot tell the reader how many errors remain.
+Scan eligibility to the end, but keep only the first four candidates for preview formatting: each needs at least one row.
+If the first of three errors fills all four rows, `… 2 more errors` follows it, outside the allowance.
+If only its own tail is hidden and there are no other errors, show the expansion hint without a count.
+Measuring a whole message before clipping could exhaust the card's budget on invisible text.
+See [diagnostic observation](tool-adapters.md#observe-cheaply-prepare-under-funding) for invalidation and reuse.
 
 ### Accepted saved formats
 
@@ -240,10 +353,13 @@ Unsupported input is never repaired or interpreted as proposed edits.
 
 In diff bodies, show NUL as `␀` and NEL, LS and PS as `\u0085`, `\u2028` and `\u2029`.
 Otherwise inserting NUL between `a` and `b` would display `ab` on both sides. The Unicode separators are row payload, not physical diff line breaks; keep CR and LF as the existing boundaries.
+Splitting on those separators would invent extra rows without positions. A regular expression whose `.` excludes line separators could reject a valid numbered row instead.
+Escaping the code points keeps each change visible without giving it a new line number.
 Strip terminal sequences before projecting the remaining text. A NUL or separator inside a stripped sequence does not appear in the diff.
 Convert these characters before measuring or assigning syntax offsets, including restored context. Count three UTF-8 bytes for `␀` and six for each escape under the syntax budget.
 A preview can stop inside an escape and resume after resizing without copying the hidden suffix or repeating part of the escape.
 This applies to every owned numbered and unified diff, not plain file bodies, diagnostics or path labels. Keep saved text exact; literal visible notation can look identical.
+Choose the projection by display mode: a `write` that uses additions to build a plain `Created` body still shows plain text.
 
 The same decoder validates saved metadata for both views. A collapsed card can validate the whole diff to establish its title, pane count and gutter width. It does not build the full body. It selects context and pairs before wrapping, and cleans and measures only the text needed for the visual cut. Patch headers do not use the visual budget; there is no raw UTF-16 limit for successful previews. A malformed tail rejects the metadata even when the first rows could be displayed. The call record retains the validated type until its result dependencies change. Pending excerpts keep their separate raw bound.
 
@@ -282,7 +398,16 @@ Eligible final partial groups reveal on the same matching live completion. Each 
 `turn_end` applies the ceiling and demotes older automatic owners. Empty turns do not alter it, and removal does not promote a demoted owner.
 Restored cards start in preview unless globally expanded. A manual choice stays separate from the automatic window and Pi's global setting.
 Under global expansion, a direct click can collapse just this card. Clearing the global flag restores its manual choice, or the automatic view if unset.
-The single-card policy avoids making a large edit ineligible for the window merely because it touched many files.
+
+Grouping edits should not conceal changes that would open immediately as separate calls, especially those that survived a later failure.
+File count predicts height poorly, and a height threshold would require laying out the full view just to choose a preview.
+The trade-off is that a live group can span many screens. The window bounds cards, not rows or files.
+For example, a twelve-operation group displaces one of ten previous cards. Counting operations would make it impossible to retain that group intact.
+After ten newer eligible cards and turn-end demotion, its preview shows eight sections and reports four more operations.
+
+One frame and one hint give the reader one click target, including later titles, separators and the stop explanation.
+Per-section choices would need separate rules for hidden sections, global expansion and demotion.
+An inert click must not record an invisible choice: after a resize, a formerly complete title might need expansion.
 
 Retain only the latest rendered rows and frame/native classification in weak component-owned state, without byte/count eviction. Native argument/result updates, expansion, invalidation, width, Output padding, theme and `cwd` changes rebuild the affected custom layout. Warm frames perform no additional custom syntax highlighting or wrapping. Explicit layout-cache clear, off, shutdown and reload release custom retention; lifecycle teardown restores only owned hooks. Same-owner renderer transfer follows the exception below.
 

@@ -52,33 +52,77 @@ An established edit can keep its section when the shared diff decoder rejects th
 
 ### Evidence for a Hashline result
 
-Recognize the saved file envelope separately from validating it. A final Pi error or established default rollback uses the ordinary error presentation.
-GitHub comment replies are outside the file envelope. The [AFT 0.73.3 adapter can lose the comment diff](https://github.com/cortexkit/aft/issues/1956), so its zero counts do not establish that the comment was unchanged.
-For Hashline, `complete` and `partial` describe the call; the operation classifications describe effects and attempted failures.
-If those claims conflict, neither a per-file nor an aggregate diff establishes what survived. The neutral request summary is preferable to a card that implies success.
-For example, a claimed rollback conflicts with independently established surviving work.
+Live support starts at AFT 0.74.0. This is a producer requirement, not a runtime version switch.
+A session can mix registrations; even the same file may have changed again or disappeared by replay time.
+Use the saved fields, not the installed version, current file, textual report or a simulation of the patch.
+
+The [result reader](../src/tool-adapters/aft/edit-outcomes.ts) recognizes a candidate separately from proving any effect.
+A final Pi error or [confirmed default rollback](edit-card-spec.md#metadata-and-scope) uses the ordinary error presentation first.
+For a final non-error `edit`, a recognized classification role with a string `requested_path` and either a `files` field or both boolean completion flags can identify the format without a matching request.
+With just a string `patch` argument, any one of three signals suffices: such a classification, a file row with a string path and a diff or count field, or both flags.
+This weaker test lets the adapter report damage to one list without accepting a bare aggregate diff as a file result.
+The request label's syntax check is independent.
+
+`complete` and `partial` describe the call. They do not identify a single file operation.
+Missing flags alone are different from contradictory claims, such as a rollback with surviving work or completion with a confirmed failed attempt.
+In a contradiction even a readable diff could describe work that did not survive.
+See [outcome selection](edit-card-spec.md#hashline-file-outcomes) for what the reader can still show.
+
+#### File identity and effects
+
+Compare `files[].path` with `classifications[].requested_path` using the entire cleaned display name in the current render directory, before quoting or wrapping.
+Under `/project`, `/project/./a.txt` matches `a.txt` but not `src/a.txt`. Under `/different`, the first match can disappear.
+Reevaluate on a directory change. Guessing a capture root or matching by suffix could assign a deletion to the wrong file.
 
 For the AFT 0.74.0 contract, require `mutation_state: applied` together with `applied`, `applied_tag_unavailable` or `applied_with_validation_failure` as the classification. An applied mutation state alone is not proof of success.
 An applied `primary` classification with `remove_file: true` confirms deletion; `false` identifies an ordinary update.
 Completed moves require an applied `mv_destination` followed by its applied `mv_source` with confirmed removal in the classification stream.
 Associate that pair with the returned file row by both normalized paths, not by matching indices across the two arrays.
 The source of a move is not a second deletion. A missing continuation tag cannot reverse an applied operation or change the UI; it tells the agent whether it can refer to the new version in a later edit.
+Even a routine removal can carry a tag notice. Treating that notice as a warning would obscure genuine failures.
+
 In AFT 0.74.0, completed moves compare the final destination with the original source: a pure move has zero changed lines and an edited move counts only its changes.
 AFT 0.73.3 compared the final destination with its previous contents, counting the whole file as added when the destination was a new path.
-Neither form yields an additional edited section.
-Two file rows with the same normalized name can both remain if the classifications prove two instances of the same effect.
-One matching classification for two rows, or competing effects such as editing and deleting that name, establishes neither association. The result does not merge repeated labels.
+Neither form yields an additional edited section. The comparison base and the permission to overwrite are separate producer decisions.
 AFT 0.74.0 refuses a move to a distinct occupied destination before writing anything unless an earlier tagged `REM` removes that destination.
 A case-only alias of the source is not a distinct occupied destination.
 The refusal takes the ordinary tool-error path, not the partial-result path.
 
+Two file rows with the same normalized name can both remain if the classifications prove two instances of the same effect.
+Exchanging those classifications cannot change either action. One match for two rows, or competing effects for the same name, establishes neither association.
+For example, on Unix an older response could report `u/e.txt` for both `u\e.txt` and `u/e.txt`.
+If one file was emptied and the other deleted, even their counts and minus rows could match.
+Neither the order of the two flags nor the request can recover which row belongs to which file.
+
+#### Identifying the stopping point
+
+Pair the adjacent move roles before filtering skipped operations.
+For a distinct destination, AFT writes it before removing the source.
 An applied destination paired with `failed_source_unlink` and `partial_mv` establishes an incomplete move, even if only the destination has a file entry.
 A failed destination write paired with `not_attempted` and `unmutated` on the source describes a different stopping point.
-`failed_write` and `failed_durability` with `unknown_possibly_mutated` warn about a possible change without guessing a rollback or disk error.
-For `failed_backup` and `failed_baseline_drift` with `unmutated`, the attempted operation stopped before it could change its target. That does not mean earlier operations were undone, or that the target's contents differed from the expected state.
+The source role still identifies the move. `not_attempted` refers to the separate source-removal step, not a guarantee about the original name.
+
+For example, on a case-insensitive volume `sample.txt` and `SAMPLE.txt` can name the same file.
+In that case [AFT 0.74.0 renames it before writing](https://github.com/cortexkit/aft/blob/08a617c9a5e28ec063aa4ea09af4b1d64c5d18ab/crates/aft-edit/src/hashline/transaction/mod.rs#L932-L1026) and skips the separate removal.
+If the write fails after the rename, even the attempt to restore the original name can fail.
+
+| Classification and mutation state | What the card can say |
+| --- | --- |
+| `failed_write` with `unknown_possibly_mutated` | A primary write or move destination may have changed. For a primary removal, report the failed deletion without implying that replacement bytes were written. |
+| `failed_durability` with `unknown_possibly_mutated` | Use the same uncertainty for a write or move destination, not a deletion. Syncing a temporary file can fail before replacement; an in-place write can fail after bytes changed. Neither a completed write nor restoration is guaranteed. |
+| `failed_backup` with `unmutated` | Explain backup failure when `stop_reason` is `failed_backup`. A policy that skips backups does not establish a failure. |
+| `failed_baseline_drift` with `unmutated` | Explain that the expected file state could not be confirmed when `stop_reason` is `hashline_baseline_drift`. A missing or unreadable file can also prevent confirmation. |
+
+The last two checks precede mutation. Use `Failed to edit` rather than `Failed to write` for a primary update.
+For a move, either endpoint can be responsible even when the destination role reports the failure.
+Keep both names. Without a matching reason, retain the identified attempt and say only `Execution stopped.`
+An unfamiliar reason does not invalidate independent evidence of a possible write or a failed source removal.
+
 If a partial result confirms work but does not identify the stopping operation, keep the confirmed sections and the pathless stop notice. Do not display operations that were not attempted.
 To name a stop, require one unambiguous attempted-failure classification with a compatible mutation state and usable path evidence. It need not have its own file row.
 As with successful moves, use the paired roles to establish both endpoints. `not_attempted` does not by itself qualify as a stop.
+
+#### File lists and line counts
 
 The file list determines section order and supplies file-local diff and counts. A missing or malformed list or an unusable required path does not authorize reconstruction from its remaining fields.
 Every file row and its required paths must be usable; a completed move also needs a usable `sourcePath`. Rejecting the list prevents a damaged response from looking like a shorter complete one.
@@ -87,17 +131,38 @@ Do not trim spaces from otherwise usable names when matching them.
 Distinguish that from a complete result with an intact list and an unconfirmed operation: keep only independently established effects, with a single notice that some outcomes are unknown.
 An ambiguous association cannot establish an operation just because the diff looks valid. Keep an independently established stop without attaching unconfirmed file data.
 
-For a confirmed ordinary update without contrary evidence, an absent diff and both per-file counts present at zero establish no net change in the text compared by AFT.
-This applies in a complete result or before a confirmed stop; it does not establish identical bytes or prove that AFT never wrote the file.
+For a confirmed ordinary update in a complete (`complete: true`, `partial: false`) or stopped (`complete: false`, `partial: true`) call, check the per-file fields.
+An absent diff and both counts present at zero establish no net change in the text compared by AFT, except for the single omission case below.
+This does not establish identical bytes or prove that AFT never wrote the file.
+For example, a later section may undo an earlier text change in the same call. AFT compares decoded text, not byte snapshots supplied to the UI.
 AFT computes counts independently of retaining its previews, so the same rule applies in an omitted group: an unchanged update and a `1/1` edit retain different outcomes.
 The response budget removes patches together. The renderer does not treat a single unflagged missing body as budget omission or reconstruct it from a sibling's diff.
 The Pi adapter can substitute zeros when the producer omitted counts. This rule relies on the supported AFT producer supplying both for a confirmed ordinary update; saved `0/0` alone is not general proof.
 An empty deletion or a move onto identical text can report the same zeros with different effects.
 A completed single ordinary update with explicit omission still uses the [single omission panel](edit-card-spec.md#successful-edit-with-an-omitted-diff), not `[no changes]` inferred from zeros.
+In that case no sibling explains the omission and a zero pair cannot safely overrule the explicit signal.
+In a mixed group the size of a different file must not turn an unchanged update into an edit.
 
 Offline tests exercise the normalized payloads; the independent [AFT contract runner](testing/file-cards.md#hashline-results-and-producer-contracts) compares complete normalized replies and disk effects against the same catalogue.
 
-A session can retain results from an earlier tool registration, so the active registry is not proof of who produced an old result. Recognize saved formats from the individual call; do not infer historical ownership from the currently installed extension. Recognition is deliberately separate from full validation: choosing a candidate must not split or decode the complete body. Synthetic registry names in tests exercise shared card routing, summaries, spacing and expansion, including the actual Pi tool component and retained foreign callbacks; they do not add production tool names or demonstrate loading a third-party extension.
+#### GitHub comment edits
+
+Issue and pull request conversation comments are not file operations.
+The [AFT 0.73.3 adapter could lose the comment diff](https://github.com/cortexkit/aft/issues/1956), so even a changed comment could report zero counts.
+AFT 0.74.0 supplies a [structured diff in the final response](https://github.com/cortexkit/aft/blob/08a617c9a5e28ec063aa4ea09af4b1d64c5d18ab/crates/aft-tools/src/commands/github_comments.rs#L286).
+Even for a Hashline request, the [Pi adapter](https://github.com/cortexkit/aft/blob/08a617c9a5e28ec063aa4ea09af4b1d64c5d18ab/packages/pi-plugin/src/tools/hoisted.ts#L96-L116) uses the ordinary mutation result, without the file list or operation classifications.
+The fix does not settle how to display successful comment edits.
+Do not treat a particular native rendering as the specification, or infer `[no changes]` from old counters.
+
+Before defining a dedicated view, compare the saved Pi result with the actual change in isolated issue and pull request cases, without writing to live comments.
+Check changes and identity edits separately in Default and Hashline modes, including the target, diff, counts and error status.
+Distinguish confirmation previews from final results and check both collapsed and expanded views.
+
+### Format compatibility and renderer ownership
+
+Choosing a candidate must not split or decode the complete body.
+Synthetic registry names in tests exercise shared card routing, summaries, spacing and expansion, including the actual Pi tool component and retained foreign callbacks.
+They do not add production tool names or demonstrate loading a third-party extension.
 
 AFT numbered reads can use the default or Hashline saved format.
 For a nonempty numbered block, the adapter validates the returned metadata and every outer number before removing producer decoration.

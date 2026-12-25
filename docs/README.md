@@ -90,6 +90,7 @@ The protocol reference ships with this manual. Its six current conformance JSON 
 | Where does support for another extension's tool belong? | [Producer adapters](tool-adapters.md) → [shared preparation](syntax/prepared-cards.md) → [test selection](testing/selection.md#test-selection-and-cadence) |
 | How does CI detect changes in AFT's Read and Edit results? | [AFT producer contracts](testing/ci.md#aft-read-and-edit-contracts) |
 | What is shown from saved write/edit data, and when is it only a preview? | [Host dispatch](host-integration.md#presentation-dispatch) → [edit view selection](edit-card-spec.md#metadata-and-scope) or [write view selection](write-card-spec.md#saved-source-and-classification) → [prepared-file identity](syntax/prepared-cards.md) |
+| Why can the same AFT diff mean an edit, a deletion or an unknown outcome? | [File evidence](tool-adapters.md#evidence-for-a-hashline-result) → [outcome selection](edit-card-spec.md#hashline-file-outcomes) → [decision labels in tests](testing/file-cards.md#edit-decision-labels) |
 | How does a compact read open without Pi's stock text card, and who owns its images? | [Read presentation](read-card-spec.md) → [lazy ownership](host-integration.md#lazy-stock-file-renderers) → [prepared text](syntax/prepared-cards.md) |
 | Does Pi's `/export` invoke the TUI file renderer, and what does the direct SDK HTML renderer cover? | [Host compatibility boundary](host-integration.md#compatibility-boundary) → [CLI versus SDK controls](testing/file-cards.md#cards-and-native-data) |
 | What happens between a tool result and terminal pixels? | [Worked card](architecture.md#one-card-from-result-to-terminal) → [rendering](rendering.md) → [prepared cards](syntax/prepared-cards.md) |
@@ -108,6 +109,9 @@ The protocol reference ships with this manual. Its six current conformance JSON 
 
 ## Boundaries of this manual
 
-The code is the authority for current behavior. Historical plans/reviews in `.test-artifacts` supply recorded decisions and explanations, not proof that an old implementation or acceptance run is still current. Plans, work stages, review reports and test results are not chapters of this manual. Exact technical policies are maintained at one canonical home and linked from broader explanations.
+The code is the authority for current behavior.
+Keep each technical policy, the reasons for it and the trade-offs it entails together in its owning chapter.
+Link to that chapter from broader explanations.
+Historical plans, reviews and test results are neither prerequisites for understanding the manual nor evidence that an old implementation is still current.
 
 The separately maintained [`research/syntax-highlighting/`](research/syntax-highlighting/README.md) directory is operator research, not the implemented contract. It is preserved unchanged and excluded from the npm documentation payload. The [testing guide](testing.md) and its scenario chapters ship with this manual. When adding a chapter, link it from the guide or the relevant scenario and list its path in `package.json` under `files`.

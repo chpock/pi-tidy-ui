@@ -118,6 +118,18 @@ If eviction happens while a sibling is waiting for paint, the existing source-ch
 Eviction alone does not schedule work for a group with accepted paint for every current fragment. An old paint map with the right number of entries cannot prove that a changed fragment is already painted.
 The complete source ownership group remains registered until its normal retirement boundaries.
 
+For example, a group shows `notes.md` and `script.py`.
+Each NEL in a diff expands from two UTF-8 bytes to six in `\u0085`, so a 22 KiB row can exceed the 64 KiB SOURCE limit.
+Suppose storage evicts the parser snapshot for `notes.md`, but the card still holds compatible paint for its submitted prefix.
+Now change only the text beyond that prefix in `notes.md` and a highlighted line in `script.py`.
+Using the card revision or the full row as the version would send the same 65,536 bytes of `notes.md` again.
+Instead, update the displayed tail and submit only the changed script input.
+Changing a byte inside the submitted prefix requires fresh coverage for that side of `notes.md` too.
+
+Dropping the evicted fragment from the group would also discard its execution history and protection against duplicate work.
+Keep ownership separate from [which fragments still need live styles](work.md#sealing-and-publishing-one-card).
+The card can combine [compatible retained ranges](#reading-the-paid-presentation) with new ones, but those colors cannot reconstruct parser state or authorize fallback.
+
 Bash always requests neutral fallback, never Pi classification. A file can request Pi fallback only when its palette state permits it and the controller grants execution permission. A usable owned palette instead keeps missing syntax neutral in its own role. The complete classification and line policies are owned by [source work](work.md#highlighting-volume-policy).
 
 ## From semantic contexts to card paint

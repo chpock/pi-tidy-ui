@@ -137,6 +137,11 @@
   Also evict during a sibling SOURCE or STYLE request, with and without denied paint funding.
   An old paint map with the same number of entries does not establish coverage for the new text.
   On real Occipital, record outbound SOURCE requests separately from parser work; the final colors alone cannot detect a redundant parse.
+  In the [two-file example](../syntax/prepared-cards.md#prepare-the-full-display-classify-an-explicit-prefix),
+  compare the submitted bytes, not just the path or length.
+  A tail-only change must update the display without a second request for the unchanged prefix.
+  Change the prefix at equal length as a positive control and repeat the tail change without eviction.
+  Check an in-flight request separately: a hidden successor cannot add a newline beyond the byte limit.
 
   This file-only identity must not change Bash projection/warm-prefix behavior. Check independent
   diff backgrounds and actual emitted foreground contrast with dark/light, Gruvbox, saturated,
@@ -158,6 +163,20 @@ Use them to check the bounded request label, saved outcome, selected view and ac
 The [independent producer check](https://github.com/chpock/pi-tidy-ui/tree/main/tests/integration/aft-edit) runs real AFT and compares the complete normalized result and disk effects for every recorded scenario. A producer change can fail that check while the UI cases still pass.
 After a change in AFT, inspect what changed before updating a fixture. Keep intentionally malformed responses synthetic.
 
+For [streamed requests](../edit-card-spec.md#recognizing-an-append), distinguish the Pi support floor
+from the availability of parser evidence.
+Run the [delivery suite](https://github.com/chpock/pi-tidy-ui/blob/main/tests/product/tool-adapters/aft/edit/pi-hashline-stream.test.mjs)
+through the packaged Pi CLI. An ordinary Node import can load a different parser.
+Set the [expected work counters](coverage.md#tool-cards) from the selected Pi version, not from the presence of an export:
+otherwise a missing observer could pass as a successful fallback.
+Check equal-length replacement, a correction exposed by a sibling call and final arguments separately.
+Repainting or resizing must not repeat either scan.
+
+Keep the live catalogue strict even when two responses would look identical.
+For example, losing `remove_file` can leave the same minus rows in the saved diff while making the effect unknowable.
+Keep both historical and corrected spellings of colliding Unix paths as UI inputs, never as two acceptable producer answers.
+On malformed results, check both views for broken frames, raw controls and unintended conversions such as `[object Object]`.
+
 For changes to AFT Edit integration, renderer ownership or the pinned producer pair, run the
 [local AFT Edit terminal suite](ci.md#local-aft-edit-terminal-check).
 In each mode (Default and Hashline), Pi reads `a.txt` and edits its first line with real AFT,
@@ -171,6 +190,57 @@ signs, text colors and diff backgrounds, both live and restored.
 Verify the original session bytes and file contents before and after closing replay.
 The replay journal must contain no tool calls, results, model requests or provider errors through shutdown.
 These two fullscreen cases do not cover regular layout, moves or refusals.
+
+### Reproducing grouped edit boundaries
+
+These are diagnostic scenarios, not additional cases in the two-mode terminal suite.
+Use [isolated Pi and tool inputs](ci.md#local-aft-edit-terminal-check) and the [CLI comparison rules](cli.md#strict-control-comparisons).
+Record the actual versions and distinguish real tool results from changes made by the test driver.
+
+- **One call versus many files.** Edit twelve files in one Hashline call, then make nine newer eligible calls and a standalone deletion.
+  The first card should still be open after turn end. A tenth newer eligible call demotes it as a unit.
+  Check the eight titles and four-operation hint, not just the number of visible diffs.
+  Reopen the session and compare the first preview with the result of expanding and collapsing the entire group.
+  Use Ctrl+O in both terminal modes and test clicks on later sections in fullscreen.
+- **Identical parser input after eviction.** Start twice from `# old` in `notes.md` and `print("old")` in `script.py`, each with a final newline.
+  Use real read tags for a two-file edit in each run.
+  Replace the first Markdown line with `# `, 10,924 copies of U+0085 and one ASCII marker (`X` or `Y`).
+  Replace the Python line with `print("FIRST_CAP")` or `print("SECOND_CAP")` respectively.
+  Verify both files on disk and require the saved results to include both diffs.
+  The Markdown line occupies 21,851 UTF-8 bytes before [display escaping](../edit-card-spec.md#accepted-saved-formats) and 65,547 afterwards.
+  Its last character changes outside the 65,536-byte prefix.
+
+  Restore and expand the first result with Occipital ready. Record the exact submitted prefix.
+  Apply budget pressure and verify that the parser snapshot is gone while the card still has matching paint.
+  Give the mounted component the second real result without editing the session or running another tool.
+  This controlled replacement tests reuse on the same card, not two different calls sharing a cache.
+  Check the updated Python line and match outbound requests to parser counters by ticket and source key.
+  Only the changed Python side should dispatch and parse, with one 19-byte tail and no committed lines.
+  In an isolated negative control, disabling only the bounded-prefix comparison should add a request and parse for the identical 65,536 bytes.
+  Check unchanged session bytes and the absence of tool and model traffic in both replays.
+
+### Edit decision labels
+
+The [AFT Edit tests](https://github.com/chpock/pi-tidy-ui/tree/main/tests/product/tool-adapters/aft/edit) use short labels for rules that span multiple examples.
+For example, `A12` identifies a failed source removal during a move; `HF3` identifies one input that exercises it.
+One input can check several rules. A label does not mean the case ran against a live producer.
+
+| Labels | What distinguishes the cases |
+| --- | --- |
+| L01–L07, L11, P01 | [Request label](../edit-card-spec.md#hashline-request-label): names, provisional headers, grouping, moves, line context, quoting, lifecycle, recognition and pending detail. |
+| L08–L10 | [Append detection and reuse](../edit-card-spec.md#recognizing-an-append), independent [scan, name and display limits](../edit-card-spec.md#hashline-request-label). |
+| R01, F01 | [Default rollback](../edit-card-spec.md#metadata-and-scope) versus an [applied operation without a continuation tag](../tool-adapters.md#file-identity-and-effects). |
+| X01, M01, G01–G09 | [Deletion and move summaries](../tool-summary-spec.md#hashline-result-summaries), [mixed sections](../edit-card-spec.md#one-card-with-multiple-sections), returned order and whole-operation clipping. |
+| V01–V03, W01–W03 | [First body, operation count and title limits](../edit-card-spec.md#group-preview); [live opening, recency and whole-card interaction](../edit-card-spec.md#interaction-and-retention). |
+| B01–B02, B07–B08 | [Unchanged text](../tool-adapters.md#file-lists-and-line-counts) alone, among changes or under a shared size limit. |
+| B03–B06, A15 | [Omission](../edit-card-spec.md#missing-and-unreadable-diffs) in a group, [alone](../edit-card-spec.md#successful-edit-with-an-omitted-diff), or after a stop. B06 contrasts a historically missing body with an explicit omission. |
+| A01–A04, A10–A14, A16 | [Stopped execution](../edit-card-spec.md#stopped-execution): confirmed work, warning, reserved place, opening, failed writes, deletions and both move steps, including unchanged prefixes. |
+| A05–A09 | [Diagnostic preview](../edit-card-spec.md#diagnostic-preview): filter, scan, hidden count and width-dependent text. |
+| A17–A20 | [Backup, state check, durability and unknown cause](../tool-adapters.md#identifying-the-stopping-point). |
+| A21, A24–A27 | [Conflicting claims, unknown effects, known subsets and damaged lists](../edit-card-spec.md#hashline-file-outcomes). |
+| A22, A28–A29 | [Returned spelling, ambiguous effects and normalized path matching](../tool-adapters.md#file-identity-and-effects). |
+| A23 | [GitHub comments](../tool-adapters.md#github-comment-edits), outside file coverage. |
+| D01–D04 | [NUL and separator projection](../edit-card-spec.md#accepted-saved-formats); [rejected diffs](../edit-card-spec.md#missing-and-unreadable-diffs) in a group or a single edit. |
 
 ## Actual stock calls, exports and replay
 
