@@ -18,9 +18,10 @@ separate. Use the [release contract](../releases.md) for immutable artifacts, en
 source/tag authority and mandatory workflow joins.
 
 ```sh
-npm run check -- --inputs /absolute/path/to/prepared/inputs.json
-npm run test:native-release -- --inputs /absolute/path/to/prepared/inputs.json
-npm run test:rust-check -- --inputs /absolute/path/to/prepared/inputs.json
+export INPUTS=/absolute/path/to/prepared/inputs.json
+make check
+make test-release
+make check-native
 node scripts/release/version.mjs --resolve refs/tags/occipital-v0.1.0
 ```
 

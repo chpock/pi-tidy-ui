@@ -10,7 +10,7 @@ A match does not replace the real Pi terminal and session-replay checks for a re
 ## Independent execution
 
 Use the [AFT CI recipe](../../../docs/testing/ci.md#aft-read-and-edit-contracts) to prepare and verify both catalogues for the pinned pair or a fresh nightly pair.
-For a standalone run, use the [local containment procedure](../../../docs/testing/containment.md) and an unprivileged Linux x64 user.
+For a standalone run, use the [verified scope](../../../docs/testing/containment.md#verify-the-scope) and an unprivileged Linux x64 user.
 Provision Bubblewrap, Node 22.19.0 with TypeScript stripping and the reviewed producers from [the catalogue index](../../fixtures/tool-adapters/aft/read/index.json).
 The runner needs the AFT executable, the matching `@cortexkit/aft-pi` manifest and bundle (`package.json` and `dist/index.js`), and the selected Pi `node_modules` graph containing `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`.
 

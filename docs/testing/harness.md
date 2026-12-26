@@ -1,6 +1,6 @@
 # Validate the test harness
 
-[Testing](../testing.md) · [Local guard](containment.md) · [Physical CLI](cli.md) · [Fixed CI](ci.md)
+[Testing](../testing.md) · [Local limits](containment.md) · [Physical CLI](cli.md) · [Fixed CI](ci.md)
 
 ## Clean-state harness acceptance
 
@@ -8,7 +8,7 @@ For changes to the harness itself, use a separate **real Git clone**, including 
 needed for native version stamping. Start with no generated artifacts, installed dependency tree,
 Pi settings or operator caches. Follow the
 [ordinary preparation](prepare.md#ordinary-feature-work) and
-[verified-scope commands](containment.md), run types plus representative product/harness and real
+[local limits](containment.md), run types plus representative product/harness and real
 offline-provider CLI, then explicitly provision/build the optional native/shared lane and run it.
 
 Repeat prepared execution with `--network-isolated` on Linux. First installation may acquire
@@ -84,14 +84,13 @@ isolation; current non-Linux CI has that verification gap.
 ## Reports, interruption and cleanup
 
 Reports retain selected files and explicit filters, every observed test case, counts,
-runtime/host/source identities and setup/harness/product failure classification. Disposable
-execution environments are removed after success/failure; the report directory remains available
-for inspection.
+runtime/host/source identities and setup/harness/product failure classification.
+On normal exit the runner removes disposable execution environments and retains the report directory.
 
 Each `scripts/test/run.mjs` invocation writes an atomically replaced `report.json`, a
 `*.progress.jsonl` stream for run/step start and completion, and—when Node's test runner executes
-cases—a `*.tests.jsonl` event stream. A timeout or external termination therefore leaves the last
-valid report plus complete progress records even when no final summary can be written.
+cases—a `*.tests.jsonl` event stream. After an interruption, use the last valid checkpoint and
+complete progress records, if present. The runner may not have written a final summary.
 
 A POSIX regression holds a test with a real live timer, force-kills its separately owned whole
 process group and verifies the persisted start event remains readable and is reconstructed as an
@@ -104,7 +103,7 @@ report includes every completed case, currently active cases, the 20 slowest tes
 suites; the console prints the top 10 slowest tests.
 
 A trailing incomplete JSONL record is identifiable and does not invalidate preceding events.
-`test:feature` additionally keeps its own `report.json` and `progress.jsonl`, atomically recording
+`make test-feature` additionally keeps its own `report.json` and `progress.jsonl`, atomically recording
 the currently running stage, its start/end time, status and selected child report/progress
 filenames.
 
@@ -118,9 +117,10 @@ inventing timings.
 Durations are measured on the current machine/run and locate bottlenecks; they are not portable
 performance thresholds.
 
-On POSIX, interruption terminates the test process group, including descendants; Windows uses
-explicitly declared `taskkill /T`. Native build inputs and prepared dependency stores remain
-available for subsequent runs. Failed preparation removes only its newly allocated runtime tree;
+On POSIX, the runner forwards `SIGINT` and `SIGTERM` to the test process group.
+This cannot reach a descendant in a separate session. Windows uses explicitly declared `taskkill /T`.
+A hard stop can prevent the runner's own cleanup. Follow the [timeout procedure](containment.md#when-the-time-limit-expires)
+before reusing inputs. Failed preparation normally removes only its newly allocated runtime tree;
 earlier successful inputs and explicit caches remain available.
 
 Runtime ancestry is checked again before execution, so later parent Git/Cargo configuration cannot
@@ -227,7 +227,8 @@ automatic retries.
 
 Worker CPU/RSS **exclude descendants**: Pi PTYs, helper and shared-host processes may consume
 substantially more RAM. Do not interpret the worker ranking as an exact ranking of complete test
-trees. On Linux inside the dedicated verified test scope, `aggregateBefore`/`aggregateAfter` and
+trees. Ordinary Pi Bash runs retain per-worker observations but report aggregate collection as
+unavailable. Only in a dedicated verified Linux scope do `aggregateBefore`/`aggregateAfter` and
 step snapshots record kernel `memory.peak`, `memory.events`, `pids.peak/events`, `cpu.stat`,
 effective affinity and limits.
 
@@ -240,16 +241,15 @@ A removed cgroup can make final counters unavailable, so a pre-cleanup peak is n
 measured final cleanup peak; unavailable counters stay explicit. Non-Linux or non-dedicated scopes
 report aggregate collection unavailable, not zero.
 
-To investigate a slow or RAM-intensive ordinary file, use its `rerun` argument array (retaining
-explicit name/skip/network filters) or select it explicitly with `--files` and `--jobs 1`, inside
-a **new** ordinary guard scope with a new receipt. The separate Pi-free native-build entry keeps
-its fixed selection: rerun that dedicated entry in a new scope rather than pretending its files
-are admitted by the Pi runner.
+To investigate a slow or RAM-intensive file, keep the same prepared Node, Pi and helper.
+Use `make test-focus TEST_FILES=... JOBS=1` with the [focused time limit](containment.md).
+Preserve the original filters and network policy. Use the Pi runner's `rerun` arguments if Make
+cannot express them. Add a name pattern only if it preserves the necessary setup and ordering.
 
-Keep the same prepared Node/Pi/helper and resource limits. That bounded scope measures the focused
-runner **and all its descendants**, including launcher/cleanup overhead; it is not Pi-only RSS.
-Add an explicit name pattern for a case only when that pattern preserves its necessary
-setup/ordered scenario.
+The Pi-free native-build runner has a fixed selection and does not supply `rerun` arguments.
+Use `make test-rust-harness` with the [native-build inputs](inputs.md#pi-free-native-build-inputs).
+To reproduce an isolated Linux run, use the same inputs with
+`npm run test:rust-harness -- --inputs "$INPUTS" --network-isolated` instead.
 
 Examine `activeTests`, the persisted test event stream and partial worker records if the run died.
 Regular reports have no automatic machine-dependent anomaly threshold. Detailed product

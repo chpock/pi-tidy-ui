@@ -209,15 +209,11 @@ The opt-in checkout-only tool in `scripts/highlight-compare/` uses neutral sourc
 The harness discovers tests recursively under `tests/harness/highlight-compare/`.
 Keep shared comparison, terminal decoding and orchestration tests at the root.
 Use `adapters/` for application-specific session, readiness, theme and layout checks.
-For a focused run, pass a path relative to `tests/`.
-Unlike the comparison CLI, the test runner needs the [local guard](testing/containment.md) on graphical Linux sessions.
-Use the prepared Node executable and a fresh receipt path in an existing output directory:
+Run focused harness tests under the [ordinary test limits](testing/containment.md).
+Pass a path relative to `tests/`. Only the comparison CLI creates its own capture scope.
 
 ```sh
-/usr/bin/python3 -I -S scripts/test/safe-run.py --label comparison-test \
-  --receipt "$RESULTS/opencode-test-scope.json" -- \
-  /absolute/prepared/node scripts/test/run.mjs --inputs "$INPUTS" --suite groups --layer node \
-  --files harness/highlight-compare/adapters/opencode.test.mjs
+make test-focus INPUTS="$INPUTS" TEST_FILES=harness/highlight-compare/adapters/opencode.test.mjs
 ```
 
 For a shared test, use a path such as `harness/highlight-compare/unicode11.test.mjs` instead.

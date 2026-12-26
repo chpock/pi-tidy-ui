@@ -7,9 +7,10 @@ or fixtures. Links to checkout-only sources on GitHub show `main`, not necessari
    and an isolated Pi dependency graph, not your installed Pi, sessions, credentials or checkout
    helper. Refresh prepared sources after edits. Prepare changed dependencies or native inputs
    again; do not fetch missing inputs during a test.
-2. **Contain the run.** On a local Linux graphical session, run fallible tests, CLI experiments and
-   negative controls in the [verified memory-limited scope](testing/containment.md). Stop if the
-   scope cannot be verified. A sanitized HOME, a timeout or a V8 heap limit is not containment.
+2. **Run locally with [Make](testing/make.md).** Use the existing target unless the check needs options it cannot pass.
+   In Pi's memory-limited Bash tool, set the [time limit for the whole run](testing/containment.md)
+   instead of wrapping ordinary tests in `safe-run.py`.
+   Keep required network isolation and follow the dedicated procedures for special checks.
    Do not install the live Occipital helper or reload the operator's Pi without explicit approval.
 3. **Select checks by impact.** Start a behavior change with a failing regression. During editing,
    run affected groups and types; before delivery, run the common baseline and affected real
@@ -90,7 +91,7 @@ Measure cost independently: a faster test is not evidence of equivalent coverage
 <a name="local-memory-containment-and-assertion-diagnostics"></a>
 <a name="make-shortcuts"></a>
 
-- **Run locally:** [guard command and safe assertions](testing/containment.md);
+- **Run locally:** [time limits, timeout diagnosis and safe assertions](testing/containment.md);
   [Make targets and development-helper checks](testing/make.md).
 
 <a name="test-selection-and-cadence"></a>
@@ -139,7 +140,7 @@ Measure cost independently: a faster test is not evidence of equivalent coverage
 <a name="local-artifact-retention"></a>
 <a name="diagnostic-test-performance-results"></a>
 
-- **Change or diagnose the harness:** [clean clone, isolation, receipts, slow tests and retention](testing/harness.md).
+- **Change or diagnose the harness:** [clean clone, isolation, reports, slow tests and retention](testing/harness.md).
 
 <a name="readme-screenshots"></a>
 <a name="manual-performance-measurements"></a>

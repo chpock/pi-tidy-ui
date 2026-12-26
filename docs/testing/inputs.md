@@ -1,6 +1,6 @@
 # Provision optional inputs from a fresh clone
 
-[Testing](../testing.md) · [Ordinary setup](prepare.md) · [Local guard](containment.md) · [Native integration](native.md)
+[Testing](../testing.md) · [Ordinary setup](prepare.md) · [Local limits](containment.md) · [Native integration](native.md)
 
 ## Which inputs are needed?
 
@@ -70,9 +70,8 @@ during parallel file execution.
 All private Subconscious test-host launchers use
 [`sharedHostEnv`](https://github.com/chpock/pi-tidy-ui/blob/main/tests/fixtures/native/shared-host-environment.mjs),
 which composes the existing sanitized `childEnv` with `SUBC_CGROUP_PLACEMENT=disabled` and
-**`TOKIO_WORKER_THREADS=2`**. This explicit integration-fixture budget keeps hosts and managed
-helpers inside the verified aggregate scope and avoids multiplying CPU-count-sized async worker
-pools when independent files run concurrently.
+**`TOKIO_WORKER_THREADS=2`**. This keeps hosts and managed helpers in the launcher's cgroup
+and avoids multiplying CPU-count-sized async worker pools when independent files run concurrently.
 
 [Tokio's worker setting](https://docs.rs/tokio/1.52.3/tokio/runtime/struct.Builder.html#method.worker_threads)
 otherwise defaults to available cores; the fixture does not pin CPUs or change ordinary
@@ -80,10 +79,9 @@ Node/Cargo, Occipital's existing worker/actor policy, production/user host setti
 conditions.
 
 Shared integration therefore certifies the real host with two Tokio async workers, not its
-CPU-derived default pool size. Required concurrent hosts, physical jobs and peer progress remain
-real; the aggregate 2 GiB/128-task limits are unchanged. The environment regression checks
-polluted callers and an actual child, including that ordinary child environments do not acquire
-this host-only policy.
+CPU-derived default pool size. Required concurrent hosts, physical jobs and peer progress remain real.
+The environment regression checks polluted callers and an actual child, including that ordinary
+child environments do not acquire this host-only policy.
 
 That asset recipe establishes Linux x64 input provisioning only; other platforms require their own
 explicitly verified host input and are not covered by this archive. `--integration` installs the
@@ -101,10 +99,11 @@ node scripts/test/prepare.mjs --pi-version 1.0.1 \
   --output /absolute/path/to/prepared-pi-1.0.1 \
   --run-root /absolute/path/to/runtime-parent
 
-npm run check -- --inputs /absolute/path/to/prepared-pi-1.0.1/inputs.json
-npm test -- --inputs /absolute/path/to/prepared-pi-1.0.1/inputs.json
-npm run test:native-release -- --inputs /absolute/path/to/prepared-pi-1.0.1/inputs.json
-npm run test:rust-check -- --inputs /absolute/path/to/prepared-pi-1.0.1/inputs.json
+export INPUTS=/absolute/path/to/prepared-pi-1.0.1/inputs.json
+make check
+make test
+make test-release
+make check-native
 ```
 
 ## Preparation options
@@ -166,7 +165,7 @@ Preparation, the runner, its bootstrap and producer-side Cargo diagnostics live 
 ```sh
 node scripts/test/native-build/prepare-native.mjs --rust-root /absolute/path/to/rust-1.99.0 \
   --output /absolute/path/to/native-build-inputs
-npm run test:rust-harness -- --inputs /absolute/path/to/native-build-inputs/inputs.json
+make test-rust-harness INPUTS=/absolute/path/to/native-build-inputs/inputs.json
 ```
 
 `native-harness.mjs` uses the existing `prepare-native.mjs` descriptor (schema 1 / kind

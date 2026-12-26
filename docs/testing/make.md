@@ -1,9 +1,14 @@
 # Make shortcuts
 
-[Testing](../testing.md) · [Prepare inputs](prepare.md) · [Local guard](containment.md)
+[Testing](../testing.md) · [Prepare inputs](prepare.md) · [Local limits](containment.md)
 
-GNU Make/POSIX-shell entry points route checks to the same runner. `make` prints help only. Supply
-absolute `INPUTS`; there is no helper discovery or implicit preparation during test execution.
+Use GNU Make with a POSIX shell for local checks. `make` prints help only.
+After [preparation](prepare.md#ordinary-feature-work), export the absolute `INPUTS` path once per shell
+or pass it on the command line. Test targets do not prepare missing inputs or discover helpers.
+The consumer checks install packages in disposable projects to verify installation.
+Use the runner directly for [group and layer filters](selection.md#test-selection-and-cadence)
+or [network isolation](harness.md#sanitized-process-trees-and-network-isolation); Make cannot pass those options.
+
 Optional `JOBS=N` forwards the same file bound for ordinary
 test/feature/focus/product/native/CLI/release targets; fixed type/Rust/consumer targets reject it
 instead of silently ignoring it. GNU Make's own `-j` is not a substitute for the runner's single
@@ -32,6 +37,11 @@ bounded file pool.
 
 - **`make test-focus INPUTS=... TEST_FILES=... TEST_PATTERN=...`**: Local comma-separated unique
   basenames or structural paths and optional regex; GC/truecolor retained
+
+- **`make test-feature INPUTS=... FEATURES=footer`**: Refresh sources, check types, then run the
+  common baseline and affected Node and physical CLI checks
+
+- **`make test-product INPUTS=...`**: Product baseline without native, shared or profile inputs
 
 - **`make test-rust INPUTS=...`**: Offline workspace tests and doctests
 
@@ -102,12 +112,11 @@ detects accidental changes; it is not a signature or a reproducible-build guaran
 ## Focused checks
 
 ```sh
-make check INPUTS=/absolute/path/to/prepared/inputs.json
-make test-focus INPUTS=/absolute/path/to/prepared/inputs.json \
-  TEST_FILES='product/tool-adapters/aft/bash/result-service.sdk.test.ts' TEST_PATTERN='^bash timeout'
-make test-focus INPUTS=/absolute/path/to/prepared/inputs.json \
-  TEST_FILES='syntax-work.test.ts,syntax-host-presentation.test.ts,syntax-host-work.test.ts'
-make test-release INPUTS=/absolute/path/to/prepared/inputs.json
+export INPUTS=/absolute/path/to/prepared/inputs.json
+make check
+make test-focus TEST_FILES=product/tool-adapters/aft/bash/result-service.sdk.test.ts TEST_PATTERN='^bash timeout'
+make test-focus TEST_FILES=syntax-work.test.ts,syntax-host-presentation.test.ts,syntax-host-work.test.ts
+make test-release
 ```
 
 See [syntax host SDK suites](host.md#syntax-host-sdk-suites) for the two host test scopes.

@@ -1,16 +1,16 @@
 # Select tests and feature acceptance
 
-[Testing](../testing.md) · [Prepare and refresh](prepare.md) · [Local guard](containment.md) · [Affected subsystems](coverage.md)
+[Testing](../testing.md) · [Prepare and refresh](prepare.md) · [Local limits](containment.md) · [Affected subsystems](coverage.md)
 
 ## Test selection and cadence
 
 During the edit–test–fix loop, use affected node/CLI groups and strict types as relevant. Before
-delivery use common product checks plus affected integrations (`test:feature`); run offline Rust
-checks when native behavior is affected. `npm test` remains the complete ordinary Node/SDK/GC
-union, excluding separately executed inert delivery and native-build controls; `test:product` is
+delivery use common product checks plus affected integrations (`make test-feature`); run offline Rust
+checks when native behavior is affected. `make test` runs the complete ordinary Node/SDK/GC
+union, excluding separately executed inert delivery and native-build controls; `make test-product` is
 the native/profile-independent product baseline.
 
-`test:native-release` is the inert delivery/release/Make union, not Pi-sensitive packaging or
+`make test-release` is the inert delivery/release/Make union, not Pi-sensitive packaging or
 actual helper acceptance. The complete physical union is `--suite cli`; `terminal` and
 `syntax-terminal` remain local subset aliases. GC and truecolor are supplied by construction; a
 missing actual `global.gc` or required native/shared/integration input fails instead of dropping
@@ -23,14 +23,13 @@ boundaries; select `native` and/or `shared` explicitly when changing their execu
 contracts.
 
 ```sh
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite groups --groups bash --layer node --pattern '^bash timeout'
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite unit --files queued-cards.test.ts,spinner-scheduler.test.ts
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite groups --groups footer --layer cli
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite groups --groups editor --layer cli
+export INPUTS=/absolute/path/to/prepared/inputs.json
+make test-focus TEST_FILES=queued-cards.test.ts,spinner-scheduler.test.ts
+
+# Group and layer filters have no Make equivalent.
+npm run test:group -- --inputs "$INPUTS" --groups bash --layer node --pattern '^bash timeout'
+npm run test:group -- --inputs "$INPUTS" --groups footer --layer cli
+npm run test:group -- --inputs "$INPUTS" --groups editor --layer cli
 ```
 
 Local `--groups` composes feature domains and `--layer node|cli` limits execution. `--files`
@@ -46,14 +45,13 @@ coverage must be reported, not called a full run.
 
 Ordinary Node and CLI suites default to file concurrency **2** and retain `--expose-gc`.
 Controlled physical suspend pairs established real stopped-interval overlap and lower wall time;
-jobs=4 exceeded the unchanged aggregate 128-task limit in both full Node and suspend trials, and
-the intermediate Node jobs=3 also exhausted that envelope.
+the 128-task limit used in those trials was exhausted at jobs=4 for full Node and suspend runs
+and at jobs=3 for Node.
 
-Neither is a supported default. An explicit larger job bound is an experiment within the same
-resource envelope, not permission to raise its limits. `--jobs N` overrides the positive-integer
-file-worker bound through direct, npm group and feature entry points. It does not enable
-concurrent subtests or parallel feature stages and does not bound the number of PTYs/helpers a
-file starts.
+Neither is a supported default. A larger job bound is an experiment, not permission to raise resource limits.
+Use `JOBS=N` with Make or `--jobs N` with the runner to set the positive-integer file-worker bound.
+It does not enable concurrent subtests or parallel feature stages and does not bound the number
+of PTYs or helpers a file starts.
 
 Feature types → Node → CLI remain serial; the same requested jobs reaches only its ordinary
 Node/CLI stages. Fixed type/Rust/consumer entries reject `--jobs`; the separate native-build

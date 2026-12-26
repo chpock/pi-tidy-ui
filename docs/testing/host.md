@@ -139,8 +139,7 @@ The former `syntax-host.test.ts` selector is no longer valid. Select both suites
 coverage:
 
 ```sh
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite groups --files syntax-host-presentation.test.ts,syntax-host-work.test.ts
+make test-focus INPUTS="$INPUTS" TEST_FILES=syntax-host-presentation.test.ts,syntax-host-work.test.ts
 ```
 
 ## Lifecycle and compatibility

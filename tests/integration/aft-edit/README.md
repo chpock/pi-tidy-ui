@@ -14,7 +14,7 @@ with the pinned inputs. It loads the published adapter without adding private ex
 ## Independent execution
 
 Use the [AFT CI recipe](../../../docs/testing/ci.md#aft-read-and-edit-contracts) to prepare and verify both catalogues for the pinned pair or a fresh nightly pair.
-For a standalone run, use the [local containment procedure](../../../docs/testing/containment.md) and an unprivileged Linux x64 user.
+For a standalone run, use the [verified scope](../../../docs/testing/containment.md#verify-the-scope) and an unprivileged Linux x64 user.
 Provision Bubblewrap, Node 22.19.0 and the reviewed producers from the catalogue indexes.
 The runner needs the AFT executable, the matching `@cortexkit/aft-pi` manifest and bundle (`package.json` and `dist/index.js`), and a self-contained Pi `node_modules` containing `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent`.
 The standalone runner requires the baseline pair and the binary and bundle SHA-256 digests recorded by the [Read index](../../fixtures/tool-adapters/aft/read/index.json).

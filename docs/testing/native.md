@@ -32,16 +32,16 @@ real platform execution separately from injected Windows-style deletion errors.
 The [retention contract](../syntax/providers.md#downloaded-release-retention) intentionally does
 not promise transparent recovery from concurrent acquisition/startup races.
 
-Prepare a verified same-source helper for `test:native`. The full `test:syntax-terminal` suite
-also needs the shared host; the `test:installed-native` consumer needs the helper and registry
+Prepare a verified same-source helper for `make test-native`. The full `make test-syntax` suite
+also needs the shared host; the `make test-installed` consumer needs the helper and registry
 archives prepared with `--archives`. See [input preparation](inputs.md).
 
 ```sh
-npm run test:native -- --inputs /absolute/path/to/prepared/inputs.json
-npm run test:syntax-terminal -- --inputs /absolute/path/to/prepared/inputs.json
-npm run test:installed-native -- --inputs /absolute/path/to/prepared/inputs.json
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite unit --files syntax-work.test.ts,syntax-host-presentation.test.ts,syntax-host-work.test.ts,syntax-runtime.test.ts
+export INPUTS=/absolute/path/to/prepared/inputs.json
+make test-native
+make test-syntax
+make test-installed
+make test-focus TEST_FILES=syntax-work.test.ts,syntax-host-presentation.test.ts,syntax-host-work.test.ts,syntax-runtime.test.ts
 ```
 
 See [syntax host SDK suites](host.md#syntax-host-sdk-suites) for the two host test scopes.
@@ -166,6 +166,6 @@ removed native-theme behavior.
   width-only warm frames add no measurements.
 
   Do not substitute source-payload checks or in-memory renderer tests for the physical color
-  assertions. Refresh the prepared source snapshot, run affected `syntax` groups and
-  `test:feature --features syntax` with required native/shared inputs; missing integrations are
-  not acceptance.
+  assertions. Refresh the prepared source snapshot, run affected `syntax` groups and complete
+  [full syntax acceptance](containment.md#ordinary-runs-in-pi) with the required native and shared inputs.
+  Missing integrations are not acceptance.

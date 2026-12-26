@@ -84,8 +84,7 @@ Selecting `occipital-client.test.ts` alone does not run the recovery cases.
 Select both files for the complete client suite:
 
 ```sh
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite groups --files occipital-client.test.ts,occipital-client-recovery.test.ts
+make test-focus INPUTS="$INPUTS" TEST_FILES=occipital-client.test.ts,occipital-client-recovery.test.ts
 ```
 
 The clock follows the next scheduled opportunity rather than asserting an unselected retry

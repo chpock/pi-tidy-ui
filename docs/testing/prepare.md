@@ -1,6 +1,6 @@
 # Prepare and refresh a Pi test graph
 
-[Testing](../testing.md) · [Optional inputs](inputs.md) · [Local guard](containment.md) · [Selection](selection.md)
+[Testing](../testing.md) · [Optional inputs](inputs.md) · [Local limits](containment.md) · [Selection](selection.md)
 
 ## Requirements and commands
 
@@ -14,8 +14,8 @@
 
 ## Ordinary feature work
 
-Refresh the prepared source snapshot and run the affected `test:group` checks during the
-edit–test–fix loop. Before feature delivery, run `test:feature` for the common baseline plus
+Refresh the prepared source snapshot and run affected files or groups during the
+edit–test–fix loop. Before feature delivery, run `make test-feature` for the common baseline plus
 affected real integrations. Run full unit/CLI unions and version/platform matrices only when
 contract impact requires them, including broad harness, compatibility or release changes.
 
@@ -26,28 +26,30 @@ needed.
 
 The preparer itself uses Node built-ins and installs the selected graph into its owned runtime; do
 not install a second graph in the checkout first. Provision Node/npm compatible with each other,
-Git and the [platform tools for the selected checks](inputs.md). On local Linux graphical
-sessions, wrap **all fallible test commands** in the [verified ordinary scope](containment.md);
-raw runner examples show selection arguments, not permission to run uncontained.
+Git and the [platform tools for the selected checks](inputs.md).
+Use the [local limits](containment.md) and run each [Make target](make.md) with the selected Node on `PATH`.
+Export `INPUTS` once per shell, or pass `INPUTS=...` to Make in each separate Bash tool call.
 
 ```sh
-npm run test:prepare -- --pi-version 1.0.1 --output /absolute/path/to/feature-inputs
-INPUTS=/absolute/path/to/feature-inputs/inputs.json
+make deps PI_VERSION=1.0.1
+export INPUTS="$PWD/.test-artifacts/harness/1.0.1/inputs.json"
 
 # Tight edit loop: refresh sources without reinstalling/copying the sealed dependency tree.
-node scripts/test/prepare.mjs --refresh-inputs "$INPUTS"
-npm run test:group -- --inputs "$INPUTS" --groups footer --layer node
+node scripts/test/prepare.mjs --refresh-inputs "$INPUTS" && make test-focus TEST_FILES=footer.sdk.test.ts
 
 # Feature acceptance: types + common product SDK/logic/GC + smoke + affected real CLI.
-npm run test:feature -- --inputs "$INPUTS" --features footer --refresh --output /absolute/path/to/footer-receipts
+make test-feature FEATURES=footer
 ```
 
-Replace `footer` with a comma-separated combination of
+`make test-feature` refreshes the snapshot itself. `make test-focus` runs only the named files.
+For an entire group or a specific layer, use the [group selector](selection.md#test-selection-and-cadence).
+Replace `footer` in `FEATURES` with a comma-separated combination of
 `summaries,bash,edit,write,user,queued,editor,footer,layout,lifecycle,activity,settings,terminal-colors,logging,syntax,native,shared,profile,harness,delivery`.
 A coupled test belongs to one file but may be selected by multiple domains; the command
 de-duplicates it.
 
-`--features ''` is the common baseline. `--affected-only` is a local composition/debugging option
+`make test-feature FEATURES=` selects the common baseline (`--features ''`).
+The runner's `--affected-only` is a local composition/debugging option
 that omits the common baseline and default type stage, not a CI selection mechanism or replacement
 for feature acceptance. Add `--check-types` to retain types with that local option. CI
 independently runs its fixed complete suites; a local feature command is not equivalent to full
@@ -109,8 +111,9 @@ node scripts/test/prepare.mjs --pi-version "$PI_VERSION" \
   --native-inputs /absolute/path/to/prepared-pi-1.0.1/inputs.json \
   --integration --archives --shared-host /absolute/path/to/ck-subc \
   --output /absolute/path/to/prepared-pi-alternate
-npm run check -- --inputs /absolute/path/to/prepared-pi-alternate/inputs.json
-npm test -- --inputs /absolute/path/to/prepared-pi-alternate/inputs.json
+export INPUTS=/absolute/path/to/prepared-pi-alternate/inputs.json
+make check
+make test
 ```
 
 Run the expanded Pi/Node matrix when host/runtime contracts change and for full

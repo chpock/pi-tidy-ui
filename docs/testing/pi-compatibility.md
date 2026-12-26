@@ -62,7 +62,7 @@ Inspect assertions in `tests/` and setup in `tests/fixtures/terminal/` and `test
 A preconfigured profile can suppress first-run behavior, and a working native fallback can conceal a disabled feature.
 
 Use [test selection](selection.md#test-selection-and-cadence) and [subsystem checks](coverage.md) to fill gaps on exact isolated versions.
-Follow [local containment](containment.md) and [physical CLI and replay requirements](cli.md).
+Follow [local test limits](containment.md) and [physical CLI and replay requirements](cli.md).
 For affected UI paths, compare the predecessor and target on the same inputs in each affected mode (`regular` and `fullscreen` can differ).
 Verify that pi-tidy-ui actually takes the intended path, for example by checking a card’s frame and its work counters.
 Compare terminal cells or protocol output, actual tool traffic, model context and saved-session replay where applicable.

@@ -163,7 +163,7 @@ If both producers changed, rerun with one changed at a time before assigning the
 ### Reproduce the AFT job locally
 
 Use an unprivileged Linux x64 user with Bubblewrap and the exact Node 22.19.0 distribution.
-Run the following in the [verified resource scope](containment.md) from a checkout with the release tags.
+Run the following in the [verified resource scope](containment.md#verify-the-scope) from a checkout with the release tags.
 Use a new `INPUTS` directory under a writable parent outside the checkout.
 Use `schedule` in place of `push` to create a fresh nightly plan.
 Save the plan if you need to rerun the same versions later.
@@ -191,10 +191,13 @@ and loads a private copy of the adapter using that graph. No global AFT installa
 directory or make the checkout read-only. For those guarantees, run the command inside a separate
 filesystem sandbox with read-only sources and private writable test directories.
 
-In the [verified local scope](containment.md), run:
+This check verifies kernel counters, so the [dedicated scope](containment.md#verify-the-scope) is required even in Pi.
+Set `RECEIPT` to a new absolute file path in an existing directory:
 
 ```sh
-"$NODE_22_19" scripts/test/run.mjs --inputs "$INPUTS/pi/inputs.json" --suite aft-edit-terminal --network-isolated --jobs 1
+/usr/bin/python3 -I -S scripts/test/safe-run.py --label aft-edit --receipt "$RECEIPT" -- \
+  "$NODE_22_19" scripts/test/run.mjs --inputs "$INPUTS/pi/inputs.json" \
+  --suite aft-edit-terminal --network-isolated --jobs 1
 ```
 
 Require both [Default and Hashline cases](file-cards.md#hashline-results-and-producer-contracts)

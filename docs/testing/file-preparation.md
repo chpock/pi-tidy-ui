@@ -15,8 +15,7 @@ The old `syntax-entry.test.ts` selector is no longer valid.
 Run all three suites to cover the original scenarios:
 
 ```sh
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite groups --files syntax-entry-lifetime.test.ts,syntax-entry-file-presentation.test.ts,syntax-entry-preparation.test.ts
+make test-focus INPUTS="$INPUTS" TEST_FILES=syntax-entry-lifetime.test.ts,syntax-entry-file-presentation.test.ts,syntax-entry-preparation.test.ts
 ```
 
 ## Coordinates, construction and lifetime

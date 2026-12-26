@@ -1,69 +1,80 @@
-# Local memory containment and assertion diagnostics
+# Local test limits and safe assertions
 
-[Testing](../testing.md) · [Prepare inputs](prepare.md) · [CLI and replay](cli.md)
+[Testing](../testing.md) · [Prepare inputs](prepare.md) · [Make shortcuts](make.md) · [CLI and replay](cli.md)
 
-Sanitized HOME/network/process-group cleanup do **not** limit memory consumption. On a local Linux
-graphical session, run fallible tests, CLI experiments and negative controls through the tracked
-`scripts/test/safe-run.py`, in a separate systemd scope with an aggregate RAM limit, no swap, and
-group OOM termination.
+## Ordinary runs in Pi
 
-After preparation, create a receipt parent and use a **new** absolute receipt path for every
-invocation:
+Use [Make](make.md) directly. In this project's Pi setup, processes in a Bash tool call share a 3 GiB memory limit.
+Ordinary tests, CLI experiments and negative controls need no `safe-run.py`, systemd setup or separate scope receipt.
+Set the Bash tool's **`timeout` in milliseconds** before starting each run, including background runs.
+It is a tool argument, not a Make variable or a flag for Node.
+
+| Run | Limit | Bash `timeout` |
+|---|---:|---:|
+| Focused check: one test or a small group | 60 s | `60000` |
+| Ordinary suite or preparation | 300 s | `300000` |
+| Extended acceptance, including full physical CLI checks | 600 s | `600000` |
+
+Choose the limit for the work, not the number of processes or files.
+For example, full syntax acceptance gets one extended limit for refresh, types, Node and CLI together.
+The [2–3 minute local development target](prepare.md#ordinary-feature-work) still includes preparation.
+The table gives upper limits, not performance targets.
+If a successful run is unexpectedly slow, check the [stage and test durations](harness.md#diagnostic-test-performance-results)
+before running more tests.
+
+Keep [network isolation](harness.md#sanitized-process-trees-and-network-isolation) when required.
+Make does not forward `--network-isolated`. For full syntax acceptance with the native and shared inputs, use:
 
 ```sh
-mkdir -p /absolute/test-receipts
-/usr/bin/python3 -I -S scripts/test/safe-run.py \
-  --label focused --receipt /absolute/test-receipts/focused-scope-01.json -- \
-  /absolute/prepared/node scripts/test/run.mjs --inputs "$INPUTS" \
-  --suite groups --files cli/footer/footer.cli.test.mjs --jobs 1
-
-# Feature acceptance uses the same aggregate scope around every stage/worker.
-/usr/bin/python3 -I -S scripts/test/safe-run.py \
-  --label feature --receipt /absolute/test-receipts/feature-scope-01.json -- \
-  /absolute/prepared/node scripts/test/feature.mjs --inputs "$INPUTS" \
-  --features footer --refresh --output /absolute/test-receipts/footer
-
-# Full syntax acceptance needs one larger time budget for types, Node and CLI.
-/usr/bin/python3 -I -S scripts/test/safe-run.py \
-  --label syntax-feature --limit-seconds 600 \
-  --receipt /absolute/test-receipts/syntax-feature-scope-01.json -- \
-  /absolute/prepared/node scripts/test/feature.mjs --inputs "$INPUTS" \
-  --features syntax --network-isolated --jobs 2 --output /absolute/test-receipts/syntax
+npm run test:feature -- --inputs "$INPUTS" --features syntax --refresh --network-isolated --jobs 2
 ```
+
+## When the time limit expires
+
+Stop and report the timeout (Bash exit `124`). A later passing test event does not make the run pass.
+
+1. Preserve the [runner reports](harness.md#reports-interruption-and-cleanup) beside `inputs.json`.
+   By default, look under `runs/` or `feature-runs/` for the current step in `report.json`,
+   the last progress event and any test start without a completion in `*.tests.jsonl`.
+   A hard stop can leave the report at `running`.
+2. Check for surviving workers, terminals and helpers before reusing or refreshing the prepared tree.
+   A timeout can leave descendants running, especially processes that started a new session.
+   If you cannot confirm cleanup, leave the tree alone and report the gap.
+3. Identify where the time went: preparation, build, runner setup, test or code under test.
+   Compare the same selection and inputs. Do not retry automatically or split a run to evade the limit.
+   Explain the cause and get approval before raising a limit.
+
+## Outside Pi and specialized checks
+
+Neither Make nor the test runner supplies Pi's memory cap or command deadline in a regular terminal.
+Provide those limits externally. On a graphical Linux desktop without equivalent containment,
+use the verified scope below. A shell timeout alone does not limit memory.
+
+Keep the dedicated procedures for [screenshots](../screenshots.md#prepare-and-capture),
+[highlighting comparisons](../highlighting-comparison.md#current-execution-boundary),
+[benchmarks](../performance-testing.md#execution-environment),
+[AFT producer checks](ci.md#reproduce-the-aft-job-locally) and
+[the physical AFT Edit check](ci.md#local-aft-edit-terminal-check).
+Do not wrap commands that already create their own scope.
 
 ## Verify the scope
 
-For full `syntax` acceptance with owned and shared Occipital inputs, use the explicit 600-second
-scope. The time limit covers the three sequential stages together, not each stage. Keep the
-300-second default for focused runs.
+For checks that explicitly require a verified Linux scope, `scripts/test/safe-run.py` checks
+the systemd user scope outside the compositor before starting the command.
+It requires 2 GiB aggregate RAM, a 1.5 GiB high watermark, zero swap, group OOM termination and
+128 tasks. It preserves CPU affinity and handles whole-scope cleanup. Stop if verification fails.
 
-Verify the launched process's `/proc/self/cgroup` is outside the compositor service and that its
-cgroup reports the requested `memory.max`, `memory.swap.max`, and `memory.oom.group=1` **before**
-running the test. Fail closed if containment is unavailable; a V8 heap flag or JavaScript timeout
-is not an equivalent process-tree bound.
+Use a new absolute receipt path in an existing directory and an absolute executable.
+The target gets only the receipt locator unless you supply an explicit environment.
+See the [scope and receipt details](../performance-testing.md#execution-environment).
 
-These example limits are local test-safety settings, not product highlighting budgets or
-measurements of normal Pi memory. The wrapper shares `scripts/test/scope_core.py` with the
-benchmark guard and independently verifies membership, all kernel limits and inherited CPU
-affinity on both sides of a pre-launch handshake.
-
-It enforces 2 GiB aggregate RAM, 1.5 GiB high watermark, zero swap, group OOM, 128 tasks and
-bounded whole-scope teardown. It defaults to 300 seconds and permits an explicit justified
-`--limit-seconds 600` without relaxing memory/process limits. Ordinary tests retain the launcher's
-allowed CPU set; benchmark-only two-CPU pinning is not ordinary safety policy.
-
-The target gets only the scope-receipt locator by default; use absolute executables and explicit
-inputs. Optional `--env-file` is a complete owned mode-0600 JSON map, never automatic
-caller-environment inheritance. User systemd bus access stays with the outer supervisor. Both
-Python entries disable bytecode writes, so loading the shared guard does not modify a prepared
-source snapshot. Other platforms need their own verified isolation.
+## Type checking
 
 The strict `check` entry launches only its TypeScript Node child with fixed
 `--max-old-space-size=1024`. Checking the complete selected SDK and regression sources can exceed
-Node's automatic heap allowance before reaching the aggregate safety limit. This explicit
-**1024 MiB V8 old-generation** allowance is not a whole-heap, process-RSS or process-tree bound:
-young-generation, native and other process memory still count toward the unchanged aggregate
-containment above.
+Node's automatic heap allowance. This **1024 MiB V8 old-generation** allowance is not a whole-heap,
+process-RSS or process-tree bound. Young-generation, native and other process memory still count
+toward the launcher's memory limit.
 
 The parent runner, ordinary Node/SDK workers, CLI workers/applications and other suites retain
 their existing launch policy; no global `NODE_OPTIONS` is introduced. Compiler options, root-file

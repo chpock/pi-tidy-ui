@@ -28,11 +28,10 @@ Tests that need native or shared highlighting keep their separate prerequisite d
 
 The dedicated Bash, Edit and Write SDK suites live under `tests/product/tool-cards/`.
 Their `bash`, `edit` and `write` feature groups are unchanged.
-To run just these suites, select their basenames:
+With [prepared `INPUTS`](make.md) exported, select just these suites by basename:
 
 ```sh
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite product --files bash.sdk.test.ts,output-notice.sdk.test.ts,edit.sdk.test.ts,write.sdk.test.ts
+make test-focus TEST_FILES=bash.sdk.test.ts,output-notice.sdk.test.ts,edit.sdk.test.ts,write.sdk.test.ts
 ```
 
 `edit` also selects producer-specific Hashline tests under `tests/product/tool-adapters/aft/edit/`.

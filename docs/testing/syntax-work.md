@@ -210,8 +210,7 @@ Selecting `syntax-cards.test.ts` alone does not run the display checks.
 Select both files for the coverage previously in that file:
 
 ```sh
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite groups --files syntax-cards.test.ts,syntax-cards-display.test.ts
+make test-focus INPUTS="$INPUTS" TEST_FILES=syntax-cards.test.ts,syntax-cards-display.test.ts
 ```
 
 ## Registry, Pi fallback and local recoloring
@@ -233,8 +232,7 @@ Selecting `occipital-controller.test.ts` alone does not run the preparation suit
 Select both files for the complete controller coverage previously in that file:
 
 ```sh
-node scripts/test/run.mjs --inputs /absolute/path/to/prepared/inputs.json \
-  --suite groups --files occipital-controller.test.ts,occipital-controller-preparation.test.ts
+make test-focus INPUTS="$INPUTS" TEST_FILES=occipital-controller.test.ts,occipital-controller-preparation.test.ts
 ```
 
 The SOURCE suite's unretainable-result control checks both `status()` and `workStatus()`: validated
@@ -422,7 +420,7 @@ one microtask.
 
 Run focused `completion boundary:` tests and affected existing
 controller/client/provider/runtime/GC checks from a freshly refreshed prepared source snapshot
-under [aggregate containment](containment.md). These producer checks alone do not establish
+under the [local test limits](containment.md). These producer checks alone do not establish
 terminal-frame/result-capture integration or replace real CLI/replay acceptance.
 
 The `settled capture:` observer controls separately hold first-frame work, finish it before a

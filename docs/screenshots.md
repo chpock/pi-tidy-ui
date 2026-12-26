@@ -80,7 +80,9 @@ The Working frame is a retained snapshot, not a second live Pi session running i
 
 ## Prerequisites
 
-Generation currently requires Linux, an active **Hyprland with its Lua window-rule API and direct-toplevel capture support**, and the existing [verified systemd/bubblewrap containment](testing/containment.md). The host needs `foot`, `grim`, `hyprctl`, Python 3, Bash, Git, fontconfig, ripgrep and fd. `grim -T` must be supported by both the installed tool and compositor. There is no ImageMagick/browser dependency for native capture.
+Generation currently requires Linux, an active **Hyprland with its Lua window-rule API and direct-toplevel capture support**, a [verified systemd scope](testing/containment.md#verify-the-scope) and [Bubblewrap](testing/harness.md#sanitized-process-trees-and-network-isolation).
+The host needs `foot`, `grim`, `hyprctl`, Python 3, Bash, Git, fontconfig, ripgrep and fd.
+`grim -T` must be supported by both the installed tool and compositor. There is no ImageMagick/browser dependency for native capture.
 
 Use an explicitly prepared coherent Pi graph plus an admitted same-source Occipital build. See [ordinary preparation](testing/prepare.md#requirements-and-commands) and [fresh native provisioning](testing/inputs.md). The current font is system-installed **Cousine Nerd Font Mono**, **12 pt**, as selected by the operator's foot configuration. Fonts are not bundled.
 
@@ -172,7 +174,7 @@ those colors as installation defaults. Keep patch, tool arguments and example fi
 With terminal-color On, readiness requires both real OSC channels; Working requires its native
 row and no Idle metadata; explicit workspaces require a visible actual path/branch.
 
-After source edits refresh inside the ordinary guard, then choose a new output:
+After source edits, refresh the screenshot inputs in a verified scope, then choose a new output:
 
 ```sh
 /usr/bin/python3 -I -S scripts/test/safe-run.py \
@@ -194,11 +196,9 @@ contacting a compositor or requiring a real helper.
 
 The fixture publishes complete JSON records through a same-directory pending-file rename,
 matching the replay producer; a controlled partial-write regression checks that an initial final
-file stays absent and a replacement retains its complete prior record until publication. Their
-sentinel PNG and simulated scope replies are orchestration fixtures, not native rendering,
-kernel-containment or release-admission evidence; the surrounding test runner still uses the
-real verified scope. A successful real foot/grim generation supplements these controls. Neither
-an image nor legacy SVG tests establish broader product or release acceptance.
+file stays absent and a replacement retains its complete prior record until publication.
+The sentinel PNG and simulated scope replies test orchestration, not native rendering,
+kernel containment or release admission.
 
 ## Screenshot regression controls
 
@@ -225,8 +225,7 @@ and preserve a drained cell/ANSI frame across newer parser work and asynchronous
 tools: successful toplevel-only capture, grim failure, missing acknowledgement, wrong grid and
 both catchable termination signals must stop/await the owned child before rule/runtime cleanup.
 
-These tests contact no compositor and require no actual Occipital artifact; their sentinel
-PNG/scope replies are contract fixtures, not real rendering, native admission or kernel
-verification. Run them through the ordinary real containment with refreshed sources, then perform
-a fresh real foot/grim capture for manual integration acceptance. SIGKILL/host crashes remain
-outside catchable cleanup.
+These tests contact no compositor and require no actual Occipital artifact.
+Refresh the sources and run them under the [ordinary test limits](testing/containment.md).
+For manual integration acceptance, run a [real foot/grim capture](#prepare-and-capture) separately.
+The capture command creates its own verified scopes. SIGKILL and host crashes can bypass cleanup.

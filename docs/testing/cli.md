@@ -1,6 +1,6 @@
 # Physical Pi, replay and terminal evidence
 
-[Testing](../testing.md) · [Local guard](containment.md) · [Affected subsystems](coverage.md)
+[Testing](../testing.md) · [Local limits](containment.md) · [Affected subsystems](coverage.md)
 
 ## CLI isolation and evidence
 
