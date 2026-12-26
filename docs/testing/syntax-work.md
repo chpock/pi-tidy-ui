@@ -42,6 +42,8 @@
   observations are primitive and assertions run after delivery, so a callback failure cannot
   masquerade as a passing guard.
 
+### Queue visits, pressure and reentry
+
 - Pure SOURCE/STYLE policy controls exercise purpose-specific satisfaction, refusal, provider and
   deadline projections independently of execution. Real owner/client controls additionally require
   useful STYLE-only recovery over retained scopes with zero SOURCE replay, and one actual
@@ -142,6 +144,8 @@
   static owner with the released ID still gets one finite preparation. The unavailable-provider
   SDK fixture does not prove a native RPC, and Bash must never invoke Pi's classifier.
 
+#### Refused replacement and retained text
+
 - Local storage-refusal controls count actual source scans and pool admission/replacement
   attempts. Both pre-ready and ready observations must permit one reevaluation after a provider
   change, then no repeated same-input work; a positive control releases a real budget grant and
@@ -166,6 +170,8 @@
 
   These are real owner/pool tests with controlled peers and budgets, not reproductions of a
   physical Pi memory incident.
+
+#### Stopped layouts and Bash return
 
 - Terminal-stop ready-layout controls first prepare real Bash/file rows, require the exact paid
   rows while inactive without new geometry grants or preparation, forbid inactive width-change
@@ -235,6 +241,8 @@ Select both files for the complete controller coverage previously in that file:
 make test-focus INPUTS="$INPUTS" TEST_FILES=occipital-controller.test.ts,occipital-controller-preparation.test.ts
 ```
 
+### Pi fallback and cached projections
+
 The SOURCE suite's unretainable-result control checks both `status()` and `workStatus()`: validated
 SOURCE execution remains acknowledged despite refused local adoption, while there is no retained
 classification/checkpoint and storage protection is still active. Once its job and physical credit
@@ -256,6 +264,8 @@ and rejection of byte overflows, C1 controls, lone surrogates, primitive nonstri
 strings before bookkeeping or retained data changes. This is separate from source-body size
 validation.
 
+### Recoloring after Native Off
+
 Native-Off recovery controls pair first repaint before versus after queued local preparation,
 across owned/Follow Pi write/edit/expanded-read. They require the saved source to republish
 without new native SOURCE work, preserve owned no-Pi behavior, and reject further source work or
@@ -276,6 +286,8 @@ During these startup observations an unrelated or second refusal fails immediate
 cannot accommodate two successive 60-second retries. The wait reads terminal cells and recorded
 replies without sending input or requesting a frame. The subsequent capture still checks all
 palette roles, reuse counters and saved session data.
+
+### SOURCE eligibility and local STYLE recovery
 
 Pure SOURCE decision controls compare action and execution/priority projections for admitted
 versus unfunded input, old acknowledgements, held work, completion, scoped refusal, temporary
@@ -314,6 +326,8 @@ compare primitive identity with the original actual execution owner at construct
 and suspension. A cached fixture alias cannot prove that the runtime preserved its owner; do not
 pass live owner graphs as assertion operands.
 
+### Notification delivery and owner lifetime
+
 The producer-owned [`whenSettled()` boundaries](../syntax/work.md#observing-completed-work) need
 deterministic hold/release controls, not a native-job-count or timed-silence proxy. Hold the
 actual source notification after SOURCE/STYLE jobs reach zero, verify the waiter remains pending,
@@ -340,6 +354,8 @@ before the refund baseline is measured. Then keep a live peer, perform the bound
 check, and require the owner/preparation to collect, the reader to become invalid and global
 bookkeeping to decrease.
 
+### Withdrawing blocked work
+
 Withdrawal controls in `occipital-controller-preparation.test.ts` keep another controller's two
 physical slots held while pausing or removing the last blocked preparation, both alone and with an
 unpaused but idle sibling.
@@ -355,6 +371,8 @@ wakes.
 Use another card's normal geometry funding to produce real current-generation and frozen-previous
 eviction receipts, without a new parser request hiding the stale-wait failure. Preserve an
 actually queued preparation and a lease close as independent positive controls.
+
+### Provider failure during observation
 
 Deliver terminal transport denial through the actual broker/client metadata and card paths while
 another controller holds both physical slots. Await the real FILE Pi fallback and the final
@@ -382,6 +400,8 @@ removed registry-policy callback.
 Work first admitted after an observation has completed requires a new observation instead. A
 rejected request or fake readiness flag alone does not establish this terminal lifetime
 transition.
+
+### Inactive terminals and retired requests
 
 Pi terminal-activity controls use the existing client/classifier transaction, not an outer
 card-only rejection. Active Native Off must positively permit Pi. An already inactive client
@@ -493,6 +513,8 @@ idle/Git gate or suppressing native activity.
   It tests an unsettled client response, not deliberately slow parsing, worker fairness or
   latency. Application byte charges do not prove whole-process RSS/OOM bounds or control private
   SDK buffers.
+
+### Volume policy changes
 
 For volume-policy changes, keep the six-field `src/highlighting/limits.ts` aggregate, its native
 carrier reference in `src/occipital/limits.ts`, the Rust limits and

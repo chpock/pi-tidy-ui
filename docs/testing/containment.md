@@ -4,10 +4,9 @@
 
 ## Ordinary runs in Pi
 
-Use [Make](make.md) directly. In this project's Pi setup, processes in a Bash tool call share a 3 GiB memory limit.
-Ordinary tests, CLI experiments and negative controls need no `safe-run.py`, systemd setup or separate scope receipt.
-Set the Bash tool's **`timeout` in milliseconds** before starting each run, including background runs.
-It is a tool argument, not a Make variable or a flag for Node.
+Use [Make](make.md#local-checks) directly. Processes in one Pi Bash call share 3 GiB.
+Set the Bash tool's **`timeout` in milliseconds** for the entire call, including background runs.
+Ordinary tests, CLI experiments and negative controls need no `safe-run.py`, systemd setup or scope receipt.
 
 | Run | Limit | Bash `timeout` |
 |---|---:|---:|
@@ -15,10 +14,9 @@ It is a tool argument, not a Make variable or a flag for Node.
 | Ordinary suite or preparation | 300 s | `300000` |
 | Extended acceptance, including full physical CLI checks | 600 s | `600000` |
 
-Choose the limit for the work, not the number of processes or files.
-For example, full syntax acceptance gets one extended limit for refresh, types, Node and CLI together.
-The [2–3 minute local development target](prepare.md#ordinary-feature-work) still includes preparation.
-The table gives upper limits, not performance targets.
+Choose by workload, not process or file count. Full syntax acceptance gets one extended limit
+for refresh, types, Node and CLI together. These are ceilings, not the
+[2–3 minute local development target](prepare.md#local-development-target), which includes preparation.
 If a successful run is unexpectedly slow, check the [stage and test durations](harness.md#diagnostic-test-performance-results)
 before running more tests.
 
@@ -51,13 +49,13 @@ Provide those limits externally. On a graphical Linux desktop without equivalent
 use the verified scope below. A shell timeout alone does not limit memory.
 
 Keep the dedicated procedures for [screenshots](../screenshots.md#prepare-and-capture),
-[highlighting comparisons](../highlighting-comparison.md#current-execution-boundary),
+[highlighting comparisons](../highlighting-comparison.md#running-a-source-comparison),
 [benchmarks](../performance-testing.md#execution-environment),
 [AFT producer checks](ci.md#reproduce-the-aft-job-locally) and
 [the physical AFT Edit check](ci.md#local-aft-edit-terminal-check).
 Do not wrap commands that already create their own scope.
 
-## Verify the scope
+### Verify the scope
 
 For checks that explicitly require a verified Linux scope, `scripts/test/safe-run.py` checks
 the systemd user scope outside the compositor before starting the command.

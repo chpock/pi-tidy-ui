@@ -114,4 +114,10 @@ Keep each technical policy, the reasons for it and the trade-offs it entails tog
 Link to that chapter from broader explanations.
 Historical plans, reviews and test results are neither prerequisites for understanding the manual nor evidence that an old implementation is still current.
 
-The separately maintained [`research/syntax-highlighting/`](research/syntax-highlighting/README.md) directory is operator research, not the implemented contract. It is preserved unchanged and excluded from the npm documentation payload. The [testing guide](testing.md) and its scenario chapters ship with this manual. When adding a chapter, link it from the guide or the relevant scenario and list its path in `package.json` under `files`.
+The [syntax highlighting research](https://github.com/chpock/pi-tidy-ui/blob/main/docs/research/syntax-highlighting/README.md)
+is maintained separately by the operator. It does not specify current behavior.
+Preserve it unchanged and outside the npm documentation payload.
+
+The [testing guide](testing.md) and its scenario chapters ship with this manual.
+When adding or renaming a chapter, update the guide or relevant scenario links and the explicit `files` list in `package.json`.
+Check the checkout and the staged npm archive: release staging copies only listed paths.

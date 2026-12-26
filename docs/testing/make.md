@@ -2,71 +2,42 @@
 
 [Testing](../testing.md) · [Prepare inputs](prepare.md) · [Local limits](containment.md)
 
-Use GNU Make with a POSIX shell for local checks. `make` prints help only.
+## Local checks
+
+Use GNU Make with a POSIX shell. `make` prints help only.
 After [preparation](prepare.md#ordinary-feature-work), export the absolute `INPUTS` path once per shell
-or pass it on the command line. Test targets do not prepare missing inputs or discover helpers.
-The consumer checks install packages in disposable projects to verify installation.
-Use the runner directly for [group and layer filters](selection.md#test-selection-and-cadence)
-or [network isolation](harness.md#sanitized-process-trees-and-network-isolation); Make cannot pass those options.
+or pass `INPUTS=...` to each test target. Targets neither prepare missing inputs nor discover helpers.
+Use the runner directly for [group/layer filters](selection.md#focused-runs) or
+[network isolation](harness.md#sanitized-process-trees-and-network-isolation); Make cannot pass those options.
 
-Optional `JOBS=N` forwards the same file bound for ordinary
-test/feature/focus/product/native/CLI/release targets; fixed type/Rust/consumer targets reject it
-instead of silently ignoring it. GNU Make's own `-j` is not a substitute for the runner's single
-bounded file pool.
+| `make` target | Scope |
+|---|---|
+| `deps PI_VERSION=1.0.1 PREPARE_OUTPUT=...` | Exact Pi graph, no implicit native build |
+| `check` | Strict selected-host TypeScript |
+| `test-focus TEST_FILES=... TEST_PATTERN=...` | Comma-separated unique basenames or structural paths; optional regex; GC and truecolor retained |
+| `test-feature FEATURES=footer` | Refresh, types, product baseline, physical smoke, affected Node and CLI checks |
+| `test-product` | Product baseline without native, shared or profile inputs |
+| `test` or `test-gc` | Same unit/SDK suite with mandatory GC, same-source helper and locked profile |
+| `test-terminal` | Main physical CLI/replay subset; locked profile required |
+| `test-syntax` | Native/shared and other syntax CLI entries; helper and shared host required |
+| `test-native` | Real same-source helper |
+| `check-native` | Offline Rust fmt then strict all-targets Clippy |
+| `test-rust` | Offline workspace tests and doctests |
+| `test-rust-harness` | Native-build discovery and real Cargo ancestry/isolation; [separate descriptor](inputs.md#pi-free-native-build-inputs) |
+| `test-release` | Inert packaging and release regressions |
+| `test-installed` | Same-source consumer with prepared archives and fixture-local registry/download |
+| `test-published RELEASE_REF=refs/tags/pi-tidy-ui-vVERSION` | Explicit external verification for extension releases only |
+| `pack-check` | Development npm archive dry run, no publication |
 
-**Target — scope:**
-
-- **`make deps PI_VERSION=1.0.1 PREPARE_OUTPUT=...`**: Prepare exact host dependencies; no
-  implicit native build
-
-- **`make build RUST_ROOT=... CARGO_HOME=...`**: Build and install the development helper from
-  current native sources
-
-- **`make native-build RUST_ROOT=... CARGO_HOME=...`**: Compile only; leave the installed checkout
-  helper and its build record alone
-
-- **`make dev-check`**: Read-only check of the installed helper and native source fingerprint;
-  requires Node, not Cargo
-
-- **`make check INPUTS=...`**: Strict selected-host TypeScript
-
-- **`make check-native INPUTS=...`**: Offline Rust fmt, then strict all-targets Clippy
-
-- **`make test INPUTS=...`, `make test-gc INPUTS=...`**: Same unit/SDK suite with mandatory GC,
-  same-source native inputs and the locked integration profile
-
-- **`make test-focus INPUTS=... TEST_FILES=... TEST_PATTERN=...`**: Local comma-separated unique
-  basenames or structural paths and optional regex; GC/truecolor retained
-
-- **`make test-feature INPUTS=... FEATURES=footer`**: Refresh sources, check types, then run the
-  common baseline and affected Node and physical CLI checks
-
-- **`make test-product INPUTS=...`**: Product baseline without native, shared or profile inputs
-
-- **`make test-rust INPUTS=...`**: Offline workspace tests and doctests
-
-- **`make test-rust-harness INPUTS=...`**: Native-build discovery including real Cargo
-  ancestry/isolation; requires the [separate native-build descriptor](inputs.md#pi-free-native-build-inputs)
-
-- **`make test-native INPUTS=...`**: Real same-source helper controls
-
-- **`make test-syntax INPUTS=...`**: Native/shared and other syntax CLI entries; requires the
-  prepared helper and shared host
-
-- **`make test-terminal INPUTS=...`**: Main physical CLI/replay subset; required locked
-  integration profile
-
-- **`make test-release INPUTS=...`**: Inert packaging/release regressions
-
-- **`make test-installed INPUTS=...`**: Same-source clean consumer with prepared archives and
-  fixture-local registry/download
-
-- **`make test-published INPUTS=... RELEASE_REF=refs/tags/pi-tidy-ui-vVERSION`**: Explicit
-  external published-delivery verification, extension releases only
-
-- **`make pack-check`**: Development-package dry run, no publication
+Consumers install in disposable projects. For [file concurrency](selection.md#file-concurrency),
+ordinary test, feature, focus, product, native, CLI and release targets accept `JOBS=N`;
+fixed type, Rust and consumer targets reject it. Make's `-j` does not bound the runner's pool.
 
 ## Build, install or inspect the development helper
+
+- `make dev-check`: inspect the installed helper and source fingerprint with Node, without Cargo.
+- `make native-build RUST_ROOT=... CARGO_HOME=...`: compile only, leaving the installation and record untouched.
+- `make build RUST_ROOT=... CARGO_HOME=...`: build and install from current native sources **only with explicit approval**.
 
 Neutral native snapshots and `nativeTree` cover the Rust workspace, pinned Cargo/toolchain/config
 files and shared `protocol/` inputs. The protocol JSON vectors are compiled into Rust tests with
@@ -120,6 +91,8 @@ make test-release
 ```
 
 See [syntax host SDK suites](host.md#syntax-host-sdk-suites) for the two host test scopes.
+
+## Validate Make and the development install
 
 `tests/harness/delivery/makefile.test.ts` executes the actual Makefile and GNU wrapper in
 disposable trees with inert executors. It covers arguments, phase order, failure propagation, ABI

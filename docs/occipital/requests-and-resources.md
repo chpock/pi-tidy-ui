@@ -2,7 +2,10 @@
 
 A native request passes through several different completion points: validation, admission, preparation, computation, encoding and transport delivery. Finishing computation does not release its physical request slot or establish that a continuation’s reply was delivered.
 
-This chapter follows those transitions. The [protocol reference](protocol.md) owns exact request fields, execution dispositions, accounting definitions and numeric defaults. The [runtime chapter](runtime.md) describes the threads and transport frontends; the [source engine](source-engine.md) and [generic style resolver](protocol.md#style-requests) describe the computations.
+This chapter follows those transitions.
+The [protocol reference](protocol.md) owns exact request fields, execution dispositions, accounting definitions and numeric defaults.
+The [runtime chapter](runtime.md) describes the threads and transport frontends;
+the [source engine](source-engine.md) and [generic style resolver](protocol.md#rule-input-and-style-resolution) describe the computations.
 
 ## One request from ingress to delivery
 

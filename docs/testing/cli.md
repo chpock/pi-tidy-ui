@@ -17,6 +17,12 @@ workspaces. Child processes use isolated settings and do not inherit model crede
 integration-profile helper reads only locked prepared packages, never the user's installed
 inventory; tests do not modify user settings, publish packages or change user installations.
 
+Inspect physical cells, including foreground, background, attributes and cursor width.
+Apply the [strict comparisons](#strict-control-comparisons) to live and replay controls.
+Register [cleanup](containment.md#safe-assertions) before startup and [reap each process](harness.md#terminal-cleanup) after its last live observation.
+
+## Helper launch failures across reload
+
 An owned Occipital spawn without a PID has a separate append-only test receipt.
 It carries a fixture-run ID, the Pi session start reason, the acquisition ordinal and the safe spawn phase/code; a successful reload does not overwrite earlier failures.
 The syntax shutdown check surfaces that receipt independently of process reaping and still requires `ESRCH` for a recorded PID.
@@ -24,14 +30,17 @@ The native logging scenario also reports the safe receipt if it fails before rea
 On Linux, a physical reload control deliberately holds an isolated helper copy open for writing and checks `ETXTBSY` across a subsequent successful reload.
 [Diagnostics checks](diagnostics.md) cover both Node spawn error paths.
 
+## Frames and input
+
 The selected CLI receives a test-only in-memory observer through Node's synchronous load hook. Its
 plan follows the actual CLI import graph, identifies the native interactive class and hashes its
 original module; incompatible shapes or source changes fail explicitly. Command and frame receipts
 observe the existing input loop, submit promise, native render scheduling and autocomplete work.
 
 `/reload` waits for native submit completion (including shortcut rebinding) and its parsed frame;
-it does not require the terminal to reprint unchanged `Reloaded` status cells. They neither
-request extra frames nor accelerate native timers. An ordinary fence completes only after xterm
+it does not require the terminal to reprint unchanged `Reloaded` status cells.
+Receipts neither request extra frames nor accelerate native timers.
+An ordinary fence completes only after xterm
 parses its nonprinting receipt after the native frame; detached operations such as the native
 session picker have their own loaded-screen condition.
 
@@ -42,6 +51,8 @@ gates remain separate.
 
 Draft-clear keys respect Pi's real double-interrupt exit window rather than relying on unrelated
 screen delays.
+
+## Settled capture
 
 `PiTerminal.captureSettled(name, { action, signal, screen = true })` is the passive result path.
 The optional action receives the capture's abort signal and must return its actual completion
@@ -80,6 +91,59 @@ a test also requires component rows, branch or palette metadata, `captureThenRen
 takes the natural-frame counter/cell capture first and only then executes the explicitly rendered
 component dump.
 
+The component dump describes that separate action, not another passive snapshot. Keep the
+natural sample as the cold work baseline and assert subsequent diagnostic/warm work against it;
+metadata rendering must not prewarm first adoption. Owned and shared shebang split/unified checks
+retain that cold sample across resize and compare the entire native/local-work vector, rather than
+replacing it with post-diagnostic counters.
+
+`scenario` opts owned fallback results into that same final path explicitly with
+`{ ownedFallback: true }`; genuine stock/no-owner and `awaitClassification: false` held-work paths
+retain their explicit diagnostic captures. Fallback completion does not require native success.
+Its primitive logger snapshot is only a sample, not journal-drain proof; `loggingFrame` and the
+explicit journal-drain/render tests remain separate.
+
+Recovery results observe the actual acquisition, released fixture gate or clock action before
+awaiting current work; settlement does not predict a future process-loss notification. Frozen
+retained paint is not itself held work: completed SOURCE/STYLE and local rebinding use the same
+final boundary.
+
+Truly held replies and SIGSTOP-pending operations keep event/frame observations until release.
+Resource diagnostics after appearance Off follow the completed UI teardown action rather than
+asking a disposed owner to report successful settlement.
+
+### Cancellation and replacement
+
+Settled capture has one watchdog across action and receipt, supports caller cancellation, and
+rejects producer cancellation/replacement, renderer replacement and process exit rather than
+accepting a successor's result. Ordinary acknowledgements copy no cells. Only active receipt waits
+retain request identities; completion, caller abort or exit retires them without keeping
+cancelled-ID history.
+
+Late capture/cancellation packets and correlated errors with no active waiter are discarded before
+copying cells, including output queued in the terminal parser when the bridge exits. Native
+cancellation still travels on the existing correlated channel. Pending producer subscriptions are
+reused across cancelled captures, not attached again to an unchanged unresolved Promise.
+
+A delivered `false` completion cancels the covered request before normal-render/autocomplete
+readiness checks, including a pending or stopped renderer. Frame changes invalidate only
+successful drain proofs, not cancellation. Receipt waits are armed before sending their existing
+request; startup `ready` remains the one unsolicited receipt. The original row-wise screen
+persistence is unchanged.
+
+### Autocomplete observation
+
+The same selected-CLI import-graph pass identifies native `Editor` as well as the interactive
+class; the loader checks both original module hashes. Start/cancel wrappers retain native
+arguments, returns, Promise identities and debounce/request ordering. Native cancellation only
+schedules another guard check: an abort-ignoring current request still owes its real Promise
+completion.
+
+A cancelled debounce wakes the observer without a 2 ms poll, and a successor retains the native
+previous-task chain. Performance-mode preload instrumentation is unchanged.
+
+## Diagnose a failed capture
+
 When a settled predicate fails, the helper writes one bounded record to the test log.
 The startup capture uses `syntax-startup`; later captures use `syntax-settled-result`.
 Both project the failed receipt, readiness terms, provider counters and the matching owned
@@ -114,53 +178,6 @@ and any secondary failure or post-close spawn receipt is reported as `syntax-cle
 original assertion remains the test failure. When there is no primary failure, cleanup failures
 still fail the test. The diagnostics remain in the existing CI job log; no capture is uploaded.
 
-The component dump describes that separate action, not another passive snapshot. Keep the
-natural sample as the cold work baseline and assert subsequent diagnostic/warm work against it;
-metadata rendering must not prewarm first adoption. Owned and shared shebang split/unified checks
-retain that cold sample across resize and compare the entire native/local-work vector, rather than
-replacing it with post-diagnostic counters.
-
-`scenario` opts owned fallback results into that same final path explicitly with
-`{ ownedFallback: true }`; genuine stock/no-owner and `awaitClassification: false` held-work paths
-retain their explicit diagnostic captures. Fallback completion does not require native success.
-Its primitive logger snapshot is only a sample, not journal-drain proof; `loggingFrame` and the
-explicit journal-drain/render tests remain separate.
-
-Recovery results observe the actual acquisition, released fixture gate or clock action before
-awaiting current work; settlement does not predict a future process-loss notification. Frozen
-retained paint is not itself held work: completed SOURCE/STYLE and local rebinding use the same
-final boundary.
-
-Truly held replies and SIGSTOP-pending operations keep event/frame observations until release.
-Resource diagnostics after appearance Off follow the completed UI teardown action rather than
-asking a disposed owner to report successful settlement.
-
-Settled capture has one watchdog across action and receipt, supports caller cancellation, and
-rejects producer cancellation/replacement, renderer replacement and process exit rather than
-accepting a successor's result. Ordinary acknowledgements copy no cells. Only active receipt waits
-retain request identities; completion, caller abort or exit retires them without keeping
-cancelled-ID history.
-
-Late capture/cancellation packets and correlated errors with no active waiter are discarded before
-copying cells, including output queued in the terminal parser when the bridge exits. Native
-cancellation still travels on the existing correlated channel. Pending producer subscriptions are
-reused across cancelled captures, not attached again to an unchanged unresolved Promise.
-
-A delivered `false` completion cancels the covered request before normal-render/autocomplete
-readiness checks, including a pending or stopped renderer. Frame changes invalidate only
-successful drain proofs, not cancellation. Receipt waits are armed before sending their existing
-request; startup `ready` remains the one unsolicited receipt. The original row-wise screen
-persistence is unchanged.
-
-The same selected-CLI import-graph pass identifies native `Editor` as well as the interactive
-class; the loader checks both original module hashes. Start/cancel wrappers retain native
-arguments, returns, Promise identities and debounce/request ordering. Native cancellation only
-schedules another guard check: an abort-ignoring current request still owes its real Promise
-completion.
-
-A cancelled debounce wakes the observer without a 2 ms poll, and a successor retains the native
-previous-task chain. Performance-mode preload instrumentation is unchanged.
-
 ## Compile caches and PTY capture
 
 Cache regression controls release two independent workers before first cache-directory creation
@@ -188,6 +205,8 @@ warm-loader source-hash rejection.
 These controls check behavior and work counters, not V8 source-coverage precision; dedicated
 unit/GC launch environments are unchanged.
 
+### PTY bytes and terminal cells
+
 Python transports actual PTY output into `@xterm/headless`. Explicit capture fences detach screen
 text and complete cells synchronously in the matching OSC parser callback, before later bytes can
 advance the emulator. Ordinary command/frame acknowledgements copy no cells. The parsed receipt
@@ -210,6 +229,8 @@ input adapter avoids the byte decoder bug in the pinned xterm 6.0.0
 ([issue #6003](https://github.com/xtermjs/xterm.js/issues/6003)); it can be removed once a
 released dependency containing [fix #6004](https://github.com/xtermjs/xterm.js/pull/6004) passes
 the split-stream and receipt controls.
+
+### Row overflow, shutdown and resize
 
 Row-width checks first apply the selected Pi's native cursor composition to component rows:
 internal hardware/fake-cursor metadata is not terminal output. They then queue independently reset
@@ -236,11 +257,10 @@ pointer observer is introduced.
 
 ## Strict control comparisons
 
-- Compare actual tool arguments/results, cumulative model contexts and persisted metadata exactly.
-  Presentation checks must not weaken these data checks.
-
-- UI actions must leave saved session bytes unchanged. History replay must execute zero new
-  tools/results/model requests.
+- Compare actual call arguments, results, cumulative model contexts, persisted metadata and saved session bytes
+  exactly before and after UI actions. They must remain unchanged. Presentation checks cannot relax these comparisons.
+  Replay must produce zero new tool calls, results or model requests.
+  Representative third-party metadata tests the shape, not execution of installed AFT.
 
 - Compare native opt-out/restoration with appropriate native controls, retaining all available
   output. Normalize only an explicitly variable field, such as native execution duration across
@@ -268,7 +288,3 @@ pointer observer is introduced.
 - At narrow widths find complete expected summary row blocks, not only shared title prefixes. When
   user cards are present, identify Bash frames by actual `$ ` content, not by assuming every `┃`
   panel is Bash.
-
-- Compare exact call arguments, result/model context and saved session bytes before and after UI
-  operations. Representative third-party metadata is shape coverage, not execution of an installed
-  AFT extension.

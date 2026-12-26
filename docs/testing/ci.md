@@ -2,6 +2,8 @@
 
 [Testing](../testing.md) · [Test discovery](selection.md#test-layers) · [Release and consumer checks](delivery.md)
 
+## Event matrix
+
 Every `main` push, pull request and ordinary manual dispatch runs the same fixed required
 coverage. Full physical and release compatibility coverage is explicitly distinguished from
 shorter physical compatibility checks. There is
@@ -78,7 +80,7 @@ existing full nightly/latest or extension-release coverage; nightly does not rec
 minimum-Pi CLI coverage. Ordinary consumers no longer establish newer-Node clean-install
 compatibility on every OS; both-Node release consumers retain that check.
 
-See the [CI workflow contract](../releases.md#workflow-relationship) for the exact trade-offs.
+See the [release gates](../releases.md#release-gates) for tag-specific admission.
 With five targets and distinct minimum/latest Pi, ordinary coverage uses 26 active jobs,
 including one AFT contracts job.
 Job counts are not test counts or measurements of runner time.
@@ -86,6 +88,8 @@ Job counts are not test counts or measurements of runner time.
 Aggregate runner time means the sum of observed job start-to-completion intervals, including
 setup; it is not pipeline wall time, CPU time or billed cost. Compare that sum and the critical
 path separately rather than inferring savings from fewer jobs.
+
+### Nightly and required results
 
 The nightly cron is **03:23 UTC**, best-effort GitHub scheduling, not a promised start time. Its
 latest-only `compatibility` union includes all `product/` and `integration/` tests and
@@ -102,7 +106,7 @@ Required failure, cancellation or skip cannot turn green; a later commit's succe
 for the earlier source.
 
 For the pinned Subconscious host, only nightly downloads use
-[bounded transient-download retries](../releases.md#workflow-relationship).
+[bounded transient-download retries](../releases.md#shared-host-acquisition).
 Ordinary downloads of that host and product-test assertions are not retried.
 Persistent acquisition or integrity/extraction failure remains an explicit preparation failure,
 not a Pi incompatibility verdict or completed compatibility coverage.
@@ -145,7 +149,7 @@ Occipital tags neither resolve nor run AFT contracts.
 
 Preparation downloads exact public npm archives, verifies their SHA-512 integrity and checks both package manifests before admitting the inputs.
 Pi uses the [normal isolated preparer](prepare.md), without lifecycle scripts or inherited npm configuration.
-Exact npm metadata requests use the [bounded transient retry policy](../releases.md#workflow-relationship).
+Exact npm metadata requests use the [bounded transient retry policy](../releases.md#dependency-preparation).
 The two AFT archive transfers have a single attempt each, with no redirects.
 Integrity, extraction, isolation and assertion failures are not retried or converted into skips.
 The job adds no cache or artifact upload.
@@ -179,9 +183,10 @@ export CI_PLAN
 "$NODE_22_19" tests/integration/aft-contracts.mjs run "$INPUTS"
 ```
 
-### Local AFT Edit terminal check
+## Local AFT Edit terminal check
 
-This opt-in check is separate from the CI job and the producer comparisons.
+Run this separate check for AFT Edit integration, renderer ownership or pinned producer pair changes.
+It is outside CI and the producer comparisons.
 Follow the [preparation recipe](#reproduce-the-aft-job-locally) above through `prepare` with `push`, not `schedule`.
 Place `INPUTS` outside the checkout, `/tmp` and `/var/tmp` so AFT can create backups.
 Keep the prepared directory intact: the worker checks the pinned adapter, engine and Pi graph
@@ -200,7 +205,7 @@ Set `RECEIPT` to a new absolute file path in an existing directory:
   --suite aft-edit-terminal --network-isolated --jobs 1
 ```
 
-Require both [Default and Hashline cases](file-cards.md#hashline-results-and-producer-contracts)
+Require both [Default and Hashline cases](file-cards.md#aft-edit-in-a-real-terminal)
 to pass without skips. Inspect the runner report and terminal logs on failure.
 Do not use this check as a substitute for either full catalogue.
 

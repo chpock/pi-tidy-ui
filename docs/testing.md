@@ -1,26 +1,34 @@
 # Testing and coverage
 
-Use a Git checkout of the version under test. The npm package includes the manuals, not the harness
-or fixtures. Links to checkout-only sources on GitHub show `main`, not necessarily your version.
+## Select checks
 
-1. **Prepare only the inputs the check needs.** For Pi checks, use the selected Node executable
-   and an isolated Pi dependency graph, not your installed Pi, sessions, credentials or checkout
-   helper. Refresh prepared sources after edits. Prepare changed dependencies or native inputs
-   again; do not fetch missing inputs during a test.
-2. **Run locally with [Make](testing/make.md).** Use the existing target unless the check needs options it cannot pass.
-   In Pi's memory-limited Bash tool, set the [time limit for the whole run](testing/containment.md)
-   instead of wrapping ordinary tests in `safe-run.py`.
-   Keep required network isolation and follow the dedicated procedures for special checks.
-   Do not install the live Occipital helper or reload the operator's Pi without explicit approval.
-3. **Select checks by impact.** Start a behavior change with a failing regression. During editing,
-   run affected groups and types; before delivery, run the common baseline and affected real
-   integrations. Use the full matrix for changes that require it, not after every edit. For
-   documentation alone, verify claims, links, the diff and any affected package contents.
-4. **Prove the behavior you claim.** SDK fixtures cannot replace actual Pi, tool traffic, terminal
-   cells, saved-session replay or a real helper when those boundaries are affected. Compare data and
-   native controls exactly. Use work counters to distinguish recomputation from reuse. Record the
-   source, versions, command, executed coverage and gaps. Missing inputs are not a pass; neither
-   are skipped or platform-inapplicable checks. A focused local run does not narrow CI.
+Use a checkout of the version under test. npm ships the manual, not the harness or fixtures;
+GitHub source links show `main`, not necessarily your version.
+
+- **Documentation only:** Verify claims, links, the diff and [affected package contents](README.md#boundaries-of-this-manual).
+  No product execution required.
+- **Behavior or integration:** Start behavior changes with a failing regression. Apply the [review criteria](testing/selection.md#changing-behavior).
+- **Implementation:** Run affected groups and types during editing.
+  Before delivery run the [feature checks](testing/selection.md#test-selection-and-cadence) and affected real integrations.
+- **Host/runtime contracts, broad harness changes, compatibility or releases:**
+  select the [required suites and matrices](testing/prepare.md#multiple-node-and-pi-versions).
+- **Harness or CI:** Verify execution and coverage, not just workflow syntax.
+
+Prepare only required inputs. For Pi, select an isolated dependency graph and Node executable,
+not installed Pi, personal sessions, credentials or the checkout helper. Refresh sources after edits;
+prepare changed dependencies or native inputs again. Never fetch missing inputs during a test.
+
+Prove each affected boundary with actual Pi, tool traffic, terminal cells, saved-session replay
+or a real helper as applicable. SDK fixtures cannot replace those observations.
+Compare data and native controls exactly; measure recomputation and reuse with work counters.
+Record source, versions, command, executed coverage and gaps.
+Missing inputs, skips and platform exclusions are not passes. Local selection never narrows CI.
+
+## Run checks
+
+Use [Make](testing/make.md#local-checks) when sufficient, [whole-run limits](testing/containment.md#ordinary-runs-in-pi),
+required network isolation and each special check's dedicated procedure.
+Installing the live helper or reloading user Pi requires explicit approval.
 
 ## Design a test
 
@@ -28,6 +36,11 @@ Start with the failure the test must detect.
 Choose the smallest setup that can expose it, and derive the expected result from the requirement
 or an independent control, not from the implementation under test.
 Use the same approach for equivalent claims, even when the tests run in different suites.
+
+Compare the failures each case detects, not just the output they share.
+Keep common invariants in shared tests unless an input changes the behavior.
+When similar cases need different setups, explain the distinct observation in the test name,
+fixture description or applicable guide.
 
 ### Choose the input and the observation
 
@@ -64,12 +77,8 @@ For a constructed example, make clear which condition it models.
 Do not silently substitute one source for another or claim that a synthetic example proves current behavior.
 Normalize only documented variable fields; retain meaningful whitespace, ordering and absent fields.
 
-### Change or combine tests
+## Change or combine tests
 
-Compare the failures each case detects, not just the output they share.
-Keep common invariants in shared tests unless an input changes the behavior.
-When similar cases need different setups, explain the distinct observation in the test name,
-fixture description or applicable guide.
 Before removing or replacing coverage, identify the surviving check for each obligation,
 show that it fails on a controlled violation, then restore the input and verify it passes.
 Compare actual [suite and feature selection](testing/selection.md#test-layers) and
@@ -85,27 +94,34 @@ Measure cost independently: a faster test is not evidence of equivalent coverage
 <a name="prepare-broader-inputs-then-execute"></a>
 <a name="installed-extension-profile-and-limits"></a>
 
-- **Set up or refresh a checkout:** [ordinary feature loop and Pi versions](testing/prepare.md);
+- **Select checks:** [impact and evidence](#select-checks).
+- **Write or review tests:** [design and input provenance](#design-a-test).
+  **Move, combine, replace or remove:** [preserve coverage](#change-or-combine-tests).
+- **Set up or refresh:** [ordinary feature loop and Pi versions](testing/prepare.md);
   [native, shared, Python, profile and consumer inputs](testing/inputs.md).
 
 <a name="local-memory-containment-and-assertion-diagnostics"></a>
 <a name="make-shortcuts"></a>
 
-- **Run locally:** [time limits, timeout diagnosis and safe assertions](testing/containment.md);
-  [Make targets and development-helper checks](testing/make.md).
+- **Run locally:** [before execution](#run-checks), [ordinary limits](testing/containment.md#ordinary-runs-in-pi),
+  [timeouts](testing/containment.md#when-the-time-limit-expires), [safe assertions](testing/containment.md#safe-assertions)
+  and [Make targets](testing/make.md#local-checks).
+- **Build, install or inspect the helper:** [development checkout](testing/make.md#build-install-or-inspect-the-development-helper).
 
 <a name="test-selection-and-cadence"></a>
 <a name="test-layers"></a>
 <a name="changing-behavior"></a>
 
-- **Choose files, groups or acceptance gates:** [selection, cadence and test layers](testing/selection.md).
+- **Choose tests:** [cadence](testing/selection.md#test-selection-and-cadence), [filters and concurrency](testing/selection.md#focused-runs),
+  [layers](testing/selection.md#test-layers) and [behavior review](testing/selection.md#changing-behavior).
 
 - **Review Pi compatibility:** [compare releases, trace API and internal changes, and check gaps in nightly coverage](testing/pi-compatibility.md).
 
 <a name="cli-isolation-and-evidence"></a>
 <a name="strict-control-comparisons"></a>
 
-- **Exercise a real Pi:** [PTY capture, native comparison and saved-session replay](testing/cli.md).
+- **Exercise a real Pi:** [isolation](testing/cli.md#cli-isolation-and-evidence), [capture](testing/cli.md#settled-capture)
+  and [strict comparisons](testing/cli.md#strict-control-comparisons).
 
 <a name="presentation-specific-validation"></a>
 <a name="coverage-by-presentation"></a>

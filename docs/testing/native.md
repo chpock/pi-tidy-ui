@@ -14,6 +14,8 @@ for framed stdin/stdout or `--subc CONNECTION_FILE` for shared mode; it has no `
 option. Keep test state isolated through the child's `cwd` and HOME/XDG environment while passing
 only the supported mode arguments.
 
+### Download and retention
+
 Bootstrap regressions use an explicit agent directory and assert one cold download, warm reuse
 across owners, unchanged settings and untouched legacy cache files; real installed consumers
 additionally verify the executed path, exact helper bytes and obsolete-download removal with and
@@ -31,6 +33,8 @@ real platform execution separately from injected Windows-style deletion errors.
 
 The [retention contract](../syntax/providers.md#downloaded-release-retention) intentionally does
 not promise transparent recovery from concurrent acquisition/startup races.
+
+### Native suites and inputs
 
 Prepare a verified same-source helper for `make test-native`. The full `make test-syntax` suite
 also needs the shared host; the `make test-installed` consumer needs the helper and registry
@@ -58,6 +62,8 @@ run the broad terminal suite. A focused entry still requires its own declared in
 coverage checks actual RGB/font cells in write/old/new sources and the complete selected local palette across
 unified/split frames, gutters, signs and semantic diff backgrounds.
 
+### Shared transitions and palette selection
+
 The shared transition fixture uses `scenario()`'s live markers (`SYNTAX_OUTPUT`, `x=1`, `x=2`) for
 generic STYLE readiness and checks physical foreground cells against those recorded expressions;
 `THEME_*` markers belong to the distinct saved-session fixture. Width and Pi dark/light changes
@@ -67,17 +73,18 @@ The CLI picker fixture verifies selection on the palette page, which remains ope
 an item, together with the persisted local choice. Selecting a bundled palette for the whole card
 need not preserve the previous Pi frame/background colors.
 
-CI provisions official **Subconscious 0.20.83**, asset `ck-subc-linux-x64.zip`, with SHA-256
-`c905fd8c5eba045c38fb61dd0c6c0ffc8254ae2cb0be50ef1017cde5470e62c4`. Preparation records the
-extracted executable hash. The fixture launches it with no arguments and a private XDG
-`cortexkit/subc.jsonc`, runtime/connection files and the current-source Occipital module; it
-neither discovers nor installs a user service.
+Use the [same verified Subconscious asset as CI](inputs.md#provision-the-shared-host).
+Preparation records the extracted executable hash. The fixture launches it with no arguments,
+private XDG `cortexkit/subc.jsonc`, runtime and connection files, and the current-source Occipital module.
+It neither discovers nor installs a user service.
 
 The real shared discovery/loss/owned-return control preserves the original three-call data prefix,
 adds one real Bash turn to create useful recovery work, and checks four calls, four results, six
 model contexts and unchanged peer dispatches, including actual owned-helper reaping. Linux
 bubblewrap permits trusted connection-file ancestry; supplied-host presence alone is not shared
 acceptance.
+
+### Transport ownership and GC
 
 Missing required helper or GC capability is a setup failure. Tests awaiting weakly owned transport
 initialization or responses must retain that transport through the lifecycle, for example

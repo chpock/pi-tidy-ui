@@ -68,10 +68,15 @@ Manual CI dispatch has an optional `clean-native-build` control, default `false`
 
 ## Workflow relationship
 
-`.github/workflows/ci.yml` runs on pull requests, pushes to `main`, both tag families, manual dispatch and a best-effort **03:23 UTC** nightly schedule.
-`scripts/test/ci-plan.mjs` plans fixed event obligations, never source-impact/diff routing or maintainer-approved narrowing.
-Every job uses one exact tested source SHA: PR HEAD for a pull request and the pushed commit for a push.
-Ordinary and extension-tag type/unit/SDK/GC and physical CLI jobs select **Node 22.19.0 and 26.7.0 × minimum Pi 1.0.1 and npm dist-tag `latest`, resolved once and pinned to one exact version per workflow** (de-duplicated when equal).
+`.github/workflows/ci.yml` uses `scripts/test/ci-plan.mjs` to set [fixed obligations by event](testing/ci.md#event-matrix).
+All jobs test one SHA (PR HEAD for pull requests, the pushed commit for pushes).
+The [SDK and physical CLI profiles](testing/ci.md#sdk-and-physical-cli-profiles) define the Node/Pi matrix,
+the full four-shard CLI suite versus smoke/editor coverage, nightly exclusions and required results.
+Provisioning prerequisites never narrows the discovered tests. Neither local filters nor the
+[local feature-loop target](testing/prepare.md#local-development-target) constrain CI.
+
+### Dependency preparation
+
 Direct npm metadata reads retry only HTTP 429, 500, 502, 503, 504 and recognized transient transport errors or request timeouts.
 Each read allows up to four attempts within 60 seconds, including pauses and reading the body, with at most 30 seconds per attempt.
 A valid `Retry-After` takes precedence over increasing randomized delays; if the requested wait does not fit the deadline, the step fails.
@@ -79,29 +84,49 @@ Invalid metadata and exhausted reads fail without an older fallback.
 npm installation and publication verification keep their separate policies.
 Each profile prepares its coherent CLI/SDK/TUI graph; an alternate executable with baseline SDK imports is not compatibility coverage.
 
-Preparation owns networking, locked dependency resolution, toolchain provisioning and current-source artifact admission. Execution uses `scripts/test/run.mjs --inputs ABSOLUTE_INPUTS --suite NAME`, a fresh sanitized process tree and owned runtime/config/cache roots outside checkout ancestry. Source edits invalidate the descriptor. Required native, GC, shared-host and integration inputs fail setup instead of selecting skips. npm/Make route to this same interface; see [testing commands](testing/prepare.md#requirements-and-commands).
+Preparation owns networking, locked dependency resolution, toolchain provisioning and current-source artifact admission.
+Execution uses `scripts/test/run.mjs --inputs ABSOLUTE_INPUTS --suite NAME`, a fresh sanitized process tree
+and owned runtime/config/cache roots outside checkout ancestry. Source edits invalidate the descriptor.
+Missing native, GC, shared-host or integration prerequisites fail setup instead of selecting skips.
+npm and Make use the same [prepared inputs](testing/prepare.md#requirements-and-commands).
 
-Every ordinary `main` push, PR and manual dispatch runs **all enabled native platforms and one minimum-Node/minimum-Pi current-source consumer per target**, plus complete `unit` and types on every Node/Pi profile. Complete CLI runs on Linux x64 / minimum Node / latest Pi; each other profile runs one fixed physical smoke/editor compatibility union, not every dedicated physical scenario. `unit` includes all ordinary harness and Pi-sensitive `harness/packaging` tests; inert delivery runs separately once per Node/minimum Pi. Every complete CLI profile runs `--suite cli --shard I/4` in four exhaustive, disjoint partitions, without file/group/pattern/skip/layer narrowing. Secondary ordinary profiles run `--suite cli-compatibility` once, unsharded, rejecting those same filters and shard arguments; selection reads all tests under the existing smoke/editor folders, without a filename registry. Compatibility-role names and reports distinguish this shorter coverage. New tests are discovered recursively by structural role, not registered in filename lists. Provisioning native/shared/profile prerequisites from discovered categories does not select away tests. The 2–3-minute feature-loop target is **local only**, not a full-CI budget; local feature/group options never narrow CI.
+### Release gates
 
-Nightly runs only exact-latest Pi compatibility on both Nodes: types, all `product/` and `integration/` tests plus Pi-sensitive `harness/packaging`, and the complete four-shard CLI union. Its Linux x64 Pi-free native producer supplies a same-source helper prerequisite, not a native-delivery matrix. There are no minimum-Pi profiles, native consumer jobs, other-OS builds or inert/public delivery jobs in nightly. It has distinct concurrency and a `Nightly latest-Pi result` check, separate from `Complete CI result`. The required final result is green only when every planned branch/matrix succeeds; failure, cancellation or required skips cannot be hidden by nonapplicable branches or a later commit. GitHub's schedule is best-effort, not an execution-time guarantee.
+Push tags retain full release coverage regardless of ordinary CI budget reductions.
+On every enabled platform both release families require current-source consumers on both Nodes with minimum Pi.
+Both also require inert delivery once per Node with minimum Pi.
 
-The same nightly plan is available through [manual dispatch with `nightly=true`](testing/ci.md#run-nightly-on-demand).
-Manual nightly accepts branch refs, does not publish, and has a separate concurrency group from scheduled nightly and ordinary CI.
+- **Occipital:** Wait for all platform checks and the mandatory `daemon-regressions` branch
+  (native integration and Pi-sensitive packaging on both Nodes). Omit unrelated UI/CLI, latest resolution and AFT.
+- **Extension:** Require the complete SDK, types, unit and physical CLI matrix, public native admission
+  and consumers, and the pinned [AFT pair](testing/ci.md#aft-read-and-edit-contracts) before packing and publishing.
 
-The independent [AFT Read and Edit contracts job](testing/ci.md#aft-read-and-edit-contracts) uses Linux x64 and Node 22.19.0 only.
-Ordinary events and extension push tags require the pinned catalogue pair.
-On an extension push tag the packaging and npm publication job cannot start unless the AFT job succeeds.
-Nightly requires the exact latest AFT with the same latest Pi used for SDK and CLI.
-Occipital tags do not resolve AFT or depend on this branch.
+Local runs, scheduled jobs and [manual dispatch](testing/ci.md#run-nightly-on-demand) never authorize publication.
+CI does not automatically update lockfiles.
 
-Occipital push tags retain both-Node/minimum-Pi consumers on every enabled platform, once-per-Node/minimum-Pi inert delivery, and a mandatory **daemon-regressions** branch on both Nodes/minimum Pi: all `integration/native` and Pi-sensitive `harness/packaging`. Publication waits for these checks as well as platform gates; unrelated UI/CLI profiles and latest resolution are omitted. Extension push tags retain the complete Node/SDK/types and full CLI matrix, both-Node/minimum-Pi consumers on every enabled platform, public native admission/consumers and admitted extension packing/publication. The ordinary runner-budget reductions do not narrow either release kind. Manual/scheduled execution cannot confer push-tag publication authority. See the [fixed CI obligations](testing/ci.md). No automatic lockfile update is introduced, and the graph does not grant publication authority to a local run.
+### Network isolation
 
 Linux checks and native producers [prepare network isolation](testing/ci.md#linux-network-isolation) using only the runner's Ubuntu package sources.
 Only the APT index refresh gets up to three attempts; installation and the final isolation check must succeed.
 
 Linux extension/terminal/inert-fixture jobs invoke `--network-isolated` with declared bubblewrap. The isolated tree permits required loopback traffic but denies public egress and uses trusted connection-file ancestry. This restriction covers the spawned process tree, not just a JavaScript fetch function. Native GNU execution uses Docker `--network=none`. Non-Linux native CI uses prepared-local inputs and sanitized environments, but currently lacks equivalent OS-level egress-enforcement validation; do not infer equal enforced isolation or passing platform acceptance from the workflow matrix.
 
-Shared syntax CLI coverage requires the explicitly provisioned official **Subconscious 0.20.83** host. Linux x64 preparation downloads `ck-subc-linux-x64.zip` and verifies SHA-256 `c905fd8c5eba045c38fb61dd0c6c0ffc8254ae2cb0be50ef1017cde5470e62c4` before admitting the extracted executable hash. This is a third-party prerequisite, **not published Occipital**. Nightly acquisition uses curl's native transient-error policy with up to **five retries (six attempts)** and a **10-second base interval**; a server `Retry-After` may override that delay. Connection establishment is limited to 15 seconds, each transfer attempt to 30 seconds, and the retry window to 120 seconds. An attempt admitted before that window expires may finish afterward, so the retry window alone is not a strict wall-clock deadline; the existing job deadlines remain unchanged. Ordinary CI retains its original single-attempt download policy. The exact asset, SHA-256 verification and extraction remain mandatory; integrity/extraction failures and product assertions are never retried. Exhausted acquisition is a red **preparation failure**, not evidence of Pi incompatibility or a successful compatibility check; required coverage is not skipped or waived. The fixture runs it with no arguments, private XDG configuration/runtime/connection files and the same-source Occipital module, never an installed service. Shared discovery, actual loss and owned-to-shared return retain strict traffic/peer counters and process reaping; host provisioning alone does not prove those controls passed.
+### Shared host acquisition
+
+Shared syntax CLI requires the [pinned Linux x64 Subconscious host](testing/inputs.md#provision-the-shared-host), not published Occipital.
+Verify the archive SHA-256 before extracting and recording the executable hash.
+Ordinary CI downloads once. Only nightly uses curl's transient-error policy: up to five retries
+(six attempts), 10-second base interval subject to `Retry-After`, 15 seconds to connect,
+30 seconds per transfer attempt and a 120-second retry window.
+An attempt started within the window may finish later; job deadlines still apply.
+Never retry integrity, extraction or product assertion failures.
+Exhausted acquisition fails preparation without waiving coverage or establishing Pi incompatibility.
+
+Use the [real shared controls](testing/native.md#shared-transitions-and-palette-selection) for private configuration,
+same-source module, discovery, loss, return, peer traffic counters and process reaping.
+Provisioning alone proves none of those behaviors.
+
+### Native producers
 
 The reusable `.github/workflows/occipital.yml` performs only native production: Rust correctness, pipe protocol, parser-affinity doctests, formatting, strict Clippy, release build and staging. `scripts/test/native-build/prepare-native.mjs` materializes the verified neutral source and explicit tools without installing Pi/npm dependencies or copying a Cargo cache. Linux x64 has an independent producer so product SDK/CLI feedback does not wait for other platforms. The existing native descriptor/bootstrap and Node test runner execute every test under `tests/native-build/` before source stamping, including the real positive/neutral `checkCargoAncestry` once in each producer (under bubblewrap on Linux). `test:rust-harness` and its Make counterpart require that descriptor, not general Pi inputs. Consumer jobs install neither Rust nor an MSVC build environment. Each other platform runs its own `occipital-platform.yml`: its producer immediately unlocks `occipital-consumer.yml` for the event-selected profiles (minimum Node ordinarily, both Nodes in parallel for releases). Those consumers do not await other platform builds. Pi-independent packaging/version regressions run once per Node, not once again in native production. Provision Rust **1.99.0** plus rustfmt/Clippy and locked Cargo dependencies before execution, using owned artifact stores without user Cargo config. Declared Rust test/build commands execute offline; `rust-check` orders fmt before Clippy. Version stamping affects only the verified neutral source copy before compilation. After staging, CI verifies that the original checkout is unchanged before commit-only artifact admission.
 
@@ -109,11 +134,15 @@ GNU jobs run format/correctness/allocator/Clippy checks, locked release build an
 
 Windows uses `crt-static` for both MSVC targets, including the locked Oniguruma C build through `cc`, and `/Brepro` deterministic linking. Jobs provision `llvm-tools-preview` and inspect normal/delayed executable imports before staging, refusing compiler-runtime DLL requirements or missing/failed inspection output. System Windows DLLs remain valid dependencies. Static runtime security updates require rebuilding/releasing Occipital; published `0.1.2` remains unchanged. Platform compiler/SDK inputs remain prerequisites; matrix presence is not evidence that all six hosts passed or a minimum-OS guarantee.
 
+### Build caches and staging transfers
+
 Disposable hosted CI preserves the exact effective `CARGO_HOME` exported by Rust setup: dependency-source paths can survive stripped release builds. Before Cargo starts, the workflow validates the existing setup root and temporary directory, then walks the store inside its allowed root. Missing descendants are created one component at a time with mode `0700` only after validating their parent; the same ownership, permission and non-symlink checks still apply to every component. Root anchors are never created, and root configuration or credentials fail admission without being read or deleted. Only registry/Git artifacts and build outputs are cached. Compiler-cache keys include native source hashes and restore only compatible compiler/lock/target prefixes, so changed source can save its updated outputs. Product jobs cache the actual owned npm `_cacache`, not unused user npm state. Local preparation still uses its own Cargo home. Both direct and GNU/Make environments select `RUSTUP_TOOLCHAIN` by the absolute pinned Rust root so Cargo-home Rustup proxies do not need user defaults. Preserving this path is not proof of all-platform current/public byte equality; the unchanged release admission remains authoritative.
 
 The only Actions uploads are one-day native staging transfers required by downstream jobs. A producer retry replaces its own same-run transfer by name; no published release asset is replaced. Transfer names are unique per version/platform and only that producer writes them. Transfers contain: raw executables, native npm package staging, SHA-256/size metadata, source commit identity, LICENSE and third-party NOTICE inventory. No diagnostics, test results, screenshots, development tarballs or publication receipts are uploaded. Safe summaries stay in logs; raw npm logs, environment, commands, URLs and opaque error text are excluded from diagnostic projections. Existing stored artifacts are not deleted by this policy. Real current-source consumers already pack the extension; full product jobs do not repeat a development pack. Durable distributables belong only in GitHub Releases/npm. `Cargo.toml` already uses `strip = true`, with release debug information disabled by default; no debug binaries or new debug build mode are introduced. Staging/notice preparation uses the job-owned runner temporary directory, outside cached Cargo `target/`; restored compiler outputs must never restore an old release destination. Every resolved build/target dependency is fetched for the notice inventory; missing texts fail staging. The maintained Subconscious supplement copies original LICENSE bytes from exact crate source commits. `.gitattributes` disables checkout newline conversion only for the project's `LICENSE` and maintained supplementary notice texts, preserving these bytes on Windows.
 
 GNU jobs cache only the public system-tool image separately from Cargo outputs. Its exact key includes native platform and Dockerfile hash/base digest, without recipe fallback; invalid archives fail visibly and misses rebuild. No source tree, Rust SDK, native output or credentials are baked into that image. Its Git/Node runtime prerequisites are tooling, not delivered Occipital dependencies. The image's package-install layer may be reused between source commits: system packages refresh when the recipe/base is invalidated, not on every source edit. `clean-native-build` disables the bundled Cargo registry/Git/target cache, not this image cache, tests, artifact admission or consumer gates.
+
+### Consumer and tag authority
 
 Ordinary CI wires every enabled native platform to the **current-source consumer** on minimum Node/minimum Pi; releases retain both Node versions, including Occipital tags. Nightly omits consumers. Only the number of ordinary Node profiles changes; consumer assertions and both fresh installation modes remain intact. `prepare.mjs --archives --native-artifact ...` supplies the exact staged commit/nativeTree executable and integrity-checked transitive package archives. The ordinary `consumer` contract uses real npm, a fixture-local registry/download server and fresh consumers; optional-package installation and the raw cold-download endpoint must serve the same current-source bytes. Preserve zero optional bootstrap downloads, exactly one cold fixture download without optional packages, zero warm HTTP, UTF-8/incremental counters and owned-process cleanup. A successful local consumer is not public npm/GitHub delivery acceptance.
 
@@ -256,21 +285,20 @@ Use `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security` and an expl
 upgrade/downgrade actions and compatibility changes. Describe effects, not commit
 subjects or internal test execution. When a change affects both products, describe
 each product's effect in its own history. Internal refactors and test-only fixes
-need no duplicate user-facing entry. Conventional Commits and the Git diff are
-completeness aids, not an automatic substitute for reviewed release prose.
+need no duplicate user-facing entry. Use absolute URLs so links work outside the repository.
+Conventional Commits and the Git diff help check completeness but cannot replace reviewed release prose.
 
-Before every commit, review the staged changes against both histories, update or
-reuse the relevant entry, and run:
+### Before every commit
+
+Review the staged diff against both histories. Update or reuse the relevant entry for each affected product.
+Check that the prose covers the actual changes, then run:
 
 ```sh
 npm run changelog:check
 ```
 
-`AGENTS.md` makes this a commit prerequisite. CI's metadata job independently
-validates both histories and the development manifest before any build/publication.
-Format checks cannot determine whether prose accurately covers the staged change;
-that remains an author/reviewer responsibility. Use absolute URLs in entries so
-links remain meaningful outside the repository.
+The format check cannot verify the prose. CI independently validates both histories and
+the development manifest before any build or publication.
 
 ### Preparing a release
 

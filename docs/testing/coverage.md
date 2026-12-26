@@ -4,20 +4,14 @@
 
 ## How to use these checks
 
-This is the maintained guide to reproducing pi-tidy-ui checks, not a journal of past runs. Use a
-repository checkout; the npm package contains runtime code/documentation, not the harness or
-fixtures. Visual behavior is specified in the
-[presentation contracts](../README.md#extension-host-and-presentation); the root
-[user guide](../../README.md) explains everyday use, and integration boundaries are described in
-[architecture](../architecture.md).
+Select [catalogue groups](selection.md#test-layers) in the checkout under test, not from past run reports.
+Apply each affected subsystem's checks alongside [input, isolation and evidence requirements](../testing.md#select-checks).
+The lists below neither register tests nor narrow CI.
 
-Use the [catalogue groups](selection.md#test-layers), not historical task plans, to select checks.
-These requirements supplement those groups; they are not a second file registry or source-impact
-CI selector. They do not replace prepared-input provenance, real integrations or process
-containment.
-
-Controlled Node pipes, real Pi SDK classes, actual Pi/PTY, Rust helpers, real shared hosts and
-published-package consumers establish different things; none silently substitutes for another.
+Controlled Node pipes, real Pi SDK classes, actual Pi/PTY, Rust helpers, shared hosts and
+published-package consumers establish different things. Match the observation to the
+[presentation contract](../README.md#extension-host-and-presentation) or [integration boundary](../architecture.md).
+See the [user guide](../../README.md) for everyday use.
 
 ## Tool cards
 
@@ -34,12 +28,9 @@ With [prepared `INPUTS`](make.md) exported, select just these suites by basename
 make test-focus TEST_FILES=bash.sdk.test.ts,output-notice.sdk.test.ts,edit.sdk.test.ts,write.sdk.test.ts
 ```
 
-`edit` also selects producer-specific Hashline tests under `tests/product/tool-adapters/aft/edit/`.
-They use local deterministic results, not a running AFT.
-Run the [independent AFT producer-contract job](ci.md#aft-read-and-edit-contracts) against the same catalogue when testing producers or updating AFT.
-The existing compatibility run requires the packaged OpenAI Responses fast path on Pi 1.5.0 and newer, including the selected nightly version. Pi 1.0.1 and unmarked streams use the fallback.
-For a 200 → 210 UTF-16-unit append, both paths must parse 10 units. The fast path must compare zero old units; fallback compares 200.
-Count label builds and wraps separately. Copied snapshots preserve the label but must fail the fast-path assertion. Losing the replacement signal must also fail the reset check.
+`edit` also selects deterministic Hashline fixtures under `tests/product/tool-adapters/aft/edit/`.
+For [streamed Edit requests](file-cards.md#streamed-hashline-requests), check the packaged parser separately.
+Run the [AFT producer contracts](ci.md#aft-read-and-edit-contracts) against the same catalogue when testing producers or updating AFT.
 
 - [Compact summaries, display paths and shared frames](frames.md): choose for argument formatting,
   output padding, grapheme wrapping, user Markdown and queued-message presentation.

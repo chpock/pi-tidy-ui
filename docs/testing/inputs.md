@@ -4,12 +4,12 @@
 
 ## Which inputs are needed?
 
-- For building Occipital or running Rust gates: provisioned Rust **1.99.0**, including rustfmt and Clippy, and platform
-  compiler/linker prerequisites. User Cargo configuration is not an input.
+- For building Occipital or running Rust gates: [pinned Rust tools](#rust-and-the-shared-host)
+  and platform compiler/linker prerequisites. User Cargo configuration is not an input.
 
-- For physical CLI tests: POSIX, declared Python 3 with PTY support and the prepared CLI. Python
-  runs with `-I -S`, excluding environment/user/global site startup customizers. No model
-  credentials are needed: the driver uses an offline scripted provider.
+- For physical CLI tests: POSIX, declared Python 3 with PTY support and the prepared CLI.
+  Use Bash for real job control. Python runs with `-I -S`, excluding environment, user and global site startup customizers.
+  The offline scripted provider needs no model credentials.
 
 - For actual native/owned-syntax CLI tests: a verified same-source Occipital artifact. Only
   selected shared tests additionally require an explicit Subconscious host executable. Only
@@ -21,8 +21,7 @@
   with private working, HOME and XDG roots; the daemon has no `--config` argument.
 
 Ordinary types/product/footer/editor preparation needs neither Rust nor a native/shared service.
-Physical CLI needs declared Python 3 (standard-library PTY on POSIX) and Bash for real job-control
-cases. If selecting another Node executable, `--node` selects that actual runtime;
+If selecting another Node executable, `--node` selects that actual runtime;
 `--tools /absolute/tools.json` may supply an absolute `npm` JavaScript CLI entry compatible with
 it. No tool path or private tools map from a historical run is a prerequisite.
 
@@ -43,8 +42,10 @@ RUST_ROOT=$(/absolute/rustup run 1.99.0 rustc --print sysroot)
 # Supply --rust-root "$RUST_ROOT" --build-native to preparation, then execute offline.
 ```
 
-For Linux x64 shared integration, use the same pinned public input as CI. This is explicit
-**preparation/network acquisition**, not runtime discovery or a download from inside a test:
+### Provision the shared host
+
+For Linux x64 shared integration, use the pinned CI asset during preparation only.
+Choose an absolute `TEST_ROOT` under your control. Download before testing, never at runtime:
 
 ```sh
 mkdir -p "$TEST_ROOT/shared-host"
@@ -83,12 +84,13 @@ CPU-derived default pool size. Required concurrent hosts, physical jobs and peer
 The environment regression checks polluted callers and an actual child, including that ordinary
 child environments do not acquire this host-only policy.
 
-That asset recipe establishes Linux x64 input provisioning only; other platforms require their own
-explicitly verified host input and are not covered by this archive. `--integration` installs the
-tracked audited `tests/fixtures/integration-profile/{package.json,package-lock.json}`;
-`--archives` prepares the
-[current-source consumer closure](delivery.md#current-source-consumer-and-external-delivery).
-Missing selected prerequisites fail before cases, never become successful skips.
+This recipe provisions Linux x64 only. Other platforms require their own explicitly verified host input.
+
+## Installed profiles and consumers
+
+`--integration` installs the audited `tests/fixtures/integration-profile/{package.json,package-lock.json}`.
+`--archives` prepares the [current-source consumer closure](delivery.md#current-source-consumer-and-external-delivery).
+Missing prerequisites fail before cases, never become successful skips.
 
 ## Prepare broader inputs, then execute
 

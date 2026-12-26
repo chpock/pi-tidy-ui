@@ -137,6 +137,8 @@ Intersections of same-host monotonic stopped intervals from independent files pr
 waits; incomplete intervals are diagnostics, not acceptance. Traffic/persisted captures remain
 unchanged and do not claim a saved-session replay in every suspend case.
 
+## Production request deadline
+
 When validating an actual production request deadline, use a separate bounded experiment rather
 than lengthening the routine job-control cases. Keep the SOURCE transport's original and effective
 deadline at 300000ms, kernel-stop the exact guarded Pi process without terminal callbacks for at

@@ -14,10 +14,8 @@
 
 ## Ordinary feature work
 
-Refresh the prepared source snapshot and run affected files or groups during the
-edit–test–fix loop. Before feature delivery, run `make test-feature` for the common baseline plus
-affected real integrations. Run full unit/CLI unions and version/platform matrices only when
-contract impact requires them, including broad harness, compatibility or release changes.
+Follow the [selection and feature delivery rules](selection.md#test-selection-and-cadence).
+Refresh sources before focused runs.
 
 Start with one explicit graph (Linux, Node 22.19.0, Pi 1.0.1), not the operator's Pi or the entire
 compatibility matrix. A fresh Git clone with its reachable release history/tags is sufficient: no
@@ -42,7 +40,7 @@ make test-feature FEATURES=footer
 ```
 
 `make test-feature` refreshes the snapshot itself. `make test-focus` runs only the named files.
-For an entire group or a specific layer, use the [group selector](selection.md#test-selection-and-cadence).
+For an entire group or a specific layer, use the [group selector](selection.md#focused-runs).
 Replace `footer` in `FEATURES` with a comma-separated combination of
 `summaries,bash,edit,write,user,queued,editor,footer,layout,lifecycle,activity,settings,terminal-colors,logging,syntax,native,shared,profile,harness,delivery`.
 A coupled test belongs to one file but may be selected by multiple domains; the command
@@ -54,6 +52,8 @@ that omits the common baseline and default type stage, not a CI selection mechan
 for feature acceptance. Add `--check-types` to retain types with that local option. CI
 independently runs its fixed complete suites; a local feature command is not equivalent to full
 CI.
+
+### Refresh or prepare again
 
 `--refresh`/`--refresh-inputs` recheck the selected Node/host, manifest/lock, complete owned
 dependency bytes and neutral runtime ancestry. They remove old source files (including deleted
@@ -70,6 +70,8 @@ helper.
 Refresh does not relabel an old helper's provenance or regenerate a source-bound consumer archive
 closure; after source changes, prepare that closure again before consumer execution. It requires a
 sealed graph from the current preparer; older inputs need one fresh preparation.
+
+### Local development target
 
 The 2–3-minute end-to-end target applies to the **local feature loop only**, not full CI. It is a
 guideline, not a timeout or pass condition; justified variation is acceptable. Include preparation
@@ -102,6 +104,10 @@ the pinned Rust sysroot and shared host, then
 
 ## Multiple Node and Pi versions
 
+Run the expanded Node/Pi matrix for host or runtime contract changes and for full compatibility or release acceptance.
+Run full unit and CLI suites and version/platform matrices when contract impact requires them,
+including broad harness, compatibility or release changes. An ordinary feature edit does not require the full matrix.
+
 Use separate output directories for each Node/Pi selection. To reuse the verified current-source
 helper in a second host graph, set `PI_VERSION` to the exact alternate version recorded by CI (not
 a tag/range):
@@ -116,11 +122,9 @@ make check
 make test
 ```
 
-Run the expanded Pi/Node matrix when host/runtime contracts change and for full
-compatibility/release acceptance, not after each ordinary feature edit. A → B → A controls detect
-cross-version contamination. These examples select checks, not a claim of full compatibility
-acceptance. Execution rejects a changed tested commit/tree; see
-[ordinary feature work](#ordinary-feature-work) for source-only refresh.
+A → B → A controls detect cross-version contamination.
+These examples select checks; they do not establish full compatibility.
+Execution rejects a changed tested commit/tree. See [ordinary feature work](#ordinary-feature-work) for source-only refresh.
 
 ## Source identity and selected prerequisites
 

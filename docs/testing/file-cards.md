@@ -4,6 +4,8 @@
 
 ## Cards and native data
 
+### Stock Edit
+
 - **Edit cards**: Actual built-in successes/failures; argument-streaming and executing gates;
   final failure summaries; old/new syntax including multiline tokens and hidden opening context;
   metadata formats/hunks/numbers; context cap and omission rules; one-sided unified/mixed split;
@@ -25,6 +27,8 @@
   absence of new model requests, tool calls and results.
   Compare the original session bytes again after each replay series, including the minified case.
 
+### Stock Write
+
 - **Write cards**: Actual stock creation/empty-file fill/replacement/clearing/failure; isolated
   compatible metadata shapes; Created/Edited/Replaced/Wrote classification before context
   projection; no-op/truncated/malformed/hidden cases; full available numbered source without diff
@@ -41,7 +45,9 @@
   The test-only capture gate enrolls only currently useful write owners and retires them on
   pause/removal; weak owner identity prevents a late old-owner retirement from removing a
   same-call replacement. Hidden zero-row cards remain excluded, and capture must still match the
-  complete set of framed writes
+  complete set of framed writes.
+
+### Diff computation and bounded previews
 
 - **Edit computation**: Complete minified source and ANSI growth bounded by supplied style-command
   lengths and glyph count; monotonic prepared-coordinate/range work; palette-generation colors;
@@ -73,7 +79,9 @@
   Check streaming and failure routing before diff inspection, execution-only animation,
   whole-summary error paint, and native visibility/override/image guards.
 
-  The automatic file-view window is the rolling latest ten eligible attached write/edit owners across turns.
+### Automatic file-view window
+
+- The automatic file-view window is the rolling latest ten eligible attached write/edit owners across turns.
   Test a grouped edit as one owner, including eligible stopped Hashline calls and cards whose views are identical. Deletion-only, move-only and unchanged-only summaries do not qualify.
   A live view stays bounded until the matching completion and final outcome have both arrived. Demotion happens at `turn_end`; empty and non-file turns leave the window unchanged.
 
@@ -91,6 +99,8 @@
   Restored history starts bounded. Verify 3+2-turn accumulation, 9+2 retaining only the newest
   ten, a batch above ten and reverse completion order; manual per-card choices, global Ctrl+O and
   selection-safe clicks remain independent.
+
+### Foreign renderers and export
 
 - Compatible third-party write/edit result shapes must retain their saved-data cards with original
   callbacks and producer state untouched. Cover visible foreign self-shell, genuinely empty
@@ -124,6 +134,8 @@
   tests must preserve the accepted display/ticket across a transient clear and reattachment, apply
   source changes made while detached on that same ticket, release ownership after actual removal,
   and avoid rebuilding extension layouts during direct detached renders.
+
+### Paint reuse and eviction
 
 - File paint identity includes whether retained source slots match the current card version; a
   mode change can make otherwise identical source temporarily ineligible, then eligible after
@@ -163,19 +175,12 @@ Use them to check the bounded request label, saved outcome, selected view and ac
 The [independent producer check](https://github.com/chpock/pi-tidy-ui/tree/main/tests/integration/aft-edit) runs real AFT and compares the complete normalized result and disk effects for every recorded scenario. A producer change can fail that check while the UI cases still pass.
 After a change in AFT, inspect what changed before updating a fixture. Keep intentionally malformed responses synthetic.
 
-For [streamed requests](../edit-card-spec.md#recognizing-an-append), distinguish the Pi support floor
-from the availability of parser evidence.
-Run the [delivery suite](https://github.com/chpock/pi-tidy-ui/blob/main/tests/product/tool-adapters/aft/edit/pi-hashline-stream.test.mjs)
-through the packaged Pi CLI. An ordinary Node import can load a different parser.
-Set the [expected work counters](coverage.md#tool-cards) from the selected Pi version, not from the presence of an export:
-otherwise a missing observer could pass as a successful fallback.
-Check equal-length replacement, a correction exposed by a sibling call and final arguments separately.
-Repainting or resizing must not repeat either scan.
-
 Keep the live catalogue strict even when two responses would look identical.
 For example, losing `remove_file` can leave the same minus rows in the saved diff while making the effect unknowable.
 Keep both historical and corrected spellings of colliding Unix paths as UI inputs, never as two acceptable producer answers.
 On malformed results, check both views for broken frames, raw controls and unintended conversions such as `[object Object]`.
+
+### AFT Edit in a real terminal
 
 For changes to AFT Edit integration, renderer ownership or the pinned producer pair, run the
 [local AFT Edit terminal suite](ci.md#local-aft-edit-terminal-check).
@@ -190,6 +195,23 @@ signs, text colors and diff backgrounds, both live and restored.
 Verify the original session bytes and file contents before and after closing replay.
 The replay journal must contain no tool calls, results, model requests or provider errors through shutdown.
 These two fullscreen cases do not cover regular layout, moves or refusals.
+
+### Streamed Hashline requests
+
+For [streamed requests](../edit-card-spec.md#recognizing-an-append), distinguish the Pi support floor
+from the availability of parser evidence.
+Run the [delivery suite](https://github.com/chpock/pi-tidy-ui/blob/main/tests/product/tool-adapters/aft/edit/pi-hashline-stream.test.mjs)
+through the packaged Pi CLI. An ordinary Node import can load a different parser.
+Set expected work counters from the selected Pi version, not from the presence of an export:
+otherwise a missing observer could pass as a successful fallback.
+The packaged OpenAI Responses fast path is required on Pi 1.5.0 and newer, including the selected nightly version.
+Pi 1.0.1 and unmarked streams use the fallback.
+For a 200 → 210 UTF-16-unit append, both paths must parse 10 units.
+The fast path must compare zero old units; fallback compares 200.
+Count label builds and wraps separately. Copied snapshots preserve the label but must fail the fast-path assertion.
+Losing the replacement signal must also fail the reset check.
+Check equal-length replacement, a correction exposed by a sibling call and final arguments separately.
+Repainting or resizing must not repeat either scan.
 
 ### Reproducing grouped edit boundaries
 
@@ -265,6 +287,8 @@ preservation is additionally asserted in unit/source rows. The default headless 
 measures a joined family emoji as four cells while Pi measures two, so exact physical joined-emoji
 width is not claimed by this harness.
 
+### Live and restored file views
+
 - Real stock edit/write operations and representative metadata fixtures are separate controls. Use
   actual Pi 1.0.1 and current Pi, regular/fullscreen live and same-session replay, widths
   including 24/100/140, Ctrl+O, native appearance off/on, native tool overrides and `/reload`.
@@ -325,7 +349,9 @@ width is not claimed by this harness.
   same-session Pi-native full write/edit reference with Appearance Off, separate from pi-tidy-ui's
   custom full view under Appearance On.
 
-  During custom file views assert zero stock write highlight-cache/edit diff/preflight invocation
+### Deferred native work and denied geometry
+
+- During custom file views assert zero stock write highlight-cache/edit diff/preflight invocation
   and retain positive native plus HTML export controls. The real minimum-host startup/lifecycle
   CLI can enable a test-only observer on the internal `DeferredRenderer.materialize` method in the
   same extension module graph, before any tool component is constructed.
@@ -415,6 +441,8 @@ contrasts inert clicks with wrapping, preceding UTF-8 context over the preview b
 different diagnostics (including a same-object update that changes only the preview notice). The
 separate owned and shared Follow Pi replay controls require one SOURCE for the changed Write input
 at each Ctrl+O transition, and zero for the two unchanged Edit inputs.
+
+### Reusing call and geometry facts
 
 The call-state replay control counts actual `prepareFile` entries and classification outcomes
 separately from native SOURCE/STYLE and layout counts. Cold saved writes must construct only

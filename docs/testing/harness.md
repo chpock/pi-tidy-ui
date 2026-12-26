@@ -54,6 +54,21 @@ and network namespaces do not deny all host filesystem access. npm installation 
 are disabled. Kernel memory/process containment is a separate safety boundary; neither it nor a
 passing hermeticity check certifies arbitrary dependency code as safe.
 
+On Linux, append `--network-isolated` to `scripts/test/run.mjs` (or through npm's `--`) to use
+declared bubblewrap with a real network namespace, for example
+`npm run test:harness -- --inputs /absolute/path/to/prepared/inputs.json --network-isolated`.
+Local fixture endpoints remain real; public egress is denied for children too.
+
+`test:harness` checks trusted connection-file ancestry, exactly one successful local HTTP request
+and a public socket failure of `ENETUNREACH`. This is not a `fetch` mock. Elsewhere the built-in
+flag fails explicitly: equivalent OS/container enforcement requires platform-specific
+verification.
+
+Prepared-local inputs and sanitized environments alone do not establish OS-enforced egress
+isolation; current non-Linux CI has that verification gap.
+
+## Caller and graph isolation
+
 For changes to preparation, bootstrap, environment sanitization or child-launch boundaries,
 compare the relevant checks using identical prepared inputs under clean and deliberately polluted
 caller environments. Pollute fixture-owned HOME/Pi settings/extensions/auth, competing Pi/PATH
@@ -67,19 +82,6 @@ outcomes and concrete counters, not timestamps, PIDs, temporary paths or timings
 
 Exercise A → B → A when host-graph isolation is affected. This is harness validation, not a
 requirement to execute these controls for documentation-only changes.
-
-On Linux, append `--network-isolated` to `scripts/test/run.mjs` (or through npm's `--`) to use
-declared bubblewrap with a real network namespace, for example
-`npm run test:harness -- --inputs /absolute/path/to/prepared/inputs.json --network-isolated`.
-Local fixture endpoints remain real; public egress is denied for children too.
-
-`test:harness` checks trusted connection-file ancestry, exactly one successful local HTTP request
-and a public socket failure of `ENETUNREACH`. This is not a `fetch` mock. Elsewhere the built-in
-flag fails explicitly: equivalent OS/container enforcement requires platform-specific
-verification.
-
-Prepared-local inputs and sanitized environments alone do not establish OS-enforced egress
-isolation; current non-Linux CI has that verification gap.
 
 ## Reports, interruption and cleanup
 
@@ -117,11 +119,17 @@ inventing timings.
 Durations are measured on the current machine/run and locate bottlenecks; they are not portable
 performance thresholds.
 
+### Interruption and job control
+
 On POSIX, the runner forwards `SIGINT` and `SIGTERM` to the test process group.
 This cannot reach a descendant in a separate session. Windows uses explicitly declared `taskkill /T`.
 A hard stop can prevent the runner's own cleanup. Follow the [timeout procedure](containment.md#when-the-time-limit-expires)
 before reusing inputs. Failed preparation normally removes only its newly allocated runtime tree;
 earlier successful inputs and explicit caches remain available.
+
+Runner cancellation controls explicitly abort a started child test through its public `AbortSignal`;
+they do not rely on Node cancelling a never-settling Promise when the event loop becomes idle,
+which differs between supported Node versions.
 
 Runtime ancestry is checked again before execution, so later parent Git/Cargo configuration cannot
 become an undeclared test input. Physical selected-CLI/Python-startup controls belong to the
@@ -142,6 +150,8 @@ source/host/Node/selection/network/status reports under the preparation director
 including failures during suite setup, and removes disposable runtime roots in `finally`. Physical
 captures remain under the materialized project's `.test-artifacts/terminal-<timestamp>-<pid>/`.
 
+### Event journals and terminal receipts
+
 Live `events.jsonl` reads consume only newline-terminated records: an unfinished tail remains
 pending, while malformed completed JSON still fails immediately. Every JSONL author uses the
 shared publisher, which emits a nonprinting PTY notice only after appending a complete record.
@@ -159,6 +169,8 @@ Pure journal, popup, comparator, paging and completion-gate controls live in
 local execution evidence only: CI uploads no captures or reports, only the one-day same-run native
 transfers described in [Fixed CI obligations](ci.md#producers-artifacts-and-caches); safe
 summaries remain in job logs.
+
+### Capture and review records
 
 Captures include invocations, dumps, terminal output/screens, tool events, model contexts,
 sessions and coverage/counter packets. Standalone experiments and review reports also belong under
@@ -181,6 +193,23 @@ generated inputs are removed, prepare a fresh graph before executing checks agai
 Artifact cleanup does not authorize changes to maintained fixtures, operator research, public
 release assets or active task directories.
 
+## Terminal cleanup
+
+Physical presentation tests close and reap completed native/reference/replay processes at their
+final live interaction/event read, before independent variants or modes start.
+`PiTerminal.close()` retains session/workspace files; defer `dispose()`/`closeTerminals()` until
+the last borrower finishes and keep outer `finally` registration for failures.
+
+Later comparisons use detached real captures/traffic, never synthetic controls or post-close
+`events()` reads. Required simultaneous native/live active comparisons, normal quit/release checks
+and atomic same-session transitions remain intact. Keep references live when later checks actually
+resize/recolor/recapture them (for example shape-write and user Markdown controls); passive
+replay/native captures, including actual expanded states, can be retained after shutdown.
+
+Close each independent mode before the next starts, attempt every grouped cleanup and surface
+failures. Closing completed processes is a resource-ownership boundary, not a second scheduler or
+a reduction of semantic coverage.
+
 ## Diagnostic test performance results
 
 Ordinary runner results include diagnostic performance data, not only pass/fail. Existing
@@ -197,22 +226,7 @@ maximum RSS bytes, plus `largestWorkers`, `slowestFiles` and observed file-worke
 Feature stage records retain the child jobs/resources; the Pi-free native-build runner retains
 fixed jobs=1 and the same worker observations.
 
-Physical presentation tests close and reap completed native/reference/replay processes at their
-final live interaction/event read, before independent variants or modes start.
-`PiTerminal.close()` retains session/workspace files; defer `dispose()`/`closeTerminals()` until
-the last borrower finishes and keep outer `finally` registration for failures.
-
-Later comparisons use detached real captures/traffic, never synthetic controls or post-close
-`events()` reads. Required simultaneous native/live active comparisons, normal quit/release checks
-and atomic same-session transitions remain intact. Keep references live when later checks actually
-resize/recolor/recapture them (for example shape-write and user Markdown controls); passive
-replay/native captures, including actual expanded states, can be retained after shutdown.
-
-Close each independent mode before the next starts, attempt every grouped cleanup and surface
-failures. Closing completed processes is a resource-ownership boundary, not a second scheduler or
-a reduction of semantic coverage. Runner cancellation controls explicitly abort a started child
-test through its public `AbortSignal`; they do not rely on Node cancelling a never-settling
-Promise when the event loop becomes idle, which differs between supported Node versions.
+### Worker and process-tree measurements
 
 The worker collector uses Node's public `process.resourceUsage()` (CPU microseconds converted to
 milliseconds; maxRSS KiB converted to bytes). It checkpoints a private per-PID record at
@@ -240,6 +254,8 @@ before whole-scope teardown; `finalLifetime` is sampled after teardown.
 A removed cgroup can make final counters unavailable, so a pre-cleanup peak is not relabeled as a
 measured final cleanup peak; unavailable counters stay explicit. Non-Linux or non-dedicated scopes
 report aggregate collection unavailable, not zero.
+
+### Reproduce a slow or memory-intensive run
 
 To investigate a slow or RAM-intensive file, keep the same prepared Node, Pi and helper.
 Use `make test-focus TEST_FILES=... JOBS=1` with the [focused time limit](containment.md).

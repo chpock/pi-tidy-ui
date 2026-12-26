@@ -4,11 +4,14 @@
 
 ## Test selection and cadence
 
-During the edit–test–fix loop, use affected node/CLI groups and strict types as relevant. Before
-delivery use common product checks plus affected integrations (`make test-feature`); run offline Rust
-checks when native behavior is affected. `make test` runs the complete ordinary Node/SDK/GC
-union, excluding separately executed inert delivery and native-build controls; `make test-product` is
-the native/profile-independent product baseline.
+Use [impact and evidence](../testing.md#select-checks) to decide when to run each layer.
+Before feature delivery, run `make test-feature` with the affected groups: strict types,
+the product baseline, physical CLI smoke and affected Node and CLI tests.
+Use the equivalent feature runner with `--refresh` when [required options](containment.md#ordinary-runs-in-pi) are unavailable through Make.
+Add offline Rust checks for native behavior.
+
+`make test-product` needs no native or installed-profile inputs.
+`make test` covers the ordinary Node/SDK/GC union, excluding inert delivery and native-build controls.
 
 `make test-release` is the inert delivery/release/Make union, not Pi-sensitive packaging or
 actual helper acceptance. The complete physical union is `--suite cli`; `terminal` and
@@ -21,6 +24,8 @@ cases are tagged `native`, not `syntax`, and root-level `tests/cli/shared/*.test
 tagged `shared`, not `syntax`. A syntax-only feature selection therefore misses those integration
 boundaries; select `native` and/or `shared` explicitly when changing their executable or fixture
 contracts.
+
+## Focused runs
 
 ```sh
 export INPUTS=/absolute/path/to/prepared/inputs.json
@@ -43,6 +48,8 @@ names; `--skip` forwards an explicit skip regex. Prefer `--skip` for exclusions:
 pattern can match a parent test and include the supposedly excluded child. Focused/excluded
 coverage must be reported, not called a full run.
 
+### File concurrency
+
 Ordinary Node and CLI suites default to file concurrency **2** and retain `--expose-gc`.
 Controlled physical suspend pairs established real stopped-interval overlap and lower wall time;
 the 128-task limit used in those trials was exhausted at jobs=4 for full Node and suspend runs
@@ -57,16 +64,6 @@ Feature types → Node → CLI remain serial; the same requested jobs reaches on
 Node/CLI stages. Fixed type/Rust/consumer entries reject `--jobs`; the separate native-build
 runner retains jobs=1. Reports retain requested and effective jobs. Explicit jobs=1 is a focused
 diagnostic/control configuration.
-
-Full physical CLI execution is time-expensive. For local work, use affected groups during editing
-and relevant integrations before delivery, not automatically every terminal case after every edit.
-Documentation-only work needs links/claims/diff checks, not product execution. Harness/workflow
-changes need checks appropriate to their execution and coverage contracts, not only workflow lint.
-These local choices do not narrow CI.
-
-When adding or renaming a testing chapter, update the scenario links and the explicit `files` list
-in `package.json`. Check both the checkout and the staged npm archive: release staging copies the
-listed paths, not every Markdown file in the repository.
 
 ## Test layers
 
@@ -167,10 +164,10 @@ invariant.
 
 ## Changing behavior
 
-Start with a failing regression for the contract being changed. Keep native/data controls strict,
-run the affected gates, and use an independent fresh-file review for substantive
-behavior/integration changes. Reviewers should read the current source and authoritative
-SDK/reference sources; summaries and an earlier green run are not a substitute.
+Start with a failing regression for the affected contract. Keep native and data comparisons strict through acceptance.
+For substantive behavior or integration changes, obtain an independent review of the current files.
+Reviewers must inspect current source and authoritative SDK or reference sources;
+summaries and past passes cannot establish the result.
 
 Record findings and final execution evidence locally, explicitly separating reviewer source
 inspection from parent-run compiler/tests.
