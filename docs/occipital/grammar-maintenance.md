@@ -42,6 +42,10 @@ Do not use a recursive checkout of every submodule: it fetches unrelated depende
 The command disables Git's automatic line-ending conversion for its own checkouts without changing your global settings.
 The parent project's `.gitattributes` cannot control a submodule's working files.
 
+The checkout CLI ignores system and global Git configuration but still reads the repository's own settings.
+Use `/dev/null` for Git's `GIT_CONFIG_GLOBAL` even on Windows.
+Git for Windows recognizes that spelling, but can reject Node's `\\.\nul` before it reads `.gitmodules`.
+
 `check` verifies an existing checkout without initializing missing repositories or rewriting the recipe.
 The project's `.gitmodules` must give `vendor/bat` one path and one URL, `https://github.com/sharkdp/bat.git`.
 No other submodule may claim that path.

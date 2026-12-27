@@ -12,6 +12,10 @@ Release notes before the published 0.2.0 baseline have not been reconstructed.
   to obtain the pinned grammar sources.
   Installed binaries need no extra files or setup.
 
+### Fixed
+
+- On Windows, preparing grammar sources no longer fails when Git rejects the device path `\\.\nul`.
+
 ## [0.4.1] - 2026-12-12
 
 ### Changed

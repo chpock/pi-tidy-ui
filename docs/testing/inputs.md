@@ -205,6 +205,12 @@ positive control but absent from the neutral materialization. Producers run this
 **before stamping**, separately from workspace product tests and later artifact admission. Node
 consumers run no native-build controls and provision neither Rust nor MSVC.
 
+The grammar registration test uses a real Git index with a staged `vendor/bat` gitlink.
+It first proves that Git rejects the caller's malformed global configuration, then runs the checkout CLI.
+Windows runs the CLI unchanged. On POSIX, a child process supplies the Windows spelling of Node's null device
+and puts invalid configuration at that filename. This catches accidental use of the device name as a Git path;
+only the Windows producer exercises Git for Windows.
+
 ## Installed-extension profile and limits
 
 The integration test reads the audited manifest/lock in `tests/fixtures/integration-profile/`
