@@ -36,7 +36,7 @@ function evaluateField(source,key,contexts){
 
 function needsFor(plan){
  const needs={metadata:{result:'success'}};
- for(const [branch,name]of Object.entries({nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',sdk:'sdk',cli:'cli',aftContracts:'aft-contracts',delivery:'delivery',daemonRegressions:'daemon-regressions',preparedPack:'extension-package',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',extensionRelease:'release-extension'}))needs[name]={result:plan.requiredBranches[branch]?'success':'skipped'};
+ for(const [branch,name]of Object.entries({grammars:'compile-grammars',nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',sdk:'sdk',cli:'cli',aftContracts:'aft-contracts',delivery:'delivery',daemonRegressions:'daemon-regressions',preparedPack:'extension-package',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',extensionRelease:'release-extension'}))needs[name]={result:plan.requiredBranches[branch]?'success':'skipped'};
  return needs;
 }
 
@@ -132,6 +132,39 @@ test('nightly has separate concurrency and final result; it cannot replace ordin
   assert.match(checks,/nightly \? 'compatibility' : 'unit'/);assert.match(checks,/\['delivery','daemon'\]\.includes\(layer\) && \(nightly \|\| process\.env\.PI_VERSION !== '1\.0\.1'\)/);
   const consumers=readFileSync(join(repo,'.github/workflows/occipital-consumer.yml'),'utf8');
   assert.match(step(consumers,'Same-commit clean consumer and actual helper'),/--pi-version 1\.0\.1/);
+});
+
+test('one Ubuntu grammar build feeds both native branches at the planned source, without serializing platforms', () => {
+  const source = ci(), producer = job(source, 'compile-grammars');
+  assert.match(producer, /^    needs: metadata$/m);
+  assert.match(producer, /^    runs-on: ubuntu-24\.04$/m);
+  assert.match(producer, /ref: \$\{\{ needs\.metadata\.outputs\.source \}\}/);
+  assert.match(producer, /toolchain: \$\{\{ steps\.toolchain\.outputs\.version \}\}/);
+  assert.match(producer, /bash scripts\/test\/prepare-linux-isolation\.sh/);
+  assert.doesNotMatch(producer, /^    (?:if|strategy):|: write|download-artifact|continue-on-error/m);
+  for (const name of ['native-linux', 'native-platforms']) {
+    assert.match(job(source, name), /^    needs: \[metadata, compile-grammars\]$/m);
+  }
+  assert.match(job(source, 'result'), /^    needs: \[[^\n]*\bcompile-grammars\b/m);
+});
+
+test('actual result join requires grammar success independently of every other job', async t => {
+  const root = fixture(t), script = javascript(step(ci(), 'Require every planned branch, including every CLI partition'));
+  for (const [eventName, ref, manualNightly = false] of [
+    ['push', 'refs/heads/main'], ['pull_request', 'refs/pull/42/merge'], ['schedule', 'refs/heads/main'],
+    ['workflow_dispatch', 'refs/heads/main'], ['workflow_dispatch', 'refs/heads/main', true],
+    ['push', 'refs/tags/occipital-v0.2.0'], ['push', 'refs/tags/pi-tidy-ui-v0.3.0'],
+  ]) {
+    const plan = await buildCIPlan({ eventName, ref, sha: commit, fetchLatest, manualNightly });
+    const needs = needsFor(plan);
+    for (const status of ['success', 'failure', 'cancelled', 'skipped', undefined]) {
+      if (status) needs['compile-grammars'] = { result: status };
+      else delete needs['compile-grammars'];
+      const result = executeScript(root, script, { CI_PLAN: JSON.stringify(plan), CI_NEEDS: JSON.stringify(needs) });
+      assert.equal(result.status === 0, status === 'success', `${eventName}/${plan.kind}/${status}: ${result.stderr}`);
+      if (status !== 'success') assert.match(result.stderr, /required CI branches/);
+    }
+  }
 });
 
 test('actual required-result step rejects failed, cancelled, missing or skipped planned branches on subsequent commits',async t=>{

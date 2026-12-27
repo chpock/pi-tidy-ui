@@ -8,12 +8,14 @@ import test from 'node:test';
 import { childEnv, readInputs } from '../../../../scripts/test/context.mjs';
 import { definition, files, grammarCheckout, grammars } from '../grammar-checkout.mjs';
 
-const workflow = readFileSync(new URL('../../../../.github/workflows/occipital.yml', import.meta.url), 'utf8');
+const workflow = readFileSync(new URL('../../../../.github/workflows/ci.yml', import.meta.url), 'utf8')
+  .split('\n  compile-grammars:\n')[1]?.split(/\n  [\w-]+:\n/)[0];
 
 // Exercise the checked-in producer, not a parallel invocation of a guessed cache CLI.
 function producer(hit, temp, clean) {
+  assert.ok(workflow, 'missing compile-grammars job');
   const steps = workflow.split(/^      - /m).slice(1);
-  const producers = steps.filter(step => step.startsWith('name: Provision pinned Occipital grammar sources\n'));
+  const producers = steps.filter(step => step.startsWith('name: Provision pinned grammar sources\n'));
   assert.equal(producers.length, 1);
   const [provision] = producers;
   const run = provision.match(/^        run: (.+)$/m)?.[1];
@@ -36,16 +38,17 @@ function producer(hit, temp, clean) {
   assert.deepEqual(candidates, [cache]);
   assert.ok(steps.indexOf(cache) < steps.indexOf(provision));
   assert.match(cache, /^(?:        )?uses: actions\/cache@v6\.1\.0$/m);
-  assert.match(cache, /^        if: \$\{\{ !inputs\.clean-build \}\}$/m);
+  assert.match(cache, /^        if: \$\{\{ !inputs\.clean-native-build \}\}$/m);
   assert.doesNotMatch(cache, /restore-keys:/);
-  assert.match(cache, /^          key: (?:[\w-]+-)?v\d+-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('crates\/occipital\/grammars\/recipe\.json'\) \}\}$/m);
+  assert.match(cache, /^          key: (?:[\w-]+-)?v\d+-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('crates\/grammars\/recipe\.json'\) \}\}$/m);
   const path = cache.match(/^          path: \$\{\{ runner\.temp \}\}\/([\w-]+)$/m)?.[1];
   assert.equal(path, 'grammar-inputs');
-  assert.equal(bindings.filter(([, , value]) => value === '${{ inputs.clean-build }}').length, 1);
+  const bypass = '${{ inputs.clean-native-build || false }}';
+  assert.equal(bindings.filter(([, , value]) => value === bypass).length, 1);
   for (const [, name, value] of bindings) {
     assert.ok(!(name in env));
     if (value === output) env[name] = clean ? '' : hit;
-    else if (value === '${{ inputs.clean-build }}') env[name] = String(clean);
+    else if (value === bypass) env[name] = String(clean);
     else assert.fail(`Unresolved producer input: ${value}`);
   }
   return { run, env, payload: join(temp, path) };
@@ -278,15 +281,19 @@ test('a restored projection is not a developer Git checkout', t => {
 });
 
 test('original checkout verification catches index-only drift after snapshot selection', t => {
-  const { git, execute } = runner(t);
-  const step = workflow.split(/^      - /m).find(block => block.startsWith('name: Verify original source identity after neutral staging\n'));
-  const command = step?.match(/^        run: \|\n          (node .+ registration)$/m)?.[1];
-  assert.ok(command, 'missing original checkout registration check');
-  const before = execute(command);
-  assert.equal(before.status, 0, before.stderr);
-  git('update-index', '--cacheinfo', `160000,${'3'.repeat(40)},vendor/bat`);
-  const after = execute(command);
-  assert.deepEqual(after.acquisitions, []);
-  assert.equal(after.status, 1, after.stderr);
-  assert.match(after.stderr, /gitlink/);
+  const platform = readFileSync(new URL('../../../../.github/workflows/occipital.yml', import.meta.url), 'utf8');
+  for (const [source, name] of [[workflow, 'Verify grammar registration before transfer'],
+    [platform, 'Verify original source identity after neutral staging']]) {
+    const { git, execute } = runner(t);
+    const step = source.split(/^      - /m).find(block => block.startsWith(`name: ${name}\n`));
+    const command = step?.match(/^        run: \|\n          (node .+ registration)$/m)?.[1];
+    assert.ok(command, `missing original checkout registration check: ${name}`);
+    const before = execute(command);
+    assert.equal(before.status, 0, before.stderr);
+    git('update-index', '--cacheinfo', `160000,${'3'.repeat(40)},vendor/bat`);
+    const after = execute(command);
+    assert.deepEqual(after.acquisitions, []);
+    assert.equal(after.status, 1, after.stderr);
+    assert.match(after.stderr, /gitlink/);
+  }
 });

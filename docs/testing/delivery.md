@@ -25,10 +25,10 @@ make check-native
 node scripts/release/version.mjs --resolve refs/tags/occipital-v0.1.0
 ```
 
-For GNU baseline validation, [provision the grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout),
-the pinned Rust sysroot (rustfmt/Clippy included), official Node 22.19.0 and locked Cargo dependencies in an owned Cargo home.
+For GNU baseline validation, [prepare the compiled grammar files](inputs.md#rust-and-the-shared-host),
+the pinned Rust sysroot (rustfmt/Clippy included), official Node 22.19.0 and locked Occipital dependencies in an owned Cargo home.
 Use Docker on the corresponding native Linux architecture.
-The execution container uses Git to apply patches but cannot fetch missing inputs.
+The container uses the prepared set and cannot fetch missing inputs.
 After preparation:
 
 ```sh
@@ -43,9 +43,8 @@ The wrapper checks native architecture and glibc and owns the image, cache and S
 Image creation may need networking; execution uses `--network=none`.
 The internal `_gnu-native` target runs formatting, tests, the allocator check, strict lint,
 the locked release build and ABI admission with offline Cargo.
-Tests and lint each cover the workspace and the [grammar compiler](native.md#native-suites-and-inputs) separately.
+This gate tests Occipital. Run the [compiler checks](native.md#native-suites-and-inputs) where the set is generated.
 Make puts the verified source snapshot and the writable temporary directory next to each other.
-The maintenance command rejects output inside the source tree, including when a test creates that output.
 
 Actual-helper smoke follows separate exact-artifact staging/preparation before consumers;
 `_gnu-native` is not a standalone host-baseline check or that smoke. Honor
@@ -63,17 +62,39 @@ enforcement controls do not establish equivalent OS-level egress enforcement els
 
 ## Verify native notice delivery
 
-Use the [reviewed inputs](../releases.md#notice-inventory-and-authority) to check the result of each native producer.
-The inert packaging tests check the archive format, not which sources the real producer selected.
+Check the [reviewed inputs](../releases.md#notice-inventory-and-authority) where each document is generated.
+Inert tests exercise the archive format, not which sources the real build selected.
 
-1. Compare `notices/notice-sources.json` with the expected package, version, logical path, source and digest for each entry.
+To inspect the grammar inventory locally, use the [provisioned sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout)
+and [prepared tools](../occipital/grammar-maintenance.md#prepare-the-maintenance-tools).
+Run from the checkout root in a POSIX shell:
+
+```sh
+WORK=$(mktemp -d) &&
+  cargo metadata --frozen --format-version 1 --manifest-path crates/grammars/Cargo.toml > "$WORK/metadata.json" &&
+  node scripts/release/native-notices.mjs "$WORK/metadata.json" "$WORK/notices"
+```
+
+Inspect `$WORK/notices/NOTICE` and `$WORK/notices/notice-sources.json` only after a successful exit.
+The metadata names files in the local checkout and Cargo store. Neither JSON file belongs in the grammar artifact.
+
+1. For each project, match the source report to that project's locked inventory and original files.
+   Check the package, version, logical path, source and digest of every entry in order.
+   The grammar job does this while it still has the upstream files.
    For example, `syntaxes/01_Packages/Rust/LICENSE.txt` must come from that path under `assets/` at the pinned bat revision.
-   Keep separate paths even when their texts match. Check the full list in both directions, not a fixed total.
-2. Match each `===== name version: path =====` heading in `notices/NOTICE` to its record in order.
-   Hash the original payload bytes. Each section adds one LF before its heading and one after its payload.
-   Exclude both framing bytes between sections, but only the last framing LF at end of file.
-   Trimming the text can hide a missing final newline or change CRLF input.
-3. Compare that file byte for byte with `assets/NOTICE` and `packages/<target>/NOTICE`.
+   Compare each `===== name version: path =====` heading and its text to the corresponding source record.
+   Use `/` in logical paths on every platform. Keep separate paths even when their texts match.
+   Check the full list in both directions, not a fixed total.
+   Each section adds one LF before its heading and one after its payload.
+   Remove only those framing bytes. Trimming can hide a CRLF change or a missing final newline.
+2. The platform's `notices/notice-sources.json` covers Occipital's own dependency graph.
+   It is not a list of every section in the packaged document.
+   Packaging uses the same-run grammar `NOTICE` as supplied.
+   It does not fetch those sources, generate their notices again or authenticate the downloaded text.
+3. When changing the packaging step, test with two known inventories.
+   Keep the grammar document intact and add every application section that does not already occur in full.
+   Include a case with the same heading but a longer payload: a matching prefix is not a duplicate.
+   Compare the final combined document byte for byte with `assets/NOTICE` and `packages/<target>/NOTICE`.
    The common release `NOTICE` must group byte-identical inventories once under their target names
    and preserve every distinct inventory. A platform package carries its own document, not the common one.
 4. Before publication, run `npm pack --offline --ignore-scripts` on the producer's actual `packages/<target>`
@@ -101,7 +122,7 @@ from their installed module location rather than the process cwd.
 
 Both the optional native npm payload and the raw download endpoint must contain the **same verified executable bytes**.
 For a staged CI artifact, check the commit, target, declared size and digest before recording the consumer's own `nativeTree`.
-The consumer need not reproduce the producer's filesystem: the producer compiles the selected grammar sources, but the consumer does not.
+The installed consumer needs the staged executable, not a copy of the upstream sources or a separate grammar artifact.
 Reusing a prepared helper still requires its recorded source fingerprint to match the selected local inputs.
 Public release selection or fetching missing transitive packages during this lane violates the ordinary-test boundary.
 
@@ -195,14 +216,12 @@ in `DYLD_FALLBACK_LIBRARY_PATH`, and the owned tool PATH declares `xcrun` and `d
 SDK/loader overrides are not inherited.
 
 A native-build control requires real SDK discovery, LLVM startup/stripping and Cargo release
-stripping before the workspace is stamped.
+stripping before the application version is stamped.
 
-macOS Cargo caches retain registry inputs and compiled dependencies, not workspace outputs.
-After native staging has copied and verified the executable, clean both `occipital` and `occipital-grammars`
-in debug and release profiles before saving the cache.
-Cover the host and the explicit target: the compiler runs on the build host,
-and cleaning just the target can leave a host library in the cache.
-Verify that the workspace products have gone and the compiled dependencies remain.
+macOS Cargo caches retain registry inputs and compiled dependencies, not Occipital outputs.
+After staging the executable, clean Occipital in debug and release profiles before saving the cache.
+Cover the host and the explicit target: cleaning just the latter can leave host build-script files in the cache.
+Verify that the application products have gone and the compiled dependencies remain.
 Ordinary macOS CI retains Cargo's default incremental policy.
 Removing workspace state alone does not establish a lower total build cost.
 

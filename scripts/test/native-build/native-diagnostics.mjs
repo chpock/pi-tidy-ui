@@ -41,7 +41,7 @@ export async function runNativeCommand(cargo, args, {cwd,env,phase,writeError=va
   lines.on('line',raw=>{
     const compiling = raw.replace(/\x1b\[[0-9;]*m/g,'').match(/^\s*(?:Compiling|Checking)\s+([a-zA-Z0-9_-]+)\s+v\d/);
     if (compiling) {
-      const member = compiling[1] === 'occipital' || compiling[1] === 'occipital-grammars';
+      const member = compiling[1] === 'occipital';
       counts[member ? 'workspaceCompileNotices' : 'dependencyCompileNotices']++;
     }
   });

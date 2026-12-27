@@ -14,6 +14,8 @@ the event/ref, the manual nightly switch and the exact source SHA, not changed p
 All jobs use that same authority: PR HEAD for pull requests, the pushed SHA for pushes, and
 the selected branch's SHA at dispatch for manual nightly. A manual dispatch does not acquire
 tag publication authority.
+All events that build Occipital, including nightly, require the Linux [grammar job](#producers-artifacts-and-caches) first.
+The number of native producers below counts platform builds only.
 
 **Trigger — required checks:**
 
@@ -81,8 +83,8 @@ minimum-Pi CLI coverage. Ordinary consumers no longer establish newer-Node clean
 compatibility on every OS; both-Node release consumers retain that check.
 
 See the [release gates](../releases.md#release-gates) for tag-specific admission.
-With five targets and distinct minimum/latest Pi, ordinary coverage uses 26 active jobs,
-including one AFT contracts job.
+With five targets and distinct minimum/latest Pi, ordinary coverage uses 27 active jobs,
+including one grammar build and one AFT contracts job.
 Job counts are not test counts or measurements of runner time.
 
 Aggregate runner time means the sum of observed job start-to-completion intervals, including
@@ -99,8 +101,8 @@ Pi-sensitive `harness/packaging`, not unrelated harness or inert delivery. Night
 Scheduled nightly, manual nightly and ordinary CI use separate concurrency groups per ref.
 Manual nightly cannot cancel the scheduled run or vice versa. The `Nightly latest-Pi result`
 check cannot cancel or replace the ordinary `Complete CI result`.
-The final result requires success from every planned branch/matrix, including all complete
-CLI partitions, any physical compatibility profiles and the AFT contracts.
+The final result requires the grammar build and every other planned branch to succeed.
+This includes all complete CLI partitions, any physical compatibility profiles and the AFT contracts.
 
 Required failure, cancellation or skip cannot turn green; a later commit's success is not evidence
 for the earlier source.
@@ -232,7 +234,9 @@ They do not run APT or establish mirror availability or kernel support on a host
 
 ## Producers, artifacts and caches
 
-Native jobs compile each enabled platform once and immediately unlock that platform's selected
+After `metadata`, one Ubuntu job, `compile-grammars`, prepares the set for the selected targets.
+Both native branches depend on this job, not on a Linux application binary.
+Each platform builds Occipital and immediately unlocks its selected
 consumers: minimum Node/Pi for ordinary events, both Nodes/minimum Pi for release tags. Their
 existing fresh optional/non-optional installations, SDK/native identity, cold/warm and
 incremental-work counters and cleanup are unchanged.
@@ -242,9 +246,8 @@ Windows ARM64 stays disabled unless `CI_WINDOWS_ARM64=true`; see
 unlocks SDK/CLI without waiting for other platforms or consumers. Discovered structural
 prerequisites determine native/shared/profile provisioning, **not which tests run**.
 
-Each native producer prepares the [grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout)
-before creating its isolated source tree.
-The grammar cache holds only the raw bat files listed in `crates/occipital/grammars/recipe.json`.
+Only `compile-grammars` needs [upstream files](../occipital/grammar-maintenance.md#provision-and-check-a-checkout).
+The grammar cache holds only the raw bat files listed in `crates/grammars/recipe.json`.
 It excludes Git metadata, local patches, compiled grammars and Cargo outputs.
 Its key combines a format version, the runner OS and the digest of the whole recipe.
 An unrelated extension edit can reuse those files.
@@ -261,14 +264,19 @@ The producer obtains the pinned sources from Git and selects the verified files 
 It keeps any partial restore separate so unverified files cannot enter the new selection.
 The cache service saves the new entry only after a successful job.
 
-After staging the binary, the producer rechecks the input files, `.gitmodules` registration and `vendor/bat` commit in the index.
-The isolated build tree contains the selected files without Git metadata.
-Its fingerprint cannot detect an index-only change to the submodule revision.
+The grammar job runs `make grammars` and `make test-grammars` without building Occipital.
+Check registration in the original Git tree: a copy of the selected files cannot detect an index-only pin change.
+The `clean-native-build` workflow input bypasses the raw grammar and Cargo caches, not the GNU tooling image cache.
+A source cache hit never substitutes for compiling the reviewed inputs or testing the resulting set.
 
-The `clean-native-build` workflow input bypasses the grammar cache and the Cargo cache, not the separate GNU tooling image cache.
-A cold run can still fetch the same inputs on several runners.
-Neither a cache hit nor a successful download replaces compilation or changes the required checks.
-Jobs that consume the staged binary do not fetch bat.
+The grammar job uploads one `compiled-grammars` artifact containing exactly `grammars.dump` and `NOTICE`.
+Each platform downloads it into `build/grammars/` before preparing its native snapshot.
+The Rust snapshot includes `grammars.dump` and the reviewed recipe from the checkout.
+Packaging takes the [grammar notices](delivery.md#verify-native-notice-delivery) directly from the download.
+The notice is not an input to the native source fingerprint.
+The artifact carries the result **within this run**. The raw source cache avoids downloads **between runs**.
+The local freshness record belongs in neither. A platform job must fail on a missing artifact rather than fetch bat.
+This also keeps Windows from trying to create the unsupported upstream filename in Jinja2.
 
 If an exact entry is corrupt, preserve the error and compare with a clean build.
 GitHub Actions cache entries are immutable: rerunning the same key does not repair the entry.
@@ -276,17 +284,15 @@ After confirming that the cached files caused the failure, advance the grammar c
 Do not update the recipe to accept damaged files.
 
 The macOS producer keeps compiled dependencies in a separate Cargo cache.
-On a miss or a partial key match, it stages the binary before cleaning the workspace outputs from the cache.
-It cleans both debug and release profiles for the requested target and the build host.
-Even when the two machines are the same, Cargo puts build dependencies such as `occipital-grammars`
-outside the explicit target directory.
+On a miss or a partial key match, it stages the binary before cleaning Occipital outputs from the cache.
+It covers both debug and release profiles for the requested target and the build host.
+Even when the host and target match, Cargo builds host tools outside the explicit target directory.
 Cargo can leave incremental files for the host build script, so the producer removes those separately.
 An exact cache hit needs no cleanup for saving: GitHub Actions does not replace the entry.
 
-The macOS Cargo summaries count `Compiling` and `Checking` messages for `occipital` and `occipital-grammars`
-as workspace activity. They do not count unique packages or measure cache hits.
+The macOS Cargo summaries count `Compiling` and `Checking` messages, not unique packages or cache hits.
 To check what the cache retained, compare the files with Cargo's reported artifacts and inspect the incremental directories.
-The filename breakdown alone cannot identify every workspace output.
+The filename breakdown alone cannot identify every application output.
 
 GNU smoke and current-source consumers share one offline preparation per Node, with separate
 runner processes and fresh optionality installations. The pinned real Cargo ancestry control runs
@@ -296,8 +302,9 @@ enforced network isolation); consumer jobs install neither Rust nor MSVC.
 Release publication waits for every required build, consumer, delivery and daemon-regression
 branch.
 
-The only Actions artifacts are same-run native staging transfers with `retention-days: 1`. No test
-receipts, npm diagnostics, screenshots, development tarballs or publication receipts are uploaded.
+The grammar and native staging transfers use `retention-days: 1`. If the grammar artifact has expired,
+rerun the whole workflow so all platforms receive the output of the new run.
+Do not upload test receipts, npm diagnostics, screenshots, development tarballs or publication receipts.
 Build/test failures and safe fixed-field summaries stay in job logs; raw npm logs, environment,
 commands, URLs and opaque error text are not diagnostic projections.
 

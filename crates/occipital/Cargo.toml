@@ -16,10 +16,16 @@ getrandom = "=0.3.4"
 subc-client-rs = "=0.26.3"
 subc-protocol = "=0.29.4"
 
-[dev-dependencies]
-
 [build-dependencies]
-occipital-grammars = { path = "grammars", features = ["compiler"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["raw_value"] }
+sha2 = "0.10"
+syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "dump-load", "regex-onig"] }
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
 
 # Register nested integration test files here; Cargo does not discover them.
 # Keep group directories free of main.rs, which Cargo would discover as a group-named target.

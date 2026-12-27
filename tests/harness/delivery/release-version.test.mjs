@@ -70,12 +70,13 @@ test('CI daemon stamp validates version metadata and preserves the manifest on r
   assert.equal(typeof versions.stampDaemonVersion, 'function');
   const h = await history(t);
   await mkdir(join(h.root, 'crates/occipital'), { recursive: true });
-  const cargo = join(h.root, 'crates/occipital/Cargo.toml'), lock = join(h.root, 'Cargo.lock');
+  const cargo = join(h.root, 'crates/occipital/Cargo.toml'), lock = join(h.root, 'crates/occipital/Cargo.lock');
   await writeFile(cargo, '[package]\nname = "occipital"\nversion = "0.0.0"\n');
   await writeFile(lock, '[[package]]\nname = "occipital"\nversion = "0.0.0"\n\n[[package]]\nname = "dependency"\nversion = "0.0.0"\n');
   await writeFile(join(h.root, 'package.json'), '{"version":"0.0.0"}');
   await versions.stampDaemonVersion(h.root, '0.1.4');
   assert.match(await readFile(cargo, 'utf8'), /version = "0.1.4"/);
+  assert.match(await readFile(lock, 'utf8'), /name = "occipital"\nversion = "0\.1\.4"/);
   assert.match(await readFile(lock, 'utf8'), /name = "dependency"\nversion = "0.0.0"/);
   assert.equal(await readFile(join(h.root, 'package.json'), 'utf8'), '{"version":"0.0.0"}');
   const before = await readFile(cargo);

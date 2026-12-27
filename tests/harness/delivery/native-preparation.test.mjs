@@ -10,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
 import { snapshotIdentity, sourceIdentity, validateNeutralRunRoot } from '../../../scripts/test/prepare.mjs';
 import { prepareNative, readNativeInputs } from '../../../scripts/test/native-build/prepare-native.mjs';
+import { nativeFiles } from '../../../scripts/dev-occipital.mjs';
+import { application, dumpPath, ignoredOutputs, recipePath } from '../native-harness/grammar-checkout.mjs';
 
 const json = path => JSON.parse(fs.readFileSync(path, 'utf8'));
 const save = (path, value) => fs.writeFileSync(path, JSON.stringify(value));
@@ -21,12 +23,9 @@ function fixture(t) {
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   for (const directory of [checkout, runParent, join(rust, 'bin')]) fs.mkdirSync(directory, { recursive: true });
   const files = {
-    '.gitignore': 'node_modules/\n.test-artifacts/\n',
+    '.gitignore': 'node_modules/\n.test-artifacts/\n' + ignoredOutputs,
     'package.json': JSON.stringify({ type: 'module', engines: { node: '>=22.19.0' } }),
-    'rust-toolchain.toml': '[toolchain]\nchannel = "1.99.0"\n',
-    'Cargo.toml': '[workspace]\nmembers = ["crates/example"]\n',
-    'Cargo.lock': '# source lock\n',
-    'crates/example/src/lib.rs': 'pub fn original() {}\n',
+    ...application,
     'scripts/release/input.txt': 'unstamped source\n',
   };
   for (const [name, bytes] of Object.entries(files)) {
@@ -78,13 +77,40 @@ function noDescriptor(f) {
   assert.equal(fs.existsSync(f.npmMarker), false);
 }
 
+const rustSource = f => sourceIdentity(f.checkout, f.tools, f.environment, { rust: true });
+
+for (const name of [dumpPath, recipePath]) {
+  for (const kind of ['missing', 'nonregular', 'linked', 'redirected']) {
+    // File symlinks can require elevated privileges on Windows. Directory
+    // redirection still exercises the real Windows junction case there.
+    const skip = kind === 'linked' && process.platform === 'win32';
+    test(`native preparation rejects a ${kind} ${name} before copying sources`, { skip }, t => {
+      const f = fixture(t), { copies } = observe(t, f);
+      const file = join(f.checkout, name), external = join(f.root, 'outside');
+      if (kind === 'redirected') {
+        fs.renameSync(dirname(file), external);
+        fs.symlinkSync(external, dirname(file), process.platform === 'win32' ? 'junction' : 'dir');
+      } else {
+        fs.renameSync(file, external);
+        if (kind === 'nonregular') fs.mkdirSync(file);
+        if (kind === 'linked') fs.symlinkSync(external, file, 'file');
+      }
+      const reason = kind === 'redirected' ? /link|regular|redirect/i : name === dumpPath ? /grammars\.dump/ : /recipe\.json/;
+      assert.throws(() => prepareNative(f.options), reason);
+      assert.equal(copies.some(({ source }) => source.startsWith(f.checkout)), false);
+      noDescriptor(f);
+      assert.throws(() => nativeFiles(f.checkout), reason, 'Git-free materialization must not follow the invalid input either');
+    });
+  }
+}
+
 test('native preparation materializes verified real Git source with zero npm installations or dependency/cache copies', t => {
   const f = fixture(t), { calls, copies } = observe(t, f);
   const cache = join(f.root, 'ambient-cargo'); fs.mkdirSync(join(cache, 'registry'), { recursive: true });
   fs.writeFileSync(join(cache, 'registry/poison'), 'not an input');
   const previous = process.env.CARGO_HOME; process.env.CARGO_HOME = cache;
   t.after(() => { if (previous === undefined) delete process.env.CARGO_HOME; else process.env.CARGO_HOME = previous; });
-  const before = sourceIdentity(f.checkout, f.tools, f.environment), inputs = prepareNative(f.options);
+  const before = rustSource(f), inputs = prepareNative(f.options);
   assert.equal(inputs.schema, 1); assert.equal(inputs.kind, 'native-build');
   assert.deepEqual(Object.keys(inputs).sort(), ['kind', 'node', 'preparation', 'project', 'runRoot', 'rust', 'schema', 'source', 'tools', ...(process.platform === 'win32' ? ['systemRoot'] : [])].sort());
   assert.deepEqual(inputs.source, Object.fromEntries(Object.entries(before).filter(([key]) => key !== 'files')));
@@ -93,6 +119,8 @@ test('native preparation materializes verified real Git source with zero npm ins
   validateNeutralRunRoot(inputs.runRoot);
   assert.deepEqual(snapshotIdentity(inputs.project, before.files), { tree: before.tree, nativeTree: before.nativeTree });
   assert.deepEqual(json(join(inputs.runRoot, 'source-files.json')), before.files);
+  assert.deepEqual(fs.readFileSync(join(inputs.project, dumpPath)), application[dumpPath]);
+  assert.equal(fs.readFileSync(join(inputs.project, recipePath), 'utf8'), application[recipePath]);
   assert.deepEqual(readNativeInputs(join(f.output, 'inputs.json')), inputs);
   assert.equal(inputs.node.version, process.version);
   assert.deepEqual(inputs.rust, { root: fs.realpathSync(f.rust), ...f.compilers, home: join(f.output, 'cargo-home'), target: join(f.output, 'cargo-target'), environment: {} });
@@ -110,21 +138,21 @@ test('native preparation materializes verified real Git source with zero npm ins
   assert.equal(fs.existsSync(join(inputs.rust.home, 'registry')), false);
   assert.equal(fs.existsSync(join(f.output, 'dependencies')), false);
   assert.equal(copies.some(({ source }) => source.includes('node_modules') || source.startsWith(cache)), false);
-  assert.deepEqual(sourceIdentity(f.checkout, f.tools, f.environment), before, 'original checkout remains unstamped and unchanged');
+  assert.deepEqual(rustSource(f), before, 'original checkout remains unstamped and unchanged');
 });
 
 test('native preparation accepts modified and untracked sources only with their exact current identities', t => {
   const f = fixture(t); observe(t, f);
-  const before = sourceIdentity(f.checkout, f.tools, f.environment);
-  fs.writeFileSync(join(f.checkout, 'crates/example/src/lib.rs'), 'pub fn modified() {}\n');
-  fs.writeFileSync(join(f.checkout, 'crates/example/build.rs'), 'fn main() {}\n');
+  const before = rustSource(f);
+  fs.writeFileSync(join(f.checkout, 'crates/occipital/src/lib.rs'), 'pub fn modified() {}\n');
+  fs.writeFileSync(join(f.checkout, 'crates/occipital/build.rs'), 'fn main() {}\n');
   fs.rmSync(join(f.checkout, 'scripts/release/input.txt'));
-  const expected = sourceIdentity(f.checkout, f.tools, f.environment), inputs = prepareNative(f.options);
+  const expected = rustSource(f), inputs = prepareNative(f.options);
   assert.equal(inputs.source.commit, before.commit);
   assert.notEqual(inputs.source.tree, before.tree); assert.notEqual(inputs.source.nativeTree, before.nativeTree);
   assert.equal(inputs.source.tree, expected.tree); assert.equal(inputs.source.nativeTree, expected.nativeTree);
-  assert.equal(fs.readFileSync(join(inputs.project, 'crates/example/src/lib.rs'), 'utf8'), 'pub fn modified() {}\n');
-  assert.equal(fs.readFileSync(join(inputs.project, 'crates/example/build.rs'), 'utf8'), 'fn main() {}\n');
+  assert.equal(fs.readFileSync(join(inputs.project, 'crates/occipital/src/lib.rs'), 'utf8'), 'pub fn modified() {}\n');
+  assert.equal(fs.readFileSync(join(inputs.project, 'crates/occipital/build.rs'), 'utf8'), 'fn main() {}\n');
   assert.equal(fs.existsSync(join(inputs.project, 'scripts/release/input.txt')), false);
 });
 
@@ -170,7 +198,7 @@ test('native preparation rejects Node below the repository minimum before copyin
 
 test('native preparation never copies a node_modules directory admitted by Git', t => {
   const f = fixture(t); observe(t, f);
-  fs.writeFileSync(join(f.checkout, '.gitignore'), '.test-artifacts/\n');
+  fs.writeFileSync(join(f.checkout, '.gitignore'), '.test-artifacts/\n' + ignoredOutputs);
   assert.throws(() => prepareNative(f.options), /must not contain node_modules/); noDescriptor(f);
 });
 
@@ -198,7 +226,7 @@ test('native and generic test descriptors cannot be substituted; admission prese
   assert.throws(() => readInputs(path), /Invalid prepared test inputs/);
   const generic = join(f.root, 'generic.json'); save(generic, readInputs());
   assert.throws(() => readNativeInputs(generic), /Invalid prepared native-build inputs/);
-  fs.appendFileSync(join(inputs.project, 'Cargo.toml'), '\n# deliberately stamped later\n');
+  fs.appendFileSync(join(inputs.project, 'crates/occipital/Cargo.toml'), '\n# deliberately stamped later\n');
   assert.equal(readNativeInputs(path).source.nativeTree, inputs.source.nativeTree, 'reader does not relabel original source after stamping');
   save(path, { ...inputs, project: f.checkout });
   assert.throws(() => readNativeInputs(path), /owned neutral paths/);
@@ -295,10 +323,8 @@ const spawnSync = (command, args, { cwd, env }) => {
   if (Number(process.env.FAIL_CLEAN) === ++ordinal) return { status: 71 };
   const profile = args.includes('--release') ? 'release' : 'debug';
   const scope = args.includes('--target') ? ${JSON.stringify(rustTarget)} + '/' : '';
-  for (const member of ['occipital', 'occipital-grammars']) {
-    if (args.includes('--workspace') || args.includes(member)) {
-      stub.rmSync(${JSON.stringify(target)} + '/' + scope + profile + '/' + member, { force: true });
-    }
+  if (cwd === ${JSON.stringify(join(inputs.project, 'crates/occipital'))} && args.includes('--workspace')) {
+    stub.rmSync(${JSON.stringify(target)} + '/' + scope + profile + '/occipital', { force: true });
   }
   return { status: 0 };
 };`);
@@ -321,16 +347,14 @@ const spawnSync = (command, args, { cwd, env }) => {
   return { root: f.root, inputs, home, target, run, seed };
 }
 
-test('macOS dependency cache cleans the offline workspace in both scopes and profiles after staging', t => {
+test('macOS dependency cache cleans only the application in both scopes and profiles after staging', t => {
   const { inputs, home, target, run, seed } = cacheCleanup(t);
-  const outputs = [], expected = [];
+  const outputs = [], retained = [], expected = [];
   for (const scope of scopes) for (const profile of profiles) {
     const directory = join(target, scope === 'host' ? '' : scope, profile);
-    for (const member of ['occipital', 'occipital-grammars']) {
-      const path = join(directory, member);
-      seed(path, member);
-      outputs.push(path);
-    }
+    const output = join(directory, 'occipital'), dependency = join(directory, 'deps/libdependency.rlib');
+    seed(output, 'application'); seed(dependency, 'preserve');
+    outputs.push(output); retained.push(dependency);
     const selection = scope === 'host' ? [] : ['--target', scope];
     expected.push(['clean', '--offline', '--workspace', ...selection, ...(profile === 'release' ? ['--release'] : [])]);
   }
@@ -338,7 +362,7 @@ test('macOS dependency cache cleans the offline workspace in both scopes and pro
   assert.equal(result.status, 0, result.stderr);
   for (const call of result.calls) {
     assert.equal(call.command, inputs.rust.cargo);
-    assert.equal(call.cwd, inputs.project);
+    assert.equal(call.cwd, join(inputs.project, 'crates/occipital'));
     assert.equal(call.toolchain, inputs.rust.root);
     assert.equal(call.offline, 'true');
     assert.equal(call.ambient, undefined);
@@ -347,6 +371,7 @@ test('macOS dependency cache cleans the offline workspace in both scopes and pro
   }
   assert.deepEqual(result.calls.map(call => call.args).sort(), expected.sort());
   for (const path of outputs) assert.equal(fs.existsSync(path), false, path);
+  for (const path of retained) assert.equal(fs.readFileSync(path, 'utf8'), 'preserve');
   assert.match(result.stdout, cleanupSummary);
 });
 
@@ -429,11 +454,10 @@ for (const ancestor of [
 test('native source identity binds shared protocol bytes even when Rust source is unchanged', t => {
   const f = fixture(t); observe(t, f);
   const relative = 'protocol/syntax-v4/vectors.json', path = join(f.checkout, relative);
-  fs.mkdirSync(dirname(path), { recursive: true }); fs.writeFileSync(path, '{"revision":1}\n');
-  const before = sourceIdentity(f.checkout, f.tools, f.environment), first = prepareNative(f.options);
+  const before = rustSource(f), first = prepareNative(f.options);
   assert.equal(fs.readFileSync(join(first.project, relative), 'utf8'), '{"revision":1}\n');
   fs.writeFileSync(path, '{"revision":2}\n');
-  const after = sourceIdentity(f.checkout, f.tools, f.environment), second = prepareNative(f.options);
+  const after = rustSource(f), second = prepareNative(f.options);
   assert.equal(after.commit, before.commit);
   assert.notEqual(after.nativeTree, before.nativeTree, 'a changed shared Rust test input invalidates native provenance');
   assert.equal(second.source.nativeTree, after.nativeTree);

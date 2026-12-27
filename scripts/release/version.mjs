@@ -59,7 +59,7 @@ function replaceVersion(text, block, version) {
 
 export async function stampDaemonVersion(root, version) {
   if (!parseVersion(version)) throw new Error('Expected a complete daemon SemVer version');
-  const manifestPath = join(root, 'crates/occipital/Cargo.toml'), lockPath = join(root, 'Cargo.lock');
+  const manifestPath = join(root, 'crates/occipital/Cargo.toml'), lockPath = join(root, 'crates/occipital/Cargo.lock');
   const manifest = await readFile(manifestPath, 'utf8'), lock = await readFile(lockPath, 'utf8');
   const pkg = packageBlock(manifest, /^\[package\][\s\S]*?(?=^\[|$(?![\s\S]))/gm);
   const locked = packageBlock(lock, /^\[\[package\]\][\s\S]*?(?=^\[\[package\]\]|$(?![\s\S]))/gm);

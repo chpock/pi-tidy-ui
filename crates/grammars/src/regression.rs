@@ -63,13 +63,13 @@ fn check(set: &SyntaxSet, extension: &str, leaf: &str) -> Result<()> {
 
 #[test]
 fn local_context_relinks_rust_and_markdown_from_verified_sources() -> Result<()> {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let tmp = std::env::temp_dir().join(format!("occipital-grammars-{}", std::process::id()));
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let tmp = std::env::temp_dir().join(format!("grammars-{}", std::process::id()));
     fs::create_dir(&tmp)?;
     // Project just the upstream layers, even if the maintainer's recipe already
     // has local patches. The probe is the only local rule in this test.
     let root = tmp.join("project");
-    let mut recipe: Recipe = serde_json::from_slice(include_bytes!("recipe.json"))?;
+    let mut recipe: Recipe = serde_json::from_slice(include_bytes!("../recipe.json"))?;
     recipe
         .inputs
         .retain(|(path, _, _)| !path.starts_with("patches/"));
@@ -83,6 +83,10 @@ fn local_context_relinks_rust_and_markdown_from_verified_sources() -> Result<()>
         fs::create_dir_all(path.parent().unwrap())?;
         fs::copy(source, path)?;
     }
+    // Cargo's default output lives inside this crate, not among the patch inputs.
+    let generated = root.join(source_path("target/debug"));
+    fs::create_dir_all(&generated)?;
+    fs::write(generated.join("generated.patch"), "not a source patch")?;
     // The checked-in output may already describe local edits. Derive both
     // private expectations from their own inputs, then replay them strictly.
     let draft = |recipe: &Recipe, directory: &str| -> Result<()> {
@@ -97,6 +101,20 @@ fn local_context_relinks_rust_and_markdown_from_verified_sources() -> Result<()>
         Ok(())
     };
     draft(&recipe, "stock-draft")?;
+    // A nested target directory is still part of the source inventory.
+    let extra = "compat/target/unlisted.patch";
+    let unlisted = root.join(source_path(extra));
+    fs::create_dir(unlisted.parent().unwrap())?;
+    fs::write(&unlisted, PATCH)?;
+    let Err(error) = crate::prepare(&root, &tmp.join("unlisted")) else {
+        panic!("accepted an undeclared patch under compat/target");
+    };
+    let message = error.to_string();
+    assert!(
+        message.contains("grammar input inventory mismatch") && message.contains(extra),
+        "{message}"
+    );
+    fs::remove_file(unlisted)?;
     // Re-adding the probe to the inherited recipe could simply restore the
     // maintainer's already reviewed result. Mutate the verified stock instead.
     let mut recipe = Recipe::load(&root)?;

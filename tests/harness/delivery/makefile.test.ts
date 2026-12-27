@@ -1,87 +1,11 @@
 import "../../fixtures/test-guard.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spawnSync } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { childEnv, readInputs, toolPath } from "../../../scripts/test/context.mjs";
-
-const inputs = readInputs(), repo = resolve(import.meta.dirname, "../../..");
-const skip = process.platform === 'win32';
-const make = skip ? '' : toolPath('make', inputs), bash = skip ? '' : toolPath('bash', inputs);
-if (!skip) assert.match(spawnSync(make, ['--version'], { env: childEnv(join(process.env.TIDY_TEST_ROOT!, 'make-prerequisite')), encoding: 'utf8' }).stdout, /GNU Make/);
-
-async function fixture(t: test.TestContext) {
-  const root = await mkdtemp(join(process.env.TIDY_TEST_ROOT!, 'tidy-make space-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  for (const file of ['Makefile', 'rust-toolchain.toml', 'scripts', 'crates/occipital/grammars/sources.mjs', 'src/occipital/version.ts']) {
-    await mkdir(resolve(root, file, '..'), { recursive: true });
-    await cp(join(repo, file), join(root, file), { recursive: true });
-  }
-  const bin = join(root, 'bin'), log = join(root, 'commands.jsonl'), control = join(root, 'control.json');
-  // The parent-owned API prints its safe projection; the wrapper must never copy reports.
-  await writeFile(join(root, 'scripts/test/consumer-diagnostics.mjs'), `
-import {appendFileSync} from 'node:fs';
-export function printConsumerDiagnostics(preparation) {
-  appendFileSync(${JSON.stringify(log)}, JSON.stringify({tool:'consumer-diagnostics',preparation})+'\\n');
-  console.log(JSON.stringify({phaseDurationsMs:{lock:17},archiveRecords:2}));
-}
-`);
-  await mkdir(bin); await mkdir(join(root, 'cargo-home')); await writeFile(join(root, 'inputs.json'), '{}');
-  await writeFile(control, '{}');
-  await mkdir(join(root, '.cargo')); await writeFile(join(root, '.cargo/config.toml'), '[build]\nincremental = false\n');
-  // Real Make/Bash execute the recipes. Inert tools observe order and fail-closed routing.
-  const stub = `#!${process.execPath}
-import {appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
-import {basename, join} from 'node:path';
-import {spawnSync} from 'node:child_process';
-const root=${JSON.stringify(root)}, tool=basename(process.argv[1]), args=process.argv.slice(2), control=JSON.parse(readFileSync(${JSON.stringify(control)}));
-if(tool==='node' && args[0]==='-e') {
- if(!control.realNodeProbe) process.exit(0);
- const result=spawnSync(${JSON.stringify(inputs.node.path)},args,{env:process.env,stdio:'inherit'});
- if(result.error) console.error(result.error.message);
- process.exit(result.status??72);
-}
-if(tool==='uname') {console.log(control.arch ?? 'x86_64');process.exit(0);}
-if(tool==='getconf') {console.log('glibc '+(control.baseline ?? '2.28'));process.exit(0);}
-if(tool==='node' && (args.includes('--input-type=module') || args[0]==='scripts/dev-occipital.mjs')) {
- const r=spawnSync(${JSON.stringify(process.execPath)},args,{env:process.env,stdio:'inherit'});process.exit(r.status??1);
-}
-// Resolve live directories before Make's finally block removes the snapshot.
-const paths = control.observeRoots && tool === 'cargo' && args[0] !== '--version' ?
-  [process.env.HOME, process.env.TIDY_TEST_ROOT, process.env.TMPDIR, process.env.TMP, process.env.TEMP].map(path => realpathSync(path)) : undefined;
-appendFileSync(${JSON.stringify(log)},JSON.stringify({tool,args,paths,offline:process.env.CARGO_NET_OFFLINE,home:process.env.CARGO_HOME,testRoot:process.env.TIDY_TEST_ROOT,autoInstall:process.env.RUSTUP_AUTO_INSTALL,toolchain:process.env.RUSTUP_TOOLCHAIN,ambient:process.env.AMBIENT_POISON,cwd:process.cwd(),repoConfig:tool==='cargo' && args[0]!=='--version' ? readFileSync(join(process.cwd(),'.cargo/config.toml'),'utf8'):undefined,sharedProtocol:tool==='cargo' && args[0]!=='--version' && control.requireProtocol ? readFileSync(join(process.cwd(),'protocol/syntax-v4/vectors.json'),'utf8'):undefined})+'\\n');
-if(args[0]==='--version') {
- if(control.missing) {console.error('pinned toolchain is not installed');process.exit(69);}
- console.log(tool+' '+(control.rust??'1.99.0')+' (fixture)');process.exit(0);
-}
-if((args[0]===control.fail || args.includes(control.fail)) && (!control.phase || control.phase===args[0])) process.exit(71);
-if(tool==='docker') {
- if(args[0]!=='run') process.exit(0);
- const env={PATH:${JSON.stringify(bin)}+':/usr/bin:/bin'};
- for(let i=0;i<args.length;i++) if(args[i]==='--env') {const pair=args[++i], n=pair.indexOf('=');if(n>=0)env[pair.slice(0,n)]=pair.slice(n+1);}
- env.HOME=join(root,'docker-home');
- const result=spawnSync(${JSON.stringify(bash)},args.slice(args.indexOf('bash')+1),{env,stdio:'inherit'});process.exit(result.status??1);
-}
-if(tool==='readelf') {console.log('  0x0010:   Name: GLIBC_'+(control.glibc??'2.28')+'  Flags: none  Version: 2');process.exit(0);}
-if(tool==='cargo' && args[0]==='build') {
-  const i=args.indexOf('--target'), target=control.alternateTarget ?? (i<0?'':args[i+1]), path=join(process.env.CARGO_TARGET_DIR,target,'release');mkdirSync(path,{recursive:true});
-  if(control.editDuringBuild) writeFileSync(join(root,'.cargo/config.toml'),'[build]\\nincremental = true\\n');
-  writeFileSync(join(path,'occipital'),'#!/bin/sh\\n[ "$1" = --version ] || exit 1\\nprintf "%s\\\\n" "occipital '+(control.version ?? '0.0.0')+'"\\n# '+(control.marker ?? 'inert executable')+'\\n',{mode:0o700});
-}
-`;
-  for (const name of ['node', 'npm', 'cargo', 'rustc', 'readelf', 'docker', 'uname', 'getconf']) {
-    await writeFile(join(bin, name), stub); await chmod(join(bin, name), 0o700);
-  }
-  const env = childEnv(join(root, 'environment'), { PATH: bin + ':' + inputs.tools.bin,
-    NODE: join(bin, 'node'), NPM: join(bin, 'npm'), RUST_ROOT: root, CARGO_HOME: join(root, 'cargo-home'), CARGO_TARGET_DIR: join(root, 'custom target'), INPUTS: join(root, 'inputs.json'), EXPECTED_NODE: '22.19.0', RUSTUP_TOOLCHAIN: 'ambient-toolchain-must-not-win', AMBIENT_POISON: 'must-not-reach-rust' });
-  const run = (args: string[], extra: NodeJS.ProcessEnv = {}) => spawnSync(make, ['--no-print-directory', ...args], { cwd: root, encoding: 'utf8', env: { ...env, ...extra } });
-  const entries = async () => { try { return (await readFile(log, 'utf8')).trim().split('\n').filter(Boolean).map(line => JSON.parse(line)); } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error; } };
-  const set = (value: object) => writeFile(control, JSON.stringify(value));
-  const gnu = (target: string) => spawnSync(bash, ['scripts/release/linux-gnu.sh', target], { cwd: root, env, encoding: 'utf8' });
-  const installed = (suite: string, ref = '', target = 'x86_64-unknown-linux-gnu') => spawnSync(bash, ['scripts/release/installed-linux-gnu.sh', target, suite, root, join(root, 'artifact'), ref], { cwd: root, env, encoding: 'utf8' });
-  return { root, env, run, entries, set, gnu, installed };
-}
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { digest } from '../../../scripts/test/context.mjs';
+import { dump, fixture, nativeFixture, recipe, skip } from './make-fixture.ts';
 
 test('Makefile defaults to help without executing preparation, build or tests', { skip }, async t => {
   const f = await fixture(t), result = f.run([]);
@@ -113,26 +37,154 @@ test('Makefile focused routing preserves exact filenames/pattern and runner fail
   await f.set({ fail: 'scripts/test/run.mjs' }); assert.notEqual(f.run(['test-native']).status, 0);
 });
 
+for (const target of ['grammars', 'test-grammars']) {
+  test(`Make ${target} uses only the isolated grammar project`, { skip }, async t => {
+    const f = await nativeFixture(t, 'cold'), { caller, compiler, edit } = f;
+    const run = async (fail?: 'run' | 'notice') => {
+      await f.set({ rejectRustNode: true, fail });
+      const before = (await f.entries()).length;
+      const result = f.run([target, 'INPUTS='], fail ? { NODE: process.execPath } : f.viaPath);
+      const phases: string[] = [];
+      for (const call of (await f.entries()).slice(before)) {
+        assert.notEqual(call.tool, 'node', 'grammar driver resolved node again on the Rust PATH');
+        if (call.tool === 'notice') phases.push('notice');
+        if (call.tool !== 'cargo' || call.args[0] === '--version') continue;
+        phases.push(call.args[0]);
+        assert.equal(call.lock, '# grammar lock\n');
+        assert.equal(call.application, false, 'Occipital must not enter the compiler snapshot');
+        assert.equal(call.offline, 'true');
+        assert.equal(call.path.split(':').includes(caller), false, 'Cargo must not inherit the caller PATH');
+        assert.equal(call.project.startsWith(f.root), false);
+        assert.equal(call.cwd.startsWith(f.root), false, 'Cargo must not discover checkout configuration');
+        await assert.rejects(stat(dirname(call.tree)), { code: 'ENOENT' });
+      }
+      if (fail) assert.ok(phases.includes(fail), result.stderr);
+      assert.equal(result.status, fail ? 2 : 0, result.stderr);
+      return phases;
+    };
+    if (target === 'test-grammars') {
+      assert.deepEqual(await run(), ['fmt', 'test', 'clippy']);
+      const calls = (await f.entries()).filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
+      assert.deepEqual(calls.map(e => e.args), [
+        ['fmt', '--all', '--check'],
+        ['test', '--locked', '--offline'],
+        ['clippy', '--all-targets', '--locked', '--offline', '--', '-D', 'warnings'],
+      ]);
+      return;
+    }
+    const output = join(f.root, 'build/grammars');
+    const rebuild = async () => {
+      const phases = await run();
+      assert.ok(phases.includes('metadata'));
+      assert.deepEqual(phases.filter(p => p === 'run' || p === 'notice').sort(), ['notice', 'run']);
+      assert.deepEqual(await readFile(join(output, 'grammars.dump')), dump);
+      assert.equal(await readFile(join(output, 'NOTICE'), 'utf8'), 'fixture attribution\n' + await readFile(compiler, 'utf8'));
+    };
+    await rebuild();
+    assert.deepEqual((await run()).filter(phase => phase === 'run' || phase === 'notice'), []);
+    await edit('B');
+    await rebuild();
+    for (const file of ['grammars.dump', 'NOTICE']) {
+      await rm(join(output, file));
+      await rebuild();
+    }
+    await edit('C');
+    await run('run');
+    await run('notice');
+    await rebuild();
+  });
+}
+
+test('Make grammars rejects a corrupt same-size dump instead of reusing or rebuilding it', { skip }, async t => {
+  const f = await nativeFixture(t, 'local'), path = join(f.output, 'grammars.dump');
+  const damaged = await readFile(path);
+  assert.deepEqual(damaged, dump);
+  damaged[0] ^= 1;
+  await writeFile(path, damaged);
+
+  const result = f.run(['grammars']);
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  assert.match(result.stderr, /Grammar dump differs from .*recipe\.json/);
+  assert.deepEqual(await readFile(path), damaged);
+  assert.deepEqual((await f.entries()).filter(e => e.tool === 'notice' || (e.tool === 'cargo' && e.args[0] === 'run')), []);
+});
+
+function checkApplication(call: Record<string, unknown>) {
+  assert.ok(typeof call.tree === 'string');
+  assert.equal(call.project, join(call.tree, 'crates/occipital'), 'Cargo must select the application manifest');
+  assert.equal(call.manifest, '[package]\nname = "occipital"\nversion = "0.0.0"\n');
+  assert.equal(call.lock, '# application lock\n');
+  assert.equal(call.main, 'fn main() {}\n');
+  assert.equal(call.vocabulary, '// shared traversal\n');
+  assert.equal(call.recipe, recipe);
+  assert.equal(call.dump, dump.toString('hex'));
+  assert.deepEqual(call.producer, [], 'neither producer sources nor packaging outputs enter the application snapshot');
+}
+
+for (const target of ['native-build', 'build']) {
+  test(`Make ${target} generates the pair before a cold application build`, { skip }, async t => {
+    const f = await nativeFixture(t, 'cold'), result = f.run([target]);
+    const steps = (await f.entries()).filter(e => e.tool === 'notice' || (e.tool === 'cargo' && e.args[0] !== '--version'));
+    assert.deepEqual(steps.map(e => e.tool === 'notice' ? 'notice' : e.args[0]), ['run', 'metadata', 'notice', 'build'], result.stderr);
+    assert.equal(result.status, 0, result.stderr);
+    checkApplication(steps.at(-1));
+    assert.equal(await readFile(join(f.output, 'NOTICE'), 'utf8'), 'fixture attribution\n// A\n');
+    if (target === 'build') assert.equal(f.run(['dev-check']).status, 0);
+    else for (const file of [f.helper, f.record]) await assert.rejects(stat(file), { code: 'ENOENT' });
+  });
+
+  test(`Make ${target} stops before application Cargo when grammar generation fails`, { skip }, async t => {
+    const f = await nativeFixture(t, 'local');
+    const fail = target === 'build' ? 'notice' : 'run';
+    await f.edit('B');
+    await f.set({ fail });
+    const result = f.run([target]);
+    const steps = (await f.entries()).filter(e => e.tool === 'notice' || (e.tool === 'cargo' && e.args[0] !== '--version'));
+    assert.deepEqual(steps.map(e => e.tool === 'notice' ? 'notice' : e.args[0]), fail === 'notice' ? ['run', 'metadata', 'notice'] : ['run']);
+    assert.notEqual(result.status, 0);
+    for (const file of [f.helper, f.record]) await assert.rejects(stat(file), { code: 'ENOENT' });
+  });
+}
+
+for (const target of ['native-build', '_gnu-native']) {
+  test(`Make ${target} selects Node before sanitizing the Cargo PATH`, { skip }, async t => {
+    const f = await nativeFixture(t, target === 'native-build' ? 'local' : 'ready');
+    await f.set({ rejectRustNode: true });
+    for (const env of [{ NODE: process.execPath }, f.viaPath]) {
+      const before = (await f.entries()).length;
+      const result = f.run([target, 'RUST_TARGET=x86_64-unknown-linux-gnu'], env);
+      assert.equal(result.status, 0, result.stderr);
+      const cargo = (await f.entries()).slice(before).filter(e => e.tool === 'cargo');
+      assert.ok(cargo.some(e => e.args[0] === 'build'));
+      for (const call of cargo) {
+        assert.equal(call.path.split(':').includes(f.caller), false);
+        assert.equal(call.ambient, undefined);
+      }
+    }
+  });
+}
+
 test('Makefile offline build requires explicit owned stores and pinned compiler without auto-install', { skip }, async t => {
-  const f = await fixture(t);
+  const f = await nativeFixture(t, 'local');
   assert.notEqual(f.run(['build', 'RUST_ROOT=']).status, 0);
   await f.set({ rust: '1.98.0' }); assert.notEqual(f.run(['build']).status, 0);
   await f.set({ missing: true }); assert.notEqual(f.run(['build'], { RUSTUP_AUTO_INSTALL: '1' }).status, 0);
   await f.set({});
   const result = f.run(['build', 'RUST_TARGET=x86_64-unknown-linux-gnu']); assert.equal(result.status, 0, result.stderr);
-  const build = (await f.entries()).find(e => e.args[0] === 'build');
+  const build = (await f.entries()).find(e => e.tool === 'cargo' && e.args[0] === 'build');
   assert.deepEqual(build.args, ['build', '--release', '--locked', '--offline', '-p', 'occipital', '--target', 'x86_64-unknown-linux-gnu']);
   assert.equal(build.cwd.startsWith(f.root), false, 'Cargo cannot discover checkout ancestor config');
   assert.equal(build.repoConfig, await readFile(join(f.root,'.cargo/config.toml'),'utf8'), 'owned repo Cargo config survives snapshot materialization');
-  await assert.rejects(readFile(join(build.cwd, '.cargo/config.toml')), {code:'ENOENT'}, 'temporary native working tree is cleaned after build');
+  await assert.rejects(stat(dirname(build.tree)), {code:'ENOENT'}, 'temporary native working tree is cleaned after build');
   assert.equal(build.offline, 'true'); assert.equal(build.autoInstall, '0'); assert.equal(build.toolchain, f.root); assert.equal(build.ambient, undefined); assert.ok(build.testRoot);
   assert.match(await readFile(join(f.root, 'occipital'), 'utf8'), /inert executable/);
   await writeFile(join(f.env.CARGO_HOME!, 'config.toml'), '[net]\noffline=false\n');
   assert.notEqual(f.run(['build']).status, 0, 'user Cargo configuration is not admitted');
+  checkApplication(build);
 });
 
 test('development check distinguishes missing, unrecorded, modified and stale installs without running Cargo or the helper', { skip }, async t => {
-  const f = await fixture(t), helper = join(f.root, 'occipital');
+  const f = await nativeFixture(t, 'local'), { helper } = f;
   const check = (error?: RegExp) => {
     const result = f.run(['dev-check', 'RUST_ROOT=', 'CARGO_HOME=']);
     if (error) { assert.notEqual(result.status, 0); assert.match(result.stderr, error); }
@@ -164,8 +216,98 @@ test('development check distinguishes missing, unrecorded, modified and stale in
   assert.deepEqual(await f.entries(), calls);
 });
 
+async function installedFixture(t: test.TestContext) {
+  const f = await nativeFixture(t, 'local');
+  const built = f.run(['build']);
+  assert.equal(built.status, 0, built.stderr);
+  assert.equal(f.run(['dev-check']).status, 0);
+  const installed = () => Promise.all([readFile(f.helper), readFile(f.record)]);
+  const original = await installed();
+  await rm(join(f.root, 'commands.jsonl'));
+  return { ...f, installed, original };
+}
+
+test('dev-check rejects application-only legacy provenance even with matching binary and application bytes', { skip }, async t => {
+  const f = await installedFixture(t);
+  // Recreate the old record independently of the current installation format.
+  const tree = createHash('sha256');
+  for (const file of ['.cargo/config.toml', 'build/grammars/grammars.dump', 'crates/grammars/recipe.json',
+    'crates/occipital/Cargo.lock', 'crates/occipital/Cargo.toml', 'crates/occipital/src/main.rs',
+    'crates/vocabulary_build.rs', 'rust-toolchain.toml']) {
+    tree.update(file + '\0').update(await readFile(join(f.root, file))).update('\0');
+  }
+  await writeFile(f.record, JSON.stringify({ nativeTree: tree.digest('hex'), sha256: digest(f.original[0]) }) + '\n');
+  assert.notEqual(f.run(['dev-check']).status, 0);
+  assert.deepEqual(await f.entries(), []);
+});
+
+test('regenerating identical grammar bytes after a same-time compiler edit cannot refresh the installation', { skip }, async t => {
+  const f = await installedFixture(t);
+  await f.edit('B');
+  const before = f.run(['dev-check']);
+  assert.deepEqual(await f.entries(), []);
+  const generated = f.run(['grammars']);
+  assert.equal(generated.status, 0, generated.stderr);
+  assert.equal(await readFile(join(f.output, 'NOTICE'), 'utf8'), 'fixture attribution\n// B\n');
+  assert.deepEqual(await readFile(join(f.output, 'grammars.dump')), dump);
+  const calls = await f.entries(), after = f.run(['dev-check']);
+  assert.deepEqual(await f.entries(), calls);
+  assert.deepEqual(await f.installed(), f.original);
+  const rebuilt = f.run(['build']);
+  assert.equal(rebuilt.status, 0, rebuilt.stderr);
+  assert.equal(f.run(['dev-check']).status, 0);
+  assert.deepEqual([before.status, after.status], [2, 2], 'both checks must remain stale until installation');
+});
+
+for (const missing of ['NOTICE', '.inputs.sha256']) {
+  test(`missing ${missing} permits read-only dev-check but forces local regeneration`, { skip }, async t => {
+    const f = await installedFixture(t), path = join(f.output, missing);
+    await rm(path);
+    const check = f.run(['dev-check']);
+    assert.equal(check.status, 0, check.stderr);
+    await assert.rejects(stat(path), { code: 'ENOENT' });
+    assert.deepEqual(await f.entries(), []);
+    const result = f.run(['native-build']);
+    assert.equal(result.status, 0, result.stderr);
+    const cargo = (await f.entries()).filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
+    assert.deepEqual(cargo.map(e => e.args[0]), ['run', 'metadata', 'build']);
+    assert.ok((await stat(path)).size > 0);
+    assert.deepEqual(await f.installed(), f.original);
+  });
+}
+
+test('modified pinned grammar source blocks installation even with a reusable dump', { skip }, async t => {
+  const f = await installedFixture(t);
+  await writeFile(f.definition, 'name: Edit\n');
+  const check = f.run(['dev-check']);
+  await f.set({ marker: 'invalid source' });
+  const result = f.run(['build']);
+  assert.deepEqual([check.status, result.status], [2, 2]);
+  assert.match(result.stderr, /Grammar input mismatch: .*Demo\.sublime-syntax/);
+  assert.equal((await f.entries()).some(e => e.tool === 'cargo' && e.args[0] !== '--version'), false);
+  assert.deepEqual(await f.installed(), f.original);
+});
+
+for (const during of [false, true]) {
+  test(`a compiler edit ${during ? 'during application Cargo' : 'after grammars but before Cargo'} cannot certify an install`, { skip }, async t => {
+    const f = await installedFixture(t);
+    await f.set({ editCompiler: during, marker: 'must not install' });
+    // A second sequential prerequisite makes the handoff observable without a timer.
+    if (!during) await writeFile(join(f.root, 'edit.mk'),
+      'build: edit\nedit: grammars\n\t@echo "// B" > crates/grammars/src/lib.rs\n');
+    const result = f.run(during ? ['build'] : ['-f', 'Makefile', '-f', 'edit.mk', 'build']);
+    assert.equal(await readFile(f.compiler, 'utf8'), '// B\n');
+    const calls = (await f.entries()).filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
+    assert.deepEqual(calls.map(e => e.args[0]), during ? ['build'] : []);
+    assert.notEqual(result.status, 0);
+    assert.deepEqual(await f.installed(), f.original);
+    await f.edit('A');
+    assert.equal(f.run(['dev-check']).status, 0);
+  });
+}
+
 test('only a validated development build replaces the executable, without rewriting the previous inode', { skip }, async t => {
-  const f = await fixture(t), helper = join(f.root, 'occipital');
+  const f = await nativeFixture(t, 'local'), { helper } = f;
   const built = f.run(['build']); assert.equal(built.status, 0, built.stderr);
   const old = await readFile(helper, 'utf8'), fd = await open(helper);
   t.after(() => fd.close());
@@ -192,7 +334,7 @@ test('only a validated development build replaces the executable, without rewrit
 });
 
 test('failed installation-record publication cannot certify the replaced executable', { skip }, async t => {
-  const f = await fixture(t), record = join(f.root, '.occipital-build.json');
+  const f = await nativeFixture(t, 'local'), { record } = f;
   const built = f.run(['build']); assert.equal(built.status, 0, built.stderr);
   const originalRecord = await readFile(record);
   await rm(record);
@@ -214,89 +356,97 @@ test('failed installation-record publication cannot certify the replaced executa
 });
 
 test('GNU native gate orders offline fmt/tests/allocator/lint/build/ABI and stops before later phases on failure', { skip }, async t => {
-  const f = await fixture(t), result = f.run(['-j4', '_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']);
+  const f = await nativeFixture(t), result = f.run(['-j4', '_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']);
   assert.equal(result.status, 0, result.stderr);
   const entries = (await f.entries()).filter(e => e.args[0] !== '--version');
-  assert.deepEqual(entries.map(e => e.tool === 'cargo' ? e.args[0] : 'abi'), ['fmt', 'test', 'test', 'test', 'clippy', 'clippy', 'build', 'abi']);
+  await rm(join(f.root, 'commands.jsonl')); await f.set({ fail: 'clippy' });
+  assert.notEqual(f.run(['-j4', '_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']).status, 0);
+  const stopped = await f.entries();
+  assert.equal(stopped.at(-1).args[0], 'clippy');
+  assert.equal(stopped.some(e => e.args[0] === 'build' || e.tool === 'readelf'), false);
+  assert.deepEqual(entries.map(e => e.tool === 'cargo' ? e.args[0] : e.tool), ['fmt', 'test', 'test', 'clippy', 'build', 'readelf']);
   for (const e of entries.filter(e => e.tool === 'cargo')) { assert.equal(e.offline, 'true'); assert.equal(e.autoInstall, '0'); assert.equal(e.toolchain, f.root); assert.equal(e.ambient, undefined); if(e.args[0] !== 'fmt') { assert.ok(e.args.includes('--offline')); assert.ok(e.args.includes('--locked')); assert.ok(e.args.includes('x86_64-unknown-linux-gnu')); } }
   const target = ['--target', 'x86_64-unknown-linux-gnu'];
-  const compiler = ['-p', 'occipital-grammars', '--features', 'compiler'];
+  for (const call of entries.slice(0, -1)) checkApplication(call);
   assert.deepEqual(entries.slice(0, -1).map(e => e.args), [
     ['fmt', '--all', '--check'],
     ['test', '--workspace', '--locked', '--offline', ...target],
-    ['test', ...compiler, '--locked', '--offline', ...target],
     ['test', '--locked', '--offline', '-p', 'occipital', '--example', 'engine_probe', ...target, 'allocator_diagnostic_tracks_the_actual_glibc_api'],
     ['clippy', '--workspace', '--all-targets', '--locked', '--offline', ...target, '--', '-D', 'warnings'],
-    ['clippy', ...compiler, '--all-targets', '--locked', '--offline', ...target, '--', '-D', 'warnings'],
     ['build', '--release', '--locked', '--offline', '-p', 'occipital', ...target],
   ]);
-  await rm(join(f.root, 'commands.jsonl')); await f.set({ fail: 'clippy' });
-  assert.notEqual(f.run(['-j4', '_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']).status, 0);
-  assert.equal((await f.entries()).some(e => e.args[0] === 'build' || e.tool === 'readelf'), false);
 });
 
-for (const phase of ['test', 'clippy']) {
-  test(`GNU native gate stops on compiler ${phase} and cleans its snapshot`, { skip }, async t => {
-    const f = await fixture(t);
-    await f.set({ fail: 'compiler', phase, observeRoots: true });
-    const result = f.run(['-j4', '_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']);
+const grammarChecks = ['fmt', 'test', 'clippy'];
+for (const [index, phase] of grammarChecks.entries()) {
+  test(`Make test-grammars stops on compiler ${phase} and cleans its snapshot`, { skip }, async t => {
+    const f = await nativeFixture(t, 'cold');
+    await f.set({ fail: phase });
+    const result = f.run(['-j4', 'test-grammars', 'INPUTS=']);
     const calls = (await f.entries()).filter(e => e.args[0] !== '--version');
-    assert.ok(calls.some(e => e.tool === 'cargo' && e.args[0] === phase && e.args.includes('compiler')),
-      `missing compiler ${phase}; observed ${JSON.stringify(calls.map(e => e.args))}`);
+    assert.deepEqual(calls.map(e => e.args[0]), grammarChecks.slice(0, index + 1), result.stderr);
     assert.notEqual(result.status, 0, `compiler ${phase} failure must stop the gate`);
-    assert.equal(calls.at(-1).args[0], phase);
-    assert.ok(calls.at(-1).args.includes('compiler'));
-    assert.equal(calls.some(e => e.args[0] === 'build' || e.tool === 'readelf'), false);
-    await assert.rejects(stat(dirname(calls[0].cwd)), { code: 'ENOENT' });
+    for (const call of calls) {
+      assert.equal(call.tool, 'cargo');
+      assert.equal(call.lock, '# grammar lock\n');
+      assert.equal(call.application, false);
+      await assert.rejects(stat(dirname(call.tree)), { code: 'ENOENT' });
+    }
   });
 }
 
 for (const [target, fail] of [['native-build', ''], ['_native-lint', 'clippy'], ['_gnu-native', '']] as const) {
   test(`neutral Make ${target} keeps temporary output outside its source and cleans up on ${fail ? 'failure' : 'success'}`, { skip }, async t => {
-    const f = await fixture(t), config = join(f.root, '.cargo/config.toml');
+    const f = await nativeFixture(t, target === 'native-build' ? 'local' : 'ready'), config = join(f.root, '.cargo/config.toml');
     const original = await readFile(config, 'utf8');
-    await f.set({ fail, observeRoots: true });
+    await f.set({ fail });
     const result = f.run([target, 'RUST_TARGET=x86_64-unknown-linux-gnu']);
     if (fail) assert.notEqual(result.status, 0);
     else assert.equal(result.status, 0, result.stderr);
     const calls = (await f.entries()).filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
     assert.ok(calls.length > 0);
     if (fail) assert.equal(calls.at(-1).args[0], fail);
-    const { cwd, paths } = calls[0], [home, temp, ...aliases] = paths;
+    const { cwd, tree, paths } = calls[0], [home, temp, ...aliases] = paths;
     assert.equal(cwd.startsWith(f.root), false);
-    assert.equal(new Set([cwd, home, temp]).size, 3);
+    assert.equal(new Set([tree, home, temp]).size, 3);
     assert.deepEqual(aliases, [temp, temp, temp]);
-    assert.equal(dirname(temp), dirname(cwd), `grammar maintenance rejects output inside the input tree: ${temp} vs ${cwd}`);
-    assert.equal(dirname(home), dirname(cwd));
+    assert.equal(dirname(temp), dirname(tree), 'temporary files must be outside the source snapshot');
+    assert.equal(dirname(home), dirname(tree));
     for (const call of calls) {
       assert.equal(call.cwd, cwd);
+      assert.equal(call.tree, tree);
       assert.equal(call.repoConfig, original);
       assert.deepEqual(call.paths, paths);
     }
-    await assert.rejects(stat(dirname(cwd)), { code: 'ENOENT' });
+    await assert.rejects(stat(dirname(tree)), { code: 'ENOENT' });
     assert.equal(await readFile(config, 'utf8'), original);
   });
 }
 
-test('neutral Make lint checks the compiler separately without changing the ordinary build', { skip }, async t => {
-  const f = await fixture(t);
-  for (const target of ['native-build', '_native-lint']) {
-    const before = (await f.entries()).length, result = f.run([target]);
+for (const target of ['native-build', '_native-lint']) {
+  test(`neutral Make ${target} targets the application alone`, { skip }, async t => {
+    const f = await nativeFixture(t, target === 'native-build' ? 'local' : 'ready');
+    const result = f.run([target]);
     assert.equal(result.status, 0, result.stderr);
-    const calls = (await f.entries()).slice(before).filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
-    assert.deepEqual(calls.map(e => e.args), target === 'native-build' ? [['build', '--release', '--locked', '--offline', '-p', 'occipital']] : [
-      ['clippy', '--workspace', '--all-targets', '--locked', '--offline', '--', '-D', 'warnings'],
-      ['clippy', '-p', 'occipital-grammars', '--features', 'compiler', '--all-targets', '--locked', '--offline', '--', '-D', 'warnings'],
-    ]);
-  }
-});
+    const calls = (await f.entries()).filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
+    const expected = target === 'native-build' ? ['build', '--release', '--locked', '--offline', '-p', 'occipital']
+      : ['clippy', '--workspace', '--all-targets', '--locked', '--offline', '--', '-D', 'warnings'];
+    assert.deepEqual(calls.map(e => e.args), [expected]);
+    for (const call of calls) checkApplication(call);
+  });
+}
 
 test('all neutral Make native gates preserve shared protocol inputs and their current bytes', { skip }, async t => {
-  const f = await fixture(t), directory = join(f.root, 'protocol/syntax-v4');
-  await mkdir(directory, { recursive: true }); await f.set({ requireProtocol: true });
+  const f = await nativeFixture(t, 'local'), directory = join(f.root, 'protocol/syntax-v4');
+  await mkdir(directory, { recursive: true });
   for (const [index, target] of ['build', '_native-lint', '_gnu-native'].entries()) {
     const bytes = JSON.stringify({ vector: index }) + '\n';
     await writeFile(join(directory, 'vectors.json'), bytes);
+    if (index === 1) {
+      const check = f.run(['dev-check']);
+      assert.notEqual(check.status, 0);
+      assert.match(check.stderr, /native sources changed/i);
+    }
     const before = (await f.entries()).length;
     const result = f.run([target, 'RUST_TARGET=x86_64-unknown-linux-gnu']);
     assert.equal(result.status, 0, result.stderr);
@@ -305,21 +455,23 @@ test('all neutral Make native gates preserve shared protocol inputs and their cu
     for (const call of calls) {
       assert.equal(call.sharedProtocol, bytes, 'Cargo reads the latest shared vectors from its neutral snapshot');
       assert.equal(call.cwd.startsWith(f.root), false);
-      await assert.rejects(readFile(join(call.cwd, 'protocol/syntax-v4/vectors.json')), { code: 'ENOENT' });
+      await assert.rejects(readFile(join(call.tree, 'protocol/syntax-v4/vectors.json')), { code: 'ENOENT' });
     }
   }
 });
 
 test('GNU wrapper executes native architecture/glibc2.28 offline checks with explicit SDK mounts', { skip }, async t => {
   for (const [target, arch] of [['x86_64-unknown-linux-gnu', 'x86_64'], ['aarch64-unknown-linux-gnu', 'aarch64']]) {
-    const f = await fixture(t); await f.set({ arch }); const result = f.gnu(target);
+    const f = await nativeFixture(t); await f.set({ arch }); const result = f.gnu(target);
     assert.equal(result.status, 0, result.stderr);
     const entries = await f.entries(), docker = entries.filter(e => e.tool === 'docker');
     assert.equal(docker.length, 3); assert.ok(docker[1].args.includes('--cache-from')); assert.ok(docker[2].args.includes('--network=none'));
     assert.ok(docker[2].args.includes(`${f.root}:${f.root}:ro`));
     assert.ok(docker[2].args.includes(`RUSTUP_TOOLCHAIN=${f.root}`), 'container selects the declared mounted Rust root before Make sanitizes again');
     for (const e of entries.filter(e => e.tool === 'cargo')) assert.equal(e.toolchain, f.root);
-    assert.deepEqual(entries.filter(e => e.tool === 'cargo' && e.args[0] !== '--version').map(e => e.args[0]), ['fmt', 'test', 'test', 'test', 'clippy', 'clippy', 'build']);
+    const calls = entries.filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
+    assert.deepEqual(calls.map(e => e.args[0]), ['fmt', 'test', 'test', 'clippy', 'build']);
+    for (const call of calls) checkApplication(call);
     assert.equal(entries.filter(e => e.tool === 'readelf').length, 1);
   }
 });
@@ -329,7 +481,7 @@ test('GNU wrapper rejects invalid architecture/userspace and ABI failure cannot 
     const f = await fixture(t); await f.set(control); assert.notEqual(f.gnu(target).status, 0);
     assert.equal((await f.entries()).some(e => e.tool === 'cargo'), false);
   }
-  const f = await fixture(t); await f.set({ glibc: '2.34' });
+  const f = await nativeFixture(t); await f.set({ glibc: '2.34' });
   const result = f.run(['_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']);
   assert.notEqual(result.status, 0); assert.match(result.stderr, /exceeds glibc 2\.28/);
 });
@@ -462,7 +614,7 @@ test('Make forwards one ordinary file bound and rejects JOBS for fixed entries b
     assert.ok(index >= 0);
     assert.equal(calls[0].args[index + 1], '3');
   }
-  for (const target of ['check', 'check-native', 'test-rust', 'test-rust-harness', 'test-installed', 'test-published']) {
+  for (const target of ['check', 'check-native', 'test-rust', 'test-grammars', 'test-rust-harness', 'test-installed', 'test-published']) {
     const before = (await f.entries()).length;
     const result = f.run([target, 'JOBS=3']);
     assert.notEqual(result.status, 0);

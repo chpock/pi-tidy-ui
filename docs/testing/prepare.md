@@ -55,11 +55,15 @@ CI.
 
 ### Refresh or prepare again
 
-`--refresh`/`--refresh-inputs` recheck the selected Node/host, manifest/lock, complete owned
-dependency bytes and neutral runtime ancestry. They remove old source files (including deleted
-tests) before copying current sources. Each runtime owns its source inventory; failed replacement
-preparation cannot overwrite the surviving runtime's inventory, and an interrupted refresh retains
-attempted additions for later cleanup.
+`--refresh` and `--refresh-inputs` recheck the selected Node and Pi versions, manifest and lock,
+the installed dependency files and the runtime's parent directories.
+Before replacing sources, refresh checks the paths it will remove or write in the prepared copy.
+If a symbolic link or a directory junction redirects one of those paths, prepare a fresh copy.
+Do not point the copy's `build/grammars` directory at the original checkout.
+
+Refresh removes old sources, including deleted tests, before copying current files.
+Each runtime owns its list of files. A failed replacement preparation cannot overwrite the previous runtime's list.
+An interrupted refresh retains attempted additions for later cleanup.
 
 The runner rejects that incomplete inventory before launching children; successful refresh
 restores execution. Legacy unsealed descriptors retain byte-checked execution but cannot refresh
@@ -99,8 +103,8 @@ checkout and its ancestor configuration search; the original checkout is not rew
 `npm run test:prepare -- ...` invokes the same preparer. Its default output is
 `.test-artifacts/harness/1.0.1` (or the selected Pi version); explicit separate outputs avoid
 mixing host/runtime inputs.
-For the broader native/Rust/shared/profile/consumer union, provision the
-[grammar sources, pinned Rust sysroot and shared host](inputs.md#rust-and-the-shared-host), then
+For the broader native/Rust/shared/profile/consumer union, prepare the
+[compiled grammar set, pinned Rust sysroot and shared host](inputs.md#rust-and-the-shared-host), then
 [prepare the broader inputs](inputs.md#prepare-broader-inputs-then-execute).
 
 ## Multiple Node and Pi versions
@@ -135,9 +139,9 @@ source-file impact or suite names alone. The complete `unit` union contains actu
 installed-profile integration tests and therefore needs their inputs; use `product`, groups or a
 feature command for local feature work.
 
-With `--rust-root`, or when `--native-inputs` carries a Rust toolchain, the Pi test tree
-also contains the [selected grammar sources](../occipital/grammar-maintenance.md#why-the-build-copies-selected-files).
-The Rust suites run there, not in the separately version-stamped build directory.
+With `--rust-root`, or when `--native-inputs` carries a Rust toolchain, prepare the
+[compiled grammar set](inputs.md#rust-and-the-shared-host) first. The Pi test tree needs the ready set, not bat.
+Occipital tests run there, not in the separately version-stamped build directory.
 Source refresh and admission must use the same selection as preparation.
 Pi-only checks and `--native-artifact` without a Rust toolchain need no bat checkout.
 

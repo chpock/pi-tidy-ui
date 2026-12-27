@@ -4,9 +4,10 @@
 
 ## Which inputs are needed?
 
-- For building Occipital or running Rust gates: [pinned grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout),
-  [pinned Rust tools](#rust-and-the-shared-host), Git and platform compiler/linker prerequisites.
-  User Cargo configuration is not an input.
+- For building and testing grammars: [pinned grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout),
+  Git, Node, the [pinned Rust tools](#rust-and-the-shared-host), and the host C/C++ compiler and linker.
+- For building and testing Occipital: the prepared set, pinned Rust and the platform compiler and linker.
+  Package staging also consumes the prepared grammar `NOTICE`. Neither stage uses personal Cargo configuration.
 
 - For physical CLI tests: POSIX, declared Python 3 with PTY support and the prepared CLI.
   Use Bash for real job control. Python runs with `-I -S`, excluding environment, user and global site startup customizers.
@@ -28,15 +29,15 @@ it. No tool path or private tools map from a historical run is a prerequisite.
 
 ## Rust and the shared host
 
-Before preparing either a Rust-enabled Pi tree or a Pi-free native build, run this once
-from the project root with network access to the missing repositories:
+Two independent Cargo projects use the same Rust toolchain. Start at the repository root.
+To supply the grammar files locally on a filesystem that supports the upstream names,
+run `node crates/grammars/cli.mjs provision` once with network access to the missing repositories.
+For an existing checkout, use `node crates/grammars/cli.mjs check` offline.
+The check verifies sources; it does not generate the dump.
 
-```sh
-node crates/occipital/grammars/cli.mjs provision
-```
-
-For an existing checkout, use `node crates/occipital/grammars/cli.mjs check` offline.
-Neither the test runner nor Cargo downloads missing grammar files.
+In CI, only the Linux grammar job needs those sources.
+Native platform jobs download [the same run's two files](ci.md#producers-artifacts-and-caches) into `build/grammars/`.
+Do not run `provision` or the grammar compiler on the receiving side.
 
 To build Occipital or run the Rust gates, provision the pinned Rust **1.99.0** sysroot with
 rustfmt/Clippy and the host C/C++ compiler/linker before execution. Tests that only execute an
@@ -49,8 +50,22 @@ TEST_ROOT=/absolute/new-test-input-root
 mkdir -p "$TEST_ROOT"
 export RUSTUP_HOME="$TEST_ROOT/rustup" CARGO_HOME="$TEST_ROOT/cargo"
 /absolute/rustup toolchain install 1.99.0 --profile minimal --component rustfmt --component clippy
-RUST_ROOT=$(/absolute/rustup run 1.99.0 rustc --print sysroot)
-# Supply --rust-root "$RUST_ROOT" --build-native to preparation, then execute offline.
+export RUST_ROOT=$(/absolute/rustup run 1.99.0 rustc --print sysroot)
+export PATH="$RUST_ROOT/bin:$PATH"
+```
+
+For a local build of both projects, fetch the two locked graphs during network-enabled setup.
+The grammar job needs only the first fetch; a platform job needs only the second.
+
+```sh
+cargo fetch --locked --manifest-path crates/grammars/Cargo.toml &&
+  cargo fetch --locked --manifest-path crates/occipital/Cargo.toml
+```
+
+When preparing the test tree locally, supply the ready files first:
+
+```sh
+make grammars
 ```
 
 ### Provision the shared host
@@ -139,13 +154,15 @@ make check-native
 
 - **`--native-inputs INPUTS_JSON`**: Reuse a recorded helper only after matching the tested commit,
   `nativeTree`, size and digest.
-  If the descriptor supplies Rust, the new test tree also needs the selected grammar sources.
+  If the descriptor supplies Rust, the new test tree also needs the prepared grammar set.
   Without Rust, the original checkout must still be clean for the staged binary's commit,
   including the revision recorded for `vendor/bat`.
 
 - **`--native-artifact DIRECTORY`**: Admit a staged current-commit CI artifact.
   The artifact does not include a copy of the producer's source tree.
-  A clean checkout may leave `vendor/bat` uninitialized when it needs no Rust toolchain.
+  Testing a staged binary alone requires neither a bat checkout nor a separate grammar dump.
+  If you also select Rust, preparation checks the local dump against the recipe before recording it as a build input.
+  A clean Git status cannot establish that match: Git ignores `build/grammars/`.
   Modified local native sources require a new `--build-native` instead.
 
 - **`--rust-root SYSROOT --build-native`**: Stamp the selected daemon version in a disposable native source tree,
@@ -157,8 +174,8 @@ make check-native
   (`PATH`, `INCLUDE`, `LIB`, `LIBPATH`).
   For `--build-native` and local Rust suites, executable lookup starts in the pinned Rust `bin`,
   then uses any compiler directories, then the prepared tools.
-  Declare Git in `--tools` so the grammar preparer can apply patches even when the compiler path
-  contains no Git executable. The caller's `PATH` is not a fallback.
+  The caller's `PATH` is not a fallback. The Windows application build consumes the prepared dump;
+  it does not require Git to apply upstream grammar patches.
 
 - **`--cargo-cache DIRECTORY`**: Copy declared Cargo registry/Git artifacts into the owned Cargo
   home, not user configuration
@@ -187,7 +204,8 @@ Native-build controls use a **separate Pi-free descriptor**, not `prepare.mjs`'s
 inputs.
 Preparation, the runner, its bootstrap and producer-side Cargo diagnostics live in
 `scripts/test/native-build/`.
-It needs the [same provisioned grammar inputs](#rust-and-the-shared-host) as a Rust-enabled Pi tree.
+Prepare the [compiled dump](#rust-and-the-shared-host) before creating this snapshot.
+It is a Rust build input; the companion `NOTICE` is for packaging, not the compiler.
 
 ```sh
 node scripts/test/native-build/prepare-native.mjs --rust-root /absolute/path/to/rust-1.99.0 \
@@ -202,10 +220,11 @@ without installing Pi.
 
 Its real `checkCargoAncestry` control proves that a poisoned ancestor config is effective in the
 positive control but absent from the neutral materialization. Producers run this suite once
-**before stamping**, separately from workspace product tests and later artifact admission. Node
+**before stamping**, separately from Occipital tests and later artifact admission. Node
 consumers run no native-build controls and provision neither Rust nor MSVC.
 
-The grammar registration test uses a real Git index with a staged `vendor/bat` gitlink.
+The grammar registration test uses a disposable Git index with a staged `vendor/bat` gitlink.
+It does not fetch or check out bat or run the grammar compiler.
 It first proves that Git rejects the caller's malformed global configuration, then runs the checkout CLI.
 Windows runs the CLI unchanged. On POSIX, a child process supplies the Windows spelling of Node's null device
 and puts invalid configuration at that filename. This catches accidental use of the device name as a Git path;

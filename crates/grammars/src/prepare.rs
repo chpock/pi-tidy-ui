@@ -1,5 +1,5 @@
-// Offline source preparation. The checkout and a narrow native snapshot have
-// the same relative inputs; neither Git metadata nor a network is needed here.
+// The checkout and the isolated producer use the same relative inputs.
+// Preparation requires neither Git metadata nor a network.
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub(crate) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
-const GRAMMARS: &str = "crates/occipital/grammars";
+const GRAMMARS: &str = "crates/grammars";
 const BAT: &str = "vendor/bat";
 const ASSETS: &str = "bat/assets/";
 const MARKDOWN: &str = "syntaxes/01_Packages/Markdown/Markdown.sublime-syntax";
@@ -70,28 +70,12 @@ fn source_path(name: &str) -> String {
     }
 }
 
-// Watch the same trees we inventory. The crate's grammar root covers the
-// first local patch even before patches/ exists.
+// Scan the entire grammar root to detect even the first undeclared local patch.
 const INPUT_DIRS: [&str; 3] = [
     GRAMMARS,
     "vendor/bat/assets/syntaxes",
     "vendor/bat/assets/patches",
 ];
-
-/// Cargo also needs declared files outside those trees, e.g. bat's notices.
-pub fn build_inputs(root: &Path) -> Result<Vec<String>> {
-    let mut paths = INPUT_DIRS.map(String::from).to_vec();
-    for (name, _, _) in Recipe::load(root)?.inputs {
-        let path = source_path(&name);
-        if !INPUT_DIRS
-            .iter()
-            .any(|dir| Path::new(&path).starts_with(dir))
-        {
-            paths.push(path);
-        }
-    }
-    Ok(paths)
-}
 
 fn checked_path(root: &Path, name: &str) -> Result<PathBuf> {
     safe_name(name)?;
@@ -130,9 +114,11 @@ fn inventory(root: &Path, dir: &str, staged: bool, names: &mut BTreeSet<String>)
         let ty = item.file_type()?;
         let suffix = name.to_ascii_lowercase();
         if ty.is_dir() {
-            if staged || name != ".git" {
-                inventory(root, &path, staged, names)?;
+            // Only this project's default Cargo output is outside the source inventory.
+            if !staged && (name == ".git" || (dir == GRAMMARS && name == "target")) {
+                continue;
             }
+            inventory(root, &path, staged, names)?;
         } else if !ty.is_file() {
             return Err(format!("unexpected link or special file: {path}").into());
         } else if staged
@@ -146,7 +132,6 @@ fn inventory(root: &Path, dir: &str, staged: bool, names: &mut BTreeSet<String>)
     Ok(())
 }
 
-#[cfg(feature = "compiler")]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Checkout {
@@ -186,7 +171,6 @@ impl Recipe {
         )?)?)
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn check_output(&self, actual: &Output) -> Result<()> {
         if self.output != *actual {
             return Err(format!("reviewed grammar output mismatch: expected {}, got {}; restore the reviewed inputs or inspect a new draft", serde_json::to_string(&self.output)?, serde_json::to_string(actual)?).into());
@@ -194,7 +178,6 @@ impl Recipe {
         Ok(())
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn refresh(&mut self, checkout: Checkout) -> Result<()> {
         // Only local patch records are disposable at the current upstream pin.
         let fixed = |row: &&(String, String, String)| !row.0.starts_with("patches/");
@@ -212,14 +195,12 @@ impl Recipe {
         Ok(())
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn seal(&mut self, output: Output) -> Result<()> {
         self.output = output;
         self.sha256 = digest(&serde_json::to_vec(self)?);
         self.validate()
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn document(&self) -> Result<String> {
         // Keep one tuple per line so a one-patch review doesn't reflow the inventory.
         let record = serde_json::to_value(self)?;
@@ -256,7 +237,6 @@ impl Recipe {
         Ok(text)
     }
 
-    #[cfg(feature = "compiler")]
     pub(crate) fn report(&self) -> Result<()> {
         println!(
             "bat {}, recipe SHA-256 {}, {} submodules, {} inputs in load order",
@@ -536,7 +516,7 @@ fn verify_stage(stage: &Path, expected: &BTreeMap<String, String>) -> Result<()>
     Ok(())
 }
 
-#[cfg(all(test, feature = "compiler"))]
+#[cfg(test)]
 #[path = "regression.rs"]
 mod regression;
 
@@ -546,7 +526,7 @@ mod tests {
 
     #[test]
     fn independent_patches_cannot_be_swapped_even_with_updated_digests() -> Result<()> {
-        let mut recipe: Recipe = serde_json::from_slice(include_bytes!("recipe.json"))?;
+        let mut recipe: Recipe = serde_json::from_slice(include_bytes!("../recipe.json"))?;
         recipe.validate()?;
         assert_ne!(recipe.patches[0].1, recipe.patches[1].1);
         recipe.patches.swap(0, 1);

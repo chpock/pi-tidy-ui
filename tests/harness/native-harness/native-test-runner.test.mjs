@@ -13,8 +13,9 @@ import { prepareNative } from '../../../scripts/test/native-build/prepare-native
 import { admitNativeTests } from '../../../scripts/test/native-build/native-bootstrap.mjs';
 import { materializeSource, snapshotIdentity } from '../../../scripts/test/prepare.mjs';
 import { nativeFiles } from '../../../scripts/dev-occipital.mjs';
-import { batFiles } from '../../../crates/occipital/grammars/sources.mjs';
-import { definition, grammarCheckout, grammars, selected, unrelated } from './grammar-checkout.mjs';
+import { grammarInputs } from '../../../scripts/grammar-inputs.mjs';
+import { verifiedSources } from '../../../crates/grammars/sources.mjs';
+import { application, definition, dumpPath, grammarCheckout, grammars, ignoredOutputs, recipePath, selected, unrelated } from './grammar-checkout.mjs';
 
 const posix = { skip: process.platform === 'win32' };
 const guard = "import '../../scripts/test/native-build/native-guard.mjs';\n";
@@ -30,7 +31,8 @@ function fixture(t) {
   put(`${grammars}/sources.mjs`, readFileSync(new URL(`../../../${grammars}/sources.mjs`, import.meta.url)));
   put('tests/native-build/rust-harness.test.mjs', readFileSync(new URL('../../native-build/rust-harness.test.mjs', import.meta.url)));
   put('package.json', '{"type":"module","engines":{"node":">=22.19.0"}}');
-  put('rust-toolchain.toml', '[toolchain]\nchannel = "1.99.0"\n');
+  put('.gitignore', ignoredOutputs);
+  for (const [name, bytes] of Object.entries(application)) put(name, bytes);
   const env = childEnv(join(root, 'git-environment'), {}, original);
   for (const args of [['init', '-q'], ['add', '.'], ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture']]) {
     execFileSync(original.tools.git, args, { cwd: checkout, env });
@@ -118,45 +120,93 @@ test('grammar selector never dispatches a matching argv path as a provision comm
   assert.deepEqual(run('--input-type=module', '-e', 'await import(process.argv[1])', library, 'provision'), silent);
 });
 
-test('Make materializes only recipe-selected grammar files from the gitlink', t => {
+test('grammar producer materializes only recipe-selected upstream files from the gitlink', t => {
   const f = fixture(t), target = join(f.root, 'make');
   grammarCheckout(f).populate();
-  assert.deepEqual(batFiles(f.checkout), selected);
-  const files = nativeFiles(f.checkout);
+  f.put(recipePath, application[recipePath]);
+  for (const name of ['Makefile', `${grammars}/Cargo.toml`, `${grammars}/Cargo.lock`, `${grammars}/src/lib.rs`,
+    'scripts/build-grammars.mjs', 'scripts/grammar-inputs.mjs', 'scripts/release/native-notices.mjs', 'scripts/release/notices/two-face-themes.json']) {
+    f.put(name, readFileSync(new URL(`../../../${name}`, import.meta.url)));
+  }
+  f.put(`${grammars}/target/debug/generated.patch`, 'not a source patch');
+  f.put(`${grammars}/patches/target/unlisted.patch`, 'not a generated file');
+  assert.throws(() => grammarInputs(f.checkout), /Unexpected grammar input: .*patches\/target\/unlisted\.patch/);
+  rmSync(join(f.checkout, grammars, 'patches/target'), { recursive: true });
+  // Copy the complete production selection, not a new list built from the recipe.
+  const { files, tree } = grammarInputs(f.checkout);
+  assert.equal(materializeSource(f.checkout, target, files).tree, tree);
   assert.deepEqual(files.filter(name => name.startsWith('vendor/')), selected);
-  materializeSource(f.checkout, target, files);
-  assert.deepEqual(nativeFiles(target), files);
+  assert.deepEqual(verifiedSources(target).files, selected);
+  assert.equal(existsSync(join(target, grammars, 'target')), false);
   for (const name of selected) assert.deepEqual(readFileSync(join(target, name)), readFileSync(join(f.checkout, name)));
   assert.equal(existsSync(join(target, unrelated)), false);
 });
 
-test('native fingerprint binds the selected grammar bytes even with an unchanged recipe', t => {
+test('grammar producer binds the selected bytes even with an unchanged recipe', t => {
   const f = fixture(t);
   grammarCheckout(f).populate();
-  const fingerprint = () => snapshotIdentity(f.checkout, selected);
-  const before = fingerprint();
+  const before = verifiedSources(f.checkout).files;
+  assert.deepEqual(before, selected);
+  const original = snapshotIdentity(f.checkout, before).tree;
   appendFileSync(join(f.checkout, definition), ' ');
-  const after = fingerprint();
-  assert.notEqual(after.tree, before.tree);
-  assert.notEqual(after.nativeTree, before.nativeTree);
+  assert.notEqual(snapshotIdentity(f.checkout, before).tree, original);
+  assert.throws(() => verifiedSources(f.checkout), /Grammar input mismatch: .*Demo\.sublime-syntax/);
 });
 
-test('native producer and pre-stamp admission agree on the exact grammar inventory and bytes', posix, t => {
+test('application snapshot selects only the ready dump, recipe, shared and application inputs without Git', t => {
+  const f = fixture(t), target = join(f.root, 'application');
+  grammarCheckout(f).populate();
+  f.put(recipePath, application[recipePath]);
+  for (const file of ['crates/occipital/target/debug/lib', 'crates/grammars/target/debug/other',
+    'crates/grammars/src/compiler.rs', 'crates/grammars/Cargo.lock', 'crates/grammars/Cargo.toml', 'build/grammars/NOTICE']) {
+    f.put(file, 'not an application input');
+  }
+  const files = nativeFiles(f.checkout);
+  assert.deepEqual(files, Object.keys(application).sort());
+  materializeSource(f.checkout, target, files);
+  assert.deepEqual(nativeFiles(target), files);
+  for (const name of files) assert.deepEqual(readFileSync(join(target, name)), Buffer.from(application[name]), name);
+});
+
+test('application fingerprint binds the ready bytes, not compiler sources, raw grammars or packaging notices', t => {
   const f = fixture(t);
   grammarCheckout(f).populate();
+  f.put(recipePath, application[recipePath]);
+  const excluded = [definition, 'crates/grammars/src/compiler.rs', 'crates/grammars/Cargo.toml',
+    'crates/grammars/Cargo.lock', 'build/grammars/NOTICE'];
+  for (const file of excluded.slice(1)) f.put(file, 'original');
+  const files = [...Object.keys(application), ...excluded].sort();
+  const before = snapshotIdentity(f.checkout, files), bound = [];
+  for (const file of files) {
+    const bytes = readFileSync(join(f.checkout, file)), changed = Buffer.from(bytes);
+    changed[0] ^= 1;
+    f.put(file, changed);
+    const after = snapshotIdentity(f.checkout, files);
+    assert.notEqual(after.tree, before.tree, file);
+    if (after.nativeTree !== before.nativeTree) bound.push(file);
+    f.put(file, bytes);
+  }
+  assert.deepEqual(bound, Object.keys(application).sort());
+});
+
+test('native pre-stamp admission binds the ready dump and recipe without a grammar checkout', posix, t => {
+  const f = fixture(t);
   const { path, inputs } = f.prepare(), admit = () => admitNativeTests(path, join(f.root, 'admission'));
-  appendFileSync(join(f.checkout, unrelated), 'ignored');
   const { files } = admit();
-  assert.deepEqual(files.filter(name => name.startsWith('vendor/')), selected);
-  assert.equal(existsSync(join(inputs.project, unrelated)), false);
-  const copy = join(inputs.project, definition), source = join(f.checkout, definition);
-  assert.deepEqual(readFileSync(copy), readFileSync(source));
-  appendFileSync(copy, ' ');
-  assert.throws(admit, /snapshot differs/);
-  cpSync(source, copy);
-  admit();
-  appendFileSync(source, ' ');
-  assert.throws(admit, /sources changed/);
+  assert.equal(files.some(name => name.startsWith('vendor/')), false);
+  for (const name of [dumpPath, recipePath]) {
+    const copy = join(inputs.project, name), source = join(f.checkout, name);
+    assert.equal(files.filter(file => file === name).length, 1, name);
+    assert.deepEqual(readFileSync(copy), readFileSync(source));
+    appendFileSync(copy, ' ');
+    assert.throws(admit, /snapshot differs/);
+    cpSync(source, copy);
+    admit();
+    appendFileSync(source, ' ');
+    assert.throws(admit, /sources changed/);
+    cpSync(copy, source);
+    admit();
+  }
 });
 
 function assertClean(report) {

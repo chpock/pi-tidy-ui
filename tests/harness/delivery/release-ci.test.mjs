@@ -18,12 +18,13 @@ import { candidateTargets, daemonVersion, stageRelease } from "../../../scripts/
 import { acquireNative } from "../../../src/occipital/native.ts";
 
 const repo = resolve(import.meta.dirname, "../../.."), commit = 'a'.repeat(40), repository = 'chpock/pi-tidy-ui';
+const daemonLock = 'crates/occipital/Cargo.lock', daemonManifest = 'crates/occipital/Cargo.toml';
 async function source(t) {
   const root = await mkdtemp(join(tmpdir(), 'tidy-release-ci-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'crates/occipital'), { recursive: true });
-  await writeFile(join(root, 'crates/occipital/Cargo.toml'), '[package]\nname = "occipital"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\nfixture = "0.0.0"\n');
-  await writeFile(join(root, 'Cargo.lock'), 'version = 4\n\n[[package]]\nname = "occipital"\nversion = "0.0.0"\ndependencies = ["fixture"]\n\n[[package]]\nname = "fixture"\nversion = "0.0.0"\n');
+  await writeFile(join(root, daemonManifest), '[package]\nname = "occipital"\nversion = "0.0.0"\nedition = "2021"\n\n[dependencies]\nfixture = "0.0.0"\n');
+  await writeFile(join(root, daemonLock), 'version = 4\n\n[[package]]\nname = "occipital"\nversion = "0.0.0"\ndependencies = ["fixture"]\n\n[[package]]\nname = "fixture"\nversion = "0.0.0"\n');
   await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'pi-tidy-ui', version: '0.0.0', optionalDependencies: { fixture: '0.0.0' } }));
   await writeFile(join(root, 'package-lock.json'), JSON.stringify({ name: 'pi-tidy-ui', version: '0.0.0', lockfileVersion: 3, packages: { '': { name: 'pi-tidy-ui', version: '0.0.0' }, 'node_modules/fixture': { version: '0.0.0' } } }));
   await cp(join(repo, 'packages'), join(root, 'packages'), { recursive: true });
@@ -48,32 +49,39 @@ test('release refs are strict independent SemVer tags; branches/PRs remain devel
 });
 
 test('extension stamping updates only npm root versions and preserves name/dependencies/Cargo', async t => {
-  const root = await source(t), cargo = await readFile(join(root, 'Cargo.lock'));
+  const root = await source(t), cargo = await readFile(join(root, daemonLock));
   await stampVersion(root, 'refs/tags/pi-tidy-ui-v0.2.0');
   assert.deepEqual(await json(join(root, 'package.json')), { name: 'pi-tidy-ui', version: '0.2.0', optionalDependencies: { fixture: '0.0.0' } });
   const lock = await json(join(root, 'package-lock.json'));
   assert.equal(lock.version, '0.2.0'); assert.equal(lock.packages[''].version, '0.2.0'); assert.equal(lock.packages['node_modules/fixture'].version, '0.0.0');
-  assert.deepEqual(await readFile(join(root, 'Cargo.lock')), cargo);
-  assert.match(await readFile(join(root, 'crates/occipital/Cargo.toml'), 'utf8'), /version = "0.0.0"/);
+  assert.deepEqual(await readFile(join(root, daemonLock)), cargo);
+  assert.match(await readFile(join(root, daemonManifest), 'utf8'), /version = "0.0.0"/);
 });
 
 test('daemon stamping updates only its manifest and lock entry, never similarly versioned dependencies/npm', async t => {
-  const root = await source(t), npm = await readFile(join(root, 'package.json'));
+  const root = await source(t);
+  await mkdir(join(root, 'crates/grammars'));
+  const compiler = ['crates/grammars/Cargo.toml', 'crates/grammars/Cargo.lock'];
+  for (const file of compiler) await cp(join(repo, file), join(root, file));
+  const unchanged = ['package.json', 'package-lock.json', ...compiler];
+  const before = await Promise.all(unchanged.map(file => readFile(join(root, file))));
   await stampVersion(root, 'refs/tags/occipital-v0.1.0-rc.1');
-  assert.match(await readFile(join(root, 'Cargo.lock'), 'utf8'), /name = "occipital"\nversion = "0.1.0-rc.1"/);
-  assert.match(await readFile(join(root, 'Cargo.lock'), 'utf8'), /name = "fixture"\nversion = "0.0.0"/);
-  const cargo = await readFile(join(root, 'crates/occipital/Cargo.toml'), 'utf8');
+  assert.match(await readFile(join(root, daemonLock), 'utf8'), /name = "occipital"\nversion = "0.1.0-rc.1"/);
+  assert.match(await readFile(join(root, daemonLock), 'utf8'), /name = "fixture"\nversion = "0.0.0"/);
+  const cargo = await readFile(join(root, daemonManifest), 'utf8');
   assert.match(cargo, /version = "0.1.0-rc.1"/); assert.match(cargo, /fixture = "0.0.0"/);
-  assert.deepEqual(await readFile(join(root, 'package.json')), npm);
+  for (const [index, file] of unchanged.entries()) assert.ok((await readFile(join(root, file))).equals(before[index]), file);
 });
 
 test('non-tag stamping is inert; invalid tags or mismatched lock versions write nothing', async t => {
-  const root = await source(t), manifest = await readFile(join(root, 'crates/occipital/Cargo.toml'));
+  const root = await source(t), manifest = await readFile(join(root, daemonManifest));
   await stampVersion(root, 'refs/heads/main');
   await assert.rejects(stampVersion(root, 'refs/tags/occipital-v1.2.3-01'));
-  await writeFile(join(root, 'Cargo.lock'), '[[package]]\nname = "occipital"\nversion = "9.0.0"\n');
-  await assert.rejects(stampVersion(root, 'refs/tags/occipital-v0.1.0'));
-  assert.deepEqual(await readFile(join(root, 'crates/occipital/Cargo.toml')), manifest);
+  const mismatched = '[[package]]\nname = "occipital"\nversion = "9.0.0"\n';
+  await writeFile(join(root, daemonLock), mismatched);
+  await assert.rejects(stampVersion(root, 'refs/tags/occipital-v0.1.0'), /do not match/);
+  assert.deepEqual(await readFile(join(root, daemonManifest)), manifest);
+  assert.equal(await readFile(join(root, daemonLock), 'utf8'), mismatched);
 });
 
 async function artifacts(t, version = '0.1.0', targets = enabledTargets({windowsArm64:true})) {
@@ -111,6 +119,70 @@ test('release assembles six exact-commit/version artifacts and publishes checksu
   assert.equal(files.some(name => name.endsWith('.tgz')), false);
 });
 
+// The release lane runs on Linux. The inert macOS target has no ELF/PE tool
+// dependency, so these stages exercise the actual writer and both package copies.
+async function noticeStage(t) {
+  const root = await source(t), app = join(root, 'crates/occipital'), bin = join(root, 'bin');
+  const target = 'darwin-x64', binary = join(bin, 'occipital'), dependency = join(root, 'dependency');
+  const checkout = join(root, 'original');
+  for (const path of [bin, dependency, join(checkout, 'build/grammars'), 'scripts/release/notices']) {
+    await mkdir(resolve(root, path), { recursive: true });
+  }
+  await writeFile(join(root, 'scripts/release/notices/supplements.json'), '[]');
+  await writeFile(binary, '#!/bin/sh\necho occipital 0.0.0\n', { mode: 0o755 });
+  const metadata = { workspace_root: app, packages: [
+    { name: 'occipital', version: '0.0.0', manifest_path: join(app, 'Cargo.toml') },
+    { name: 'fixture', version: '1.0.0', manifest_path: join(dependency, 'Cargo.toml') },
+  ] };
+  // Supply valid metadata even for the former root invocation, so its missing
+  // NOTICE is observable independently of Cargo's missing-manifest error.
+  await writeFile(join(bin, 'cargo'), `#!${process.execPath}
+    import {writeFileSync} from 'node:fs';
+    writeFileSync(${JSON.stringify(join(root, 'metadata.json'))}, JSON.stringify({ cwd: process.cwd(), args: process.argv.slice(2) }));
+    console.log(${JSON.stringify(JSON.stringify(metadata))});
+  `, { mode: 0o755 });
+  const payload = 'shared ☃\r\n';
+  for (const path of ['LICENSE', 'LICENSE.other', 'LICENSE.prefix', 'LICENSE.changed']) await writeFile(join(dependency, path), payload);
+  const section = (path, text) => `\n===== fixture 1.0.0: ${path} =====\n${text}\n`;
+  const grammar = 'Supplied grammar notices\n' + section('LICENSE', payload) +
+    section('LICENSE.prefix', payload + '\nmore') + section('LICENSE.changed', 'shared ☃\n');
+  const notice = join(checkout, 'build/grammars/NOTICE');
+  const stage = output => execFileSync(process.execPath, ['--input-type=module', '-e',
+    `import {stageCI} from './scripts/release/native-ci.mjs'; await stageCI(${JSON.stringify({root, target, binary, repository, commit, output, grammarNotice: notice})});`],
+    { cwd: repo, env: childEnv(join(root, 'caller'), { PATH: bin }), stdio: 'pipe' });
+  return { root, app, target, notice, grammar, stage, payload, section };
+}
+
+test('native staging preserves the supplied grammar NOTICE and adds only distinct attributed application sections', { skip: process.platform === 'win32' }, async t => {
+  const { root, app, target, notice, grammar, stage, payload, section } = await noticeStage(t);
+  const original = await readFile(join(root, 'bin/occipital'));
+  for (const [index, text] of [grammar, grammar.replace('Supplied', 'Revised')].entries()) {
+    await writeFile(notice, text);
+    const output = join(root, 'staged-' + index);
+    stage(output);
+    const combined = await readFile(join(output, 'assets/NOTICE'));
+    assert.ok(combined.includes(Buffer.from(text)), 'missing or altered supplied grammar document');
+    const rest = combined.toString().replace(text, '');
+    assert.equal(rest.includes(section('LICENSE', payload)), false, 'exact duplicate');
+    for (const path of ['LICENSE.other', 'LICENSE.prefix', 'LICENSE.changed']) assert.ok(rest.includes(section(path, payload)), path);
+    assert.equal((combined.toString().match(/^===== /gm) ?? []).length, 7);
+    assert.deepEqual(await readFile(join(output, 'packages', target, 'NOTICE')), combined);
+    assert.deepEqual(await readFile(join(output, 'packages', target, 'occipital')), original);
+    const report = await json(join(output, 'notices/notice-sources.json'));
+    assert.deepEqual(report.gaps, []);
+    assert.deepEqual(report.inventory.map(row => row.path), ['LICENSE', 'LICENSE.changed', 'LICENSE.other', 'LICENSE.prefix', 'ported sRGB/Oklab MIT notice']);
+    const { cwd, args } = await json(join(root, 'metadata.json'));
+    assert.equal(cwd, app);
+    assert.deepEqual(args, ['metadata', '--locked', '--offline', '--format-version', '1']);
+  }
+});
+
+test('native staging refuses a missing grammar NOTICE instead of packaging only application dependencies', { skip: process.platform === 'win32' }, async t => {
+  const { root, stage } = await noticeStage(t), output = join(root, 'absent');
+  assert.throws(() => stage(output), /Missing .*NOTICE/);
+  await assert.rejects(readdir(output), { code: 'ENOENT' });
+});
+
 test('one release NOTICE preserves every distinct platform text once and leaves native package notices unchanged', async t => {
   const f = await artifacts(t);
   const common = Buffer.from('Common exact license ☃\r\nSecond line without final newline');
@@ -145,7 +217,7 @@ test('one release NOTICE preserves every distinct platform text once and leaves 
 test('prerelease-plus-build version survives stamping, staging and exact artifact assembly', async t => {
   const version = '0.1.0-rc.1+build.2', f = await artifacts(t, version);
   assert.equal(await daemonVersion(f.root), version);
-  assert.match(await readFile(join(f.root, 'Cargo.lock'), 'utf8'), /version = "0\.1\.0-rc\.1\+build\.2"/);
+  assert.match(await readFile(join(f.root, daemonLock), 'utf8'), /version = "0\.1\.0-rc\.1\+build\.2"/);
   const metadata = await assembleRelease({ ...f, repository, commit });
   assert.equal(metadata.version, version); assert.equal(metadata.artifacts.length, 6);
   assert.ok((await readdir(f.output)).includes(assetName(version, 'windows-arm64-msvc')));
@@ -199,6 +271,7 @@ test('Git Windows-style checkout preserves exact license bytes and LF text JSON 
   await writeFile(join(root, '.gitattributes'), attributes);
   const paths = ['LICENSE', ...new Set((await json(join(repo, 'scripts/release/notices/supplements.json')))
     .map(item => 'scripts/release/notices/' + item.file)),
+    'crates/grammars/recipe.json', 'protocol/syntax-v4/vectors.json',
     'crates/occipital/tests/fixtures/native_palette_inputs.json',
     'crates/occipital/tests/fixtures/native_palette_oracle.json'];
   const originals = new Map();
@@ -284,7 +357,7 @@ test('every executable workflow job has an explicit bounded timeout, including r
   }
   assert.deepEqual(timeouts, {
     'ci-checks.yml/checks': [10, 30], 'ci.yml/metadata': 5, 'ci.yml/result': 5,
-    'ci.yml/aft-contracts': 10,
+    'ci.yml/aft-contracts': 10, 'ci.yml/compile-grammars': 60,
     'ci.yml/extension-package': 30, 'ci.yml/release-extension': 5,
     'occipital-npm-publish.yml/publish': 30, 'occipital-release.yml/publish': 10,
     'occipital.yml/build': 60, 'occipital-consumer.yml/consumer': 25,
@@ -293,20 +366,29 @@ test('every executable workflow job has an explicit bounded timeout, including r
   assert.match(checks, /- name: Complete Node, actual-SDK and GC checks\n        if: inputs.layer == 'node'\n        timeout-minutes: 7\n/);
 });
 
-test('CI retains only same-run native transfers, never diagnostics, results or development packages', async()=>{
+test('CI retains only same-run grammar and native transfers, never diagnostics, results or development packages', async()=>{
   const files=await readdir(join(repo,'.github/workflows'));
   let uploads=0;
   for(const file of files.filter(name=>/\.ya?ml$/.test(name))){
     const text=await readFile(join(repo,'.github/workflows',file),'utf8');
     if(!text.includes('uses: actions/upload-artifact@'))continue;
-    assert.equal(file,'occipital.yml','only the native producer transfers payloads to other jobs');
-    const upload=workflowStep(text,"Transfer this commit's native inputs to dependent jobs");
-    assert.match(upload,/retention-days: 1/);assert.match(upload,/occipital-native-artifact/);
+    assert.ok(['ci.yml', 'occipital.yml'].includes(file), file);
+    const grammar = file === 'ci.yml';
+    const upload=workflowStep(grammar ? workflowJob(text, 'compile-grammars') : text,
+      grammar ? 'Transfer compiled grammars' : "Transfer this commit's native inputs to dependent jobs");
+    assert.match(upload,/^        uses: actions\/upload-artifact@/m);
+    assert.match(upload,/^          retention-days: 1$/m);
+    assert.match(upload,/^          if-no-files-found: error$/m);
+    if (grammar) {
+      assert.match(upload, /^          name: compiled-grammars$/m);
+      const paths = upload.match(/^          path: \|\n((?:            .+\n)+)/m)?.[1];
+      assert.deepEqual(paths?.trim().split(/\s+/).sort(), ['build/grammars/NOTICE', 'build/grammars/grammars.dump']);
+    } else assert.match(upload,/occipital-native-artifact/);
     assert.equal((upload.match(/^          overwrite: true$/gm)||[]).length,1,'retain one same-run replacement declaration for producer retries');
     assert.doesNotMatch(upload,/diagnostics|receipts|terminal-captures|\.tgz|target\//);
     uploads+=(text.match(/uses: actions\/upload-artifact@v\d+(?:\.\d+){0,2}/g)||[]).length;
   }
-  assert.equal(uploads,1);
+  assert.equal(uploads,2);
   const ci=await readFile(join(repo,'.github/workflows/ci.yml'),'utf8');
   assert.doesNotMatch(ci,/Retain selected physical terminal captures/);
 });
@@ -490,6 +572,74 @@ function workflowStep(source, name) {
   return section.split('\n      - ')[0];
 }
 
+test('grammar producer isolates its locked fetch and both offline Make gates, stopping on failure', { skip: process.platform === 'win32' }, async t => {
+  const job = workflowJob(await readFile(join(repo, '.github/workflows/ci.yml'), 'utf8'), 'compile-grammars');
+  const phases = ['Provision pinned grammar sources', 'Build and test standalone grammars',
+    'Verify grammar registration before transfer', 'Transfer compiled grammars'];
+  const steps = phases.map(name => workflowStep(job, name));
+  for (let i = 1; i < steps.length; i++) assert.ok(job.indexOf(phases[i]) > job.indexOf(phases[i - 1]));
+  for (const block of steps) assert.doesNotMatch(block, /^        (?:if|continue-on-error):/m);
+  assert.equal((job.match(/actions\/cache@/g) ?? []).length, 1, 'cache raw inputs only');
+  const root = await source(t), rust = join(root, 'pinned rust'), log = join(root, 'commands');
+  await mkdir(join(rust, 'bin'), { recursive: true });
+  await writeFile(join(rust, 'bin/cargo'), `#!${process.execPath}
+    import { appendFileSync, existsSync } from 'node:fs';
+    const { CARGO_HOME, RUSTUP_TOOLCHAIN, AMBIENT_POISON } = process.env;
+    if (AMBIENT_POISON || !existsSync(CARGO_HOME)) process.exit(70);
+    appendFileSync(${JSON.stringify(log)}, JSON.stringify([process.argv.slice(2), CARGO_HOME, RUSTUP_TOOLCHAIN]) + '\\n');
+    if (existsSync('fail-fetch')) process.exit(71);
+  `, { mode: 0o755 });
+  const run = (script, extra = {}) => spawnSync(toolPath('bash'), ['-eo', 'pipefail', '-c', script], {
+    cwd: root, encoding: 'utf8', env: childEnv(join(root, 'caller'), { RUST_STUB: rust, LOG: log,
+      GITHUB_WORKSPACE: root, AMBIENT_POISON: 'must not leak', ...extra }),
+  });
+  // Substitute only the tool boundary. No real fetch, build or hosted upload.
+  const script = `
+    rustc() { [[ $* == '--print sysroot' ]] && echo "$RUST_STUB"; }
+    bwrap() {
+      [[ " $* " == *' --unshare-net '* && " $* " == *' env -i '* ]] || return 73
+      printf '%s %s\\n' "\${@: -2}" >> "$LOG"
+      [[ "\${!#}" != "$FAIL" ]] || return 71
+    }
+  ` + shellStep(steps[1]);
+  for (const fail of ['fetch', 'grammars', 'test-grammars', '']) {
+    const temp = join(root, 'runner ' + fail); await mkdir(temp);
+    await writeFile(log, '');
+    if (fail === 'fetch') await writeFile(join(root, 'fail-fetch'), '');
+    else await rm(join(root, 'fail-fetch'), { force: true });
+    const result = run(script, { RUNNER_TEMP: temp, FAIL: fail });
+    assert.equal(result.status, fail ? 71 : 0, result.stderr);
+    const [fetch, ...calls] = (await readFile(log, 'utf8')).trim().split('\n');
+    const [args, home, toolchain] = JSON.parse(fetch);
+    assert.deepEqual(args, ['fetch', '--locked', '--manifest-path', 'crates/grammars/Cargo.toml']);
+    assert.ok(home.startsWith(temp + '/')); assert.equal(toolchain, rust);
+    const expected = ['make grammars', 'make test-grammars'];
+    assert.deepEqual(calls, expected.slice(0, fail === 'fetch' ? 0 : fail === 'grammars' ? 1 : 2));
+  }
+  // upload-artifact's no-files check alone would accept either file by itself.
+  const check = () => run('node() { :; }\n' + shellStep(steps[2]));
+  for (const path of ['grammars.dump', 'NOTICE']) {
+    const file = join(root, 'build/grammars', path);
+    await writeFile(file, 'fixture');
+    assert.notEqual(check().status, 0);
+    await rm(file);
+  }
+  await writeFile(join(root, 'build/grammars/grammars.dump'), 'fixture');
+  await writeFile(join(root, 'build/grammars/NOTICE'), 'fixture');
+  assert.equal(check().status, 0);
+});
+
+test('platforms download the same-run grammar pair before snapshotting and never provision upstream files', async () => {
+  const workflow = await readFile(join(repo, '.github/workflows/occipital.yml'), 'utf8');
+  const downloads = workflow.split(/^      - /m).filter(step => step.includes('actions/download-artifact@'));
+  assert.equal(downloads.length, 1);
+  assert.match(downloads[0], /^          name: compiled-grammars$/m);
+  assert.match(downloads[0], /^          path: build\/grammars\/?$/m);
+  assert.doesNotMatch(downloads[0], /run-id:|github-token:|repository:|pattern:|if:|continue-on-error:/);
+  assert.ok(workflow.indexOf('actions/download-artifact@') < workflow.indexOf('Prepare neutral native source snapshot'));
+  assert.doesNotMatch(workflow, /grammar-inputs|cli\.mjs (?:ci|provision)|submodules:|make (?:grammars|test-grammars|native-build)/);
+});
+
 test('each platform compiles once and its event-selected consumers can start without waiting for other platforms',async()=>{
   const ci=await readFile(join(repo,'.github/workflows/ci.yml'),'utf8');
   const producer=await readFile(join(repo,'.github/workflows/occipital.yml'),'utf8');
@@ -571,11 +721,18 @@ test('native execution has owned Cargo configuration and mandatory offline pinne
   const cache = cacheStep.match(/^          path: \|\n([\s\S]*?)(?=^          [a-z-]+:)/m)?.[1];
   assert.ok(cache);
   assert.deepEqual(cache.trim().split('\n').map(line => line.trim()), ['${{ env.CARGO_HOME }}/registry', '${{ env.CARGO_HOME }}/git', 'target']);
+  for (const line of cacheStep.split('\n').filter(line => line.includes('hermetic-native-'))) {
+    assert.ok(line.includes("hashFiles('crates/occipital/Cargo.lock', 'rust-toolchain.toml', '.cargo/config.toml')"));
+    assert.doesNotMatch(line, /'crates\/\*\*'|vendor|grammars\/(?:src|Cargo|\*)/);
+  }
+  const key = cacheStep.match(/^          key: (.+)$/m)[1];
+  for (const path of ['crates/occipital/**', 'crates/vocabulary_build.rs', 'crates/grammars/recipe.json', 'build/grammars/grammars.dump', 'protocol/**']) {
+    assert.ok(key.includes(`'${path}'`), path);
+  }
   assert.match(native, /RUSTUP_AUTO_INSTALL: '0'/);
   assert.match(native, /toolchain: \$\{\{ steps.toolchain.outputs.version \}\}/);
   const execution = workflowStep(native, 'Offline native correctness, strict lint and release build');
   assert.match(execution, /childEnv\(join\(inputs.runRoot,'native-runtime'\)/); assert.match(execution, /CARGO_NET_OFFLINE:'true'/);
-  assert.match(execution, /cwd:process.env.NATIVE_SOURCE/);
   assert.doesNotMatch(execution, /\.\.\.process.env/);
   for (const command of ['test','clippy','build']) assert.match(execution, new RegExp(`\\['${command}'[^\\n]*'--offline'`));
   assert.match(execution, /if\(result.status!==0\) process.exit\(result.status \?\? 1\)/);
@@ -658,7 +815,7 @@ test('actual CI setup store admission preserves declared Cargo paths and refuses
   t.after(() => rm(root,{recursive:true,force:true}));
   const profile = join(root,'setup-home'), temp = join(root,'runner-temp'), rust = join(root,'rust'), log = join(root,'children.jsonl'), receipt = join(root,'github-env');
   const store = join(profile,'.cargo'), temporaryStore = join(temp,'setup-cargo'), outside = join(root,'unowned-store');
-  for (const path of [store,temporaryStore,outside,join(rust,'bin'),join(temp,'native-build-inputs'),join(temp,'neutral/source')]) await mkdir(path,{recursive:true});
+  for (const path of [store,temporaryStore,outside,join(rust,'bin'),join(temp,'native-build-inputs'),join(temp,'neutral/source/crates/occipital')]) await mkdir(path,{recursive:true});
   await nativeDescriptor(inputs,temp,join(temp,'neutral'),rust);
   await writeFile(join(rust,'bin/rustc'), `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';\nappendFileSync(${JSON.stringify(log)},JSON.stringify({tool:'rustc',args:process.argv.slice(2)})+'\\n');\nconsole.log(${JSON.stringify(rust)});\n`,{mode:0o755});
   await writeFile(join(rust,'bin/cargo'), `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';\nappendFileSync(${JSON.stringify(log)},JSON.stringify({tool:'cargo',args:process.argv.slice(2),home:process.env.CARGO_HOME,toolchain:process.env.RUSTUP_TOOLCHAIN})+'\\n');\n`,{mode:0o755});
@@ -728,7 +885,7 @@ test('actual direct CI Cargo gates use the neutral source and neutral fixture ro
   const inputs = readInputs(), root = await mkdtemp(join(process.env.TIDY_TEST_ROOT,'tidy-direct-ci-'));
   t.after(() => rm(root,{recursive:true,force:true}));
   const neutral = join(root,'neutral'), source = join(neutral,'project'), rust = join(root,'rust'), log = join(root,'cargo.jsonl');
-  for (const path of [source,join(rust,'bin'),join(root,'native-environment'),join(root,'native-build-inputs')]) await mkdir(path,{recursive:true});
+  for (const path of [join(source,'crates/occipital'),join(rust,'bin'),join(root,'native-environment'),join(root,'native-build-inputs')]) await mkdir(path,{recursive:true});
   await nativeDescriptor(inputs,root,neutral,rust);
   await writeFile(join(rust,'bin/cargo'), `#!${process.execPath}\nimport {appendFileSync} from 'node:fs';\nappendFileSync(${JSON.stringify(log)},JSON.stringify({args:process.argv.slice(2),cwd:process.cwd(),home:process.env.HOME,tmp:process.env.TIDY_TEST_ROOT,offline:process.env.CARGO_NET_OFFLINE,ambient:process.env.AMBIENT_POISON,toolchain:process.env.RUSTUP_TOOLCHAIN})+'\\n');\n`,{mode:0o755});
   const workflow = await readFile(join(repo,'.github/workflows/occipital.yml'),'utf8');
@@ -738,9 +895,9 @@ test('actual direct CI Cargo gates use the neutral source and neutral fixture ro
     execFileSync(toolPath('bash'),['-e','-o','pipefail','-c',shellStep(workflowStep(workflow,name))],{cwd:repo,env,stdio:'pipe'});
   }
   const calls = (await readFile(log,'utf8')).trim().split('\n').map(row=>JSON.parse(row));
-  assert.deepEqual(calls.map(call=>call.args[0]),['fetch','fmt','test','test','clippy','clippy','build']);
+  assert.deepEqual(calls.map(call=>call.args[0]),['fetch','fmt','test','clippy','build']);
   for (const call of calls) {
-    assert.equal(call.cwd,source); assert.ok(call.home.startsWith(neutral + '/')); assert.ok(call.tmp.startsWith(neutral + '/')); assert.equal(call.ambient,undefined); assert.equal(call.toolchain,rust,'Cargo-home proxies must select the absolute pinned compiler root');
+    assert.equal(call.cwd,join(source,'crates/occipital')); assert.ok(call.home.startsWith(neutral + '/')); assert.ok(call.tmp.startsWith(neutral + '/')); assert.equal(call.ambient,undefined); assert.equal(call.toolchain,rust,'Cargo-home proxies must select the absolute pinned compiler root');
     if (call.args[0] !== 'fetch') assert.equal(call.offline,'true');
   }
 });
@@ -748,12 +905,14 @@ test('actual direct CI Cargo gates use the neutral source and neutral fixture ro
 test('actual CI version stamp changes only the neutral native snapshot, leaving source authority untouched', { skip: process.platform === 'win32' }, async t => {
   const inputs = readInputs(), root = await source(t), neutral = join(root,'neutral');
   await mkdir(join(neutral,'crates/occipital'),{recursive:true});
-  for (const name of ['Cargo.lock','crates/occipital/Cargo.toml']) await cp(join(root,name),join(neutral,name));
-  const before = await readFile(join(root,'Cargo.lock')), manifest = await readFile(join(root,'crates/occipital/Cargo.toml'));
+  for (const name of [daemonLock, daemonManifest]) await cp(join(root, name), join(neutral, name));
+  const before = await readFile(join(root, daemonLock)), manifest = await readFile(join(root, daemonManifest));
   const workflow = await readFile(join(repo,'.github/workflows/occipital.yml'),'utf8');
   const script = workflowStep(workflow,'Stamp daemon before compilation').match(/^        run: (.*)$/m)[1];
   execFileSync(toolPath('bash'),['-e','-o','pipefail','-c',script],{cwd:repo,env:childEnv(join(root,'caller'),{NATIVE_SOURCE:neutral,DAEMON_VERSION:'0.1.5'},inputs),stdio:'pipe'});
-  assert.deepEqual(await readFile(join(root,'Cargo.lock')),before); assert.deepEqual(await readFile(join(root,'crates/occipital/Cargo.toml')),manifest);
+  assert.deepEqual(await readFile(join(root, daemonLock)), before);
+  assert.deepEqual(await readFile(join(root, daemonManifest)), manifest);
+  assert.match(await readFile(join(neutral, daemonLock), 'utf8'), /name = "occipital"\nversion = "0\.1\.5"/);
   assert.equal(await daemonVersion(neutral),'0.1.5');
 });
 
@@ -813,16 +972,16 @@ test('actual Windows CI checkout policy survives isolated Git configuration with
   const env = childEnv(join(root, 'git-environment'), {}, inputs);
   const git = (cwd, args, extra = {}) => execFileSync(toolPath('git'), ['-C', cwd, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
   git(root, ['init', '--quiet']);
-  git(root, ['add', 'Cargo.lock', 'crates/occipital/Cargo.toml']);
+  const files = [daemonLock, daemonManifest];
+  git(root, ['add', ...files]);
   git(root, ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '-m', 'fixture']);
   git(root, ['clone', '--quiet', '--no-checkout', root, checkout]);
   const system = join(root, 'checkout-system.gitconfig');
   await writeFile(system, '[core]\nautocrlf = true\n');
   git(checkout, ['checkout', '--quiet', '--force', 'HEAD'], { GIT_CONFIG_NOSYSTEM: '0', GIT_CONFIG_SYSTEM: system });
-  const files = ['Cargo.lock', 'crates/occipital/Cargo.toml'];
   const before = await Promise.all(files.map(file => readFile(join(checkout, file))));
   for (const bytes of before) assert.ok(bytes.includes('\r\n'), 'positive control represents a real Windows CRLF checkout');
-  const status = () => git(checkout, ['status', '--porcelain', '--', 'crates', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo']);
+  const status = () => git(checkout, ['status', '--porcelain', '--', 'crates', 'protocol', 'rust-toolchain.toml', '.cargo']);
   assert.notEqual(status().trim(), '', 'removing inherited Git policy reproduces the false dirty-source rejection');
   const workflow = await readFile(join(repo, '.github/workflows/occipital.yml'), 'utf8');
   const step = workflowStep(workflow, 'Declare Windows checkout line-ending semantics');
@@ -832,7 +991,7 @@ test('actual Windows CI checkout policy survives isolated Git configuration with
   for (let index = 0; index < files.length; index++) assert.deepEqual(await readFile(join(checkout, files[index])), before[index], 'declaration must not rewrite source or change native build inputs');
   assert.equal(await readFile(system, 'utf8'), '[core]\nautocrlf = true\n', 'do not rewrite inherited system configuration');
   assert.equal(await readFile(env.GIT_CONFIG_GLOBAL, 'utf8'), '', 'do not rewrite inherited global configuration');
-  await writeFile(join(checkout, 'crates/occipital/Cargo.toml'), before[1].toString() + '# actual source edit\r\n');
+  await writeFile(join(checkout, daemonManifest), before[1].toString() + '# actual source edit\r\n');
   assert.match(status(), /crates\/occipital\/Cargo\.toml/, 'genuine native edits still fail strict commit-only admission');
 });
 
@@ -924,7 +1083,7 @@ test('actual producer staging logs admitted file fields when stageCI resolves wi
   const temporary=join(root,'runner'),descriptor=join(temporary,'native-build-inputs');
   for(const path of [descriptor,join(root,'scripts/test/native-build'),join(root,'scripts/release')])await mkdir(path,{recursive:true});
   const native={kind:'native-build',node:inputs.node,tools:inputs.tools,runRoot:join(root,'native-run'),preparation:descriptor,
-    source:{commit:'b'.repeat(40),nativeTree:'a'.repeat(64)},rust:{root:join(root,'inert-rust'),rustc:join(root,'inert-rust/bin/rustc'),environment:{}}};
+    source:{root:join(root,'original'),commit:'b'.repeat(40),nativeTree:'a'.repeat(64)},rust:{root:join(root,'inert-rust'),rustc:join(root,'inert-rust/bin/rustc'),environment:{}}};
   await writeFile(join(descriptor,'inputs.json'),JSON.stringify(native));
   await writeFile(join(root,'scripts/test/context.mjs'),`export {childEnv,rustLoaderEnvironment} from ${JSON.stringify(pathToFileURL(join(repo,'scripts/test/context.mjs')).href)};`);
   await writeFile(join(root,'scripts/test/native-build/prepare-native.mjs'),`import {readFileSync} from 'node:fs';export const readNativeInputs=path=>JSON.parse(readFileSync(path));`);
@@ -932,7 +1091,12 @@ test('actual producer staging logs admitted file fields when stageCI resolves wi
   const workflow=await readFile(join(repo,'.github/workflows/occipital.yml'),'utf8'),script=shellStep(workflowStep(workflow,'Version smoke, pinned-source notices, hashes and native package staging'));
   for(const fail of [false,true]){
     await rm(join(temporary,'occipital-native-artifact'),{recursive:true,force:true});
-    await writeFile(join(root,'scripts/release/native-ci.mjs'),`import {mkdir,writeFile} from 'node:fs/promises';import {join} from 'node:path';export async function stageCI({output}){${fail?`throw Error('controlled staging rejection');`:`await mkdir(output);await writeFile(join(output,'native-release.staged.json'),${JSON.stringify(JSON.stringify(staged))});`} }`);
+    await writeFile(join(root,'scripts/release/native-ci.mjs'),`import {mkdir,writeFile} from 'node:fs/promises';
+      export async function stageCI({output,grammarNotice}) {
+        if (grammarNotice !== ${JSON.stringify(join(native.source.root, 'build/grammars/NOTICE'))}) throw Error('not the downloaded NOTICE');
+        if (${fail}) throw Error('controlled staging rejection');
+        await mkdir(output);await writeFile(output+'/native-release.staged.json',${JSON.stringify(JSON.stringify(staged))});
+      }`);
     const env=childEnv(join(root,'outer-env'),{RUNNER_TEMP:temporary,NATIVE_SOURCE:root,TARGET:'linux-x64-gnu',RUST_TARGET:'x86_64-unknown-linux-gnu',EXECUTABLE:'occipital',CARGO_TARGET_DIR:join(root,'target'),CARGO_HOME:join(root,'cargo'),GITHUB_REPOSITORY:'chpock/pi-tidy-ui'},inputs);
     const result=spawnSync(toolPath('bash'),['-e','-o','pipefail','-c',script],{cwd:root,env,encoding:'utf8'});
     if(fail){assert.notEqual(result.status,0);assert.match(result.stderr,/controlled staging rejection/);assert.equal(result.stdout,'');}
@@ -962,38 +1126,37 @@ test('ordinary macOS CI Cargo diagnostics preserve default compilation, argument
   const inputs=readInputs(), root=await mkdtemp(join(process.env.TIDY_TEST_ROOT,'mac-cargo-gates-'));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const neutral=join(root,'neutral'), source=join(neutral,'project'),rust=join(root,'rust'),log=join(root,'calls.jsonl');
-  for(const path of [source,join(rust,'bin'),join(root,'native-environment'),join(root,'native-build-inputs')])await mkdir(path,{recursive:true});
+  for(const path of [join(source,'crates/occipital'),join(rust,'bin'),join(root,'native-environment'),join(root,'native-build-inputs')])await mkdir(path,{recursive:true});
   await nativeDescriptor(inputs,root,neutral,rust);await writeFile(join(rust,'bin/rustc'),'inert unused compiler');
   const workflow=await readFile(join(repo,'.github/workflows/occipital.yml'),'utf8');
   const gate=shellStep(workflowStep(workflow,'Offline native correctness, strict lint and release build'));
-  const target=['--target','fixture-target'], compiler=['-p','occipital-grammars','--features','compiler'];
+  const target=['--target','fixture-target'];
   const commands=[
     ['fmt','--all','--check'],
     ['test','--workspace','--locked','--offline',...target],
-    ['test',...compiler,'--locked','--offline',...target],
     ['clippy','--workspace','--all-targets','--locked','--offline',...target,'--','-D','warnings'],
-    ['clippy',...compiler,'--all-targets','--locked','--offline',...target,'--','-D','warnings'],
     ['build','--release','--locked','--offline','-p','occipital',...target],
   ];
-  for(const platform of ['darwin','linux'])for(const fail of [null,'build','compiler-test','compiler-clippy']){
+  for(const platform of ['darwin','linux'])for(const fail of [null,'build','test','clippy']){
     await t.test(`${platform}: ${fail ? 'stop on '+fail : 'all stages'}`, async ()=>{
-    const stop=commands.findIndex(args=>(args.includes('compiler')?'compiler-':'')+args[0]===fail);
+    const stop=commands.findIndex(args=>args[0]===fail);
     const expected=fail?commands.slice(0,stop+1):commands;
     const script=gate.replace("node --input-type=module <<'JS'\n",`node --input-type=module <<'JS'\nObject.defineProperty(process,'platform',{value:${JSON.stringify(platform)}});\n`);
     assert.notEqual(script,gate);
     await rm(log,{force:true});
     await writeFile(join(rust,'bin/cargo'),`#!${process.execPath}
 import {appendFileSync} from 'node:fs';
-appendFileSync(${JSON.stringify(log)},JSON.stringify({args:process.argv.slice(2),trace:process.env.CARGO_LOG,ambient:process.env.AMBIENT_POISON,toolchain:process.env.RUSTUP_TOOLCHAIN,loader:process.env.DYLD_FALLBACK_LIBRARY_PATH,sdk:process.env.SDKROOT,incremental:process.env.CARGO_INCREMENTAL})+'\\n');
+appendFileSync(${JSON.stringify(log)},JSON.stringify({cwd:process.cwd(),args:process.argv.slice(2),trace:process.env.CARGO_LOG,ambient:process.env.AMBIENT_POISON,toolchain:process.env.RUSTUP_TOOLCHAIN,loader:process.env.DYLD_FALLBACK_LIBRARY_PATH,sdk:process.env.SDKROOT,incremental:process.env.CARGO_INCREMENTAL})+'\\n');
 console.error('   Compiling occipital v0.1.5');
 console.error('    Checking fixture_dependency v1.0.0');
-const phase=(process.argv.includes('compiler')?'compiler-':'')+process.argv[2];
+const phase=process.argv[2];
 if(phase===${JSON.stringify(fail)}){console.error('error: deliberate native failure');process.exitCode=17;}
 `,{mode:0o755});
     const result=spawnSync(toolPath('bash'),['-e','-o','pipefail','-c',script],{cwd:repo,env:childEnv(join(root,'caller'),{RUNNER_TEMP:root,RUST_ROOT:rust,NATIVE_SOURCE:source,CARGO_HOME:join(root,'cargo'),CARGO_TARGET_DIR:join(root,'target'),RUST_TARGET:'fixture-target',AMBIENT_POISON:'private',CARGO_INCREMENTAL:'ambient-poison',RUNNER_OS:platform==='darwin'?'macOS':'Linux'},inputs),encoding:'utf8'});
     assert.equal(result.status,fail?17:0,result.stderr);
     const calls=(await readFile(log,'utf8')).trim().split('\n').map(row=>JSON.parse(row));
     assert.deepEqual(calls.map(row=>row.args),expected);
+    for (const call of calls) assert.equal(call.cwd, join(source, 'crates/occipital'));
     for(const call of calls){assert.equal(call.trace,undefined);assert.equal(call.ambient,undefined);assert.equal(call.toolchain,rust);assert.equal(call.loader,platform==='darwin'?join(rust,'lib'):undefined);assert.equal(call.sdk,undefined);assert.equal(call.incremental,undefined);}
     const summaries=result.stdout.trim().split('\n').filter(line=>line.startsWith('Cargo summary: ')).map(line=>JSON.parse(line.slice('Cargo summary: '.length)));
     assert.equal(summaries.length,platform==='darwin'?expected.length:0);

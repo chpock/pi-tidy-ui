@@ -6,23 +6,27 @@ import { fileURLToPath } from 'node:url';
 import fs, { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync, readlinkSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { childEnv, digest, readInputs } from '../../../scripts/test/context.mjs';
 import { dependencyIdentity, materializeDependencies, materializeSource, refreshInputs, sourceIdentity } from '../../../scripts/test/prepare.mjs';
 import { runFeature } from '../../../scripts/test/feature.mjs';
+import { application, dumpPath, ignoredOutputs, recipePath } from '../native-harness/grammar-checkout.mjs';
 function temporary(t) { const root=mkdtempSync(join(tmpdir(),'feature-')); t.after(()=>rmSync(root,{recursive:true,force:true})); return root; }
-function sourceFixture(t) {
+function sourceFixture(t, { rust, extra } = {}) {
   const root=temporary(t), source=join(root,'source'), runRoot=join(root,'runtime'), tree=join(runRoot,'project'), preparation=join(root,'preparation'), original=readInputs(), version=original.pi.version;
   mkdirSync(source); mkdirSync(preparation);
-  for(const [name,value] of Object.entries({'package.json':'{"type":"module"}','package-lock.json':'{}','old.ts':'old source'})) writeFileSync(join(source,name),value);
+  for (const [name, value] of Object.entries({ 'package.json': '{"type":"module"}', 'package-lock.json': '{}', 'old.ts': 'old source', ...extra })) {
+    mkdirSync(dirname(join(source, name)), { recursive: true });
+    writeFileSync(join(source, name), value);
+  }
   const env=childEnv(join(root,'environment'),{},original);
   const git=(...args)=>execFileSync(original.tools.git,args,{cwd:source,env,encoding:'utf8'});
   git('init','-q');git('add','.');git('-c','user.name=Fixture','-c','user.email=fixture@example.invalid','commit','-qm','fixture');
-  const identity=sourceIdentity(source,original.tools,env); materializeSource(source,tree,identity.files);
+  const identity=sourceIdentity(source,original.tools,env,{rust}); materializeSource(source,tree,identity.files);
   const coding=join(tree,'node_modules/@earendil-works/pi-coding-agent');mkdirSync(coding,{recursive:true});
   const manifest=join(coding,'package.json');writeFileSync(manifest,JSON.stringify({name:'@earendil-works/pi-coding-agent',version,bin:{pi:'cli.js'}}));writeFileSync(join(coding,'cli.js'),'actual sealed bytes');
   const {files,...record}=identity, lock=join(source,'package-lock.json');
-  const inputs={...original,native:{commit:'a'.repeat(40),nativeTree:'b'.repeat(64)},runRoot,preparation,source:record,pi:{root:tree,version,cli:join(coding,'cli.js'),lock,lockSha256:digest(readFileSync(lock)),packages:[{name:'@earendil-works/pi-coding-agent',version,path:manifest,sha256:digest(readFileSync(manifest))}]},
+  const inputs={...original,rust,native:{commit:'a'.repeat(40),nativeTree:'b'.repeat(64)},runRoot,preparation,source:record,pi:{root:tree,version,cli:join(coding,'cli.js'),lock,lockSha256:digest(readFileSync(lock)),packages:[{name:'@earendil-works/pi-coding-agent',version,path:manifest,sha256:digest(readFileSync(manifest))}]},
     install:{manifest:digest(readFileSync(join(source,'package.json'))),lock:digest(readFileSync(lock)),platform:process.platform,arch:process.arch,modules:dependencyIdentity(join(tree,'node_modules'))}};
   const path=join(preparation,'inputs.json');writeFileSync(path,JSON.stringify(inputs));writeFileSync(join(runRoot,'source-files.json'),JSON.stringify(files));
   return {root,source,tree,inputs,path,coding,save:()=>writeFileSync(path,JSON.stringify(inputs))};
@@ -37,6 +41,66 @@ test('source refresh removes deleted sources and reuses sealed dependencies with
   assert.equal(refreshInputs(f.path).preparationStats.sourceCopies,0);
   assert.equal(result.native.commit,f.inputs.native.commit,'refresh never relabels native provenance');
 });
+
+// Only the presence of Rust inputs matters to source selection. Refresh does
+// not run Cargo. Git ignores the dump, just as in a prepared mixed runtime.
+const ready = { rust: {}, extra: { '.gitignore': ignoredOutputs, [recipePath]: application[recipePath], [dumpPath]: application[dumpPath] } };
+for (const [directory, name] of [
+  ['build', dumpPath], ['build/grammars', dumpPath], ['crates', recipePath], ['crates/grammars', recipePath],
+  ['removed', 'removed/old.ts'], ['addition', 'addition/new.ts'],
+]) {
+  test(`source refresh rejects redirected ${directory} before changing files or recording an attempt`, t => {
+    const mixed = name === dumpPath || name === recipePath;
+    const extra = mixed ? ready.extra : directory === 'removed' ? { [name]: 'old' } : {};
+    const f = sourceFixture(t, { rust: mixed ? ready.rust : undefined, extra: { ...extra, 'first.ts': 'original' } });
+    const outside = join(f.root, 'disposable'), link = join(f.tree, directory);
+    const target = join(outside, name.slice(directory.length + 1));
+    if (directory === 'addition') {
+      mkdirSync(outside);
+      writeFileSync(target, 'untouched');
+      mkdirSync(join(f.source, directory));
+      writeFileSync(join(f.source, name), 'new');
+    } else {
+      fs.renameSync(link, outside);
+      if (directory === 'removed') rmSync(join(f.source, name));
+    }
+    symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir');
+    // Force a real copy and a different attempted inventory even for paths
+    // common to the old and new snapshots. An earlier file must survive too.
+    writeFileSync(join(f.source, 'first.ts'), 'changed');
+    writeFileSync(join(f.source, 'another.ts'), 'addition');
+    const files = { target, receipt: f.path, inventory: join(f.inputs.runRoot, 'source-files.json'),
+      sibling: join(f.tree, mixed ? '.gitignore' : 'first.ts') };
+    const before = Object.entries(files).map(([key, path]) => [key, path, readFileSync(path)]);
+    let failure;
+    try { refreshInputs(f.path); } catch (error) { failure = error; }
+    const changed = before.filter(([, path, bytes]) => !fs.existsSync(path) || !bytes.equals(readFileSync(path)));
+    assert.deepEqual(changed.map(([key]) => key), [], failure?.message ?? 'refresh accepted a redirected destination');
+    assert.match(failure?.message ?? '', /redirect|link|regular|directory/i);
+  });
+}
+
+test('source refresh restores missing ready files and directories on a changed snapshot', t => {
+  const f = sourceFixture(t, ready);
+  for (const removed of [dumpPath, 'build/grammars']) {
+    rmSync(join(f.tree, removed), { recursive: true });
+    writeFileSync(join(f.source, 'old.ts'), removed);
+    const result = refreshInputs(f.path);
+    assert.ok(result.preparationStats.sourceCopies > 0);
+    assert.equal(readFileSync(join(f.tree, 'old.ts'), 'utf8'), removed);
+    assert.deepEqual(readFileSync(join(f.tree, dumpPath)), application[dumpPath]);
+  }
+});
+
+test('source refresh supports file-to-directory changes', t => {
+  const f = sourceFixture(t, { extra: { shape: 'file' } });
+  rmSync(join(f.source, 'shape'));
+  mkdirSync(join(f.source, 'shape'));
+  writeFileSync(join(f.source, 'shape/child.ts'), 'child');
+  refreshInputs(f.path);
+  assert.equal(readFileSync(join(f.tree, 'shape/child.ts'), 'utf8'), 'child');
+});
+
 test('source refresh supports directory-to-file changes and refuses dependency tampering',t=>{
   const f=sourceFixture(t);mkdirSync(join(f.source,'shape'));writeFileSync(join(f.source,'shape/child.ts'),'child');refreshInputs(f.path);
   rmSync(join(f.source,'shape'),{recursive:true});writeFileSync(join(f.source,'shape'),'file');refreshInputs(f.path);assert.equal(readFileSync(join(f.tree,'shape'),'utf8'),'file');

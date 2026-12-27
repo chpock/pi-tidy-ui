@@ -21,7 +21,7 @@ const plan = (extra = {}) => buildCIPlan({ ...options, fetchLatest:latest, ...ex
 const success = result => Object.fromEntries(Object.entries(result.requiredBranches).map(([key, required]) => [key, required ? 'success' : 'skipped']));
 const productProfiles = pis => NODE_VERSIONS.flatMap(node => pis.map(pi => ({node,pi})));
 const cliProfiles = profiles => profiles.flatMap(profile => Array.from({length:CLI_SHARDS}, (_, index) => ({...profile,coverage:'complete',shard:`${index + 1}/${CLI_SHARDS}`})));
-const branches = ['nativeHost','nativeRemaining','nativeHostConsumers','sdk','cli','aftContracts','delivery','daemonRegressions','publishedConsumer','preparedPack','daemonRelease','daemonNpm','extensionRelease'];
+const branches = ['grammars','nativeHost','nativeRemaining','nativeHostConsumers','sdk','cli','aftContracts','delivery','daemonRegressions','publishedConsumer','preparedPack','daemonRelease','daemonNpm','extensionRelease'];
 
 test('fixed main push, PR and manual events have the same approved obligations and exact source authority', async () => {
   assert.equal(MINIMUM_PI,'1.0.1');
@@ -193,7 +193,7 @@ test('nightly is exclusively latest SDK/profile and every physical CLI shard wit
   assert.deepEqual(result.deliveryProfiles,[]);
   for (const key of ['delivery','release','publishedConsumer','preparedPack','daemonRelease','daemonNpm']) assert.equal(result[key],false,key);
   assert.deepEqual(result.requiredBranches,{
-    nativeHost:true,nativeRemaining:false,nativeHostConsumers:false,sdk:true,cli:true,
+    grammars:true,nativeHost:true,nativeRemaining:false,nativeHostConsumers:false,sdk:true,cli:true,
     aftContracts:true,delivery:false,daemonRegressions:false,publishedConsumer:false,preparedPack:false,daemonRelease:false,daemonNpm:false,extensionRelease:false,
   });
 });
@@ -249,7 +249,7 @@ test('actual Occipital push tags require native/delivery and daemon gates withou
   for (const key of ['delivery','release','daemonRelease','daemonNpm']) assert.equal(result[key],true,key);
   for (const key of ['publishedConsumer','preparedPack']) assert.equal(result[key],false,key);
   assert.deepEqual(result.requiredBranches,{
-    nativeHost:true,nativeRemaining:true,nativeHostConsumers:true,sdk:false,cli:false,
+    grammars:true,nativeHost:true,nativeRemaining:true,nativeHostConsumers:true,sdk:false,cli:false,
     aftContracts:false,delivery:true,daemonRegressions:true,publishedConsumer:false,preparedPack:false,daemonRelease:true,daemonNpm:true,extensionRelease:false,
   });
 });
@@ -305,6 +305,7 @@ test('unknown inputs cannot narrow obligations; a later SHA cannot omit a previo
 test('required result join rejects every missing, failed, cancelled, skipped or unknown planned result', async () => {
   for (const event of [{},{eventName:'schedule'},{ref:'refs/tags/occipital-v0.2.0'},{ref:'refs/tags/pi-tidy-ui-v0.3.0'}]) {
     const result = await plan(event);
+    assert.equal(result.requiredBranches.grammars, true);
     assert.equal(validateCIResults(result,success(result)),true);
     for (const [branch, required] of Object.entries(result.requiredBranches)) {
       for (const status of ['failure','cancelled','pending','neutral','',null,undefined,...(required ? ['skipped'] : [])]) {
@@ -391,8 +392,8 @@ test('ordinary budget has one complete reference, three compatibility profiles a
     const consumers=[...result.native.hostConsumers,...result.native.remaining.flatMap(row=>row.consumerMatrix)];
     assert.equal(consumers.length,result.native.targets.length);
     assert.ok(consumers.every(row=>row.node===NODE_VERSIONS[0]));
-    const jobs=2+Number(result.requiredBranches.aftContracts)+result.native.matrix.length+consumers.length+result.profiles.length+result.cliProfiles.length+result.deliveryProfiles.length;
-    assert.equal(jobs,windowsArm64?28:26);
+    const jobs=2+Number(result.requiredBranches.grammars)+Number(result.requiredBranches.aftContracts)+result.native.matrix.length+consumers.length+result.profiles.length+result.cliProfiles.length+result.deliveryProfiles.length;
+    assert.equal(jobs,windowsArm64?29:27);
     for(const status of ['failure','cancelled','skipped',undefined]){
       const statuses=success(result);if(status===undefined)delete statuses.cli;else statuses.cli=status;
       assert.equal(validateCIResults(result,statuses),false,'compatibility failure cannot be waived by a later source');

@@ -102,7 +102,7 @@ export async function buildCIPlan(options) {
     daemonRegressionProfiles:daemon ? profilesFor([MINIMUM_PI]) : [],
     release:daemon || extension,publishedConsumer:extension,preparedPack:extension,daemonRelease:daemon,daemonNpm:daemon,extensionRelease:extension,
     requiredBranches:{
-      nativeHost:true,nativeRemaining:native.remaining.length > 0,nativeHostConsumers:native.hostConsumers.length > 0,
+      grammars:true,nativeHost:true,nativeRemaining:native.remaining.length > 0,nativeHostConsumers:native.hostConsumers.length > 0,
       sdk:!daemon,cli:!daemon,aftContracts:!daemon,delivery:!nightly,daemonRegressions:daemon,publishedConsumer:extension,preparedPack:extension,daemonRelease:daemon,daemonNpm:daemon,extensionRelease:extension,
     },
   };

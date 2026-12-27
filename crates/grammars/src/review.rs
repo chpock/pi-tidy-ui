@@ -103,12 +103,18 @@ pub fn maintain(
     } else {
         "reproduce: reviewed output matched"
     };
-    println!("grammar-maintain {outcome}; pins: rust-toolchain.toml and Cargo.lock");
+    println!(
+        "grammar-maintain {outcome}; pins: rust-toolchain.toml and crates/grammars/Cargo.lock"
+    );
     if actual.is_some() {
         println!("Actual dump matches every reproduced byte");
     }
     recipe.report()?;
-    println!("{}; {}", crate::ASSET_REVISION, crate::SCHEMA);
+    println!(
+        "{}; {}",
+        crate::vocabulary_build::ASSET_REVISION,
+        crate::vocabulary_build::SCHEMA
+    );
     println!(
         "Verified stock: {} unresolved includes; changes by grammar, scope and target:",
         stock_count

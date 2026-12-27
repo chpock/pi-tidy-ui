@@ -83,7 +83,7 @@ async function stageConsumerPackages(inputs, root, pack) {
   const stagingRoot = join(root, 'native-input');
   await mkdir(join(stagingRoot, 'crates/occipital'), { recursive: true });
   await copyFile(join(repo, 'crates/occipital/Cargo.toml'), join(stagingRoot, 'crates/occipital/Cargo.toml'));
-  await copyFile(join(repo, 'Cargo.lock'), join(stagingRoot, 'Cargo.lock'));
+  await copyFile(join(repo, 'crates/occipital/Cargo.lock'), join(stagingRoot, 'crates/occipital/Cargo.lock'));
   await copyFile(join(repo, 'LICENSE'), join(stagingRoot, 'LICENSE'));
   await cp(join(repo, 'packages'), join(stagingRoot, 'packages'), { recursive: true });
   await stampDaemonVersion(stagingRoot, native.version);

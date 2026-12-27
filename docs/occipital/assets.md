@@ -7,18 +7,16 @@ This chapter explains generation and change impact. The [protocol reference](pro
 ## Build inputs and dependency roles
 
 Occipital embeds one newline-aware Syntect grammar set and its vocabulary.
-The build starts from pinned bat source definitions, not a precompiled file in the repository.
-This lets us apply a correction **before** Syntect resolves references between languages.
-See [Grammar maintenance](grammar-maintenance.md) for the checkout layout, patch order and recovery procedure.
+The two Cargo projects build independently:
 
-Only explicit provisioning can acquire the missing grammar sources.
-After provisioning, the Cargo build checks the selected files and stages patched definitions outside the source directories.
-It uses Git to apply the patches, not to look up the checkout history.
-No bat executable, Node process or network access is needed to compile those inputs with Cargo.
+- `crates/grammars/` builds and tests the set from bat definitions. It uses Git to apply patches before linking.
+  Only [explicit provisioning](grammar-maintenance.md#provision-and-check-a-checkout) fetches missing sources.
+- `crates/occipital/` reads the finished set. It does not run the compiler or need bat's working tree.
+  The helper needs Syntect's dump reader and Oniguruma, not its YAML loader.
 
-The unpublished `occipital-grammars` package shares the workspace lockfile with Occipital.
-The build script and the maintenance command use its `compiler` feature.
-The daemon does not need the YAML reader to parse a line.
+Each project has its own manifest and lockfile. Keep the Syntect versions and regex backend compatible:
+the bytes written on Linux must load on every supported target.
+See [Grammar maintenance](grammar-maintenance.md) for the source layout, patch order and recovery procedure.
 
 The compiler uses Syntect's YAML loader and Oniguruma backend, adds Plain Text first, then loads every definition in recipe order.
 Syntect links the complete set. The compiler serializes it, reloads those bytes and extracts the vocabulary from the reloaded set.
@@ -26,11 +24,25 @@ If there are local patches, it first verifies the upstream set and then links th
 Without local patches it reuses the verified upstream result.
 It never compiles a separate set for the vocabulary.
 
-The two build products live under Cargo's `OUT_DIR`:
+The grammar build writes `build/grammars/grammars.dump` and `build/grammars/NOTICE` at the project root.
+Local Make prepares both files. In CI, the [grammar job](../testing/ci.md#producers-artifacts-and-caches)
+supplies both to each platform. Only the dump enters the Rust build. Packaging takes the notice separately.
 
-- `grammars/grammars.dump` contains the linked set. The private loader in `crates/occipital/src/grammars.rs` embeds those bytes.
-  The first `Engine` loads them. Later engines in the process share the same set through `OnceLock`.
-- `build.rs` writes the names and fingerprints to `vocabulary.rs`. `crates/occipital/src/vocabulary.rs` includes that table.
+The application snapshot includes the reviewed `crates/grammars/recipe.json` from the checkout.
+The recipe and its `output` must be JSON objects. Occipital reads the fields it needs by name and rejects duplicates of those fields.
+Occipital's `build.rs` checks the recipe schema and compares the dump's length and SHA-256 with the reviewed `output`
+before passing the bytes to Syntect. It extracts the names from the loaded set, then compares the syntax and name counts
+and both [fingerprints](#prefixes-ordering-and-build-fingerprints) with the recipe.
+Only the producer needs to check source files, patch order and the syntax inventory.
+
+Both projects compile `crates/vocabulary_build.rs` with their own dependencies.
+This keeps the rules for assigning scope IDs in one place without requiring the grammar compiler or its lockfile
+to build the application.
+
+The build script writes the checked bytes and the generated table to Cargo's `OUT_DIR`.
+`crates/occipital/src/vocabulary.rs` includes the table.
+`crates/occipital/src/grammars.rs` embeds those bytes without reading the external file again.
+The first `Engine` loads them. Later engines in the process share the same set through `OnceLock`.
 
 The helper never looks for YAML files or user grammar directories at runtime.
 The vocabulary tests and the source engine's reference parser use the same embedded bytes but traverse them independently.
@@ -79,7 +91,10 @@ For each collected dotted scope name, the extractor also adds its nonempty dotte
 
 A sorted set removes duplicate strings and determines stable UTF-8 name order. A portable ID is the one-based position in that table; zero is reserved. IDs depend on the complete ordered vocabulary, not on which source happened to be parsed first.
 
-`vocabulary_build.rs` maintains an explicit full asset revision string. The asset fingerprint hashes that declared revision under the `occipital-grammar-assets/1` domain using length-framed fields. It is not a runtime digest of the grammar dump’s raw bytes. The revision string must therefore change when parser/assets interpretation changes, even if extracted scope names happen to remain identical.
+`crates/vocabulary_build.rs` maintains the full asset revision string.
+The asset fingerprint hashes that revision under the `occipital-grammar-assets/1` domain using length-framed fields.
+It does not hash the grammar dump at runtime.
+Change the revision when parser or asset interpretation changes, even if the extracted scope names stay the same.
 
 The vocabulary fingerprint uses the `occipital-vocabulary/1` schema domain, the asset fingerprint, the name count and every sorted framed name. Including asset identity prevents equal name sets from implying equal grammar semantics.
 
@@ -106,8 +121,11 @@ The source engine checks that pushed parser scopes have a portable representatio
 
 Several fingerprints coexist because they invalidate different reusable results:
 
+- **Local grammar input fingerprint:** have the files used to generate the dump or notice changed since
+  [Make last produced them](grammar-maintenance.md#why-the-build-copies-selected-files)?
+  A change can require regeneration even if the next dump turns out to be identical.
 - **Native source fingerprint (`nativeTree`):** which native input files and bytes were included in this prepared snapshot?
-  A Rust build includes the selected bat files.
+  A platform build consumes the prepared grammar set, not a copy of the upstream repositories.
   A job using a staged binary without Rust checks the commit and the binary declaration instead of reproducing the producer's source tree.
   This fingerprint is not a protocol field.
 - **Asset identity:** which parser/grammar revision produced SOURCE semantics?

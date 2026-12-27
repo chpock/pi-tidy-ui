@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, posix, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { entry } from '../../crates/occipital/grammars/sources.mjs';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const grammars = 'crates/occipital/grammars';
+const grammars = 'crates/grammars';
 const bat = { name: 'bat', version: '979ba22628bc9d8171f2cffca2bd5c90c9fc0a9e' };
 const twoFace = { name: 'two-face', version: '0.5.2+bat-0.26.1' };
 
@@ -32,7 +31,11 @@ function noticeInputs(recipe) {
   return pairs;
 }
 
-async function grammarNotices(root, add) {
+async function grammarNotices(workspace, add) {
+  // The application snapshot has neither the compiler modules nor a bat checkout.
+  const { entry } = await import('../../crates/grammars/sources.mjs');
+  const root = resolve(workspace, '../..');
+  if (join(root, grammars) !== workspace) throw new Error(`Expected the ${grammars} project, got ${workspace}`);
   const file = 'scripts/release/notices/two-face-themes.json';
   async function bytes(path) {
     const info = entry(root, path, path === file);
@@ -67,37 +70,63 @@ async function grammarNotices(root, add) {
 async function licenseFiles(root, relative = '') {
   const result = [];
   for (const entry of await readdir(join(root, relative), { withFileTypes: true })) {
-    const path = join(relative, entry.name);
+    // Logical paths identify the same attribution on every platform.
+    const path = posix.join(relative, entry.name);
     if (entry.isDirectory()) result.push(...await licenseFiles(root, path));
     else if (entry.isFile() && /^(?:licen[cs]e|copying|notice|unlicense)(?:$|[._-])/i.test(entry.name)) result.push(path);
   }
   return result.sort();
 }
 
+function noticeProject(metadata) {
+  const { packages, workspace_root: workspace, resolve: graph, workspace_members: members } = metadata ?? {};
+  // A registry dependency can have the same name as either local project.
+  const projects = Array.isArray(packages) ? packages.filter(pkg => pkg?.source == null &&
+    (pkg?.name === 'grammars' || pkg?.name === 'occipital')) : [];
+  const [project] = projects;
+  if (projects.length !== 1 || !project.version ||
+      (graph !== undefined && (!graph?.root || graph.root !== project.id)) ||
+      (members !== undefined && (!Array.isArray(members) || members.length !== 1 || members[0] !== project.id))) {
+    throw new Error('Expected locked offline Cargo metadata for a standalone grammars or occipital project');
+  }
+  if (workspace !== undefined || project.name === 'grammars') {
+    if (typeof workspace !== 'string' || !isAbsolute(workspace) || project.manifest_path !== join(workspace, 'Cargo.toml')) {
+      throw new Error(`Expected the ${project.name} manifest at the Cargo project root`);
+    }
+  }
+  return project;
+}
+
 /** Copies pinned-source texts, not a legal-compliance certification. The inventory
  * deliberately includes resolved build/target dependencies, even when not linked.
  * Missing source texts are explicit gaps; SPDX labels alone never invent notices.
  */
-export async function prepareNotices({ metadata, output, supplements = [] }) {
-  if (!Array.isArray(metadata?.packages) || !metadata.packages.some(p => p.name === 'occipital')) throw new Error('Expected locked offline Cargo metadata for occipital');
-  const inventory = [], gaps = [], sections = ['Occipital native third-party source notices\n\nResolved Cargo inventory (including build/target dependencies); review against each final binary before publication.\n'];
+export async function prepareNotices({ metadata, output, supplements = [], grammarNotice }) {
+  const project = noticeProject(metadata);
+  const title = project.name === 'grammars' ? 'Grammar' : 'Occipital native';
+  const inventory = [], gaps = [], sections = [Buffer.from(`${title} third-party source notices\n\nResolved Cargo inventory (including build/target dependencies); review against each final binary before publication.\n`)];
+  // Keep the supplied document intact. Split only at framed headings and use
+  // latin1 as a one-to-one byte representation: neither a prefix nor a change
+  // in line endings is a duplicate. The source report still covers this graph.
+  const shared = new Set(grammarNotice?.toString('latin1').split(/(?=\n===== \S+ \S+: [^\n]+ =====\n)/).slice(1));
+  if (grammarNotice) sections.push(Buffer.from('\n'), grammarNotice);
   async function add(pkg, path, bytes, source) {
     if (!bytes.toString('utf8').trim()) throw new Error(`Empty notice: ${pkg.name}/${path}`);
     inventory.push({ name: pkg.name, version: pkg.version, path, source,
       sha256: sha256(bytes) });
-    sections.push(`\n===== ${pkg.name} ${pkg.version}: ${path} =====\n${bytes.toString('utf8')}\n`);
+    const section = Buffer.concat([Buffer.from(`\n===== ${pkg.name} ${pkg.version}: ${path} =====\n`), bytes, Buffer.from('\n')]);
+    if (!shared.has(section.toString('latin1'))) sections.push(section);
   }
   const packages = [...metadata.packages].sort((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`, 'en'));
   for (const pkg of packages) {
-    if (pkg.name === 'occipital') {
-      await add(pkg, 'ported sRGB/Oklab MIT notice', await readFile(new URL('./notices/oklab-MIT.txt', import.meta.url)),
-        '@earendil-works/pi-tui-1.0.0/dist/oklab.js');
-      continue;
-    }
-    // The internal compiler's compatibility licenses belong to two-face. The
-    // remaining source notices are outside the crate, not Cargo dependencies.
-    if (pkg.name === 'occipital-grammars') {
-      await grammarNotices(metadata.workspace_root, add);
+    if (pkg === project) {
+      if (pkg.name === 'grammars') {
+        // Attribute compatibility licenses to two-face, not to the local crate.
+        await grammarNotices(metadata.workspace_root, add);
+      } else {
+        await add(pkg, 'ported sRGB/Oklab MIT notice', await readFile(new URL('./notices/oklab-MIT.txt', import.meta.url)),
+          '@earendil-works/pi-tui-1.0.0/dist/oklab.js');
+      }
       continue;
     }
     const root = dirname(pkg.manifest_path);
@@ -113,7 +142,7 @@ export async function prepareNotices({ metadata, output, supplements = [] }) {
     if (!files.length && !supplied.length) gaps.push(`${pkg.name} ${pkg.version}: no license/notice text in pinned crate (${pkg.manifest_path})`);
   }
   await mkdir(output);
-  await writeFile(join(output, 'NOTICE'), sections.join(''));
+  await writeFile(join(output, 'NOTICE'), Buffer.concat(sections));
   const report = { inventory, gaps };
   await writeFile(join(output, 'notice-sources.json'), JSON.stringify(report, null, 2) + '\n');
   return report;

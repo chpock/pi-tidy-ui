@@ -58,7 +58,12 @@ Select the nearest reachable `occipital-v*` by Git history from the built commit
 
 ## Compiler and release equality
 
-`rust-toolchain.toml` pins Rust **1.99.0**. Native CI resolves that exact version from the file rather than following `stable`; compiler upgrades are explicit reviewed changes. Repository Cargo manifests keep `0.0.0`, but disposable CI checkouts stamp the nearest daemon tag before compilation so embedded version text alone does not change an otherwise identical executable. On an Occipital tag, the tag itself supplies its release version even when multiple tags share a commit.
+`rust-toolchain.toml` pins Rust **1.99.0**. Native CI resolves that exact version rather than following `stable`.
+The grammar and application projects have separate Cargo manifests and lockfiles.
+Their source versions stay at `0.0.0`. In the disposable native tree, stamp only `crates/occipital/Cargo.toml`
+and `crates/occipital/Cargo.lock` with the nearest daemon tag before compilation.
+That avoids changing executable bytes solely because of embedded version text.
+An Occipital tag supplies its own release version even when several tags share a commit.
 
 When both products change, complete the Occipital GitHub/native npm release before releasing the extension. The extension-release barrier compares every platform's raw CI executable with the selected published Occipital artifact, including SHA-256/size, and verifies the declared npm archives and their contained executables. Current CI equality and generated pins cover every enabled platform. It does not block ordinary CI or independent daemon releases merely because new native code has changed the bytes. Hosted C compilers/linkers/SDKs can still change: a future mismatch fails admission visibly rather than treating source equality as proof or normalizing bytes.
 
@@ -133,16 +138,16 @@ Provisioning alone proves none of those behaviors.
 
 ### Native producers
 
-Each native producer verifies the pinned bat revision before copying the native build inputs.
-It either [provisions the checkout](occipital/grammar-maintenance.md#provision-and-check-a-checkout)
-or verifies the complete set of raw inputs from the [grammar cache](testing/ci.md#producers-artifacts-and-caches).
-The build uses the selected files, not a recursive copy of `vendor/` or a precompiled grammar archive.
-Do not skip source verification on a Cargo cache hit.
-Consumers of a staged binary need neither bat nor its submodules.
+The Linux `compile-grammars` job verifies the pinned bat revision and either
+[provisions the checkout](occipital/grammar-maintenance.md#provision-and-check-a-checkout)
+or verifies the complete selection from the [raw grammar cache](testing/ci.md#producers-artifacts-and-caches).
+It runs the independent [grammar checks](testing/native.md#native-suites-and-inputs) and supplies
+`grammars.dump` and `NOTICE` to all selected native builds. It does not build Occipital.
 
-Every native producer runs the [grammar compiler tests and strict lint](testing/native.md#native-suites-and-inputs)
-separately from the workspace checks.
-The release build selects only `occipital`. The maintenance command is not a release artifact.
+Each platform uses that run's prepared files, even on a Cargo cache hit.
+It verifies and embeds the dump, runs the application checks, and includes the grammar notices in the package.
+Neither the platform build nor an installed consumer needs bat's submodules.
+Only Occipital ships; the grammar compiler and maintenance command are not release artifacts.
 
 The reusable `.github/workflows/occipital.yml` performs only native production: Rust correctness, pipe protocol, parser-affinity doctests, formatting, strict Clippy, release build and staging. `scripts/test/native-build/prepare-native.mjs` materializes the verified neutral source and explicit tools without installing Pi/npm dependencies or copying a Cargo cache. Linux x64 has an independent producer so product SDK/CLI feedback does not wait for other platforms. The existing native descriptor/bootstrap and Node test runner execute every test under `tests/native-build/` before source stamping, including the real positive/neutral `checkCargoAncestry` once in each producer (under bubblewrap on Linux). `test:rust-harness` and its Make counterpart require that descriptor, not general Pi inputs. Consumer jobs install neither Rust nor an MSVC build environment. Each other platform runs its own `occipital-platform.yml`: its producer immediately unlocks `occipital-consumer.yml` for the event-selected profiles (minimum Node ordinarily, both Nodes in parallel for releases). Those consumers do not await other platform builds. Pi-independent packaging/version regressions run once per Node, not once again in native production. Provision Rust **1.99.0** plus rustfmt/Clippy and locked Cargo dependencies before execution, using owned artifact stores without user Cargo config. Declared Rust test/build commands execute offline; `rust-check` orders fmt before Clippy. Version stamping affects only the verified neutral source copy before compilation. After staging, CI verifies that the original checkout is unchanged before commit-only artifact admission.
 
@@ -169,23 +174,25 @@ Direct and GNU/Make environments select `RUSTUP_TOOLCHAIN` by the absolute pinne
 so Cargo-home Rustup proxies do not need user defaults.
 This path policy does not prove equality with public binaries. Release admission still checks the bytes.
 
-The only Actions uploads are one-day native staging transfers required by downstream jobs.
-A producer retry replaces its own same-run transfer by name; no published release asset is replaced.
-Transfer names are unique per version/platform and only that producer writes them.
-Transfers contain raw executables, native npm package staging, SHA-256/size metadata, source commit identity, LICENSE and third-party NOTICE inventory.
+Actions uploads are one-day transfers between jobs of the same run.
+One `compiled-grammars` transfer supplies the two prepared files. If it expires, rerun the whole workflow.
+Native staging transfers have unique names per version and platform. Each producer writes only its own transfer.
+A producer retry can replace its same-run transfer by name; no published release asset is replaced.
+Native transfers contain raw executables, native npm package staging, SHA-256/size metadata,
+source commit identity, LICENSE and third-party NOTICE inventory.
 No diagnostics, test results, screenshots, development tarballs or publication receipts are uploaded.
 Safe summaries stay in logs; raw npm logs, environment, commands, URLs and opaque error text are excluded from diagnostic projections.
 Existing stored artifacts are not deleted by this policy.
 Real current-source consumers already pack the extension; full product jobs do not repeat a development pack.
 Durable distributables belong only in GitHub Releases/npm.
 
-`Cargo.toml` already uses `strip = true`, with release debug information disabled by default; no debug binaries or new debug build mode are introduced.
+The release profile in `crates/occipital/Cargo.toml` uses `strip = true`, with release debug information disabled by default.
 Staging/notice preparation uses the job-owned runner temporary directory, outside cached Cargo `target/`;
 restored compiler outputs must never restore an old release destination.
 Every resolved build/target dependency is fetched for the notice inventory; missing texts fail staging.
 The maintained Subconscious supplement copies original LICENSE bytes from exact crate source commits.
 `.gitattributes` disables newline conversion for the project's `LICENSE`, supplementary notice texts,
-and the compatibility patch and license files under `crates/occipital/grammars/compat/`.
+and the compatibility patch and license files under `crates/grammars/compat/`.
 The parent project's attributes do not govern bat's files.
 Provisioning preserves the original bytes in each submodule.
 
@@ -230,12 +237,13 @@ Every runner job has an explicit `timeout-minutes`; matrix entries each receive 
 | Required complete/nightly result | 5 |
 | Prepared SDK, inert delivery or daemon regressions | 10 |
 | AFT Read and Edit contracts, including preparation | 10 |
-| Native checks, cold Rust build and artifact staging | 60 |
+| Grammar preparation, tests and transfer | 60 |
+| Occipital checks, cold Rust build and artifact staging | 60 |
 | One platform/Node consumer job | 25 |
 | Each complete physical CLI partition or unsharded physical compatibility profile | 30 |
 | GitHub Release assembly and publication | 10 |
-| Automatic native npm publication | 15 |
-| Extension release admission, packing and npm publication | 15 |
+| Automatic native npm publication | 30 |
+| Extension release admission, packing and npm publication | 30 |
 | Post-npm extension GitHub release notes | 5 |
 
 The unit/SDK/GC execution step has a seven-minute limit within its ten-minute job.
@@ -248,10 +256,21 @@ Interrupted release publication can leave a draft; the existing inspection/no-ov
 
 ### Notice inventory and authority
 
-`scripts/release/native-notices.mjs` inventories actual texts from the locked Cargo sources, including resolved build and target dependencies even when a particular executable does not link them. This is a source-text inventory, not legal-compliance certification. SPDX identifiers cannot replace missing license/notice bytes; missing or empty texts fail preparation. Explicit supplements identify the exact upstream source rather than inventing notices from labels.
+Each project inventories the actual texts from its own locked Cargo sources, including resolved build and target dependencies
+even when a particular executable does not link them. This is a source-text inventory, not legal-compliance certification.
+SPDX labels cannot replace missing bytes. Missing or empty source texts fail preparation.
+Explicit supplements identify the upstream source rather than inventing notices from labels.
+Use locked, offline `cargo metadata` for each project. `cargo tree` can omit a resolved package
+that does not participate in the selected compilation.
 
-When Cargo reports the internal `occipital-grammars` workspace member, the writer reads the grammar notices
-from the prepared workspace instead of attributing every license under that directory to the compiler.
+The grammar job checks the notices while it has the source files.
+Platform packaging takes `build/grammars/NOTICE` from that job and combines it with the application notices.
+It neither reconstructs the compiler's dependency graph nor independently verifies the downloaded grammar document.
+Keep the supplied document intact. If both projects use a dependency, include its notice only once
+when the package name, version, logical path and original bytes all agree.
+Matching only the text would lose separate attributions, for example for the Lean syntax and its input components.
+The final combined notice remains subject to the [package delivery checks](testing/delivery.md#verify-native-notice-delivery).
+
 Use the pinned bat `NOTICE` and license files, not the Markdown links in the old two-face README.
 Keep the 66 syntax acknowledgements associated with their individual paths, even where the same text appears more than once.
 Preserve the 12 historical theme acknowledgements as notices, without fetching or loading themes.
@@ -274,7 +293,9 @@ A nonempty `NOTICE` and an empty list of missing texts cannot detect an omitted 
 
 ## Published assets
 
-The release workflow checks every enabled platform artifact's source commits, versions, targets, raw executable hashes/sizes, URLs and notice inventories before publication. It uploads:
+Before publication, the release workflow checks each enabled platform's source commit, version, target,
+raw executable hash and size, URL, nonempty application notice inventory and absence of reported gaps.
+It takes the combined `NOTICE` from each platform's staged assets. It uploads:
 
 - `occipital-vVERSION-TARGET` raw executables (`.exe` for Windows);
 - one common `NOTICE` covering every platform, plus the project's `LICENSE`;

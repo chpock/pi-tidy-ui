@@ -1,13 +1,11 @@
-#![cfg(feature = "compiler")]
-
-use occipital_grammars::DUMP;
+use grammars::DUMP;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
 #[test]
 fn compare_an_existing_artifact_not_the_file_about_to_be_written() -> std::io::Result<()> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let tmp = std::env::temp_dir().join(format!("grammar-reproduce-{}", std::process::id()));
     fs::create_dir(&tmp)?;
     let reproduce = |out: &Path, actual: Option<&Path>| {
@@ -63,4 +61,33 @@ fn compare_an_existing_artifact_not_the_file_about_to_be_written() -> std::io::R
     );
     assert!(fs::read(valid.join(DUMP))? == bytes);
     fs::remove_dir_all(tmp)
+}
+
+#[test]
+fn grammar_project_resolves_offline_without_occipital() -> std::io::Result<()> {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let result = Command::new(env!("CARGO"))
+        .current_dir(project)
+        .args([
+            "metadata",
+            "--format-version=1",
+            "--locked",
+            "--offline",
+            "--all-features",
+        ])
+        .output()?;
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let graph: serde_json::Value = serde_json::from_slice(&result.stdout)?;
+    assert_eq!(graph["workspace_root"], env!("CARGO_MANIFEST_DIR"));
+    assert!(project.join("Cargo.lock").is_file());
+    assert!(!graph["packages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|package| package["name"] == "occipital"));
+    Ok(())
 }

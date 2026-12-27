@@ -100,9 +100,77 @@ jobs:
           console.log('Complete fixed CI plan: ' + JSON.stringify(plan));
           JS
 
+  compile-grammars:
+    needs: metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTUP_AUTO_INSTALL: '0'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ needs.metadata.outputs.source }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.1.0
+        with:
+          package-manager-cache: false
+          node-version: '22.19.0'
+      - name: Resolve fixed Rust toolchain
+        id: toolchain
+        run: node scripts/release/version.mjs --toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+          components: rustfmt, clippy
+      - name: Prepare grammar network isolation
+        run: bash scripts/test/prepare-linux-isolation.sh
+      - uses: actions/cache@v6.1.0
+        id: grammar-cache
+        if: ${{ !inputs.clean-native-build }}
+        with:
+          path: ${{ runner.temp }}/grammar-inputs
+          key: grammar-inputs-v1-${{ runner.os }}-${{ hashFiles('crates/grammars/recipe.json') }}
+      - name: Provision pinned grammar sources
+        env:
+          GRAMMAR_CACHE_HIT: ${{ steps.grammar-cache.outputs.cache-hit }}
+          GRAMMAR_CLEAN: ${{ inputs.clean-native-build || false }}
+        run: node crates/grammars/cli.mjs ci
+      - name: Build and test standalone grammars
+        shell: bash
+        run: |
+          rust="$(rustc --print sysroot)"
+          work="$RUNNER_TEMP/grammar-build"
+          mkdir "$work" "$work/home" "$work/cargo"
+          mkdir -p build/grammars
+          tools=(env -i PATH="$rust/bin:/usr/bin:/bin" HOME="$work/home" NODE="$(command -v node)"
+            RUST_ROOT="$rust" RUSTC="$rust/bin/rustc" RUSTUP_TOOLCHAIN="$rust" RUSTUP_AUTO_INSTALL=0
+            CARGO_HOME="$work/cargo" CARGO_TARGET_DIR="$work/target")
+          "${tools[@]}" "$rust/bin/cargo" fetch --locked --manifest-path crates/grammars/Cargo.toml
+          out="$GITHUB_WORKSPACE/build/grammars"
+          offline=(bwrap --unshare-user --unshare-net --die-with-parent --ro-bind / / --dev /dev --proc /proc
+            --tmpfs /tmp --bind "$work" "$work" --bind "$out" "$out" -- "${tools[@]}" make)
+          # Compiler regression tests reproduce sets separately from the one we deliver.
+          time "${offline[@]}" grammars
+          time "${offline[@]}" test-grammars
+      - name: Verify grammar registration before transfer
+        run: |
+          node crates/grammars/cli.mjs registration
+          test -s build/grammars/grammars.dump
+          test -s build/grammars/NOTICE
+      - name: Transfer compiled grammars
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: compiled-grammars
+          path: |
+            build/grammars/grammars.dump
+            build/grammars/NOTICE
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+
   native-linux:
     name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly helper' || 'Complete native Linux' }}
-    needs: metadata
+    needs: [metadata, compile-grammars]
     uses: ./.github/workflows/occipital.yml
     with:
       release-ref: ${{ github.ref }}
@@ -112,7 +180,7 @@ jobs:
       platforms: ${{ needs.metadata.outputs.host }}
 
   native-platforms:
-    needs: metadata
+    needs: [metadata, compile-grammars]
     if: fromJSON(needs.metadata.outputs.plan).requiredBranches.nativeRemaining
     strategy:
       fail-fast: false
@@ -322,7 +390,7 @@ jobs:
   result:
     name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly latest-Pi result' || 'Complete CI result' }}
     if: always()
-    needs: [metadata, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, aft-contracts, daemon-regressions, release-occipital, publish-occipital-npm, extension-package, release-extension]
+    needs: [metadata, compile-grammars, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, aft-contracts, daemon-regressions, release-occipital, publish-occipital-npm, extension-package, release-extension]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -344,7 +412,7 @@ jobs:
           const needs = JSON.parse(process.env.CI_NEEDS);
           if (needs.metadata.result !== 'success') throw new Error('CI metadata or latest-version selection failed');
           const plan = JSON.parse(process.env.CI_PLAN);
-          const mapping = {nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',delivery:'delivery',sdk:'sdk',cli:'cli',aftContracts:'aft-contracts',daemonRegressions:'daemon-regressions',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',preparedPack:'extension-package',extensionRelease:'release-extension'};
+          const mapping = {grammars:'compile-grammars',nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',delivery:'delivery',sdk:'sdk',cli:'cli',aftContracts:'aft-contracts',daemonRegressions:'daemon-regressions',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',preparedPack:'extension-package',extensionRelease:'release-extension'};
           // Public-consumer checks are a mandatory part of the existing extension-tag platform consumers.
           const statuses = Object.fromEntries(Object.entries(mapping).map(([branch,job]) => [branch,needs[job]?.result]));
           statuses.publishedConsumer = plan.publishedConsumer ? needs['consumer-linux'].result : 'skipped';

@@ -93,7 +93,7 @@ The caller must supply `XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY` and `HYPRLAND_INSTAN
 ## Prepare and capture
 
 Run from a checkout with its release tags.
-[Provision the grammar sources](occipital/grammar-maintenance.md#provision-and-check-a-checkout) before building Occipital.
+[Prepare the compiled grammar set](testing/inputs.md#rust-and-the-shared-host) before preparing the Rust-enabled test tree.
 Replace absolute toolchain and output paths:
 
 ```sh

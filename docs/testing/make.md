@@ -5,8 +5,9 @@
 ## Local checks
 
 Use GNU Make with a POSIX shell. `make` prints help only.
-After [preparation](prepare.md#ordinary-feature-work), export the absolute `INPUTS` path once per shell
-or pass `INPUTS=...` to each test target. Targets neither prepare missing inputs nor discover helpers.
+For the prepared test harness, [prepare the inputs](prepare.md#ordinary-feature-work) and export the absolute `INPUTS`
+path once per shell or pass `INPUTS=...` to each test target. The harness does not discover helpers or fetch missing inputs.
+`grammars` and `test-grammars` use [the pinned tools, dependencies and sources](inputs.md#rust-and-the-shared-host), not `INPUTS`.
 Use the runner directly for [group/layer filters](selection.md#focused-runs) or
 [network isolation](harness.md#sanitized-process-trees-and-network-isolation); Make cannot pass those options.
 
@@ -21,8 +22,10 @@ Use the runner directly for [group/layer filters](selection.md#focused-runs) or
 | `test-terminal` | Main physical CLI/replay subset; locked profile required |
 | `test-syntax` | Native/shared and other syntax CLI entries; helper and shared host required |
 | `test-native` | Real same-source helper |
-| `check-native` | Offline Rust formatting, then strict all-targets Clippy for the workspace and the [grammar compiler](native.md#native-suites-and-inputs) |
-| `test-rust` | Offline workspace tests and doctests, then a separate run with the [grammar compiler](native.md#native-suites-and-inputs) enabled |
+| `grammars` | Prepare the linked set and its notices in `build/grammars/` without building Occipital |
+| `test-grammars` | Formatting, [compiler and grammar-set tests](../occipital/grammar-maintenance.md#test-the-compiler-separately) and strict Clippy for `grammars` |
+| `check-native` | Offline Occipital formatting and strict all-targets Clippy |
+| `test-rust` | Offline Occipital tests and doctests using the [prepared dump](native.md#native-suites-and-inputs) |
 | `test-rust-harness` | Native-build discovery and real Cargo ancestry/isolation; [separate descriptor](inputs.md#pi-free-native-build-inputs) |
 | `test-release` | Inert packaging and release regressions |
 | `test-installed` | Same-source consumer with prepared archives and fixture-local registry/download |
@@ -39,14 +42,22 @@ fixed type, Rust and consumer targets reject it. Make's `-j` does not bound the 
 - `make native-build RUST_ROOT=... CARGO_HOME=...`: compile only, leaving the installation and record untouched.
 - `make build RUST_ROOT=... CARGO_HOME=...`: build and install from current native sources **only with explicit approval**.
 
-Before building, [provision the grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout).
-Make and `dev-check` use the same selected files from `vendor/bat/`, never an unrestricted walk of that submodule.
-Changing a selected definition changes the native source fingerprint; changing an unrelated bat benchmark does not.
+Before a local build, [provision the grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout)
+and [prepare the tools and dependencies](inputs.md#rust-and-the-shared-host).
+The compiler in `crates/grammars/` and the helper in `crates/occipital/` have separate lockfiles.
+Run `make grammars` to prepare only the shared files, or use `make native-build` or `make build` to let Make do it first.
 
-Neutral native snapshots and `nativeTree` also cover the Rust workspace, pinned Cargo/toolchain/config
-files and shared `protocol/` inputs. The protocol JSON vectors are compiled into Rust tests with
-`include_str!`; they must survive GNU/Make snapshot creation and changes to them invalidate native
-input provenance even when `.rs` files are unchanged.
+Make reuses the pair when the [grammar input fingerprint](../occipital/grammar-maintenance.md#why-the-build-copies-selected-files)
+matches, `build/grammars/grammars.dump` matches the recipe and `build/grammars/NOTICE` is not empty.
+It compares input paths and contents, not timestamps. Editing only Occipital does not run the grammar compiler.
+Missing or inconsistent sources stop the build. A missing output or an empty `NOTICE` triggers regeneration.
+If the inputs match but the dump differs from the recipe, Make stops rather than overwriting it.
+Move the suspect dump aside for diagnosis and run `make grammars` again.
+
+The isolated application build takes the ready set instead of `vendor/bat/`.
+The native snapshot also includes the pinned toolchain and Cargo settings and the shared `protocol/` inputs.
+The Rust tests embed the JSON vectors with `include_str!`. Changing a vector changes the source fingerprint
+even if the Rust files are unchanged.
 
 This does not add Pi or `node_modules` to native inputs. Repository JSON uses
 `*.json text eol=lf`: Git retains text diffs while every checkout preserves the LF bytes required
@@ -54,8 +65,10 @@ by raw-hashed protocol-vector fixtures.
 
 The extension has no TypeScript bundling step. Both build targets use offline locked Cargo, the
 pinned `RUST_ROOT` sysroot, and an owned prefilled `CARGO_HOME` without user config. They do not
-stamp a release, download inputs, install tools, or start Pi. `CARGO_TARGET_DIR` selects the Cargo
-output directory and `RUST_TARGET` an explicit target triple.
+stamp a release, download inputs, install tools, or start Pi.
+`CARGO_TARGET_DIR` selects the Cargo output directory. Make keeps the grammar compiler's build products
+in its `grammars/` subdirectory, separate from the files it delivers in `build/grammars/`.
+`RUST_TARGET` selects the application target. The grammar compiler always runs on the build host.
 
 `make build` must be able to execute the resulting helper locally; use `make native-build` for a
 target that cannot run on the build host. Native calibration examples are not implicit
@@ -66,23 +79,28 @@ checkout. Get explicit approval to install it or reload user Pi sessions. Instal
 `make build`; test and CI binaries, including `--build-native` output, belong in isolated
 runtimes. Conversely, the installed development helper is not test provenance.
 
-`make build` checks the new helper's `--version` is `occipital 0.0.0` and the checkout's native
-inputs still match the compiled snapshot. It replaces the binary by rename, without writing to the
-old executable inode. It then renames the Git-ignored `.occipital-build.json` into place with the
-native snapshot fingerprint and SHA-256 of the installed bytes.
+`make build` checks that the new helper reports `occipital 0.0.0` and that the inputs still match the build.
+It replaces the binary by rename, without writing to the old executable inode.
+It then renames the Git-ignored `.occipital-build.json` into place.
+The record contains the SHA-256 of the installed bytes and two fingerprints: one for the application snapshot
+and one for the inputs used to produce the grammar set.
 
 A failed build or validation leaves the old installation intact. If the record update fails after
 replacement, rerun `make build`; a mismatched record cannot certify the new bytes. Use one build
 at a time per checkout and Cargo output directory. If the platform refuses to replace a running
 executable, the install fails rather than overwriting it in place.
 
-`make dev-check` distinguishes a missing helper, missing or invalid record, changed binary and
-changed native sources. It runs neither Cargo nor the helper and does not touch Pi. A
-TypeScript-only edit does not invalidate the native fingerprint. A successful check describes the
-file on disk, not a helper already running: reload or restart Pi to use the new file.
+`make dev-check` distinguishes a missing helper, a missing or invalid record, changed binary bytes and changed inputs.
+It recomputes both input fingerprints. Editing the grammar compiler can invalidate the installation even when
+the next compilation produces the same dump. Running `make grammars` cannot certify a new installation.
+Deleting only `build/grammars/NOTICE` or `.inputs.sha256` makes the next build regenerate the pair,
+but does not change the installed helper's source inputs.
+The check never runs Cargo or the helper, fetches inputs, writes build state or touches Pi.
+A TypeScript-only edit does not invalidate the native fingerprint.
+A successful check describes the file on disk, not a helper already running. Reload or restart Pi to use the new file.
 
-An older installation without a build record needs one `make build` to establish it. The record
-detects accidental changes; it is not a signature or a reproducible-build guarantee.
+An older installation without both fingerprints needs one `make build` to establish them.
+The record detects accidental changes; it is not a signature or a reproducible-build guarantee.
 
 ## Focused checks
 

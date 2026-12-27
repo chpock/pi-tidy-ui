@@ -36,14 +36,13 @@ not promise transparent recovery from concurrent acquisition/startup races.
 
 ### Native suites and inputs
 
-To build the helper or run Rust tests, first [provision the grammar sources](inputs.md#rust-and-the-shared-host).
-If you only run tests with a staged CI binary, you do not need the grammar checkout.
-The staged binary already contains the linked grammars.
+For an Occipital build or Rust test, [prepare the compiled grammar set](inputs.md#rust-and-the-shared-host).
+Testing a staged CI executable without Rust needs no separate set. That executable already embeds it.
 
-For native source changes, run `make test-rust` and `make check-native` with Rust-enabled `INPUTS`.
-Each runs the ordinary workspace checks first, then checks `occipital-grammars` with its `compiler` feature.
-The second test run must exercise both relinking Rust inside Markdown and comparing a separately supplied grammar file.
-The patch-order test runs in both configurations, so the sum of the test counts is not a count of unique cases.
+- In a provisioned checkout, run `make grammars` and `make test-grammars` for the independent compiler.
+  Check patch order, relinking Rust inside Markdown and comparison against a separately supplied file.
+- With Rust-enabled `INPUTS`, run `make test-rust` and `make check-native` for Occipital.
+  These commands test the application against the prepared set. They do not run the grammar compiler tests.
 
 To run only the vocabulary tests, pass the target name to the Rust test runner:
 
@@ -51,14 +50,15 @@ To run only the vocabulary tests, pass the target name to the Rust test runner:
 npm run test:rust -- --inputs "$INPUTS" --rust-test vocabulary
 ```
 
-Unlike `make test-rust`, this command accepts `--rust-test` once per workspace test target.
-Selecting targets skips the separate compiler run.
-Cargo rejects `--rust-test reproduce` through this runner, even with another target,
-because the workspace run does not enable `compiler`.
-Use the [compiler commands](../occipital/grammar-maintenance.md#test-the-compiler-separately) instead.
+The `vocabulary` target compares the prepared dump with bytes in the executable built for the test.
+It also checks the generated names with a separate traversal of the loaded grammars.
+The byte check catches a different matching rule even if it uses exactly the same scope names.
+
+Pass `--rust-test` once per Occipital test target. `reproduce` belongs to the other Cargo project;
+use the [compiler commands](../occipital/grammar-maintenance.md#test-the-compiler-separately) for it.
 
 After a grammar change, [compare the actual build output with a fresh compilation](../occipital/grammar-maintenance.md#check-the-application-build).
-Check the generated names with the independent scope traversal. Verify the actual helper on standalone and embedded examples.
+Verify the actual helper on standalone and embedded examples.
 Check the scopes at the token's byte range, not just the language or names found somewhere in the file.
 See [Grammar assets and compatibility](../occipital/assets.md) for the distinction between file bytes and interpretation.
 

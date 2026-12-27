@@ -67,7 +67,8 @@ export async function verifyLinuxRuntime(binary, execute = run) {
 }
 
 /** Runs only after the native job builds/tests its stamped version. */
-export async function stageCI({ root, target, binary, repository, commit, output, targets = enabledTargets() }) {
+export async function stageCI({ root, target, binary, repository, commit, output, targets = enabledTargets(),
+  grammarNotice = join(root, 'build/grammars/NOTICE') }) {
   targets = validateTargets(targets);
   identity(repository, commit);
   if (!targets.includes(target)) throw new Error('Unknown native target');
@@ -76,10 +77,17 @@ export async function stageCI({ root, target, binary, repository, commit, output
   const version = await daemonVersion(root);
   const result = await run(binary, ['--version'], { timeout: 30000 });
   if (result.stdout.trim() !== `occipital ${version}`) throw new Error('Executable version differs from stamped Cargo version');
-  const { stdout } = await run('cargo', ['metadata', '--locked', '--offline', '--format-version', '1'], { cwd: root, maxBuffer: 8 * 1024 * 1024 });
+  // The downloaded NOTICE stays outside the stamped application snapshot.
+  const supplied = await readFile(grammarNotice).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    throw new Error(`Missing ${grammarNotice}; supply build/grammars/NOTICE from make grammars or rerun the full workflow`);
+  });
+  if (!supplied.length) throw new Error(`Empty grammar NOTICE: ${grammarNotice}`);
+  const { stdout } = await run('cargo', ['metadata', '--locked', '--offline', '--format-version', '1'],
+    { cwd: join(root, 'crates/occipital'), maxBuffer: 8 * 1024 * 1024 });
   const supplements = (await json(join(root, 'scripts/release/notices/supplements.json'))).map(item => ({ ...item, file: join(root, 'scripts/release/notices', item.file) }));
   const notices = join(dirname(output), `native-notices-${target}`);
-  const report = await prepareNotices({ metadata: JSON.parse(stdout), output: notices, supplements });
+  const report = await prepareNotices({ metadata: JSON.parse(stdout), output: notices, supplements, grammarNotice: supplied });
   if (report.gaps.length) throw new Error(report.gaps.join('\n'));
   await stageRelease({ root, output, targets: [target], input: { notice: join(notices, 'NOTICE'), artifacts: [{ target, path: binary,
     url: url(repository, 'occipital-v' + version, version, target) }] } });

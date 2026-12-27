@@ -181,6 +181,7 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
     Object.assign(env, validateRequirements(inputs, selection.requirements));
     if (selection.requirements.includes('native')) report.native = { commit: inputs.native.commit, nativeTree: inputs.native.nativeTree, sha256: inputs.native.sha256 };
     let command = inputs.node.path;
+    let cwd = inputs.pi.root;
     let args = ['--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/bootstrap.mjs')).href];
     const stages = [];
     if (suite === 'check') {
@@ -191,20 +192,16 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
       if (!inputs.rust) throw new Error('Rust execution requires prepared pinned toolchain and offline dependency home');
       command = inputs.rust.cargo;
       Object.assign(env, rustBuildEnvironment(inputs), { CARGO_NET_OFFLINE: 'true' });
-      const compiler = ['-p', 'occipital-grammars', '--features', 'compiler'];
+      cwd = join(inputs.pi.root, 'crates/occipital');
       if (suite === 'rust') {
         if (rustTests.some(name => !/^[a-zA-Z0-9_-]+$/.test(name))) throw new Error('Invalid Rust test target');
+        // Let Cargo reject unknown targets, including mixed selections.
         args = ['test', '--workspace', '--locked', '--offline', ...rustTests.flatMap(name => ['--test', name])];
-        stages.push([suite, args]);
-        // A focused run leaves feature admission to Cargo, including mixed --test selections.
-        if (!rustTests.length) stages.push(['compiler-test', ['test', ...compiler, '--locked', '--offline']]);
       }
       else if (suite === 'rust-allocator') args = ['test', '--locked', '--offline', '-p', 'occipital', '--example', 'engine_probe', 'allocator_diagnostic_tracks_the_actual_glibc_api'];
       else {
-        const lint = ['--all-targets', '--locked', '--offline', '--', '-D', 'warnings'];
         stages.push(['fmt', ['fmt', '--all', '--', '--check']],
-          ['clippy', ['clippy', '--workspace', ...lint]],
-          ['compiler-clippy', ['clippy', ...compiler, ...lint]]);
+          ['clippy', ['clippy', '--workspace', '--all-targets', '--locked', '--offline', '--', '-D', 'warnings']]);
       }
     } else if (suite === 'consumer' || suite === 'published-consumer') args.push(join(inputs.pi.root, 'tests', selected[0]));
     else {
@@ -220,7 +217,7 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
     if (!stages.length) stages.push([suite, args]);
     report.steps = [];
     for (const [name, stage] of stages) {
-      const status = await executeStep({ command, args: stage, cwd: inputs.pi.root, env, inputs, networkIsolated, bootstrapStatus, report, reportPath, artifacts, suite, name });
+      const status = await executeStep({ command, args: stage, cwd, env, inputs, networkIsolated, bootstrapStatus, report, reportPath, artifacts, suite, name });
       if (status !== 'passed') break;
     }
   } finally {

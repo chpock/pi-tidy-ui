@@ -108,7 +108,7 @@ Controlled budgets bound admitted application work and retained logical data. Th
 - `source/mod.rs`: canonical Rust SOURCE interface; private `source/model.rs`, `source/engine.rs`, `source/service.rs` and `source/reply.rs` own domain values, parsing, continuation authority and flat result serialization respectively. `source::request` exposes the protocol's SOURCE decoder and request envelope.
 - `style/mod.rs`: canonical portable values and resumable work, with private `style/model.rs` and `style/work.rs`; public `style/contexts.rs`, `style/rules.rs` and `style/resolver.rs` own bounded context admission, rule compilation and matching. `style::request` exposes the protocol's STYLE request adapter.
 - `fault.rs`, `limits.rs`, `stats.rs`: execution failures, shared fixed/configurable policy and field-identical resource/pool observations without live ownership.
-- `build.rs`, `vocabulary_build.rs`, `vocabulary.rs`: build-time grammar assets and portable trusted scope IDs.
+- `build.rs`, `src/grammars.rs` and `src/vocabulary.rs`: load the prepared grammar set and assign portable scope IDs.
 
 The SOURCE facade exposes typed commands/results and worker-local parser/service ownership independently of private filenames. `source::Service::start` takes a validated `SourceOperation`, not a transport ticket or queueing policy; runtime owns those separately. Rust callers can decode a SOURCE request directly through `source::request::decode`.
 The common DATA reader uses the same decoder when the operation is SOURCE.
@@ -122,6 +122,10 @@ The [runtime interface](runtime.md#implementation-map) exposes the existing oper
 
 The integration test directories mirror the five subject areas under `src/`, not individual source files.
 Cargo does not discover individual test files nested in those directories.
-Register each new target in the crate's `Cargo.toml`, which records the paths and the names used by `cargo test -p occipital --test <name>`.
+Register each new target in the crate's `Cargo.toml`.
+To select one from the repository root, use `cargo test --manifest-path crates/occipital/Cargo.toml --locked --offline --test <name>`
+with [prepared inputs](../testing/inputs.md#rust-and-the-shared-host).
 
-These paths are relative to `crates/occipital/` (`src/` for runtime modules). The crate uses Syntect with Oniguruma and pinned Two-Face grammar assets; dependency and generated-identity details belong to [assets and maintenance](assets.md). Return to the [extension manual](../README.md).
+These paths are relative to `crates/occipital/` (`src/` for runtime modules).
+The separate `crates/grammars/` project builds the Syntect set from pinned bat sources.
+See [assets and maintenance](assets.md) for dependency and identity details. Return to the [extension manual](../README.md).

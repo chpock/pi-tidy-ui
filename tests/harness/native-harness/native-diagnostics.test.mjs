@@ -32,12 +32,13 @@ test('native diagnostics: cache breakdown counts logical bytes once and never fo
 for (const verb of ['Compiling', 'Checking']) {
   // Keep similar names in a separate process: two opposite mistakes can cancel in a single total.
   for (const workspace of [true, false]) {
-    test(`native diagnostics: ${verb} counts ${workspace ? 'both workspace members' : 'only dependencies for similar names'}`, async t => {
+    test(`native diagnostics: ${verb} counts ${workspace ? 'only the application as local' : 'only dependencies for similar names'}`, async t => {
       const root = fixture(t), script = join(root, 'notices.mjs'), summaries = [];
       const lines = workspace ? [
         `   ${verb} occipital v0.4.1 (PRIVATE_SOURCE)`,
-        `   ${verb} \x1b[32moccipital-grammars\x1b[0m v0.0.0 (PRIVATE_SOURCE/grammars)`,
       ] : [
+        `   ${verb} \x1b[32moccipital-grammars\x1b[0m v0.0.0 (PRIVATE_SOURCE/grammars)`,
+        `   ${verb} grammars v0.0.0`,
         `   ${verb} occipital-grammars-extra v0.3.0`,
         `   ${verb} occipital_grammars v0.2.0`,
         `   ${verb} other-occipital v0.1.0`,
@@ -57,7 +58,7 @@ for (const verb of ['Compiling', 'Checking']) {
       const { elapsedMs, ...summary } = summaries[0];
       assert.ok(Number.isFinite(elapsedMs) && elapsedMs >= 0);
       assert.deepEqual(summary, { phase, exitCode: 0, signal: null,
-        workspaceCompileNotices: workspace ? 2 : 0, dependencyCompileNotices: workspace ? 0 : 3 });
+        workspaceCompileNotices: workspace ? 1 : 0, dependencyCompileNotices: workspace ? 0 : 5 });
     });
   }
 }

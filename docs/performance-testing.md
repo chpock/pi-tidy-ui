@@ -179,8 +179,7 @@ identity, containment and comparability. Run only against owned prepared inputs 
 histories, never personal transcripts. Refresh source snapshots after changes. Native-required
 workloads need a same-source helper and its actual build policy; the label below is an example,
 not an inferred property of a binary hash.
-[Provision the grammar sources](occipital/grammar-maintenance.md#provision-and-check-a-checkout)
-before preparing a Rust-enabled test tree.
+[Prepare the compiled grammar set](testing/inputs.md#rust-and-the-shared-host) before preparing a Rust-enabled test tree.
 
 ```sh
 npm run test:prepare -- --node /absolute/pinned/node --pi-version 1.3.0 \

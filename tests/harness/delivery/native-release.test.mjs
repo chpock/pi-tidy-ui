@@ -128,21 +128,26 @@ test('existing staging directory is not overwritten', async t => {
   assert.equal(await readFile(join(output, 'keep'), 'utf8'), 'keep');
 });
 
+// Model the local package from the standalone Cargo metadata, without running
+// Cargo or checking out bat in the inert release suite.
+async function grammarProject(t) {
+  const { directory } = await fixture(t), grammars = join(directory, 'crates/grammars');
+  const pkg = { name: 'grammars', version: '0.0.0', source: null, manifest_path: join(grammars, 'Cargo.toml') };
+  await mkdir(grammars, { recursive: true });
+  await writeFile(pkg.manifest_path, `[package]\nname = "${pkg.name}"\nversion = "${pkg.version}"\n`);
+  return { directory, grammars, metadata: { workspace_root: grammars, packages: [pkg] } };
+}
+
 // The checked-in recipe and historical texts are available even to package-only
 // jobs. Reject altered associations before asking for the first vendored file.
 async function grammarFixture(t) {
-  const { directory } = await fixture(t), grammars = 'crates/occipital/grammars';
-  const recipe = JSON.parse(await readFile(join(root, grammars, 'recipe.json')));
-  const metadata = { workspace_root: directory, packages: [
-    { name: 'occipital', version: '0.0.0' },
-    { name: 'occipital-grammars', version: '0.0.0', manifest_path: join(directory, grammars, 'Cargo.toml') },
-  ] };
-  await mkdir(join(directory, grammars), { recursive: true });
+  const { directory, grammars, metadata } = await grammarProject(t);
+  const recipe = JSON.parse(await readFile(join(root, 'crates/grammars/recipe.json')));
   const themes = 'scripts/release/notices/two-face-themes.json';
   await mkdir(join(directory, 'scripts/release/notices'), { recursive: true });
   await writeFile(join(directory, themes), await readFile(join(root, themes)));
   return { directory, recipe, themes, async reject(expected) {
-    await writeFile(join(directory, grammars, 'recipe.json'), JSON.stringify(recipe));
+    await writeFile(join(grammars, 'recipe.json'), JSON.stringify(recipe));
     const output = join(directory, 'notices');
     await assert.rejects(prepareNotices({ metadata, output }), expected);
     await assert.rejects(stat(output), { code: 'ENOENT' });
@@ -153,7 +158,7 @@ test('grammar notices direct a missing historical theme file back to version con
   const f = await grammarFixture(t);
   await rm(join(f.directory, f.themes));
   await f.reject(error => {
-    assert.ok(error.message.includes(f.themes));
+    assert.ok(error.message.includes(f.themes), error.message);
     assert.match(error.message, /restore .*from version control/i);
     assert.doesNotMatch(error.message, /provision/i);
     return true;
@@ -237,6 +242,8 @@ test('notice preparation copies source texts exactly and reports unsourced depen
   const f = await fixture(t), pkg = join(f.directory, 'dependency'), missing = join(f.directory, 'missing');
   await mkdir(pkg); await mkdir(missing);
   await writeFile(join(pkg, 'LICENSE'), 'Fixture copyright and license\n');
+  await mkdir(join(pkg, 'oniguruma'));
+  await writeFile(join(pkg, 'oniguruma', 'COPYING'), 'Nested license\n');
   const metadata = { packages: [
     { name: 'occipital', version: '0.1.0' },
     { name: 'fixture', version: '1.0.0', manifest_path: join(pkg, 'Cargo.toml') },
@@ -244,36 +251,34 @@ test('notice preparation copies source texts exactly and reports unsourced depen
   ] };
   const output = join(f.directory, 'notices');
   const report = await prepareNotices({ metadata, output });
-  assert.equal(report.inventory.length, 2);
+  assert.equal(report.inventory.length, 3);
+  const nested = report.inventory.find(item => item.name === 'fixture' && item.path !== 'LICENSE');
+  assert.equal(nested?.path, 'oniguruma/COPYING');
+  assert.equal(nested.source, 'fixture-1.0.0/oniguruma/COPYING');
+  const notice = await readFile(join(output, 'NOTICE'), 'utf8');
+  assert.ok(notice.includes('\n===== fixture 1.0.0: oniguruma/COPYING =====\nNested license\n'));
   const port = report.inventory.find(item => item.name === 'occipital');
   const portText = await readFile(join(root, 'scripts/release/notices/oklab-MIT.txt'));
   assert.equal(port.version, '0.1.0', 'ported source attribution follows the stamped product version');
   assert.equal(port.sha256, createHash('sha256').update(portText).digest('hex'));
   assert.equal(port.source, '@earendil-works/pi-tui-1.0.0/dist/oklab.js');
-  assert.ok((await readFile(join(output, 'NOTICE'), 'utf8')).includes(portText.toString('utf8')), 'copy the full supplied notice text');
+  assert.ok(notice.includes(portText.toString('utf8')), 'copy the full supplied notice text');
   assert.equal(report.gaps.length, 1); assert.match(report.gaps[0], /unsourced 2.0.0/);
-  assert.match(await readFile(join(output, 'NOTICE'), 'utf8'), /Fixture copyright and license\n/);
-  assert.match(await readFile(join(output, 'NOTICE'), 'utf8'), /Copyright \(c\) 2021 Björn Ottosson/,
+  assert.match(notice, /Fixture copyright and license\n/);
+  assert.match(notice, /Copyright \(c\) 2021 Björn Ottosson/,
     'ported native palette code needs its non-Cargo copyright in the distributable NOTICE');
-  assert.match(await readFile(join(output, 'NOTICE'), 'utf8'), /The above copyright notice and this permission notice shall be included/);
-  assert.doesNotMatch(await readFile(join(output, 'NOTICE'), 'utf8'), /Copyright.*unsourced/);
+  assert.match(notice, /The above copyright notice and this permission notice shall be included/);
+  assert.doesNotMatch(notice, /Copyright.*unsourced/);
   const supplemented = await prepareNotices({ metadata, output: join(f.directory, 'supplemented'), supplements: [{
     name: 'unsourced', version: '2.0.0', file: f.notice, source: 'https://example.invalid/pinned-commit/LICENSE',
   }] });
-  assert.deepEqual(supplemented.gaps, []); assert.equal(supplemented.inventory.length, 3);
+  assert.deepEqual(supplemented.gaps, []); assert.equal(supplemented.inventory.length, 4);
   assert.equal(supplemented.inventory.find(item => item.name === 'unsourced').source, 'https://example.invalid/pinned-commit/LICENSE');
 });
 
-test('notice preparation cannot credit upstream compatibility licenses to occipital-grammars', async t => {
-  const f = await fixture(t), workspace = join(f.directory, 'workspace');
-  const daemon = join(workspace, 'crates/occipital'), grammars = join(daemon, 'grammars');
-  await mkdir(join(grammars, 'compat'), { recursive: true });
-  await writeFile(join(workspace, 'Cargo.toml'), '[workspace]\nmembers = ["crates/occipital", "crates/occipital/grammars"]\n');
-  const packages = [
-    { name: 'occipital', version: '0.0.0', manifest_path: join(daemon, 'Cargo.toml') },
-    { name: 'occipital-grammars', version: '0.0.0', manifest_path: join(grammars, 'Cargo.toml') },
-  ];
-  for (const pkg of packages) await writeFile(pkg.manifest_path, `[package]\nname = "${pkg.name}"\nversion = "${pkg.version}"\n`);
+test('notice preparation cannot credit upstream compatibility licenses to the grammars crate', async t => {
+  const { directory, grammars, metadata } = await grammarProject(t);
+  await mkdir(join(grammars, 'compat'));
   await writeFile(join(grammars, 'compat/LICENSE-APACHE'), 'Upstream Apache fixture\n');
   await writeFile(join(grammars, 'compat/LICENSE-MIT'), 'Upstream MIT fixture\n');
 
@@ -282,13 +287,13 @@ test('notice preparation cannot credit upstream compatibility licenses to occipi
   const grammarSource = /\b(?:bat|two-face|syntaxes|themes|grammar notices?)\b|recipe\.json/i;
   let report;
   try {
-    report = await prepareNotices({ metadata: { workspace_root: workspace, packages }, output: join(f.directory, 'notices') });
+    report = await prepareNotices({ metadata, output: join(directory, 'notices') });
   } catch (error) {
     assert.match(error.message, missingInput);
     assert.match(error.message, grammarSource);
     return;
   }
-  const misattributed = report.inventory.filter(item => item.name === 'occipital-grammars').map(item => item.path);
+  const misattributed = report.inventory.filter(item => item.name === 'grammars').map(item => item.path);
   assert.deepEqual(misattributed, [], `upstream licenses do not belong to the internal grammar package (${report.gaps.length} gaps)`);
   assert.ok(report.gaps.some(gap => missingInput.test(gap) && grammarSource.test(gap)),
     `expected a gap identifying the missing grammar notice input, got ${JSON.stringify(report.gaps)}`);

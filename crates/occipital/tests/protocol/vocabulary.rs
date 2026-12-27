@@ -11,7 +11,7 @@ fn receipt(label: &str, value: Value) {
 
 #[path = "../../src/grammars.rs"]
 mod grammars;
-#[path = "../../vocabulary_build.rs"]
+#[path = "../../../vocabulary_build.rs"]
 mod vocabulary_build;
 #[path = "../support/vocabulary_e1_oracle.rs"]
 mod vocabulary_e1_oracle;
@@ -53,6 +53,22 @@ fn generated_vocabulary_matches_public_assets_and_all_prefixes() {
         vocabulary_build::fingerprint(&different_asset, &owned)
     );
     assert_ne!(vocabulary::ASSET_FINGERPRINT, vocabulary::FINGERPRINT);
+}
+
+#[test]
+fn executable_embeds_the_prepared_grammar_dump() -> std::io::Result<()> {
+    // Different matching rules can have the same vocabulary. Check the linked
+    // executable against the supplied file, not another copy in Cargo's output.
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../build/grammars/grammars.dump");
+    let dump = std::fs::read(path)?;
+    assert!(!dump.is_empty(), "empty prepared grammar dump");
+    let binary = std::fs::read(env!("CARGO_BIN_EXE_occipital"))?;
+    assert!(
+        binary.windows(dump.len()).any(|bytes| bytes == dump),
+        "Occipital does not embed the prepared grammar dump"
+    );
+    Ok(())
 }
 
 #[test]

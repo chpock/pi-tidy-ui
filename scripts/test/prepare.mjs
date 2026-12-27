@@ -2,10 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, readlinkSync, lstatSync, rmdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { delimiter, dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { batFiles } from '../../crates/occipital/grammars/sources.mjs';
 import { childEnv, digest, readInputs, rustBuildEnvironment, rustLoaderEnvironment, validateHost, validateNative } from './context.mjs';
 import { readNpmMetadata } from './npm-metadata.mjs';
 
@@ -56,37 +55,54 @@ export function materializeTools(root, node, tools) {
   return { ...tools, bin, path };
 }
 
-// Both Git snapshots and Make's Git-free copies use these project inputs.
-// Only the recipe can add files from the separate vendor tree.
-export const nativeRoots = ['crates', 'protocol', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo'];
-const nativeInput = name => nativeRoots.includes(name.split('/', 1)[0]) || name.startsWith('vendor/bat/');
+// The general harness snapshot also contains the compiler and its tests. Only
+// the reviewed recipe and the ready dump cross into the application build.
+const sharedRoots = ['protocol', 'rust-toolchain.toml', '.cargo'];
+export const nativeRoots = ['crates/occipital', 'crates/vocabulary_build.rs', ...sharedRoots];
+const dump = 'build/grammars/grammars.dump', recipe = 'crates/grammars/recipe.json';
+export const cargoOutput = name => /^crates\/(?:occipital|grammars)\/target(?:\/|$)/.test(name);
+const nativeInput = name => name === dump || name === recipe ||
+  (!cargoOutput(name) && nativeRoots.some(root => name === root || name.startsWith(root + '/')));
 
 export function grammarFiles(root) {
-  // Standalone Cargo workspaces need no grammars. For Occipital the recipe
-  // and its inputs are mandatory, even if the submodule is empty.
-  return existsSync(join(root, 'crates/occipital/Cargo.toml')) ? batFiles(realpathSync(root)) : [];
+  // Check each component before stat or copying can follow a link or junction.
+  const files = [recipe, dump];
+  for (const name of files) {
+    let path = root;
+    const parts = name.split('/');
+    for (const [index, part] of parts.entries()) {
+      path = join(path, part);
+      const info = lstatSync(path, { throwIfNoEntry: false });
+      if (!(index === parts.length - 1 ? info?.isFile() : info?.isDirectory())) {
+        throw new Error(`Expected a regular file without redirects: ${name}; restore the reviewed recipe and supply its matching dump (locally: make grammars)`);
+      }
+    }
+  }
+  return files;
 }
 
 function requireCleanNative(root, tools, env) {
-  // A gitlink has no file bytes in an artifact consumer's snapshot. Check
-  // its registered revision and any local edits in the original checkout.
+  // Commit-only artifacts attest the whole native source revision, including
+  // the compiler, its registration and the gitlink, not just application inputs.
   const dirty = execFileSync(tools.git, ['--no-optional-locks', '-C', root, 'status', '--porcelain', '--ignore-submodules=none',
-    '--', ...nativeRoots, '.gitmodules', 'vendor/bat'], { env, encoding: 'utf8' });
+    '--', 'crates', ...sharedRoots, '.gitmodules', 'vendor/bat'], { env, encoding: 'utf8' });
   if (dirty.trim()) throw new Error('A commit-only CI artifact cannot attest modified local native sources; use --build-native');
 }
 
 export function sourceIdentity(root, tools, env, { rust, native } = {}) {
   const commit = execFileSync(tools.git, ['-C', root, 'rev-parse', 'HEAD'], { env, encoding: 'utf8' }).trim();
   if (native && !rust) requireCleanNative(root, tools, env);
-  const listed = execFileSync(tools.git, ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ':(exclude)vendor'], { env, encoding: 'utf8' });
-  const files = [...new Set(listed.split('\0').filter(Boolean))]
-    .filter(name => existsSync(join(root, name)) && statSync(join(root, name)).isFile());
-  if (rust) files.push(...grammarFiles(root));
-  files.sort();
+  const required = rust ? grammarFiles(root) : [];
+  const listed = execFileSync(tools.git, ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard',
+    '--', ':(exclude)vendor', ':(exclude)build/grammars'], { env, encoding: 'utf8' });
+  const sources = listed.split('\0').filter(name => name && !cargoOutput(name) && existsSync(join(root, name)) && statSync(join(root, name)).isFile());
+  const files = [...new Set([...sources, ...required])].sort();
   return { root, commit, ...snapshotIdentity(root, files), files };
 }
 
 export function snapshotIdentity(root, files) {
+  // Recheck the owned copy on admission as well: a redirect can hide behind identical bytes.
+  if (files.includes(dump)) grammarFiles(root);
   const tree = createHash('sha256'), native = createHash('sha256');
   for (const name of files) {
     const path = join(root, name);
@@ -205,6 +221,19 @@ export function dependencyIdentity(root) {
   visit(root); return hash.digest('hex');
 }
 
+function validateRefreshDestinations(tree, names) {
+  for (const name of names) {
+    let path = tree;
+    for (const part of normalize(name).split(sep)) {
+      path = join(path, part);
+      const entry = lstatSync(path, { throwIfNoEntry: false });
+      if (entry?.isSymbolicLink()) throw new Error(`Source refresh cannot follow a link in the owned snapshot: ${path}`);
+      // A missing component or an old file becoming a directory has no children to inspect.
+      if (!entry?.isDirectory()) break;
+    }
+  }
+}
+
 export function refreshInputs(inputPath) {
   const started = performance.now(), inputs = readInputs(inputPath), seal = inputs.install;
   process.umask(0o077);
@@ -219,11 +248,15 @@ export function refreshInputs(inputPath) {
   if (execFileSync(inputs.node.path, ['--version'], { env: environment, encoding: 'utf8' }).trim() !== inputs.node.version) throw new Error('Source refresh Node runtime changed');
   const source = sourceIdentity(root, inputs.tools, environment, inputs), previous = json(join(inputs.runRoot, 'source-files.json'));
   for (const name of previous) if (typeof name !== 'string' || isAbsolute(name) || name.split(/[\\/\\\\]/).includes('..') || /^(?:node_modules)(?:[\\/\\\\]|$)/.test(name)) throw new Error('Invalid owned source inventory');
+  // Both cleanup and copying can follow a redirected parent. Check their union
+  // before recording an attempted refresh or removing any previous file.
+  const destinations = [...new Set([...previous, ...source.files])];
+  validateRefreshDestinations(tree, destinations);
   let copies = 0;
   if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree ||
       previous.length !== source.files.length || previous.some((name, index) => source.files[index] !== name)) {
     // Retain attempted additions too: a failed copy must not hide them from the next cleanup.
-    save(join(inputs.runRoot, 'source-files.json'), [...new Set([...previous, ...source.files])]);
+    save(join(inputs.runRoot, 'source-files.json'), destinations);
     for (const name of previous) {
       rmSync(join(tree, name), { force: true });
       for (let directory = dirname(join(tree, name)); directory !== tree; directory = dirname(directory)) {
@@ -337,6 +370,15 @@ export async function prepare(options) {
       requireCleanNative(root, tools, environment);
       const record = release.artifacts.find(entry => entry.target === info.target);
       if (!record) throw new Error('Native CI artifact lacks its target declaration');
+      // Git cannot attest the ignored dump, and a prebuilt helper skips build.rs.
+      // Bind the Rust snapshot to the tracked recipe before assigning its nativeTree.
+      if (files.includes(dump)) {
+        const expected = json(join(tree, recipe))?.output;
+        const bytes = readFileSync(join(tree, dump));
+        if (bytes.length !== expected?.length || digest(bytes) !== expected.sha256) {
+          throw new Error(`${dump} differs from ${recipe}; supply the matching dump for this commit`);
+        }
+      }
       const path = join(directory, 'packages', info.target, process.platform === 'win32' ? 'occipital.exe' : 'occipital');
       inputs.native = { path, bytes: record.maxBytes, sha256: record.sha256, version: info.version, target: info.target, commit: info.commit, nativeTree: source.nativeTree };
       validateNative(inputs);
@@ -379,8 +421,9 @@ export async function prepare(options) {
       const { stampDaemonVersion } = await import('../release/version.mjs');
       await stampDaemonVersion(nativeSource, daemon.version);
       const rustEnv = rustBuildEnvironment(inputs);
-      run(inputs, nativeSource, inputs.rust.cargo, ['fetch', '--locked', ...(options.offline ? ['--offline'] : [])], rustEnv);
-      run(inputs, nativeSource, inputs.rust.cargo, ['build', '--release', '--locked', '--offline', '-p', 'occipital'], rustEnv);
+      const application = join(nativeSource, 'crates/occipital');
+      run(inputs, application, inputs.rust.cargo, ['fetch', '--locked', ...(options.offline ? ['--offline'] : [])], rustEnv);
+      run(inputs, application, inputs.rust.cargo, ['build', '--release', '--locked', '--offline'], rustEnv);
       const path = join(inputs.rust.target, 'release', process.platform === 'win32' ? 'occipital.exe' : 'occipital');
       const bytes = readFileSync(path);
       const observed = execFileSync(path, ['--version'], { env: environment, encoding: 'utf8' }).trim();

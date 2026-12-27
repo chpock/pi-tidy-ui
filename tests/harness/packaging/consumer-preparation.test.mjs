@@ -234,7 +234,7 @@ test('complete offline closure is preflight-only while default replay still inst
   t.after(()=>rm(root,{recursive:true,force:true}));
   const repo=join(root,'inert-source'),archives=join(root,'archives'),runs=join(root,'runtime');
   for(const path of [archives,runs,join(repo,'src/occipital'),join(repo,'crates/occipital')])await mkdir(path,{recursive:true});
-  for(const file of ['Cargo.lock','crates/occipital/Cargo.toml','src/occipital/release.ts','LICENSE'])await copyFile(join(inputs.pi.root,file),join(repo,file));
+  for(const file of ['crates/occipital/Cargo.lock','crates/occipital/Cargo.toml','src/occipital/release.ts','LICENSE'])await copyFile(join(inputs.pi.root,file),join(repo,file));
   await cp(join(inputs.pi.root,'packages'),join(repo,'packages'),{recursive:true});
   const peers=inputs.pi.packages.map(({name,version})=>({name,version})),dependencies=Object.fromEntries(peers.map(row=>[row.name,row.version]));
   await writeFile(join(repo,'package.json'),JSON.stringify({name:'pi-tidy-ui',version:'0.0.0',files:['src'],peerDependencies:dependencies}));

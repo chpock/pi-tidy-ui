@@ -8,13 +8,15 @@ Release notes before the published 0.2.0 baseline have not been reconstructed.
 
 ### Changed
 
-- Before building from a checkout, run `node crates/occipital/grammars/cli.mjs provision`
-  to obtain the pinned grammar sources.
+- The grammar compiler and Occipital now build separately.
+  To build both from source, run `node crates/grammars/cli.mjs provision` once before using Make.
+  Editing only Occipital no longer recompiles the grammars.
   Installed binaries need no extra files or setup.
 
 ### Fixed
 
-- On Windows, preparing grammar sources no longer fails when Git rejects the device path `\\.\nul`.
+- Windows CI builds Occipital from the prepared grammar set without checking out upstream files
+  whose names Windows cannot create. Git configuration isolation no longer uses the unsupported device path `\\.\nul`.
 
 ## [0.4.1] - 2026-12-12
 

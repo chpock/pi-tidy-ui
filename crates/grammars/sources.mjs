@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 
-const grammars = 'crates/occipital/grammars';
+const grammars = 'crates/grammars';
 const location = 'vendor/bat';
 const repository = 'https://github.com/sharkdp/bat.git';
 const compatibility = 'compat/Markdown.sublime-syntax.patch';
@@ -81,7 +81,8 @@ function discovered(root, dirs) {
       const path = `${dir}/${item.name}`;
       if (item.isSymbolicLink()) throw new Error(`Unexpected link: ${path}`);
       if (item.isDirectory()) {
-        if (item.name !== '.git') walk(path);
+        // Match the Rust inventory: nested target directories can still contain inputs.
+        if (item.name !== '.git' && path !== `${grammars}/target`) walk(path);
       } else if (/\.(?:sublime-syntax|patch)$/i.test(path)) {
         if (dir === `${location}/assets/patches` && path.endsWith('.tmTheme.patch')) continue;
         if (!item.isFile()) throw new Error(`Not a regular grammar input: ${path}`);
@@ -125,13 +126,6 @@ function files(root, paths, upstream = root) {
     if (seen.get(path.toLowerCase()) !== path) throw new Error(`Unexpected grammar input: ${path}`);
   }
   return paths;
-}
-
-// Expand only the gitlink. These POSIX paths are project-relative in both
-// checkouts and Git-free native snapshots; the crate owns compat/ and patches/.
-export function batFiles(root = resolve(import.meta.dirname, '../../..')) {
-  const paths = recipeAt(root).inputs.map(([path]) => path);
-  return files(root, paths).filter(path => path.startsWith('bat/')).map(sourcePath);
 }
 
 function git(cwd, ...args) {
@@ -225,6 +219,14 @@ export function verifiedProjection(project, recipe, upstream) {
     if (external) projection.set(file, data);
   }
   return projection;
+}
+
+// A Git-free local build needs the declared patches and compatibility files too.
+// Reject changed bytes and undeclared inputs even when reusing a previous build.
+export function verifiedSources(root) {
+  const recipe = recipeAt(root);
+  verifiedProjection(root, recipe, root);
+  return { files: recipe.inputs.map(([path]) => sourcePath(path)), output: recipe.output };
 }
 
 // Derive pins and blobs from the actual superproject index and submodule trees.

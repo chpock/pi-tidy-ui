@@ -3,6 +3,8 @@ coverage/
 .test-artifacts/
 *.tgz
 /target/
+/crates/*/target/
+/build/grammars/
 # Version 0.0.0 uses a colocated development helper, never a committed payload.
 /occipital
 /occipital.exe
