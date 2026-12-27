@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { childEnv, readInputs, rustLoaderEnvironment, toolPath, validateHost, validateRequirements } from './context.mjs';
+import { childEnv, readInputs, rustBuildEnvironment, toolPath, validateHost, validateRequirements } from './context.mjs';
 import { resolveSelection } from './catalog.mjs';
 export { selectSuite } from './catalog.mjs';
 import { defaultInputsPath, snapshotIdentity, sourceIdentity, validateNeutralRunRoot } from './prepare.mjs';
@@ -135,7 +135,7 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
     const bootstrapStatus = join(directory, 'bootstrap-status.json');
     const env = childEnv(directory, { TIDY_TEST_INPUTS: inputs.inputsPath, TIDY_TEST_CONTEXT_READY: '1', TIDY_TEST_BOOTSTRAP_STATUS: bootstrapStatus }, inputs);
     report.reason = 'source-inputs';
-    const source = sourceIdentity(inputs.source.root, inputs.tools, env);
+    const source = sourceIdentity(inputs.source.root, inputs.tools, env, inputs);
     if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree) throw new Error('Tested sources changed since preparation; refresh test:prepare inputs');
     report.reason = 'source-snapshot';
     if (inputs.install) {
@@ -182,6 +182,7 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
     if (selection.requirements.includes('native')) report.native = { commit: inputs.native.commit, nativeTree: inputs.native.nativeTree, sha256: inputs.native.sha256 };
     let command = inputs.node.path;
     let args = ['--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/bootstrap.mjs')).href];
+    const stages = [];
     if (suite === 'check') {
       args.unshift('--max-old-space-size=1024');
       args.push(join(inputs.pi.root, 'node_modules/typescript/bin/tsc'), '--noEmit');
@@ -189,14 +190,22 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
     else if (['rust', 'rust-check', 'rust-allocator'].includes(suite)) {
       if (!inputs.rust) throw new Error('Rust execution requires prepared pinned toolchain and offline dependency home');
       command = inputs.rust.cargo;
-      Object.assign(env, { ...inputs.rust.environment, ...rustLoaderEnvironment(inputs.rust.root), CARGO_HOME: inputs.rust.home, CARGO_TARGET_DIR: inputs.rust.target,
-        CARGO_NET_OFFLINE: 'true', RUSTC: inputs.rust.rustc, RUSTUP_AUTO_INSTALL: '0', PATH: join(inputs.rust.root, 'bin') + (process.platform === 'win32' ? ';' : ':') + (inputs.rust.environment?.PATH ?? env.PATH) });
+      Object.assign(env, rustBuildEnvironment(inputs), { CARGO_NET_OFFLINE: 'true' });
+      const compiler = ['-p', 'occipital-grammars', '--features', 'compiler'];
       if (suite === 'rust') {
         if (rustTests.some(name => !/^[a-zA-Z0-9_-]+$/.test(name))) throw new Error('Invalid Rust test target');
         args = ['test', '--workspace', '--locked', '--offline', ...rustTests.flatMap(name => ['--test', name])];
+        stages.push([suite, args]);
+        // A focused run leaves feature admission to Cargo, including mixed --test selections.
+        if (!rustTests.length) stages.push(['compiler-test', ['test', ...compiler, '--locked', '--offline']]);
       }
       else if (suite === 'rust-allocator') args = ['test', '--locked', '--offline', '-p', 'occipital', '--example', 'engine_probe', 'allocator_diagnostic_tracks_the_actual_glibc_api'];
-      else args = ['clippy', '--workspace', '--all-targets', '--locked', '--offline', '--', '-D', 'warnings'];
+      else {
+        const lint = ['--all-targets', '--locked', '--offline', '--', '-D', 'warnings'];
+        stages.push(['fmt', ['fmt', '--all', '--', '--check']],
+          ['clippy', ['clippy', '--workspace', ...lint]],
+          ['compiler-clippy', ['clippy', ...compiler, ...lint]]);
+      }
     } else if (suite === 'consumer' || suite === 'published-consumer') args.push(join(inputs.pi.root, 'tests', selected[0]));
     else {
       args.unshift('--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/resource-worker.mjs')).href);
@@ -208,10 +217,9 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
       if (skip) args.push('--test-skip-pattern=' + skip);
       args.push(...selected.map(file => join(inputs.pi.root, 'tests', file)));
     }
-    const stages = suite === 'rust-check' ? [['fmt', '--all', '--', '--check'], args] : [args];
+    if (!stages.length) stages.push([suite, args]);
     report.steps = [];
-    for (const stage of stages) {
-      const name = suite === 'rust-check' ? stage[0] : suite;
+    for (const [name, stage] of stages) {
       const status = await executeStep({ command, args: stage, cwd: inputs.pi.root, env, inputs, networkIsolated, bootstrapStatus, report, reportPath, artifacts, suite, name });
       if (status !== 'passed') break;
     }

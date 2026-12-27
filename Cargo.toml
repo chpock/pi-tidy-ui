@@ -1,5 +1,6 @@
 [workspace]
-members = ["crates/occipital"]
+members = ["crates/occipital", "crates/occipital/grammars"]
+default-members = ["crates/occipital"]
 resolver = "2"
 
 [profile.release]

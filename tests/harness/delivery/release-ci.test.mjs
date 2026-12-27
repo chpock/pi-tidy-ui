@@ -738,7 +738,7 @@ test('actual direct CI Cargo gates use the neutral source and neutral fixture ro
     execFileSync(toolPath('bash'),['-e','-o','pipefail','-c',shellStep(workflowStep(workflow,name))],{cwd:repo,env,stdio:'pipe'});
   }
   const calls = (await readFile(log,'utf8')).trim().split('\n').map(row=>JSON.parse(row));
-  assert.deepEqual(calls.map(call=>call.args[0]),['fetch','fmt','test','clippy','build']);
+  assert.deepEqual(calls.map(call=>call.args[0]),['fetch','fmt','test','test','clippy','clippy','build']);
   for (const call of calls) {
     assert.equal(call.cwd,source); assert.ok(call.home.startsWith(neutral + '/')); assert.ok(call.tmp.startsWith(neutral + '/')); assert.equal(call.ambient,undefined); assert.equal(call.toolchain,rust,'Cargo-home proxies must select the absolute pinned compiler root');
     if (call.args[0] !== 'fetch') assert.equal(call.offline,'true');
@@ -966,7 +966,19 @@ test('ordinary macOS CI Cargo diagnostics preserve default compilation, argument
   await nativeDescriptor(inputs,root,neutral,rust);await writeFile(join(rust,'bin/rustc'),'inert unused compiler');
   const workflow=await readFile(join(repo,'.github/workflows/occipital.yml'),'utf8');
   const gate=shellStep(workflowStep(workflow,'Offline native correctness, strict lint and release build'));
-  for(const platform of ['darwin','linux'])for(const fail of [false,true]){
+  const target=['--target','fixture-target'], compiler=['-p','occipital-grammars','--features','compiler'];
+  const commands=[
+    ['fmt','--all','--check'],
+    ['test','--workspace','--locked','--offline',...target],
+    ['test',...compiler,'--locked','--offline',...target],
+    ['clippy','--workspace','--all-targets','--locked','--offline',...target,'--','-D','warnings'],
+    ['clippy',...compiler,'--all-targets','--locked','--offline',...target,'--','-D','warnings'],
+    ['build','--release','--locked','--offline','-p','occipital',...target],
+  ];
+  for(const platform of ['darwin','linux'])for(const fail of [null,'build','compiler-test','compiler-clippy']){
+    await t.test(`${platform}: ${fail ? 'stop on '+fail : 'all stages'}`, async ()=>{
+    const stop=commands.findIndex(args=>(args.includes('compiler')?'compiler-':'')+args[0]===fail);
+    const expected=fail?commands.slice(0,stop+1):commands;
     const script=gate.replace("node --input-type=module <<'JS'\n",`node --input-type=module <<'JS'\nObject.defineProperty(process,'platform',{value:${JSON.stringify(platform)}});\n`);
     assert.notEqual(script,gate);
     await rm(log,{force:true});
@@ -975,28 +987,30 @@ import {appendFileSync} from 'node:fs';
 appendFileSync(${JSON.stringify(log)},JSON.stringify({args:process.argv.slice(2),trace:process.env.CARGO_LOG,ambient:process.env.AMBIENT_POISON,toolchain:process.env.RUSTUP_TOOLCHAIN,loader:process.env.DYLD_FALLBACK_LIBRARY_PATH,sdk:process.env.SDKROOT,incremental:process.env.CARGO_INCREMENTAL})+'\\n');
 console.error('   Compiling occipital v0.1.5');
 console.error('    Checking fixture_dependency v1.0.0');
-if(${fail}&&process.argv[2]==='build'){console.error('error: deliberate native failure');process.exitCode=17;}
+const phase=(process.argv.includes('compiler')?'compiler-':'')+process.argv[2];
+if(phase===${JSON.stringify(fail)}){console.error('error: deliberate native failure');process.exitCode=17;}
 `,{mode:0o755});
     const result=spawnSync(toolPath('bash'),['-e','-o','pipefail','-c',script],{cwd:repo,env:childEnv(join(root,'caller'),{RUNNER_TEMP:root,RUST_ROOT:rust,NATIVE_SOURCE:source,CARGO_HOME:join(root,'cargo'),CARGO_TARGET_DIR:join(root,'target'),RUST_TARGET:'fixture-target',AMBIENT_POISON:'private',CARGO_INCREMENTAL:'ambient-poison',RUNNER_OS:platform==='darwin'?'macOS':'Linux'},inputs),encoding:'utf8'});
     assert.equal(result.status,fail?17:0,result.stderr);
     const calls=(await readFile(log,'utf8')).trim().split('\n').map(row=>JSON.parse(row));
-    assert.deepEqual(calls.map(row=>row.args),[['fmt','--all','--check'],['test','--workspace','--locked','--offline','--target','fixture-target'],['clippy','--workspace','--all-targets','--locked','--offline','--target','fixture-target','--','-D','warnings'],['build','--release','--locked','--offline','-p','occipital','--target','fixture-target']]);
+    assert.deepEqual(calls.map(row=>row.args),expected);
     for(const call of calls){assert.equal(call.trace,undefined);assert.equal(call.ambient,undefined);assert.equal(call.toolchain,rust);assert.equal(call.loader,platform==='darwin'?join(rust,'lib'):undefined);assert.equal(call.sdk,undefined);assert.equal(call.incremental,undefined);}
     const summaries=result.stdout.trim().split('\n').filter(line=>line.startsWith('Cargo summary: ')).map(line=>JSON.parse(line.slice('Cargo summary: '.length)));
-    assert.equal(summaries.length,platform==='darwin'?4:0);
+    assert.equal(summaries.length,platform==='darwin'?expected.length:0);
     if(platform==='darwin'){
-      assert.deepEqual(summaries.map(row=>row.phase),['fmt','test','clippy','build']);
-      assert.deepEqual(summaries.map(row=>row.exitCode),[0,0,0,fail?17:0]);
+      assert.deepEqual(summaries.map(row=>row.phase),expected.map(args=>args[0]));
+      assert.deepEqual(summaries.map(row=>row.exitCode),expected.map((_,i)=>i===stop?17:0));
       for(const row of summaries){
         assert.ok(row.elapsedMs>=0);assert.equal(row.signal,null);
         assert.equal(row.workspaceCompileNotices,1);assert.equal(row.dependencyCompileNotices,1);
       }
     }
-    assert.equal((result.stderr.match(/Compiling occipital/g)??[]).length,4);
-    assert.equal((result.stderr.match(/Checking fixture_dependency/g)??[]).length,4);
+    assert.equal((result.stderr.match(/Compiling occipital/g)??[]).length,expected.length);
+    assert.equal((result.stderr.match(/Checking fixture_dependency/g)??[]).length,expected.length);
     assert.doesNotMatch(result.stdout,/fixture_dependency/);
     if(platform==='darwin')assert.match(result.stderr,/Native gate resources: elapsed=[\d.]+ user=[\d.]+ system=[\d.]+ seconds/);
     else assert.doesNotMatch(result.stderr,/Native gate resources:/);
     if(fail)assert.match(result.stderr,/deliberate native failure/);
+    });
   }
 });

@@ -9,6 +9,8 @@ fn receipt(label: &str, value: Value) {
     writeln!(std::io::stderr().lock(), "{label}: {value}").unwrap();
 }
 
+#[path = "../../src/grammars.rs"]
+mod grammars;
 #[path = "../../vocabulary_build.rs"]
 mod vocabulary_build;
 #[path = "../support/vocabulary_e1_oracle.rs"]
@@ -18,10 +20,7 @@ mod vocabulary_e1_oracle;
 fn generated_vocabulary_matches_public_assets_and_all_prefixes() {
     let names = vocabulary::names();
     assert_eq!(names.len(), vocabulary::SCOPE_COUNT);
-    assert_eq!(
-        names,
-        vocabulary_build::extract(&two_face::syntax::extra_newlines())
-    );
+    assert_eq!(names, vocabulary_build::extract(&grammars::load()));
     for (index, name) in names.iter().enumerate() {
         let id = ScopeId::from_name(name).unwrap();
         assert_eq!(id.get() as usize, index + 1);
@@ -58,7 +57,7 @@ fn generated_vocabulary_matches_public_assets_and_all_prefixes() {
 
 #[test]
 fn frozen_e1_oracle_matches_every_generated_name_and_static_field() {
-    let (names, extraction) = vocabulary_e1_oracle::extract(&two_face::syntax::extra_newlines());
+    let (names, extraction) = vocabulary_e1_oracle::extract(&grammars::load());
     assert_eq!(names, vocabulary::names());
     assert_eq!(extraction["linked_only_scopes"], json!([]));
     for field in [
@@ -187,7 +186,7 @@ fn portable_ids_and_unknown_rejection_in_independent_processes() {
 
 #[test]
 fn emitted_zero_width_clear_restore_and_embedded_operations_use_portable_ids() {
-    let set = two_face::syntax::extra_newlines();
+    let set = grammars::load();
     let samples=[
         ("sh","#!/bin/bash\nx=world\necho \"${x} $(printf '%s' hi)\"\ncat <<'EOF'\nhi\nEOF\n"),
         ("ts","interface Box<T> { value:T }\nconst f = (x:number) => `hello ${x+1}`;\n"),

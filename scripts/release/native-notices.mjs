@@ -2,33 +2,66 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { inflateSync } from 'node:zlib';
+import { entry } from '../../crates/occipital/grammars/sources.mjs';
 
-// two-face 0.5.2+bat-0.26.1 acknowledgement/core_types.rs and Syntect 5.3.0
-// dumps.rs: zlib + bincode 1 fixed-width vectors/enum/String/PathBuf.
-export function decodeAcknowledgements(compressed) {
-  const bytes = inflateSync(compressed, { maxOutputLength: 4 * 1024 * 1024 });
-  let offset = 0;
-  function take(length) {
-    if (!Number.isSafeInteger(length) || length < 0 || length > bytes.length - offset) throw new Error('Invalid two-face acknowledgement dump');
-    const value = bytes.subarray(offset, offset + length); offset += length; return value;
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const grammars = 'crates/occipital/grammars';
+const bat = { name: 'bat', version: '979ba22628bc9d8171f2cffca2bd5c90c9fc0a9e' };
+const twoFace = { name: 'two-face', version: '0.5.2+bat-0.26.1' };
+
+function noticeInputs(recipe) {
+  if (recipe?.schema !== 1 || recipe.bat !== bat.version || !Array.isArray(recipe.inputs)) {
+    throw new Error('Invalid grammar notice recipe or bat revision');
   }
-  function size() {
-    const value = take(8).readBigUInt64LE();
-    if (value > BigInt(bytes.length)) throw new Error('Invalid two-face acknowledgement size');
-    return Number(value);
+  const pairs = [];
+  for (const row of recipe.inputs) {
+    if (!Array.isArray(row) || row.length !== 3 || typeof row[0] !== 'string') throw new Error('Invalid grammar notice input');
+    const [path, , digest] = row;
+    if (/^(?:bat|compat)\/(?:LICENSE-APACHE|LICENSE-MIT|NOTICE)$/.test(path) ||
+        (path.startsWith('bat/assets/syntaxes/') && /\/(?:license|notice)(?:\.[^/]+)?$/i.test(path))) {
+      pairs.push([path, digest]);
+    }
   }
-  function string() { return new TextDecoder('utf-8', { fatal: true }).decode(take(size())); }
-  function licenses() {
-    return Array.from({ length: size() }, () => {
-      const kind = take(4).readUInt32LE();
-      if (kind > 7) throw new Error('Unknown pinned two-face license kind');
-      return { kind, text: string(), path: string() };
-    });
+  // The recipe and a file could disappear together. Independently pin the 3 bat,
+  // 66 syntax and 2 compatibility notices as compact JSON [recipe path, SHA-256]
+  // pairs in bytewise path order. Equal texts at different paths count separately.
+  pairs.sort(([a], [b]) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+  if (sha256(JSON.stringify(pairs)) !== '8592d0a1686a0f26143063dcfbabe910aa91edeef635bb53676dc59ba5cfbb34') {
+    throw new Error('Invalid grammar notice inventory; review the pinned paths and license texts');
   }
-  const result = { syntaxes: licenses(), themes: licenses() };
-  if (offset !== bytes.length) throw new Error('Trailing two-face acknowledgement data');
-  return result;
+  return pairs;
+}
+
+async function grammarNotices(root, add) {
+  const file = 'scripts/release/notices/two-face-themes.json';
+  async function bytes(path) {
+    const info = entry(root, path, path === file);
+    if (!info) throw new Error(`Missing ${path}; restore the reviewed project file from version control`);
+    if (!info.isFile()) throw new Error(`Expected a regular grammar notice file: ${path}`);
+    return readFile(join(root, path));
+  }
+  const inputs = noticeInputs(JSON.parse(await bytes(`${grammars}/recipe.json`)));
+  // Pin the complete reviewed JSON so duplicate keys cannot disappear in parsing.
+  const themes = await bytes(file);
+  if (sha256(themes) !== 'c315498757b08cd05dcd39bad668c90ab8340a158244a64a9537faf1335eb609') {
+    throw new Error(`Invalid grammar notice data: ${file}`);
+  }
+  for (const [path, digest] of inputs) {
+    const local = path.startsWith('compat/');
+    const physical = local ? `${grammars}/${path}` : `vendor/${path}`;
+    const content = await bytes(physical);
+    if (sha256(content) !== digest) throw new Error(`Grammar notice digest mismatch: ${physical}`);
+    if (local) {
+      const name = path.slice('compat/'.length);
+      await add(twoFace, name, content, `two-face-${twoFace.version}/${name}`);
+    } else {
+      const source = path.slice('bat/'.length);
+      await add(bat, source.replace(/^assets\//, ''), content, `bat-${bat.version}/${source}`);
+    }
+  }
+  for (const [path, text] of Object.entries(JSON.parse(themes))) {
+    await add(twoFace, path, Buffer.from(text), `two-face-${twoFace.version}/generated/acknowledgements_full.bin`);
+  }
 }
 
 async function licenseFiles(root, relative = '') {
@@ -51,7 +84,7 @@ export async function prepareNotices({ metadata, output, supplements = [] }) {
   async function add(pkg, path, bytes, source) {
     if (!bytes.toString('utf8').trim()) throw new Error(`Empty notice: ${pkg.name}/${path}`);
     inventory.push({ name: pkg.name, version: pkg.version, path, source,
-      sha256: createHash('sha256').update(bytes).digest('hex') });
+      sha256: sha256(bytes) });
     sections.push(`\n===== ${pkg.name} ${pkg.version}: ${path} =====\n${bytes.toString('utf8')}\n`);
   }
   const packages = [...metadata.packages].sort((a, b) => `${a.name}@${a.version}`.localeCompare(`${b.name}@${b.version}`, 'en'));
@@ -59,6 +92,12 @@ export async function prepareNotices({ metadata, output, supplements = [] }) {
     if (pkg.name === 'occipital') {
       await add(pkg, 'ported sRGB/Oklab MIT notice', await readFile(new URL('./notices/oklab-MIT.txt', import.meta.url)),
         '@earendil-works/pi-tui-1.0.0/dist/oklab.js');
+      continue;
+    }
+    // The internal compiler's compatibility licenses belong to two-face. The
+    // remaining source notices are outside the crate, not Cargo dependencies.
+    if (pkg.name === 'occipital-grammars') {
+      await grammarNotices(metadata.workspace_root, add);
       continue;
     }
     const root = dirname(pkg.manifest_path);
@@ -72,19 +111,6 @@ export async function prepareNotices({ metadata, output, supplements = [] }) {
       await add(pkg, item.label ?? 'upstream LICENSE', await readFile(item.file), item.source);
     }
     if (!files.length && !supplied.length) gaps.push(`${pkg.name} ${pkg.version}: no license/notice text in pinned crate (${pkg.manifest_path})`);
-    if (pkg.name === 'two-face') {
-      if (pkg.version !== '0.5.2+bat-0.26.1') throw new Error('Review two-face acknowledgement format for new version');
-      const file = 'generated/acknowledgements_full.bin';
-      const bytes = await readFile(join(root, file));
-      const acknowledgements = decodeAcknowledgements(bytes);
-      for (const licenses of Object.values(acknowledgements)) {
-        for (const license of licenses) await add(pkg, license.path, Buffer.from(license.text), `${pkg.name}-${pkg.version}/${file}`);
-      }
-      const readme = await readFile(join(root, 'README.md'), 'utf8');
-      const bat = readme.split("### `bat`'s NOTICE\n")[1];
-      if (!bat?.includes('Copyright')) throw new Error('Missing pinned bat NOTICE');
-      await add(pkg, 'bat NOTICE', Buffer.from(bat.trim() + '\n'), `${pkg.name}-${pkg.version}/README.md`);
-    }
   }
   await mkdir(output);
   await writeFile(join(output, 'NOTICE'), sections.join(''));

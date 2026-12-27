@@ -40,7 +40,10 @@ export async function runNativeCommand(cargo, args, {cwd,env,phase,writeError=va
   const lines = createInterface({input:child.stderr,crlfDelay:Infinity});
   lines.on('line',raw=>{
     const compiling = raw.replace(/\x1b\[[0-9;]*m/g,'').match(/^\s*(?:Compiling|Checking)\s+([a-zA-Z0-9_-]+)\s+v\d/);
-    if (compiling) counts[compiling[1]==='occipital'?'workspaceCompileNotices':'dependencyCompileNotices']++;
+    if (compiling) {
+      const member = compiling[1] === 'occipital' || compiling[1] === 'occipital-grammars';
+      counts[member ? 'workspaceCompileNotices' : 'dependencyCompileNotices']++;
+    }
   });
   try {
     const result = await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(status,signal)=>resolve({status,signal}));});

@@ -5,7 +5,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { childEnv, digest, readInputs, rustLoaderEnvironment, validateHost, validateNative } from './context.mjs';
+import { batFiles } from '../../crates/occipital/grammars/sources.mjs';
+import { childEnv, digest, readInputs, rustBuildEnvironment, rustLoaderEnvironment, validateHost, validateNative } from './context.mjs';
 import { readNpmMetadata } from './npm-metadata.mjs';
 
 const project = resolve(import.meta.dirname, '../..');
@@ -55,10 +56,33 @@ export function materializeTools(root, node, tools) {
   return { ...tools, bin, path };
 }
 
-export function sourceIdentity(root, tools, env) {
+// Both Git snapshots and Make's Git-free copies use these project inputs.
+// Only the recipe can add files from the separate vendor tree.
+export const nativeRoots = ['crates', 'protocol', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo'];
+const nativeInput = name => nativeRoots.includes(name.split('/', 1)[0]) || name.startsWith('vendor/bat/');
+
+export function grammarFiles(root) {
+  // Standalone Cargo workspaces need no grammars. For Occipital the recipe
+  // and its inputs are mandatory, even if the submodule is empty.
+  return existsSync(join(root, 'crates/occipital/Cargo.toml')) ? batFiles(realpathSync(root)) : [];
+}
+
+function requireCleanNative(root, tools, env) {
+  // A gitlink has no file bytes in an artifact consumer's snapshot. Check
+  // its registered revision and any local edits in the original checkout.
+  const dirty = execFileSync(tools.git, ['--no-optional-locks', '-C', root, 'status', '--porcelain', '--ignore-submodules=none',
+    '--', ...nativeRoots, '.gitmodules', 'vendor/bat'], { env, encoding: 'utf8' });
+  if (dirty.trim()) throw new Error('A commit-only CI artifact cannot attest modified local native sources; use --build-native');
+}
+
+export function sourceIdentity(root, tools, env, { rust, native } = {}) {
   const commit = execFileSync(tools.git, ['-C', root, 'rev-parse', 'HEAD'], { env, encoding: 'utf8' }).trim();
-  const files = [...new Set(execFileSync(tools.git, ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { env }).toString().split('\0').filter(Boolean))]
-    .filter(name => existsSync(join(root, name)) && statSync(join(root, name)).isFile()).sort();
+  if (native && !rust) requireCleanNative(root, tools, env);
+  const listed = execFileSync(tools.git, ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ':(exclude)vendor'], { env, encoding: 'utf8' });
+  const files = [...new Set(listed.split('\0').filter(Boolean))]
+    .filter(name => existsSync(join(root, name)) && statSync(join(root, name)).isFile());
+  if (rust) files.push(...grammarFiles(root));
+  files.sort();
   return { root, commit, ...snapshotIdentity(root, files), files };
 }
 
@@ -68,7 +92,7 @@ export function snapshotIdentity(root, files) {
     const path = join(root, name);
     const bytes = readFileSync(path);
     tree.update(name + '\0').update(bytes).update('\0');
-    if (/^(?:crates\/|protocol\/|Cargo\.(?:toml|lock)$|rust-toolchain\.toml$|\.cargo\/)/.test(name)) native.update(name + '\0').update(bytes).update('\0');
+    if (nativeInput(name)) native.update(name + '\0').update(bytes).update('\0');
   }
   return { tree: tree.digest('hex'), nativeTree: native.digest('hex') };
 }
@@ -193,7 +217,7 @@ export function refreshInputs(inputPath) {
   if (dependencyIdentity(join(tree, 'node_modules')) !== seal.modules) throw new Error('Owned host dependency bytes changed; run test:prepare');
   const environment = childEnv(join(inputs.preparation, 'refresh-environment'), {}, inputs);
   if (execFileSync(inputs.node.path, ['--version'], { env: environment, encoding: 'utf8' }).trim() !== inputs.node.version) throw new Error('Source refresh Node runtime changed');
-  const source = sourceIdentity(root, inputs.tools, environment), previous = json(join(inputs.runRoot, 'source-files.json'));
+  const source = sourceIdentity(root, inputs.tools, environment, inputs), previous = json(join(inputs.runRoot, 'source-files.json'));
   for (const name of previous) if (typeof name !== 'string' || isAbsolute(name) || name.split(/[\\/\\\\]/).includes('..') || /^(?:node_modules)(?:[\\/\\\\]|$)/.test(name)) throw new Error('Invalid owned source inventory');
   let copies = 0;
   if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree ||
@@ -247,7 +271,9 @@ export async function prepare(options) {
   mkdirSync(runParent, { recursive: true, mode: 0o700 });
   validateNeutralRunRoot(runParent);
   inputs.node.version = execFileSync(node, ['--version'], { env: environment, encoding: 'utf8' }).trim();
-  const source = sourceIdentity(root, tools, environment);
+  // Reused inputs may supply the Rust toolchain without another --rust-root.
+  const previousNative = options['native-inputs'] ? json(resolve(options['native-inputs'])) : undefined;
+  const source = sourceIdentity(root, tools, environment, { rust: options['rust-root'] || previousNative?.rust, native: previousNative?.native });
   inputs.runRoot = mkdtempSync(join(realpathSync(runParent), 'tt-'));
   try {
     if (realpathSync(inputs.runRoot) === realpathSync(root) || realpathSync(inputs.runRoot).startsWith(realpathSync(root) + (process.platform === 'win32' ? '\\' : '/'))) throw new Error('Test runtime root must be outside the tested checkout');
@@ -308,8 +334,7 @@ export async function prepare(options) {
       const directory = resolve(options['native-artifact']);
       const info = json(join(directory, 'build-info.json')), release = json(join(directory, 'native-release.staged.json'));
       if (info.commit !== source.commit || info.version !== release.version) throw new Error('Native CI artifact source commit/version mismatch');
-      const dirty = execFileSync(tools.git, ['-C', root, 'status', '--porcelain', '--', 'crates', 'protocol', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo'], { env: environment, encoding: 'utf8' });
-      if (dirty.trim()) throw new Error('A commit-only CI artifact cannot attest modified local native sources; use --build-native');
+      requireCleanNative(root, tools, environment);
       const record = release.artifacts.find(entry => entry.target === info.target);
       if (!record) throw new Error('Native CI artifact lacks its target declaration');
       const path = join(directory, 'packages', info.target, process.platform === 'win32' ? 'occipital.exe' : 'occipital');
@@ -318,9 +343,8 @@ export async function prepare(options) {
       if (execFileSync(path, ['--version'], { env: environment, encoding: 'utf8' }).trim() !== `occipital ${info.version}`) throw new Error('CI helper executable version mismatch');
     }
     if (options['native-inputs']) {
-      const previous = json(resolve(options['native-inputs']));
-      inputs.native = previous.native; validateNative(inputs);
-      if (previous.rust) inputs.rust = previous.rust;
+      inputs.native = previousNative.native; validateNative(inputs);
+      if (previousNative.rust) inputs.rust = previousNative.rust;
     }
     if (options['shared-host']) {
       const path = realpathSync(resolve(options['shared-host'])); inputs.sharedHost = { path, sha256: digest(readFileSync(path)) };
@@ -346,7 +370,7 @@ export async function prepare(options) {
     if (options['build-native']) {
       if (!inputs.rust) throw new Error('--build-native requires explicit --rust-root with the pinned toolchain');
       const nativeSource = join(inputs.runRoot, 'native-source');
-      const nativeFiles = source.files.filter(name => /^(?:crates\/|protocol\/|Cargo\.(?:toml|lock)$|rust-toolchain\.toml$|\.cargo\/)/.test(name));
+      const nativeFiles = source.files.filter(nativeInput);
       if (materializeSource(root, nativeSource, nativeFiles).nativeTree !== source.nativeTree) throw new Error('Materialized native source differs from tested native source');
       const versionModule = new URL('../release/version.mjs', import.meta.url).href;
       const daemon = JSON.parse(execFileSync(node, ['--input-type=module', '-e',
@@ -354,7 +378,7 @@ export async function prepare(options) {
         { env: environment, encoding: 'utf8' }));
       const { stampDaemonVersion } = await import('../release/version.mjs');
       await stampDaemonVersion(nativeSource, daemon.version);
-      const rustEnv = { ...inputs.rust.environment, ...rustLoaderEnvironment(inputs.rust.root), CARGO_HOME: inputs.rust.home, CARGO_TARGET_DIR: inputs.rust.target, RUSTC: inputs.rust.rustc, RUSTUP_AUTO_INSTALL: '0' };
+      const rustEnv = rustBuildEnvironment(inputs);
       run(inputs, nativeSource, inputs.rust.cargo, ['fetch', '--locked', ...(options.offline ? ['--offline'] : [])], rustEnv);
       run(inputs, nativeSource, inputs.rust.cargo, ['build', '--release', '--locked', '--offline', '-p', 'occipital'], rustEnv);
       const path = join(inputs.rust.target, 'release', process.platform === 'win32' ? 'occipital.exe' : 'occipital');

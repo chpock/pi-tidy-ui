@@ -10,7 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
 import { discoverNativeTests, executeNative } from '../../../scripts/test/native-build/native-harness.mjs';
 import { prepareNative } from '../../../scripts/test/native-build/prepare-native.mjs';
-import { snapshotIdentity } from '../../../scripts/test/prepare.mjs';
+import { admitNativeTests } from '../../../scripts/test/native-build/native-bootstrap.mjs';
+import { materializeSource, snapshotIdentity } from '../../../scripts/test/prepare.mjs';
+import { nativeFiles } from '../../../scripts/dev-occipital.mjs';
+import { batFiles } from '../../../crates/occipital/grammars/sources.mjs';
+import { definition, grammarCheckout, grammars, selected, unrelated } from './grammar-checkout.mjs';
 
 const posix = { skip: process.platform === 'win32' };
 const guard = "import '../../scripts/test/native-build/native-guard.mjs';\n";
@@ -23,6 +27,7 @@ function fixture(t) {
   for (const name of ['context', 'prepare', 'npm-metadata', 'native-build/prepare-native', 'native-build/native-harness', 'native-build/native-bootstrap', 'native-build/native-guard', 'run', 'catalog', 'progress', 'progress-reporter', 'resources', 'resource-worker']) {
     put(`scripts/test/${name}.mjs`, readFileSync(new URL(`../../../scripts/test/${name}.mjs`, import.meta.url)));
   }
+  put(`${grammars}/sources.mjs`, readFileSync(new URL(`../../../${grammars}/sources.mjs`, import.meta.url)));
   put('tests/native-build/rust-harness.test.mjs', readFileSync(new URL('../../native-build/rust-harness.test.mjs', import.meta.url)));
   put('package.json', '{"type":"module","engines":{"node":">=22.19.0"}}');
   put('rust-toolchain.toml', '[toolchain]\nchannel = "1.99.0"\n');
@@ -59,8 +64,100 @@ else {
     t.after(() => rmSync(inputs.runRoot, { recursive: true, force: true }));
     return { inputs, path: join(output, 'inputs.json'), output: join(output, 'report.json') };
   };
-  return { root, checkout, calls, put, prepare };
+  return { root, checkout, env, calls, put, prepare };
 }
+
+function grammarCommand(t) {
+  const f = fixture(t), trace = join(f.root, 'git-calls');
+  grammarCheckout(f);
+  // Permit only the read-only Git calls needed to diagnose the absent gitlink checkout.
+  writeFileSync(join(f.root, 'git'), `#!/bin/sh
+echo called >> "$TRACE"
+case " $* " in *" config "*|*" ls-files "*) exec "$REAL_GIT" "$@";; *) exit 71;; esac
+`, { mode: 0o700 });
+  const env = { ...f.env, PATH: f.root, TRACE: trace, REAL_GIT: readInputs().tools.git, GIT_ALLOW_PROTOCOL: '' };
+  const run = (...args) => {
+    rmSync(trace, { force: true });
+    const { status, stdout, stderr } = spawnSync(process.execPath, args, { cwd: f.root, env, encoding: 'utf8', timeout: 10000 });
+    return { status, stdout, stderr, git: existsSync(trace) };
+  };
+  const cli = (root, operation) => run(join(root, grammars, 'cli.mjs'), operation);
+  const direct = cli(f.checkout, 'check');
+  assert.equal(direct.status, 1);
+  assert.match(direct.stderr, /Missing vendor\/bat;.*cli\.mjs provision/);
+  assert.equal(direct.git, true, 'the observer must see the real checkout check');
+  return { f, run, cli, direct };
+}
+
+test('grammar checkout checks a root alias but rejects internal links and invalid records before Git', posix, t => {
+  const { f, cli, direct } = grammarCommand(t), alias = join(f.root, 'alias');
+  symlinkSync(f.checkout, alias, 'dir');
+  assert.deepEqual(cli(alias, 'check'), direct);
+  const reject = (root, error) => {
+    const result = cli(root, 'provision');
+    assert.equal(result.git, false, result.stderr);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, error);
+  };
+  const other = join(f.root, 'other'); mkdirSync(other);
+  symlinkSync(join(f.checkout, 'crates'), join(other, 'crates'), 'dir');
+  reject(other, /Unexpected link/);
+  const recipe = JSON.parse(readFileSync(join(f.checkout, grammars, 'recipe.json')));
+  for (const [field, value] of [['modules', undefined], ['inputs', [[...recipe.inputs[0].slice(0, 2), 'bad']]]]) {
+    f.put(`${grammars}/recipe.json`, JSON.stringify({ ...recipe, [field]: value }));
+    reject(alias, new RegExp(`recipe ${field}`));
+  }
+});
+
+test('grammar selector never dispatches a matching argv path as a provision command', posix, t => {
+  const { f, run } = grammarCommand(t), library = join(f.checkout, grammars, 'sources.mjs');
+  const silent = { status: 0, stdout: '', stderr: '', git: false };
+  // A direct launch also catches accidental dispatch on Node versions where
+  // a matching argv[1] alone cannot make an imported module the main program.
+  assert.deepEqual(run(library, 'provision'), silent);
+  assert.deepEqual(run('--input-type=module', '-e', 'await import(process.argv[1])', library, 'provision'), silent);
+});
+
+test('Make materializes only recipe-selected grammar files from the gitlink', t => {
+  const f = fixture(t), target = join(f.root, 'make');
+  grammarCheckout(f).populate();
+  assert.deepEqual(batFiles(f.checkout), selected);
+  const files = nativeFiles(f.checkout);
+  assert.deepEqual(files.filter(name => name.startsWith('vendor/')), selected);
+  materializeSource(f.checkout, target, files);
+  assert.deepEqual(nativeFiles(target), files);
+  for (const name of selected) assert.deepEqual(readFileSync(join(target, name)), readFileSync(join(f.checkout, name)));
+  assert.equal(existsSync(join(target, unrelated)), false);
+});
+
+test('native fingerprint binds the selected grammar bytes even with an unchanged recipe', t => {
+  const f = fixture(t);
+  grammarCheckout(f).populate();
+  const fingerprint = () => snapshotIdentity(f.checkout, selected);
+  const before = fingerprint();
+  appendFileSync(join(f.checkout, definition), ' ');
+  const after = fingerprint();
+  assert.notEqual(after.tree, before.tree);
+  assert.notEqual(after.nativeTree, before.nativeTree);
+});
+
+test('native producer and pre-stamp admission agree on the exact grammar inventory and bytes', posix, t => {
+  const f = fixture(t);
+  grammarCheckout(f).populate();
+  const { path, inputs } = f.prepare(), admit = () => admitNativeTests(path, join(f.root, 'admission'));
+  appendFileSync(join(f.checkout, unrelated), 'ignored');
+  const { files } = admit();
+  assert.deepEqual(files.filter(name => name.startsWith('vendor/')), selected);
+  assert.equal(existsSync(join(inputs.project, unrelated)), false);
+  const copy = join(inputs.project, definition), source = join(f.checkout, definition);
+  assert.deepEqual(readFileSync(copy), readFileSync(source));
+  appendFileSync(copy, ' ');
+  assert.throws(admit, /snapshot differs/);
+  cpSync(source, copy);
+  admit();
+  appendFileSync(source, ' ');
+  assert.throws(admit, /sources changed/);
+});
 
 function assertClean(report) {
   assert.equal(existsSync(report.runDirectory), false, 'disposable run environment was removed');

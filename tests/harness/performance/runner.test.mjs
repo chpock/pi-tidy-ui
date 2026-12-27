@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
+import { inertNativeInputs } from '../native-harness/inert-native.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -229,12 +230,9 @@ test('performance runner: cleanup errors cannot replace primary trial failure or
 
 
 test('performance runner: native admission and recorded product policy apply only to native-required trials', async t => {
-  const root = temporary(t), inputs = readInputs(), seen = [];
-  // Admission uses inert bytes; the executor double never starts a helper.
-  const bytes = Buffer.from('inert helper fixture'), path = join(root, 'helper'), descriptor = join(root, 'inputs.json');
-  inputs.native = { path, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
-    commit: inputs.source.commit, nativeTree: inputs.source.nativeTree, target: 'fixture', version: '0.0.0' };
-  writeFileSync(path, bytes); writeFileSync(descriptor, JSON.stringify(inputs));
+  const root = temporary(t), inputs = inertNativeInputs(root), seen = [];
+  const descriptor = join(root, 'inputs.json');
+  writeFileSync(descriptor, JSON.stringify(inputs));
   const selected = (output, extra = []) => options(output, ['--inputs', descriptor, ...extra]);
   await assert.rejects(runner.executePerformance(selected(join(root, 'missing-policy'), ['--cases', 'frames', '--variants', 'on']),
     { guarded: executor(seen), readMachineId }), /native-build-policy/);

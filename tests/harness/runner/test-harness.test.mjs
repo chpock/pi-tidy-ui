@@ -15,6 +15,7 @@ import { MINIMUM_PI } from '../../../scripts/test/ci-plan.mjs';
 import { execute, isolatedCommand, selectSuite } from '../../../scripts/test/run.mjs';
 import { discoverEntries, resolveSelection, testEntries } from '../../../scripts/test/catalog.mjs';
 import { defaultInputsPath, dependencyIdentity, materializeSource, materializeTools, refreshInputs, snapshotIdentity, sourceIdentity, validateNeutralRunRoot } from '../../../scripts/test/prepare.mjs';
+import { definition, grammarCheckout, grammars, selected, unrelated } from '../native-harness/grammar-checkout.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'tidy-harness-'));
@@ -599,6 +600,121 @@ for (const signal of ['SIGINT', 'SIGTERM']) test(`actual run CLI ${signal} reaps
   }
 });
 
+test('Rust runner rejects a PATH delimiter in the pinned Rust directory before launching Cargo', async t => {
+  const f = admissionFixture(t, '', 'runtime', { test: `import { writeFileSync } from 'node:fs'; writeFileSync('cargo-started', 'yes');` });
+  for (const separator of [delimiter, delimiter.repeat(2)]) {
+    const root = join(f.root, `rust${separator}pinned`);
+    mkdirSync(join(root, 'bin'), { recursive: true });
+    f.inputs.rust = { root, cargo: process.execPath };
+    f.save();
+    await assert.rejects(f.execute({ suite: 'rust', files: undefined }), /Rust root.*PATH delimiter/);
+    assert.equal(existsSync(join(f.inputs.pi.root, 'cargo-started')), false);
+  }
+});
+
+// Node stands in for Cargo: its script name is the subcommand, even on Windows.
+// Record the actual child arguments separately from the runner's report.
+function rustGate(t, fail) {
+  const child = `
+    import { appendFileSync } from 'node:fs';
+    import { basename } from 'node:path';
+    const command = basename(process.argv[1]), args = process.argv.slice(2);
+    const phase = args.includes('--features') ? 'compiler-' + command : command;
+    appendFileSync('calls.jsonl', JSON.stringify([command, ...args]) + '\\n');
+    const failed = phase === ${JSON.stringify(fail)};
+    if (command === 'test') {
+      console.log('test ' + phase + ' ... ' + (failed ? 'FAILED' : 'ok'));
+      console.log('test result: ' + (failed ? 'FAILED. 0 passed; 1 failed' : 'ok. 1 passed; 0 failed') + '; 0 ignored; 0 measured; 0 filtered out;');
+    }
+    if (failed) process.exitCode = 17;
+  `;
+  const f = admissionFixture(t, '', 'runtime', { test: child, fmt: child, clippy: child });
+  const root = join(f.root, 'rust');
+  mkdirSync(join(root, 'bin'), { recursive: true });
+  f.inputs.rust = { root, cargo: process.execPath };
+  f.save();
+  return async (suite, targets = []) => {
+    const report = await f.execute({ suite, files: undefined, 'rust-test': targets });
+    const calls = readFileSync(join(f.inputs.pi.root, 'calls.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    return { report, calls };
+  };
+}
+
+const locked = ['--locked', '--offline'], compiler = ['-p', 'occipital-grammars', '--features', 'compiler'];
+const strict = ['--', '-D', 'warnings'];
+for (const { suite, commands, failures } of [
+  { suite: 'rust', commands: [['test', '--workspace', ...locked], ['test', ...compiler, ...locked]], failures: ['test', 'compiler-test'] },
+  { suite: 'rust-check', commands: [['fmt', '--all', '--', '--check'], ['clippy', '--workspace', '--all-targets', ...locked, ...strict],
+    ['clippy', ...compiler, '--all-targets', ...locked, ...strict]], failures: ['fmt', 'clippy', 'compiler-clippy'] },
+]) {
+  for (const fail of [null, ...failures]) {
+    test(`Rust gate ${suite} ${fail ? 'stops on ' + fail : 'includes compiler coverage'}`, async t => {
+      const { report, calls } = await rustGate(t, fail)(suite);
+      const count = fail ? failures.indexOf(fail) + 1 : commands.length;
+      assert.deepEqual(calls, commands.slice(0, count));
+      assert.equal(report.status, fail ? 'failed' : 'passed');
+      assert.equal(report.exitCode, fail ? 17 : 0);
+      const statuses = calls.map((_, i) => fail && i === count - 1 ? 'failed' : 'passed');
+      assert.deepEqual(report.steps.map(step => step.status), statuses);
+      assert.deepEqual(report.steps.map(step => step.exitCode), statuses.map(status => status === 'failed' ? 17 : 0));
+      if (suite === 'rust') {
+        assert.deepEqual(report.cases.map(row => [row.name, row.status]), statuses.map((status, i) => [failures[i], status]));
+        assert.equal(report.counts.tests, count);
+        assert.equal(report.counts.pass, fail ? count - 1 : count);
+        assert.equal(report.counts.fail, fail ? 1 : 0);
+      }
+    });
+  }
+}
+
+test('Rust gate keeps explicit integration targets and allocator-only runs narrow', async t => {
+  const targets = ['semantic_engine', 'vocabulary'];
+  const focused = await rustGate(t, null)('rust', targets);
+  assert.equal(focused.report.status, 'passed');
+  assert.deepEqual(focused.report.selection.rustTests, targets);
+  assert.deepEqual(focused.calls, [['test', '--workspace', ...locked, '--test', 'semantic_engine', '--test', 'vocabulary']]);
+  const allocator = await rustGate(t, null)('rust-allocator');
+  assert.equal(allocator.report.status, 'passed');
+  assert.deepEqual(allocator.calls, [['test', ...locked, '-p', 'occipital', '--example', 'engine_probe', 'allocator_diagnostic_tracks_the_actual_glibc_api']]);
+});
+
+for (const targets of [['reproduce'], ['vocabulary', 'reproduce']]) {
+  test(`Rust gate propagates Cargo refusal of ${targets.join(' + ')} without widening the selection`, async t => {
+    // Cargo owns feature admission. Simulate its refusal here, not target discovery.
+    const { report, calls } = await rustGate(t, 'test')('rust', targets);
+    assert.deepEqual(calls, [['test', '--workspace', ...locked, ...targets.flatMap(name => ['--test', name])]]);
+    assert.equal(report.status, 'failed');
+    assert.equal(report.exitCode, 17);
+  });
+}
+
+for (const explicit of [false, true]) {
+  test(`Rust runner keeps prepared Git ${explicit ? 'after the compiler PATH' : 'without a compiler PATH'}`, async t => {
+    // With Node standing in for Cargo, the first argument of `cargo test` runs
+    // this fixture in the actual child environment, without a Rust installation.
+    const f = admissionFixture(t, '', 'runtime', { test: `
+      import { spawnSync } from 'node:child_process';
+      import { appendFileSync } from 'node:fs';
+      const git = spawnSync('git', ['--version']);
+      const observed = { args: process.argv.slice(2), git: git.error?.code ?? git.status, path: process.env.PATH };
+      appendFileSync('rust-env.jsonl', JSON.stringify(observed) + '\\n');
+    ` });
+    const root = join(f.root, 'pinned Rust'), bin = join(root, 'bin'), compilerDir = join(f.root, 'compiler tools');
+    mkdirSync(bin, { recursive: true }); mkdirSync(compilerDir);
+    f.inputs.rust = { root, cargo: process.execPath, environment: explicit ? { PATH: compilerDir } : {} };
+    f.save();
+    const report = await f.execute({ suite: 'rust', files: undefined });
+    assert.equal(report.status, 'passed');
+    const observed = readFileSync(join(f.inputs.pi.root, 'rust-env.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
+    const prepared = f.inputs.tools.path ?? f.inputs.tools.bin;
+    const path = [bin, ...(explicit ? [compilerDir] : []), prepared].join(delimiter);
+    assert.deepEqual(observed, [
+      { args: ['--workspace', ...locked], git: 0, path },
+      { args: [...compiler, ...locked], git: 0, path },
+    ]);
+  });
+}
+
 test('repeated tool preparation removes tools no longer declared without inheriting a search path', t => {
   const { root } = fixture(t), original = readInputs(), directory = join(root, 'sentinel-tools'); mkdirSync(directory);
   const sentinel = join(directory, process.platform === 'win32' ? 'sentinel.exe' : 'sentinel'); writeFileSync(sentinel, 'fixture');
@@ -714,6 +830,91 @@ function preparationFixture(t) {
     { cwd: f.root, env: childEnv(join(f.root, 'caller'), {}, original), encoding: 'utf8', timeout: 15000 });
   return { ...f, output, runParent, marker, compileMarker, rustRoot, invoke };
 }
+
+test('Pi-only preparation keeps the recipe without requiring or copying a grammar checkout', t => {
+  const f = preparationFixture(t), { populate } = grammarCheckout(f);
+  const prepare = () => {
+    const result = f.invoke();
+    assert.equal(result.status, 0, result.stderr);
+    const inputs = readInputs(join(f.output, 'inputs.json'));
+    assert.ok(existsSync(join(inputs.pi.root, grammars, 'recipe.json')));
+    assert.equal(existsSync(join(inputs.pi.root, 'vendor/bat')), false);
+    return inputs.source;
+  };
+  const empty = prepare();
+  populate();
+  assert.deepEqual(prepare(), empty);
+});
+
+test('commit-only artifact accepts an empty grammar checkout but not a changed gitlink', { skip: process.platform === 'win32' }, t => {
+  const f = preparationFixture(t), { git } = grammarCheckout(f);
+  git('add', '.gitmodules', 'crates');
+  git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'grammar gitlink');
+  const artifact = join(f.root, 'artifact'), target = 'fixture', version = '0.0.0';
+  mkdirSync(join(artifact, 'packages', target), { recursive: true });
+  const bytes = Buffer.from('#!/bin/sh\necho occipital 0.0.0\n');
+  writeFileSync(join(artifact, 'packages', target, 'occipital'), bytes, { mode: 0o700 });
+  writeFileSync(join(artifact, 'build-info.json'), JSON.stringify({ commit: git('rev-parse', 'HEAD'), version, target }));
+  writeFileSync(join(artifact, 'native-release.staged.json'), JSON.stringify({ version, artifacts: [
+    { target, maxBytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') },
+  ] }));
+  const path = join(f.output, 'inputs.json');
+  const admit = () => f.invoke(['--native-artifact', artifact]);
+  const reuse = () => f.invoke(['--native-inputs', path]);
+  const refresh = () => f.invoke(['--refresh-inputs', path]);
+  const accepted = result => {
+    assert.equal(result.status, 0, result.stderr);
+    const inputs = readInputs(path);
+    assert.equal(inputs.rust, undefined);
+    validateNative(inputs);
+    return inputs.source;
+  };
+  const source = accepted(admit());
+  assert.deepEqual(accepted(reuse()), source);
+  assert.deepEqual(accepted(refresh()), source);
+
+  // No file in the neutral Pi snapshot changes when only the registered revision changes.
+  git('update-index', '--cacheinfo', `160000,${'3'.repeat(40)},vendor/bat`);
+  const stale = [refresh(), reuse(), admit()];
+  assert.deepEqual(stale.map(result => result.status), [1, 1, 1]);
+  for (const result of stale) assert.match(result.stderr, /commit-only CI artifact/);
+
+  git('restore', '--staged', 'vendor/bat');
+  assert.deepEqual(accepted(refresh()), source);
+  assert.deepEqual(accepted(reuse()), source);
+  assert.deepEqual(accepted(admit()), source);
+});
+
+test('mixed Pi and Rust snapshots keep grammar files across native reuse and source refresh', { skip: process.platform === 'win32' }, t => {
+  const f = preparationFixture(t), path = join(f.output, 'inputs.json');
+  grammarCheckout(f).populate();
+  writeFileSync(join(f.checkout, 'rust-toolchain.toml'), 'channel = "1.99.0"\n');
+  for (const name of ['cargo', 'rustc']) {
+    writeFileSync(join(f.rustRoot, 'bin', name), `#!/bin/sh\n[ "$1" = --version ] || exit 1\necho '${name} 1.99.0 (inert)'\n`);
+  }
+  const prepare = args => {
+    const result = f.invoke(args);
+    assert.equal(result.status, 0, result.stderr);
+    const inputs = readInputs(path);
+    const files = JSON.parse(readFileSync(join(inputs.runRoot, 'source-files.json')));
+    assert.deepEqual(files.filter(name => name.startsWith('vendor/')), selected);
+    assert.equal(existsSync(join(inputs.pi.root, unrelated)), false);
+    assert.deepEqual(readFileSync(join(inputs.pi.root, definition)), readFileSync(join(f.checkout, definition)));
+    return inputs;
+  };
+  const first = prepare(['--rust-root', f.rustRoot]);
+  // Reuse an inert artifact with the actual source identity, not a second --rust-root.
+  const previous = join(f.root, 'native.json'), bytes = readFileSync(f.marker);
+  writeFileSync(previous, JSON.stringify({ rust: first.rust, native: { path: f.marker, bytes: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex'), commit: first.source.commit, nativeTree: first.source.nativeTree } }));
+  const next = prepare(['--native-inputs', previous]);
+  assert.deepEqual(next.rust, first.rust);
+  fs.appendFileSync(join(f.checkout, definition), ' ');
+  const refreshed = refreshInputs(path);
+  assert.notEqual(refreshed.source.nativeTree, first.source.nativeTree);
+  assert.deepEqual(readFileSync(join(refreshed.pi.root, definition)), readFileSync(join(f.checkout, definition)));
+  assert.throws(() => validateNative(refreshed), /source tree differs/);
+});
 
 test('preparation rejects poisoned Cargo ancestry before npm or compilation and resolves runtime aliases', { skip: process.platform === 'win32' }, t => {
   for (const name of ['config.toml', 'config']) {

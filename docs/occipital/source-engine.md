@@ -96,7 +96,17 @@ A consumer may derive a canonical format from a file's first-line shebang and pl
 
 ## Grammar and classified-line limits
 
-Occipital uses Syntect 5.3.0 with two-face 0.5.2 assets. These are syntax grammars, not a language server: identifier/declaration distinctions depend on grammar scopes, not semantic symbol resolution or identical OpenCode highlighting. [Assets and vocabulary](assets.md) explain how these inputs are built and identified.
+Occipital uses Syntect 5.3.0 with [grammars built from pinned bat sources](assets.md#build-inputs-and-dependency-roles).
+It reports syntax scopes, not resolved symbols or inferred types.
+In `this.capacity = capacity`, a grammar may assign identical scopes to the property and the local name.
+An identical scope stack gives a client rule no evidence to separate them.
+A palette change cannot recover that evidence.
+
+Check the scopes before changing a rule.
+If a distinction is missing from the grammar, test a [source patch](grammar-maintenance.md#why-patches-precede-linking)
+against both positive examples and counterexamples.
+For example, a Python `case` can introduce a pattern or name a variable.
+Do not guess from spelling in the card renderer or assume that OpenCode's parser will make the same distinction.
 
 The UTF-8-safe **64 KiB classified-line window** bounds classified bytes within one logical line around a non-preemptible parser call. A real LF starts the next line's window; it does not replenish a whole-request source limit or the consumer's whole-source prefix budget. Those are separate checks, and the daemon refuses input outside admitted source policy. None of these checks authorizes truncating a user's display. The consumer selects its useful classification prefix while retaining the full display, as described in [volume policy](../syntax/work.md#highlighting-volume-policy).
 

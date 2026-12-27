@@ -36,6 +36,32 @@ not promise transparent recovery from concurrent acquisition/startup races.
 
 ### Native suites and inputs
 
+To build the helper or run Rust tests, first [provision the grammar sources](inputs.md#rust-and-the-shared-host).
+If you only run tests with a staged CI binary, you do not need the grammar checkout.
+The staged binary already contains the linked grammars.
+
+For native source changes, run `make test-rust` and `make check-native` with Rust-enabled `INPUTS`.
+Each runs the ordinary workspace checks first, then checks `occipital-grammars` with its `compiler` feature.
+The second test run must exercise both relinking Rust inside Markdown and comparing a separately supplied grammar file.
+The patch-order test runs in both configurations, so the sum of the test counts is not a count of unique cases.
+
+To run only the vocabulary tests, pass the target name to the Rust test runner:
+
+```sh
+npm run test:rust -- --inputs "$INPUTS" --rust-test vocabulary
+```
+
+Unlike `make test-rust`, this command accepts `--rust-test` once per workspace test target.
+Selecting targets skips the separate compiler run.
+Cargo rejects `--rust-test reproduce` through this runner, even with another target,
+because the workspace run does not enable `compiler`.
+Use the [compiler commands](../occipital/grammar-maintenance.md#test-the-compiler-separately) instead.
+
+After a grammar change, [compare the actual build output with a fresh compilation](../occipital/grammar-maintenance.md#check-the-application-build).
+Check the generated names with the independent scope traversal. Verify the actual helper on standalone and embedded examples.
+Check the scopes at the token's byte range, not just the language or names found somewhere in the file.
+See [Grammar assets and compatibility](../occipital/assets.md) for the distinction between file bytes and interpretation.
+
 Prepare a verified same-source helper for `make test-native`. The full `make test-syntax` suite
 also needs the shared host; the `make test-installed` consumer needs the helper and registry
 archives prepared with `--archives`. See [input preparation](inputs.md).

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, sep } from 'node:path';
+import { delimiter, isAbsolute, join, sep } from 'node:path';
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -62,6 +62,19 @@ export function childEnv(root, extra = {}, inputs = readInputs()) {
 // Direct toolchain execution needs the loader setup normally supplied by rustup.
 export function rustLoaderEnvironment(root, platform = process.platform) {
   return platform === 'darwin' ? { DYLD_FALLBACK_LIBRARY_PATH: join(root, 'lib') } : {};
+}
+
+export function rustBuildEnvironment({ rust, tools }) {
+  if (rust.root.includes(delimiter)) throw new Error(`Rust root must not contain the PATH delimiter '${delimiter}': ${rust.root}`);
+  // The compiler PATH supplements the pinned toolchain. Build scripts still
+  // need prepared tools such as Git, never the caller's PATH or an empty entry.
+  const compiler = (rust.environment?.PATH ?? '').split(delimiter);
+  const prepared = (tools.path ?? tools.bin).split(delimiter);
+  return {
+    ...rust.environment, ...rustLoaderEnvironment(rust.root),
+    PATH: [join(rust.root, 'bin'), ...compiler, ...prepared].filter(Boolean).join(delimiter),
+    CARGO_HOME: rust.home, CARGO_TARGET_DIR: rust.target, RUSTC: rust.rustc, RUSTUP_AUTO_INSTALL: '0',
+  };
 }
 
 export function validateNative(inputs) {

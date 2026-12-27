@@ -33,7 +33,7 @@ export function admitNativeTests(path, environmentRoot, runtime = false) {
   if (execFileSync(inputs.node.path, ['--version'], { cwd: inputs.runRoot, env, encoding: 'utf8', timeout: 30000 }).trim() !== inputs.node.version) {
     throw new Error('Native test Node runtime changed since preparation');
   }
-  const source = sourceIdentity(inputs.source.root, inputs.tools, env);
+  const source = sourceIdentity(inputs.source.root, inputs.tools, env, inputs);
   if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree || source.nativeTree !== inputs.source.nativeTree) {
     throw new Error('Native tested sources changed since preparation');
   }

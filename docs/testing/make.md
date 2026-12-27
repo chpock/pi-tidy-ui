@@ -21,8 +21,8 @@ Use the runner directly for [group/layer filters](selection.md#focused-runs) or
 | `test-terminal` | Main physical CLI/replay subset; locked profile required |
 | `test-syntax` | Native/shared and other syntax CLI entries; helper and shared host required |
 | `test-native` | Real same-source helper |
-| `check-native` | Offline Rust fmt then strict all-targets Clippy |
-| `test-rust` | Offline workspace tests and doctests |
+| `check-native` | Offline Rust formatting, then strict all-targets Clippy for the workspace and the [grammar compiler](native.md#native-suites-and-inputs) |
+| `test-rust` | Offline workspace tests and doctests, then a separate run with the [grammar compiler](native.md#native-suites-and-inputs) enabled |
 | `test-rust-harness` | Native-build discovery and real Cargo ancestry/isolation; [separate descriptor](inputs.md#pi-free-native-build-inputs) |
 | `test-release` | Inert packaging and release regressions |
 | `test-installed` | Same-source consumer with prepared archives and fixture-local registry/download |
@@ -39,7 +39,11 @@ fixed type, Rust and consumer targets reject it. Make's `-j` does not bound the 
 - `make native-build RUST_ROOT=... CARGO_HOME=...`: compile only, leaving the installation and record untouched.
 - `make build RUST_ROOT=... CARGO_HOME=...`: build and install from current native sources **only with explicit approval**.
 
-Neutral native snapshots and `nativeTree` cover the Rust workspace, pinned Cargo/toolchain/config
+Before building, [provision the grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout).
+Make and `dev-check` use the same selected files from `vendor/bat/`, never an unrestricted walk of that submodule.
+Changing a selected definition changes the native source fingerprint; changing an unrelated bat benchmark does not.
+
+Neutral native snapshots and `nativeTree` also cover the Rust workspace, pinned Cargo/toolchain/config
 files and shared `protocol/` inputs. The protocol JSON vectors are compiled into Rust tests with
 `include_str!`; they must survive GNU/Make snapshot creation and changes to them invalidate native
 input provenance even when `.rs` files are unchanged.

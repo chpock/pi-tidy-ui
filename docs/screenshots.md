@@ -92,7 +92,9 @@ The caller must supply `XDG_RUNTIME_DIR`, `WAYLAND_DISPLAY` and `HYPRLAND_INSTAN
 
 ## Prepare and capture
 
-Run from a checkout with its release tags. Replace absolute toolchain and output paths:
+Run from a checkout with its release tags.
+[Provision the grammar sources](occipital/grammar-maintenance.md#provision-and-check-a-checkout) before building Occipital.
+Replace absolute toolchain and output paths:
 
 ```sh
 NODE=/absolute/path/to/node

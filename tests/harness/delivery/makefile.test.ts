@@ -2,8 +2,8 @@ import "../../fixtures/test-guard.mjs";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { chmod, cp, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { chmod, cp, mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { childEnv, readInputs, toolPath } from "../../../scripts/test/context.mjs";
 
 const inputs = readInputs(), repo = resolve(import.meta.dirname, "../../..");
@@ -14,7 +14,7 @@ if (!skip) assert.match(spawnSync(make, ['--version'], { env: childEnv(join(proc
 async function fixture(t: test.TestContext) {
   const root = await mkdtemp(join(process.env.TIDY_TEST_ROOT!, 'tidy-make space-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  for (const file of ['Makefile', 'rust-toolchain.toml', 'scripts', 'src/occipital/version.ts']) {
+  for (const file of ['Makefile', 'rust-toolchain.toml', 'scripts', 'crates/occipital/grammars/sources.mjs', 'src/occipital/version.ts']) {
     await mkdir(resolve(root, file, '..'), { recursive: true });
     await cp(join(repo, file), join(root, file), { recursive: true });
   }
@@ -32,7 +32,7 @@ export function printConsumerDiagnostics(preparation) {
   await mkdir(join(root, '.cargo')); await writeFile(join(root, '.cargo/config.toml'), '[build]\nincremental = false\n');
   // Real Make/Bash execute the recipes. Inert tools observe order and fail-closed routing.
   const stub = `#!${process.execPath}
-import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {basename, join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 const root=${JSON.stringify(root)}, tool=basename(process.argv[1]), args=process.argv.slice(2), control=JSON.parse(readFileSync(${JSON.stringify(control)}));
@@ -47,12 +47,15 @@ if(tool==='getconf') {console.log('glibc '+(control.baseline ?? '2.28'));process
 if(tool==='node' && (args.includes('--input-type=module') || args[0]==='scripts/dev-occipital.mjs')) {
  const r=spawnSync(${JSON.stringify(process.execPath)},args,{env:process.env,stdio:'inherit'});process.exit(r.status??1);
 }
-appendFileSync(${JSON.stringify(log)},JSON.stringify({tool,args,offline:process.env.CARGO_NET_OFFLINE,home:process.env.CARGO_HOME,testRoot:process.env.TIDY_TEST_ROOT,autoInstall:process.env.RUSTUP_AUTO_INSTALL,toolchain:process.env.RUSTUP_TOOLCHAIN,ambient:process.env.AMBIENT_POISON,cwd:process.cwd(),repoConfig:tool==='cargo' && args[0]!=='--version' ? readFileSync(join(process.cwd(),'.cargo/config.toml'),'utf8'):undefined,sharedProtocol:tool==='cargo' && args[0]!=='--version' && control.requireProtocol ? readFileSync(join(process.cwd(),'protocol/syntax-v4/vectors.json'),'utf8'):undefined})+'\\n');
+// Resolve live directories before Make's finally block removes the snapshot.
+const paths = control.observeRoots && tool === 'cargo' && args[0] !== '--version' ?
+  [process.env.HOME, process.env.TIDY_TEST_ROOT, process.env.TMPDIR, process.env.TMP, process.env.TEMP].map(path => realpathSync(path)) : undefined;
+appendFileSync(${JSON.stringify(log)},JSON.stringify({tool,args,paths,offline:process.env.CARGO_NET_OFFLINE,home:process.env.CARGO_HOME,testRoot:process.env.TIDY_TEST_ROOT,autoInstall:process.env.RUSTUP_AUTO_INSTALL,toolchain:process.env.RUSTUP_TOOLCHAIN,ambient:process.env.AMBIENT_POISON,cwd:process.cwd(),repoConfig:tool==='cargo' && args[0]!=='--version' ? readFileSync(join(process.cwd(),'.cargo/config.toml'),'utf8'):undefined,sharedProtocol:tool==='cargo' && args[0]!=='--version' && control.requireProtocol ? readFileSync(join(process.cwd(),'protocol/syntax-v4/vectors.json'),'utf8'):undefined})+'\\n');
 if(args[0]==='--version') {
  if(control.missing) {console.error('pinned toolchain is not installed');process.exit(69);}
  console.log(tool+' '+(control.rust??'1.99.0')+' (fixture)');process.exit(0);
 }
-if(args[0]===control.fail || args.includes(control.fail)) process.exit(71);
+if((args[0]===control.fail || args.includes(control.fail)) && (!control.phase || control.phase===args[0])) process.exit(71);
 if(tool==='docker') {
  if(args[0]!=='run') process.exit(0);
  const env={PATH:${JSON.stringify(bin)}+':/usr/bin:/bin'};
@@ -214,12 +217,78 @@ test('GNU native gate orders offline fmt/tests/allocator/lint/build/ABI and stop
   const f = await fixture(t), result = f.run(['-j4', '_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']);
   assert.equal(result.status, 0, result.stderr);
   const entries = (await f.entries()).filter(e => e.args[0] !== '--version');
-  assert.deepEqual(entries.map(e => e.tool === 'cargo' ? e.args[0] : 'abi'), ['fmt', 'test', 'test', 'clippy', 'build', 'abi']);
+  assert.deepEqual(entries.map(e => e.tool === 'cargo' ? e.args[0] : 'abi'), ['fmt', 'test', 'test', 'test', 'clippy', 'clippy', 'build', 'abi']);
   for (const e of entries.filter(e => e.tool === 'cargo')) { assert.equal(e.offline, 'true'); assert.equal(e.autoInstall, '0'); assert.equal(e.toolchain, f.root); assert.equal(e.ambient, undefined); if(e.args[0] !== 'fmt') { assert.ok(e.args.includes('--offline')); assert.ok(e.args.includes('--locked')); assert.ok(e.args.includes('x86_64-unknown-linux-gnu')); } }
-  assert.ok(entries[2].args.includes('allocator_diagnostic_tracks_the_actual_glibc_api'));
+  const target = ['--target', 'x86_64-unknown-linux-gnu'];
+  const compiler = ['-p', 'occipital-grammars', '--features', 'compiler'];
+  assert.deepEqual(entries.slice(0, -1).map(e => e.args), [
+    ['fmt', '--all', '--check'],
+    ['test', '--workspace', '--locked', '--offline', ...target],
+    ['test', ...compiler, '--locked', '--offline', ...target],
+    ['test', '--locked', '--offline', '-p', 'occipital', '--example', 'engine_probe', ...target, 'allocator_diagnostic_tracks_the_actual_glibc_api'],
+    ['clippy', '--workspace', '--all-targets', '--locked', '--offline', ...target, '--', '-D', 'warnings'],
+    ['clippy', ...compiler, '--all-targets', '--locked', '--offline', ...target, '--', '-D', 'warnings'],
+    ['build', '--release', '--locked', '--offline', '-p', 'occipital', ...target],
+  ]);
   await rm(join(f.root, 'commands.jsonl')); await f.set({ fail: 'clippy' });
   assert.notEqual(f.run(['-j4', '_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']).status, 0);
   assert.equal((await f.entries()).some(e => e.args[0] === 'build' || e.tool === 'readelf'), false);
+});
+
+for (const phase of ['test', 'clippy']) {
+  test(`GNU native gate stops on compiler ${phase} and cleans its snapshot`, { skip }, async t => {
+    const f = await fixture(t);
+    await f.set({ fail: 'compiler', phase, observeRoots: true });
+    const result = f.run(['-j4', '_gnu-native', 'RUST_TARGET=x86_64-unknown-linux-gnu']);
+    const calls = (await f.entries()).filter(e => e.args[0] !== '--version');
+    assert.ok(calls.some(e => e.tool === 'cargo' && e.args[0] === phase && e.args.includes('compiler')),
+      `missing compiler ${phase}; observed ${JSON.stringify(calls.map(e => e.args))}`);
+    assert.notEqual(result.status, 0, `compiler ${phase} failure must stop the gate`);
+    assert.equal(calls.at(-1).args[0], phase);
+    assert.ok(calls.at(-1).args.includes('compiler'));
+    assert.equal(calls.some(e => e.args[0] === 'build' || e.tool === 'readelf'), false);
+    await assert.rejects(stat(dirname(calls[0].cwd)), { code: 'ENOENT' });
+  });
+}
+
+for (const [target, fail] of [['native-build', ''], ['_native-lint', 'clippy'], ['_gnu-native', '']] as const) {
+  test(`neutral Make ${target} keeps temporary output outside its source and cleans up on ${fail ? 'failure' : 'success'}`, { skip }, async t => {
+    const f = await fixture(t), config = join(f.root, '.cargo/config.toml');
+    const original = await readFile(config, 'utf8');
+    await f.set({ fail, observeRoots: true });
+    const result = f.run([target, 'RUST_TARGET=x86_64-unknown-linux-gnu']);
+    if (fail) assert.notEqual(result.status, 0);
+    else assert.equal(result.status, 0, result.stderr);
+    const calls = (await f.entries()).filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
+    assert.ok(calls.length > 0);
+    if (fail) assert.equal(calls.at(-1).args[0], fail);
+    const { cwd, paths } = calls[0], [home, temp, ...aliases] = paths;
+    assert.equal(cwd.startsWith(f.root), false);
+    assert.equal(new Set([cwd, home, temp]).size, 3);
+    assert.deepEqual(aliases, [temp, temp, temp]);
+    assert.equal(dirname(temp), dirname(cwd), `grammar maintenance rejects output inside the input tree: ${temp} vs ${cwd}`);
+    assert.equal(dirname(home), dirname(cwd));
+    for (const call of calls) {
+      assert.equal(call.cwd, cwd);
+      assert.equal(call.repoConfig, original);
+      assert.deepEqual(call.paths, paths);
+    }
+    await assert.rejects(stat(dirname(cwd)), { code: 'ENOENT' });
+    assert.equal(await readFile(config, 'utf8'), original);
+  });
+}
+
+test('neutral Make lint checks the compiler separately without changing the ordinary build', { skip }, async t => {
+  const f = await fixture(t);
+  for (const target of ['native-build', '_native-lint']) {
+    const before = (await f.entries()).length, result = f.run([target]);
+    assert.equal(result.status, 0, result.stderr);
+    const calls = (await f.entries()).slice(before).filter(e => e.tool === 'cargo' && e.args[0] !== '--version');
+    assert.deepEqual(calls.map(e => e.args), target === 'native-build' ? [['build', '--release', '--locked', '--offline', '-p', 'occipital']] : [
+      ['clippy', '--workspace', '--all-targets', '--locked', '--offline', '--', '-D', 'warnings'],
+      ['clippy', '-p', 'occipital-grammars', '--features', 'compiler', '--all-targets', '--locked', '--offline', '--', '-D', 'warnings'],
+    ]);
+  }
 });
 
 test('all neutral Make native gates preserve shared protocol inputs and their current bytes', { skip }, async t => {
@@ -250,7 +319,7 @@ test('GNU wrapper executes native architecture/glibc2.28 offline checks with exp
     assert.ok(docker[2].args.includes(`${f.root}:${f.root}:ro`));
     assert.ok(docker[2].args.includes(`RUSTUP_TOOLCHAIN=${f.root}`), 'container selects the declared mounted Rust root before Make sanitizes again');
     for (const e of entries.filter(e => e.tool === 'cargo')) assert.equal(e.toolchain, f.root);
-    assert.deepEqual(entries.filter(e => e.tool === 'cargo' && e.args[0] !== '--version').map(e => e.args[0]), ['fmt', 'test', 'test', 'clippy', 'build']);
+    assert.deepEqual(entries.filter(e => e.tool === 'cargo' && e.args[0] !== '--version').map(e => e.args[0]), ['fmt', 'test', 'test', 'test', 'clippy', 'clippy', 'build']);
     assert.equal(entries.filter(e => e.tool === 'readelf').length, 1);
   }
 });

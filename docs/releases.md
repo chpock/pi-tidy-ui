@@ -64,7 +64,12 @@ When both products change, complete the Occipital GitHub/native npm release befo
 
 Windows target flags pass `/Brepro` to the MSVC linker because PE timestamps and the CodeView GUID otherwise introduce build-to-build byte differences. CRT static linking and native runtime/import checks remain separate requirements. This option is described by [LLVM's deterministic-build guidance](https://blog.llvm.org/2019/11/deterministic-builds-with-clang-and-lld.html), but is not a documented Microsoft linker compatibility guarantee. Admission compares complete raw files without stripping, replacing metadata or accepting a normalized hash; older published bytes are never rewritten.
 
-Manual CI dispatch has an optional `clean-native-build` control, default `false`. It disables the bundled Cargo cache step: restoration and saving of `${CARGO_HOME}/registry`, `${CARGO_HOME}/git` and `target`. It therefore changes dependency-cache reuse as well as compiled-output reuse, while preserving all native tests/lint/ABI/protocol and installed checks. Compare its fresh raw binaries with ordinary CI and the published release to establish the equality prerequisite; no tag or publication is needed. Ordinary CI retains its compilation cache.
+Manual CI dispatch has an optional `clean-native-build` control, default `false`.
+It bypasses both the [raw grammar cache](testing/ci.md#producers-artifacts-and-caches) and the bundled Cargo cache
+(`${CARGO_HOME}/registry`, `${CARGO_HOME}/git` and `target`).
+It does not disable any tests, lint, ABI, protocol or installation checks.
+Compare the fresh raw executables with ordinary CI and the published release to check the equality prerequisite.
+No tag or publication is needed.
 
 ## Workflow relationship
 
@@ -128,6 +133,17 @@ Provisioning alone proves none of those behaviors.
 
 ### Native producers
 
+Each native producer verifies the pinned bat revision before copying the native build inputs.
+It either [provisions the checkout](occipital/grammar-maintenance.md#provision-and-check-a-checkout)
+or verifies the complete set of raw inputs from the [grammar cache](testing/ci.md#producers-artifacts-and-caches).
+The build uses the selected files, not a recursive copy of `vendor/` or a precompiled grammar archive.
+Do not skip source verification on a Cargo cache hit.
+Consumers of a staged binary need neither bat nor its submodules.
+
+Every native producer runs the [grammar compiler tests and strict lint](testing/native.md#native-suites-and-inputs)
+separately from the workspace checks.
+The release build selects only `occipital`. The maintenance command is not a release artifact.
+
 The reusable `.github/workflows/occipital.yml` performs only native production: Rust correctness, pipe protocol, parser-affinity doctests, formatting, strict Clippy, release build and staging. `scripts/test/native-build/prepare-native.mjs` materializes the verified neutral source and explicit tools without installing Pi/npm dependencies or copying a Cargo cache. Linux x64 has an independent producer so product SDK/CLI feedback does not wait for other platforms. The existing native descriptor/bootstrap and Node test runner execute every test under `tests/native-build/` before source stamping, including the real positive/neutral `checkCargoAncestry` once in each producer (under bubblewrap on Linux). `test:rust-harness` and its Make counterpart require that descriptor, not general Pi inputs. Consumer jobs install neither Rust nor an MSVC build environment. Each other platform runs its own `occipital-platform.yml`: its producer immediately unlocks `occipital-consumer.yml` for the event-selected profiles (minimum Node ordinarily, both Nodes in parallel for releases). Those consumers do not await other platform builds. Pi-independent packaging/version regressions run once per Node, not once again in native production. Provision Rust **1.99.0** plus rustfmt/Clippy and locked Cargo dependencies before execution, using owned artifact stores without user Cargo config. Declared Rust test/build commands execute offline; `rust-check` orders fmt before Clippy. Version stamping affects only the verified neutral source copy before compilation. After staging, CI verifies that the original checkout is unchanged before commit-only artifact admission.
 
 GNU jobs run format/correctness/allocator/Clippy checks, locked release build and ELF glibc admission inside pinned multiarch AlmaLinux 8 userspace, asserting glibc 2.28 and native architecture. `scripts/release/linux-gnu.sh` receives an explicit provisioned Rust sysroot, official Node 22.19.0 and owned fetched Cargo artifacts. Compilation/testing is network-disabled; `_gnu-native` is an internal ordered gate, not a standalone host-baseline command. **Staging is separate:** CI stages version/source/notices/hash metadata for the exact executable, verifies that neutral-copy stamping left the original checkout unchanged, prepares the staged current-commit artifact, then runs actual-helper smoke and the current consumer on each event-selected Node version. No published helper is used for this smoke. Required ELF symbol versions above 2.28 fail admission; optional weak versions do not create a loader prerequisite. Both native architectures must pass before release acceptance. Published `0.1.4` uses this baseline; earlier `0.1.3` GNU binaries still require glibc 2.34 and remain immutable. A source-policy change cannot upgrade their bytes. Containers prove userspace compatibility, not an older kernel.
@@ -136,15 +152,67 @@ Windows uses `crt-static` for both MSVC targets, including the locked Oniguruma 
 
 ### Build caches and staging transfers
 
-Disposable hosted CI preserves the exact effective `CARGO_HOME` exported by Rust setup: dependency-source paths can survive stripped release builds. Before Cargo starts, the workflow validates the existing setup root and temporary directory, then walks the store inside its allowed root. Missing descendants are created one component at a time with mode `0700` only after validating their parent; the same ownership, permission and non-symlink checks still apply to every component. Root anchors are never created, and root configuration or credentials fail admission without being read or deleted. Only registry/Git artifacts and build outputs are cached. Compiler-cache keys include native source hashes and restore only compatible compiler/lock/target prefixes, so changed source can save its updated outputs. Product jobs cache the actual owned npm `_cacache`, not unused user npm state. Local preparation still uses its own Cargo home. Both direct and GNU/Make environments select `RUSTUP_TOOLCHAIN` by the absolute pinned Rust root so Cargo-home Rustup proxies do not need user defaults. Preserving this path is not proof of all-platform current/public byte equality; the unchanged release admission remains authoritative.
+Disposable hosted CI preserves the exact effective `CARGO_HOME` exported by Rust setup:
+dependency source paths can survive stripping.
+Before Cargo starts, the workflow validates the existing setup root and temporary directory,
+then walks the store inside its allowed root.
+It creates missing descendants one component at a time with mode `0700` only after validating their parent.
+The same ownership, permission and non-symlink checks apply to every component.
+The workflow never creates root anchors. It rejects root configuration or credentials without reading or deleting them.
 
-The only Actions uploads are one-day native staging transfers required by downstream jobs. A producer retry replaces its own same-run transfer by name; no published release asset is replaced. Transfer names are unique per version/platform and only that producer writes them. Transfers contain: raw executables, native npm package staging, SHA-256/size metadata, source commit identity, LICENSE and third-party NOTICE inventory. No diagnostics, test results, screenshots, development tarballs or publication receipts are uploaded. Safe summaries stay in logs; raw npm logs, environment, commands, URLs and opaque error text are excluded from diagnostic projections. Existing stored artifacts are not deleted by this policy. Real current-source consumers already pack the extension; full product jobs do not repeat a development pack. Durable distributables belong only in GitHub Releases/npm. `Cargo.toml` already uses `strip = true`, with release debug information disabled by default; no debug binaries or new debug build mode are introduced. Staging/notice preparation uses the job-owned runner temporary directory, outside cached Cargo `target/`; restored compiler outputs must never restore an old release destination. Every resolved build/target dependency is fetched for the notice inventory; missing texts fail staging. The maintained Subconscious supplement copies original LICENSE bytes from exact crate source commits. `.gitattributes` disables checkout newline conversion only for the project's `LICENSE` and maintained supplementary notice texts, preserving these bytes on Windows.
+The Cargo cache holds only registry/Git artifacts and build outputs.
+Its keys include native source hashes and restore only compatible compiler/lock/target prefixes,
+so a source change can save its updated outputs.
+Product jobs cache the actual owned npm `_cacache`, not unused user npm state.
+Local preparation uses its own Cargo home.
+Direct and GNU/Make environments select `RUSTUP_TOOLCHAIN` by the absolute pinned Rust root,
+so Cargo-home Rustup proxies do not need user defaults.
+This path policy does not prove equality with public binaries. Release admission still checks the bytes.
 
-GNU jobs cache only the public system-tool image separately from Cargo outputs. Its exact key includes native platform and Dockerfile hash/base digest, without recipe fallback; invalid archives fail visibly and misses rebuild. No source tree, Rust SDK, native output or credentials are baked into that image. Its Git/Node runtime prerequisites are tooling, not delivered Occipital dependencies. The image's package-install layer may be reused between source commits: system packages refresh when the recipe/base is invalidated, not on every source edit. `clean-native-build` disables the bundled Cargo registry/Git/target cache, not this image cache, tests, artifact admission or consumer gates.
+The only Actions uploads are one-day native staging transfers required by downstream jobs.
+A producer retry replaces its own same-run transfer by name; no published release asset is replaced.
+Transfer names are unique per version/platform and only that producer writes them.
+Transfers contain raw executables, native npm package staging, SHA-256/size metadata, source commit identity, LICENSE and third-party NOTICE inventory.
+No diagnostics, test results, screenshots, development tarballs or publication receipts are uploaded.
+Safe summaries stay in logs; raw npm logs, environment, commands, URLs and opaque error text are excluded from diagnostic projections.
+Existing stored artifacts are not deleted by this policy.
+Real current-source consumers already pack the extension; full product jobs do not repeat a development pack.
+Durable distributables belong only in GitHub Releases/npm.
+
+`Cargo.toml` already uses `strip = true`, with release debug information disabled by default; no debug binaries or new debug build mode are introduced.
+Staging/notice preparation uses the job-owned runner temporary directory, outside cached Cargo `target/`;
+restored compiler outputs must never restore an old release destination.
+Every resolved build/target dependency is fetched for the notice inventory; missing texts fail staging.
+The maintained Subconscious supplement copies original LICENSE bytes from exact crate source commits.
+`.gitattributes` disables newline conversion for the project's `LICENSE`, supplementary notice texts,
+and the compatibility patch and license files under `crates/occipital/grammars/compat/`.
+The parent project's attributes do not govern bat's files.
+Provisioning preserves the original bytes in each submodule.
+
+GNU jobs cache the public system-tool image separately from Cargo outputs and raw grammar inputs.
+The exact key includes the native platform and Dockerfile hash/base digest, without a recipe fallback.
+An invalid archive fails visibly. A miss rebuilds the image.
+The image contains no source tree, Rust SDK, native output or credentials.
+Git and Node in this image are build and test tools, not delivered Occipital dependencies.
+The package-install layer can be reused between source commits until the recipe or base changes.
+`clean-native-build` does not disable this image cache, artifact admission or consumer checks.
 
 ### Consumer and tag authority
 
-Ordinary CI wires every enabled native platform to the **current-source consumer** on minimum Node/minimum Pi; releases retain both Node versions, including Occipital tags. Nightly omits consumers. Only the number of ordinary Node profiles changes; consumer assertions and both fresh installation modes remain intact. `prepare.mjs --archives --native-artifact ...` supplies the exact staged commit/nativeTree executable and integrity-checked transitive package archives. The ordinary `consumer` contract uses real npm, a fixture-local registry/download server and fresh consumers; optional-package installation and the raw cold-download endpoint must serve the same current-source bytes. Preserve zero optional bootstrap downloads, exactly one cold fixture download without optional packages, zero warm HTTP, UTF-8/incremental counters and owned-process cleanup. A successful local consumer is not public npm/GitHub delivery acceptance.
+Ordinary CI wires every enabled native platform to the **current-source consumer** on minimum Node/minimum Pi;
+releases retain both Node versions, including Occipital tags.
+Nightly omits consumers.
+Only the number of ordinary Node profiles changes; consumer assertions and both fresh installation modes remain intact.
+
+`prepare.mjs --archives --native-artifact ...` admits the staged executable for the tested commit from a clean native checkout
+and prepares integrity-checked transitive package archives.
+The artifact identifies the commit, version and target, not a copy of the producer's source fingerprint.
+The consumer records its own `nativeTree` and checks the executable size and digest against the staged declaration.
+The ordinary `consumer` contract uses real npm, a fixture-local registry/download server and fresh consumers;
+optional-package installation and the raw cold-download endpoint must serve the same current-source bytes.
+Preserve zero optional bootstrap downloads, exactly one cold fixture download without optional packages,
+zero warm HTTP, UTF-8/incremental counters and owned-process cleanup.
+A successful local consumer is not public npm/GitHub delivery acceptance.
 
 GNU consumers use `scripts/release/installed-linux-gnu.sh TARGET SUITE PREPARATION ARTIFACT [RELEASE_REF]`. `native`, `consumer` and the combined `native-consumer` execute with `--network=none`; re-preparation uses explicit `--offline --npm-cache` inputs inside the baseline container. Online closure preparation uses lock-only resolution plus fresh-cache `npm ci --dry-run`; offline closure preparation replays the frozen locks with `npm ci --dry-run`, not materialized consumer `node_modules`. Both validate the exact graph/peers and every required archive; zero preflight unpack is a fixed-graph control, not a universal npm guarantee. The fixture retains two independent actual `npm ci` installs and all optionality, native-counter and cleanup controls. Only the later mandatory fresh installs establish installability and actual SDK/native behavior; preparation success alone does not. Non-Linux execution uses the prepared runner directly, with the enforcement gap noted above. Each consumer gets a fresh home/native cache; prepared npm package data does not replace cold/warm assertions. The combined `native-consumer` entry shares one offline preparation per Node, then invokes the native and consumer runners separately with fresh execution roots. Safe projected npm/fixture summaries are printed to job logs; diagnostics, receipts, screenshots and test results are never uploaded.
 
@@ -182,7 +250,27 @@ Interrupted release publication can leave a draft; the existing inspection/no-ov
 
 `scripts/release/native-notices.mjs` inventories actual texts from the locked Cargo sources, including resolved build and target dependencies even when a particular executable does not link them. This is a source-text inventory, not legal-compliance certification. SPDX identifiers cannot replace missing license/notice bytes; missing or empty texts fail preparation. Explicit supplements identify the exact upstream source rather than inventing notices from labels.
 
-The pinned `two-face` 0.5.2+bat-0.26.1 inventory additionally decodes syntax/theme acknowledgements from its compressed fixed-format data and includes its `bat` NOTICE. A version change requires reviewing that format. The pinned `r-efi` 5.3.0 inventory reads `AUTHORS`, which contains its license texts. Occipital's ported Pi TUI sRGB/OKLab routines have their own maintained MIT notice. Per-source hashes and explicit gaps accompany the generated NOTICE; publication admission validates these inventories rather than treating the presence of a NOTICE filename as sufficient.
+When Cargo reports the internal `occipital-grammars` workspace member, the writer reads the grammar notices
+from the prepared workspace instead of attributing every license under that directory to the compiler.
+Use the pinned bat `NOTICE` and license files, not the Markdown links in the old two-face README.
+Keep the 66 syntax acknowledgements associated with their individual paths, even where the same text appears more than once.
+Preserve the 12 historical theme acknowledgements as notices, without fetching or loading themes.
+Attribute the two licenses for the carried Markdown patch to their source, not to the internal compiler package.
+See [Grammar maintenance](occipital/grammar-maintenance.md#what-belongs-where) for the inputs.
+
+For a pin update, compare each expected path and text with its upstream source before recalculating the inventory digest.
+The writer sorts the 69 bat and two compatibility entries by the UTF-8 bytes of their full recipe paths.
+It hashes the compact JSON array of `[path, lowercase SHA-256 of file bytes]` pairs with no trailing newline.
+This separate digest catches a notice removed from both the checkout and the recipe.
+The historical theme file has its own digest over the complete JSON bytes, including the final newline.
+The regression test also checks the decoded paths and texts independently of JSON formatting.
+Do not replace a failing digest with one calculated from unreviewed inputs.
+
+The pinned `r-efi` 5.3.0 inventory reads `AUTHORS`, which contains its license texts.
+Occipital's ported Pi TUI sRGB/OKLab routines have their own maintained MIT notice.
+Follow the [delivery checks](testing/delivery.md#verify-native-notice-delivery) to compare the source records,
+each platform's `NOTICE`, the common release document and the installed native package.
+A nonempty `NOTICE` and an empty list of missing texts cannot detect an omitted record or a text under the wrong heading.
 
 ## Published assets
 

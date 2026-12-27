@@ -13,6 +13,7 @@ The daemon does not execute source, read the files named by source hints, select
 | How do finite parsing, checkpoints and provisional tails work? | [Source engine](source-engine.md) |
 | What can a generic rule definition express? | [Application protocol](protocol.md) |
 | Where do grammar assets, scope IDs and fingerprints come from? | [Assets and maintenance](assets.md) |
+| How do I obtain, verify and patch a grammar source? | [Grammar maintenance](grammar-maintenance.md) |
 | How is a binary built, selected and distributed? | [Release delivery](../releases.md) |
 | What changed in a helper version? | [Occipital changelog](CHANGELOG.md) and [independent release-note workflow](../releases.md#changelogs-and-release-notes) |
 

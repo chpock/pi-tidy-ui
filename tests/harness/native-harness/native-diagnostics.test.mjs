@@ -29,6 +29,39 @@ test('native diagnostics: cache breakdown counts logical bytes once and never fo
   assert.ok(result.elapsedMs>=0); assert.doesNotMatch(JSON.stringify(result),/PRIVATE_MARKER|package|dependency|outside|\.rlib|\/tmp/);
 });
 
+for (const verb of ['Compiling', 'Checking']) {
+  // Keep similar names in a separate process: two opposite mistakes can cancel in a single total.
+  for (const workspace of [true, false]) {
+    test(`native diagnostics: ${verb} counts ${workspace ? 'both workspace members' : 'only dependencies for similar names'}`, async t => {
+      const root = fixture(t), script = join(root, 'notices.mjs'), summaries = [];
+      const lines = workspace ? [
+        `   ${verb} occipital v0.4.1 (PRIVATE_SOURCE)`,
+        `   ${verb} \x1b[32moccipital-grammars\x1b[0m v0.0.0 (PRIVATE_SOURCE/grammars)`,
+      ] : [
+        `   ${verb} occipital-grammars-extra v0.3.0`,
+        `   ${verb} occipital_grammars v0.2.0`,
+        `   ${verb} other-occipital v0.1.0`,
+        'warning: Checking occipital-grammars v0.0.0 is not a Cargo progress line',
+      ];
+      const stderr = lines.join('\r\n');
+      writeFileSync(script, `process.stderr.write(${JSON.stringify(stderr)});`);
+      let errors = '';
+      const phase = verb === 'Compiling' ? 'build' : 'clippy';
+      const result = await runNativeCommand(process.execPath, [script], {
+        cwd: root, env: childEnv(join(root, 'environment'), {}, readInputs()), phase,
+        writeError: bytes => { errors += bytes; }, writeSummary: summary => summaries.push(summary),
+      });
+      assert.deepEqual(result, { status: 0, signal: null });
+      assert.equal(errors, stderr);
+      assert.equal(summaries.length, 1);
+      const { elapsedMs, ...summary } = summaries[0];
+      assert.ok(Number.isFinite(elapsedMs) && elapsedMs >= 0);
+      assert.deepEqual(summary, { phase, exitCode: 0, signal: null,
+        workspaceCompileNotices: workspace ? 2 : 0, dependencyCompileNotices: workspace ? 0 : 3 });
+    });
+  }
+}
+
 test('native diagnostics: command counters preserve stderr, default logging, isolation and failure status/signal', async t => {
   const root = fixture(t), script = join(root,'fixture.mjs'), inputs = readInputs(), summaries = []; let errors = '';
   const stderr = '\x1b[32m   Compiling occipital v0.1.5\x1b[0m\r\n    Checking fixture_dependency v1.0.0\nerror: deliberate compiler failure\n  --> PRIVATE_SOURCE.rs:1:1\nwarning: visible warning\nerror: user code mentions cargo::compiler::fingerprint: not a trace\nCaused by:\n    PRIVATE_MARKER — 原因';

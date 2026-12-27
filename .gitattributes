@@ -1,6 +1,9 @@
-# Release notices must retain their original bytes on every checkout.
+# Release notices and grammar patches must retain their original bytes on every checkout.
 /LICENSE -text
 /scripts/release/notices/*.txt -text
+/crates/occipital/grammars/compat/*.patch -text
+/crates/occipital/grammars/compat/LICENSE-* -text
+/crates/occipital/grammars/patches/*.patch -text
 
 # Preserve the pinned upstream source fixture byte-for-byte in CRLF checkouts too.
 /tests/fixtures/opencode-tui/theme-index.ts.txt -text

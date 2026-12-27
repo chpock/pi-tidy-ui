@@ -6,6 +6,10 @@ use occipital::{
 use serde::Serialize;
 use serde_json::json;
 use std::{fs, time::Instant};
+
+#[path = "../src/grammars.rs"]
+mod grammars;
+
 fn hint(language: &str) -> SyntaxHint {
     SyntaxHint {
         language: Some(language.into()),
@@ -183,7 +187,7 @@ fn main() {
     assert_eq!(calls, 2000);
     assert_eq!(bytes, text.len() as u64);
     assert_eq!(final_chunk.counters, Default::default());
-    let names: Vec<_> = two_face::syntax::extra_newlines()
+    let names: Vec<_> = grammars::load()
         .syntaxes()
         .iter()
         .map(|s| s.name.clone())

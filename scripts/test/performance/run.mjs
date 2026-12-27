@@ -53,7 +53,7 @@ export function parseOptions(args) {
 
 export function prepared(inputs, environment) {
   validateHost(inputs, false); validateNeutralRunRoot(inputs.runRoot);
-  const source = sourceIdentity(inputs.source.root, inputs.tools, environment);
+  const source = sourceIdentity(inputs.source.root, inputs.tools, environment, inputs);
   if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree || snapshotIdentity(inputs.pi.root, source.files).tree !== source.tree) throw new Error('Prepared performance sources are stale; refresh test:prepare');
   return source;
 }

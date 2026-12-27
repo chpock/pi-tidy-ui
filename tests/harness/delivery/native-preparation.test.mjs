@@ -251,51 +251,180 @@ test('native preparation CLI writes a native-only descriptor using explicit sour
   assert.equal(fs.existsSync(f.npmMarker), false);
 });
 
+const rustTarget = 'x86_64-apple-darwin';
+const scopes = [rustTarget, 'host'];
+const profiles = ['debug', 'release'];
+const cleanupSummary = /Native dependency cache summary:/;
 
-test('macOS dependency cache cleanup executes package-only debug and release clean after staging, preserving dependencies', t => {
-  const f=fixture(t);observe(t,f);const inputs=prepareNative(f.options);
-  const repo=join(import.meta.dirname,'../../..'),workflow=fs.readFileSync(join(repo,'.github/workflows/occipital.yml'),'utf8');
-  const scripts=[...workflow.matchAll(/node --input-type=module <<'JS'\r?\n([\s\S]*?)\r?\n\s+JS/g)].map(match=>match[1].replace(/^          /gm,''));
-  const entries=scripts.filter(script=>script.includes('Native dependency cache summary:'));
-  assert.equal(entries.length,1);
-  assert.ok(workflow.indexOf('Keep reusable macOS dependencies')>workflow.indexOf('Version smoke, pinned-source notices'));
-  const cleanup=workflow.slice(workflow.indexOf('      - name: Keep reusable macOS dependencies'),workflow.indexOf('      - name: Verify original source identity'));
-  assert.match(cleanup,/runner\.os == 'macOS' && !inputs\.clean-build && steps\.native-cache\.outputs\.cache-hit != 'true'/);
-  assert.match(workflow,/runner\.os == 'macOS' && 'v3-dependencies' \|\| 'v2'/);
-  const home=join(f.root,'hosted-cargo'),target=join(f.root,'target'),log=join(f.root,'clean.jsonl');
-  for(const [name,text]of [['hosted-cargo/registry/input','dependency'],['target/debug/deps/dependency.rlib','cached-dependency'],['target/debug/workspace','debug'],['target/release/workspace','release'],['staged/occipital','verified-binary']]){
-    fs.mkdirSync(dirname(join(f.root,name)),{recursive:true});fs.writeFileSync(join(f.root,name),text);
+function cacheCleanup(t) {
+  const f = fixture(t); observe(t, f);
+  const inputs = prepareNative(f.options), repo = join(import.meta.dirname, '../../..');
+  const workflow = fs.readFileSync(join(repo, '.github/workflows/occipital.yml'), 'utf8');
+  const smoke = workflow.indexOf('      - name: Version smoke, pinned-source notices');
+  const start = workflow.indexOf('      - name: Keep reusable macOS dependencies');
+  const end = workflow.indexOf('      - name: Verify original source identity');
+  assert.ok(smoke >= 0 && start > smoke && end > start);
+  const cleanup = workflow.slice(start, end);
+  assert.match(cleanup, /runner\.os == 'macOS' && !inputs\.clean-build && steps\.native-cache\.outputs\.cache-hit != 'true'/);
+  assert.match(workflow, /runner\.os == 'macOS' && 'v3-dependencies' \|\| 'v2'/);
+  const scripts = [...cleanup.matchAll(/node --input-type=module <<'JS'\r?\n([\s\S]*?)\r?\n\s+JS/g)];
+  assert.equal(scripts.length, 1);
+  const home = join(f.root, 'hosted-cargo'), target = join(f.root, 'target'), log = join(f.root, 'clean.jsonl');
+  fs.mkdirSync(join(f.root, 'native-build-inputs'));
+  save(join(f.root, 'native-build-inputs/inputs.json'), inputs);
+  const imports = scripts[0][1].replace(/^          /gm, '').replace(/from '(\.\/scripts\/test\/[^']+)'/g,
+    (_all, name) => `from ${JSON.stringify(pathToFileURL(join(repo, name)).href)}`);
+  // Cargo removes reported outputs, not host build-script incremental state.
+  // Only remove fixture paths, never paths supplied by the workflow under test.
+  const source = imports.replace("import {spawnSync} from 'node:child_process';", `import * as stub from 'node:fs';
+import {syncBuiltinESMExports} from 'node:module';
+// Inject a filesystem error only at the owned residue, independently of the Cargo stub.
+if (process.env.FAIL_RESIDUE) {
+  const remove = stub.rmSync;
+  stub.default.rmSync = (path, options) => {
+    if (path === process.env.FAIL_RESIDUE) throw new Error('fixture refused residue removal');
+    return remove(path, options);
+  };
+  syncBuiltinESMExports();
+}
+let ordinal = 0;
+const spawnSync = (command, args, { cwd, env }) => {
+  const log = ${JSON.stringify(log)};
+  stub.appendFileSync(log, JSON.stringify({ command, args, cwd, home: env.CARGO_HOME, target: env.CARGO_TARGET_DIR,
+    toolchain: env.RUSTUP_TOOLCHAIN, offline: env.CARGO_NET_OFFLINE, ambient: env.AMBIENT_POISON }) + '\\n');
+  if (Number(process.env.FAIL_CLEAN) === ++ordinal) return { status: 71 };
+  const profile = args.includes('--release') ? 'release' : 'debug';
+  const scope = args.includes('--target') ? ${JSON.stringify(rustTarget)} + '/' : '';
+  for (const member of ['occipital', 'occipital-grammars']) {
+    if (args.includes('--workspace') || args.includes(member)) {
+      stub.rmSync(${JSON.stringify(target)} + '/' + scope + profile + '/' + member, { force: true });
+    }
   }
-  fs.mkdirSync(join(f.root,'native-build-inputs'));save(join(f.root,'native-build-inputs/inputs.json'),inputs);
-  const imports=entries[0].replace(/from '(\.\/scripts\/test\/[^']+)'/g,(_all,name)=>`from ${JSON.stringify(pathToFileURL(join(repo,name)).href)}`);
-  const source=imports.replace("import {spawnSync} from 'node:child_process';",`import {appendFileSync,rmSync} from 'node:fs';
-const spawnSync=(command,args,options)=>{
-  appendFileSync(${JSON.stringify(log)},JSON.stringify({command,args,cwd:options.cwd,home:options.env.CARGO_HOME,target:options.env.CARGO_TARGET_DIR,toolchain:options.env.RUSTUP_TOOLCHAIN,ambient:options.env.AMBIENT_POISON})+'\\n');
-  const profile=args.includes('--release')?'release':'debug';
-  if(process.env.FAIL_CLEAN===profile)return {status:71};
-  rmSync(${JSON.stringify(target)}+'/'+profile+'/workspace',{force:true});return {status:0};
+  return { status: 0 };
 };`);
-  assert.notEqual(source,imports,'Execute the actual workflow body through the subprocess seam');
-  const env=childEnv(join(f.root,'workflow-environment'),{RUNNER_TEMP:f.root,NATIVE_SOURCE:inputs.project,CARGO_HOME:home,CARGO_TARGET_DIR:target,RUST_TARGET:'x86_64-apple-darwin',AMBIENT_POISON:'must-not-reach-clean'},readInputs());
-  const run=extra=>childProcess.spawnSync(process.execPath,['--input-type=module','-e',source],{cwd:repo,env:{...env,...extra},encoding:'utf8'});
-  const result=run({});assert.equal(result.status,0,result.stderr);
-  const calls=fs.readFileSync(log,'utf8').trim().split('\n').map(line=>JSON.parse(line));assert.equal(calls.length,2);
-  for(const [index,call]of calls.entries()){
-    assert.equal(call.command,inputs.rust.cargo);assert.equal(call.cwd,inputs.project);assert.equal(call.toolchain,inputs.rust.root);assert.equal(call.ambient,undefined);
-    assert.deepEqual(call.args,['clean','--offline','--package','occipital','--target','x86_64-apple-darwin',...(index?['--release']:[])]);
-    assert.equal(call.home,home);assert.equal(call.target,target);
+  assert.notEqual(source, imports, 'Execute the workflow body through the subprocess seam');
+  const env = childEnv(join(f.root, 'workflow-environment'), { RUNNER_TEMP: f.root, NATIVE_SOURCE: inputs.project,
+    CARGO_HOME: home, CARGO_TARGET_DIR: target, RUST_TARGET: rustTarget, AMBIENT_POISON: 'must-not-reach-clean' }, readInputs());
+  function run(failAt = 0, failResidue = '') {
+    fs.writeFileSync(log, '');
+    const result = childProcess.spawnSync(process.execPath, ['--input-type=module', '-e', source], {
+      cwd: repo, env: { ...env, FAIL_CLEAN: String(failAt), FAIL_RESIDUE: failResidue }, encoding: 'utf8',
+    });
+    assert.ifError(result.error);
+    const calls = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line));
+    return { ...result, calls };
   }
-  assert.equal(fs.readFileSync(join(target,'debug/deps/dependency.rlib'),'utf8'),'cached-dependency');
-  assert.equal(fs.readFileSync(join(home,'registry/input'),'utf8'),'dependency');
-  assert.equal(fs.readFileSync(join(f.root,'staged/occipital'),'utf8'),'verified-binary');
-  assert.equal(fs.existsSync(join(target,'debug/workspace')),false);assert.equal(fs.existsSync(join(target,'release/workspace')),false);
-  assert.match(result.stdout,/Native dependency cache summary:/);
-  for(const profile of ['debug','release']){
-    fs.writeFileSync(log,'');const failed=run({FAIL_CLEAN:profile});assert.equal(failed.status,71,failed.stderr);
-    const seen=fs.readFileSync(log,'utf8').trim().split('\n');assert.equal(seen.length,profile==='debug'?1:2);
-    assert.doesNotMatch(failed.stdout,/Native dependency cache summary:/);
+  function seed(path, bytes) {
+    fs.mkdirSync(dirname(path), { recursive: true });
+    fs.writeFileSync(path, bytes);
   }
+  return { root: f.root, inputs, home, target, run, seed };
+}
+
+test('macOS dependency cache cleans the offline workspace in both scopes and profiles after staging', t => {
+  const { inputs, home, target, run, seed } = cacheCleanup(t);
+  const outputs = [], expected = [];
+  for (const scope of scopes) for (const profile of profiles) {
+    const directory = join(target, scope === 'host' ? '' : scope, profile);
+    for (const member of ['occipital', 'occipital-grammars']) {
+      const path = join(directory, member);
+      seed(path, member);
+      outputs.push(path);
+    }
+    const selection = scope === 'host' ? [] : ['--target', scope];
+    expected.push(['clean', '--offline', '--workspace', ...selection, ...(profile === 'release' ? ['--release'] : [])]);
+  }
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  for (const call of result.calls) {
+    assert.equal(call.command, inputs.rust.cargo);
+    assert.equal(call.cwd, inputs.project);
+    assert.equal(call.toolchain, inputs.rust.root);
+    assert.equal(call.offline, 'true');
+    assert.equal(call.ambient, undefined);
+    assert.equal(call.home, home);
+    assert.equal(call.target, target);
+  }
+  assert.deepEqual(result.calls.map(call => call.args).sort(), expected.sort());
+  for (const path of outputs) assert.equal(fs.existsSync(path), false, path);
+  assert.match(result.stdout, cleanupSummary);
 });
+
+for (const position of [1, 2, 3, 4]) {
+  test(`macOS dependency cache stops at failed clean ${position} without a success summary`, t => {
+    const { target, run } = cacheCleanup(t);
+    fs.mkdirSync(target);
+    const control = run();
+    assert.equal(control.status, 0, control.stderr);
+    const failed = run(position);
+    assert.equal(failed.status, 71, failed.stderr);
+    assert.equal(failed.calls.length, position);
+    assert.deepEqual(failed.calls, control.calls.slice(0, position));
+    assert.doesNotMatch(failed.stdout, cleanupSummary);
+  });
+}
+
+for (const residues of [true, false]) {
+  test(`macOS dependency cache preserves dependencies and staging with ${residues ? 'current and stale' : 'no'} host build-script residues`, t => {
+    const { root, target, home, seed, run } = cacheCleanup(t);
+    const incremental = join(target, 'debug/incremental');
+    const keep = [join(home, 'registry/input'), join(root, 'occipital-native-artifact/occipital'), join(root, 'outside/sentinel'),
+      join(target, 'debug/deps/dependency.rlib'), join(target, rustTarget, 'release/deps/dependency.rlib'),
+      join(target, rustTarget, 'debug/incremental/build_script_build-target/state'),
+      join(target, 'release/incremental/build_script_build-release/state'), join(incremental, 'dependency-123/state'),
+      join(incremental, 'other_build_script_build-stale/state'), join(incremental, 'build_script_build'),
+      join(incremental, 'build_script_build-not-a-directory')];
+    for (const path of keep) seed(path, path);
+    const leftovers = ['build_script_build-current', 'build_script_build-stale'].map(name => join(incremental, name));
+    if (residues) {
+      for (const path of leftovers) seed(join(path, 'session/work-products.bin'), 'private build state');
+      fs.symlinkSync(join(root, 'outside'), join(leftovers[0], 'external'), process.platform === 'win32' ? 'junction' : 'dir');
+    }
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, cleanupSummary);
+    for (const path of keep) assert.equal(fs.readFileSync(path, 'utf8'), path);
+    assert.deepEqual(leftovers.filter(path => fs.existsSync(path)), []);
+  });
+}
+
+test('macOS dependency cache fails without a summary when residual removal fails', t => {
+  const { target, run, seed } = cacheCleanup(t);
+  const residue = join(target, 'debug/incremental/build_script_build-stale');
+  seed(join(residue, 'private'), 'residual state');
+  const result = run(0, residue);
+  assert.notEqual(result.status, null, result.stderr);
+  assert.notEqual(result.status, 0, 'failed removal must prevent a successful save');
+  assert.match(result.stderr, /fixture refused residue removal/);
+  assert.doesNotMatch(result.stdout, cleanupSummary);
+});
+
+for (const ancestor of [
+  'target', 'target/debug', 'target/debug/incremental', 'target/release',
+  `target/${rustTarget}`, `target/${rustTarget}/debug`, `target/${rustTarget}/release`,
+  'target/release/deps', 'target/debug/build', `target/${rustTarget}/release/.fingerprint`,
+  `target/${rustTarget}/debug/examples`, `target/${rustTarget}/release/incremental`,
+]) {
+  test(`macOS dependency cache refuses redirected ${ancestor} before invoking Cargo`, t => {
+    const { root, target, run, seed } = cacheCleanup(t);
+    const link = join(root, ancestor), outside = join(root, 'outside');
+    fs.mkdirSync(dirname(link), { recursive: true });
+    fs.mkdirSync(outside);
+    fs.symlinkSync(outside, link, process.platform === 'win32' ? 'junction' : 'dir');
+    const sentinel = join(target, 'debug/incremental/build_script_build-stale/private');
+    seed(sentinel, 'outside cache');
+    seed(join(outside, 'sentinel'), 'outside link');
+    // Even the first clean could follow this link. Never let the stub delete through it.
+    const result = run(1);
+    assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+    assert.equal(fs.readFileSync(sentinel, 'utf8'), 'outside cache');
+    assert.equal(fs.readFileSync(join(outside, 'sentinel'), 'utf8'), 'outside link');
+    assert.equal(result.calls.length, 0, 'reject before any Cargo clean');
+    assert.notEqual(result.status, null, result.stderr);
+    assert.notEqual(result.status, 0);
+    assert.doesNotMatch(result.stdout, cleanupSummary);
+  });
+}
 
 test('native source identity binds shared protocol bytes even when Rust source is unchanged', t => {
   const f = fixture(t); observe(t, f);

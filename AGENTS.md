@@ -3,8 +3,16 @@
 Apply all matching routes, including indirect effects. Read relevant sections before each step.
 Select by heading for file links. List every procedure here with its trigger and direct link.
 
-- **Live Pi:** Get explicit approval to install the checkout helper or reload user Pi.
-  [Build, inspect or install](docs/testing/make.md#build-install-or-inspect-the-development-helper): install only with `make build`; test in isolated trees.
+- **Live Occipital:** Test in isolated trees. In the primary checkout, run [make dev-check](docs/testing/make.md#build-install-or-inspect-the-development-helper)
+  before reporting completion or handing off changes to Occipital build inputs (including merged or transferred work),
+  and again before proposing or making a commit that includes them. Check at these boundaries, not after each edit.
+  - On failure, stop completion and commit. Lead the reply with the reason. If the binary is missing, stale or unverifiable,
+    explain that test builds do not update it and explicitly ask permission to rebuild and replace it with `make build`.
+    If the check itself could not run, resolve or report that blocker first.
+  - Install only with explicit approval, using `make build`, then rerun `make dev-check`.
+    Proceed only after it passes or the operator explicitly defers installation. Record and report any deferral.
+  - Report installation separately from activation. Running Pi sessions may still use the old binary.
+    Reload user Pi only with separate explicit approval.
 - **Changes:** Update affected [technical docs and links](docs/README.md#boundaries-of-this-manual) in the same task.
   User-visible: update each affected [Unreleased](docs/releases.md#one-history-per-product)
   ([extension](CHANGELOG.md), [Occipital](docs/occipital/CHANGELOG.md)) in the [required format](docs/changelog-format.md).
@@ -80,7 +88,8 @@ for regressions and opportunities beyond nightly unless the operator explicitly 
 - [User guide](README.md): [capture or revise screenshots](docs/screenshots.md).
 - CI, test moves, nightly dispatch, artifacts or caches: [fixed obligations](docs/testing/ci.md).
   Packaging, ABI, consumers, publication or changelog tests: [delivery](docs/testing/delivery.md).
-- Before every commit: [check both histories](docs/releases.md#before-every-commit). Explain omissions for internal/test-only changes.
+- Before every commit: apply the **Live Occipital** rule above and [check both histories](docs/releases.md#before-every-commit).
+  Explain omissions for internal/test-only changes.
   Use Conventional Commits; mark breaks with `!` or `BREAKING CHANGE:`.
 - Release: [prepare notes and obtain authorization](docs/releases.md#preparing-a-release).
   Platforms, versions, CI limits, notices, native admission, publication, retries or packaged history: [release rules](docs/releases.md).

@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, cp, readFile, writeFile, rm, readdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { childEnv, toolPath } from '../../../scripts/test/context.mjs';
 import { candidateTargets, stageRelease } from "../../../scripts/release/native-release.mjs";
 import { assembleRelease, artifactName, assetName } from "../../../scripts/release/native-ci.mjs";
 import { enabledTargets } from "../../../scripts/release/platforms.mjs";
@@ -13,6 +14,7 @@ import { releaseRef } from "../../../scripts/release/version.mjs";
 const repo = resolve(import.meta.dirname, "../../.."), repository = 'chpock/pi-tidy-ui', commit = 'a'.repeat(40);
 const json = async path => JSON.parse(await readFile(path, 'utf8'));
 const publisher = () => import("../../../scripts/release/npm-release.mjs");
+const noticeText = 'Exact inert notice ☃\r\n';
 const host = { GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: repository, GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/occipital-v0.1.5',
   GITHUB_SHA: commit, GITHUB_WORKFLOW_SHA: commit,
   GITHUB_WORKFLOW_REF: `${repository}/.github/workflows/ci.yml@refs/tags/occipital-v0.1.5`,
@@ -26,7 +28,7 @@ async function fixture(t, version = '0.1.5', targets = enabledTargets()) {
   await cp(join(repo, 'LICENSE'), join(root, 'LICENSE'));
   const binary = join(root, 'tiny'), notice = join(root, 'NOTICE'), directory = join(root, 'artifacts');
   await writeFile(binary, 'Inert native fixture, never executed.\n');
-  await writeFile(notice, 'Exact inert notice ☃\r\n'); await mkdir(directory);
+  await writeFile(notice, noticeText); await mkdir(directory);
   const tag = 'occipital-v' + version;
   for (const target of targets) {
     const output = join(directory, artifactName(version, target));
@@ -60,9 +62,16 @@ test('npm preparation packs the default five real inert packages with unchanged 
   const plan = await prepareNpmRelease(f);
   assert.equal(plan.version, '0.1.5'); assert.equal(plan.commit, commit); assert.equal(plan.packages.length, 5);
   assert.deepEqual(plan, await json(join(f.output, 'plan.json')));
+  const tar = toolPath('tar'), options = { env: childEnv(join(f.root, 'tar-env')), timeout: 10000 };
+  const member = 'package/NOTICE', expected = Buffer.from(noticeText);
   for (const entry of plan.packages) {
     assert.equal(entry.name, `@kchpock/occipital-${entry.target}`); assert.equal(entry.version, f.version);
     assert.match(entry.integrity, /^sha512-/); assert.ok((await stat(entry.tarball)).size > 0);
+    const listing = execFileSync(tar, ['-tvzf', entry.tarball, member], options).toString().trimEnd().split(/\r?\n/);
+    assert.equal(listing.length, 1, `${entry.target}: expected one ${member}`);
+    // GNU and BSD tar use '-' for regular files but format the intervening metadata differently.
+    assert.match(listing[0], /^-.* package\/NOTICE$/, entry.target);
+    assert.deepEqual(execFileSync(tar, ['-xOzf', entry.tarball, member], options), expected, `${entry.target}: packed NOTICE bytes`);
     const copied = join(f.output, 'packages', entry.target), source = join(f.directory, artifactName(f.version, entry.target), 'packages', entry.target);
     assert.deepEqual((await readdir(copied)).sort(), ['LICENSE', 'NOTICE', 'package.json', candidateTargets[entry.target].executable].sort());
     for (const name of await readdir(copied)) assert.deepEqual(await readFile(join(copied, name)), await readFile(join(source, name)));

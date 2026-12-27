@@ -3,22 +3,20 @@ import { accessSync, chmodSync, constants, copyFileSync, existsSync, lstatSync, 
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digest } from './test/context.mjs';
-import { snapshotIdentity } from './test/prepare.mjs';
+import { grammarFiles, nativeRoots, snapshotIdentity } from './test/prepare.mjs';
 
 export const executable = process.platform === 'win32' ? 'occipital.exe' : 'occipital';
 const record = '.occipital-build.json';
 
 export function nativeFiles(root) {
-  const files = ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml'].filter(name => existsSync(join(root, name)));
-  function collect(directory) {
-    if (!existsSync(join(root, directory))) return;
-    for (const name of readdirSync(join(root, directory))) {
-      const path = `${directory}/${name}`, info = statSync(join(root, path));
-      if (info.isDirectory()) collect(path);
-      else if (info.isFile()) files.push(path);
-    }
+  const files = grammarFiles(root);
+  function collect(path) {
+    const absolute = join(root, path), info = statSync(absolute);
+    if (info.isDirectory()) {
+      for (const name of readdirSync(absolute)) collect(`${path}/${name}`);
+    } else if (info.isFile()) files.push(path);
   }
-  for (const directory of ['crates', 'protocol', '.cargo']) collect(directory);
+  for (const path of nativeRoots) if (existsSync(join(root, path))) collect(path);
   return files.sort();
 }
 

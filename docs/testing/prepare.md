@@ -98,8 +98,9 @@ checkout and its ancestor configuration search; the original checkout is not rew
 
 `npm run test:prepare -- ...` invokes the same preparer. Its default output is
 `.test-artifacts/harness/1.0.1` (or the selected Pi version); explicit separate outputs avoid
-mixing host/runtime inputs. For the broader native/Rust/shared/profile/consumer union, provision
-the pinned Rust sysroot and shared host, then
+mixing host/runtime inputs.
+For the broader native/Rust/shared/profile/consumer union, provision the
+[grammar sources, pinned Rust sysroot and shared host](inputs.md#rust-and-the-shared-host), then
 [prepare the broader inputs](inputs.md#prepare-broader-inputs-then-execute).
 
 ## Multiple Node and Pi versions
@@ -133,6 +134,12 @@ UI/card/fallback-logging groups. Requirements come from discovered structural ca
 source-file impact or suite names alone. The complete `unit` union contains actual native and
 installed-profile integration tests and therefore needs their inputs; use `product`, groups or a
 feature command for local feature work.
+
+With `--rust-root`, or when `--native-inputs` carries a Rust toolchain, the Pi test tree
+also contains the [selected grammar sources](../occipital/grammar-maintenance.md#why-the-build-copies-selected-files).
+The Rust suites run there, not in the separately version-stamped build directory.
+Source refresh and admission must use the same selection as preparation.
+Pi-only checks and `--native-artifact` without a Rust toolchain need no bat checkout.
 
 Every ordinary executed Occipital helper must match the tested commit and native source snapshot,
 not just `--version`. There is no published-binary fallback. A cached artifact is usable only when

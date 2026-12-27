@@ -242,6 +242,52 @@ Windows ARM64 stays disabled unless `CI_WINDOWS_ARM64=true`; see
 unlocks SDK/CLI without waiting for other platforms or consumers. Discovered structural
 prerequisites determine native/shared/profile provisioning, **not which tests run**.
 
+Each native producer prepares the [grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout)
+before creating its isolated source tree.
+The grammar cache holds only the raw bat files listed in `crates/occipital/grammars/recipe.json`.
+It excludes Git metadata, local patches, compiled grammars and Cargo outputs.
+Its key combines a format version, the runner OS and the digest of the whole recipe.
+An unrelated extension edit can reuse those files.
+A recipe edit can require a new checkout even if only a local patch changed.
+
+The producer verifies the bat path and URL in `.gitmodules` and the pinned commit in the parent Git index on every run.
+A cache hit skips Git's submodule initialization, so it must not hide a registration that would break a fresh checkout.
+Only `cache-hit: true` means an exact match.
+Before copying those files to `vendor/bat/`, the producer checks their names, types and contents against the recipe.
+An invalid exact match stops the build without downloading replacements.
+
+An empty or false result means a miss.
+The producer obtains the pinned sources from Git and selects the verified files for the cache.
+It keeps any partial restore separate so unverified files cannot enter the new selection.
+The cache service saves the new entry only after a successful job.
+
+After staging the binary, the producer rechecks the input files, `.gitmodules` registration and `vendor/bat` commit in the index.
+The isolated build tree contains the selected files without Git metadata.
+Its fingerprint cannot detect an index-only change to the submodule revision.
+
+The `clean-native-build` workflow input bypasses the grammar cache and the Cargo cache, not the separate GNU tooling image cache.
+A cold run can still fetch the same inputs on several runners.
+Neither a cache hit nor a successful download replaces compilation or changes the required checks.
+Jobs that consume the staged binary do not fetch bat.
+
+If an exact entry is corrupt, preserve the error and compare with a clean build.
+GitHub Actions cache entries are immutable: rerunning the same key does not repair the entry.
+After confirming that the cached files caused the failure, advance the grammar cache key version or arrange separately authorized removal of the affected entry.
+Do not update the recipe to accept damaged files.
+
+The macOS producer keeps compiled dependencies in a separate Cargo cache.
+On a miss or a partial key match, it stages the binary before cleaning the workspace outputs from the cache.
+It cleans both debug and release profiles for the requested target and the build host.
+Even when the two machines are the same, Cargo puts build dependencies such as `occipital-grammars`
+outside the explicit target directory.
+Cargo can leave incremental files for the host build script, so the producer removes those separately.
+An exact cache hit needs no cleanup for saving: GitHub Actions does not replace the entry.
+
+The macOS Cargo summaries count `Compiling` and `Checking` messages for `occipital` and `occipital-grammars`
+as workspace activity. They do not count unique packages or measure cache hits.
+To check what the cache retained, compare the files with Cargo's reported artifacts and inspect the incremental directories.
+The filename breakdown alone cannot identify every workspace output.
+
 GNU smoke and current-source consumers share one offline preparation per Node, with separate
 runner processes and fresh optionality installations. The pinned real Cargo ancestry control runs
 once per producer before stamping, under the dedicated native-build descriptor (Linux retains

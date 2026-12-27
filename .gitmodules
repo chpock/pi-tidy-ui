@@ -1,0 +1,3 @@
+[submodule "vendor/bat"]
+	path = vendor/bat
+	url = https://github.com/sharkdp/bat.git

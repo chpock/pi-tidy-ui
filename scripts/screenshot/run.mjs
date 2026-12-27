@@ -33,7 +33,7 @@ export async function screenshot(options) {
     if (git(['rev-parse', '--show-toplevel']).trim() !== workspace) throw new Error('Screenshot workspace must be the Git repository root');
     if (git(['ls-files', '--', 'src/router.ts', 'tests/health.test.ts']).trim()) throw new Error('Screenshot demo files must not replace tracked project files');
   }
-  const source = sourceIdentity(inputs.source.root, inputs.tools, environment);
+  const source = sourceIdentity(inputs.source.root, inputs.tools, environment, inputs);
   if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree || snapshotIdentity(inputs.pi.root, source.files).tree !== source.tree) throw new Error('Screenshot sources are stale; run test:prepare --refresh-inputs first');
   mkdirSync(output, { recursive: true, mode: 0o700 });
   const directory = mkdtempSync(join(inputs.runRoot, 'screenshot-'));

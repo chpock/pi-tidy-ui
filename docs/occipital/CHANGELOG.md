@@ -6,6 +6,12 @@ Release notes before the published 0.2.0 baseline have not been reconstructed.
 
 ## [Unreleased]
 
+### Changed
+
+- Before building from a checkout, run `node crates/occipital/grammars/cli.mjs provision`
+  to obtain the pinned grammar sources.
+  Installed binaries need no extra files or setup.
+
 ## [0.4.1] - 2026-12-12
 
 ### Changed

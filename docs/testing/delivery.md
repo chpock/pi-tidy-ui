@@ -25,10 +25,11 @@ make check-native
 node scripts/release/version.mjs --resolve refs/tags/occipital-v0.1.0
 ```
 
-For GNU baseline validation, provision the pinned Rust sysroot (rustfmt/Clippy included), official
-Node 22.19.0 and locked Cargo dependencies in an owned Cargo home. Use Docker on the corresponding
-native Linux architecture. Acquisition is preparation; the execution container cannot fetch
-missing inputs. After preparation:
+For GNU baseline validation, [provision the grammar sources](../occipital/grammar-maintenance.md#provision-and-check-a-checkout),
+the pinned Rust sysroot (rustfmt/Clippy included), official Node 22.19.0 and locked Cargo dependencies in an owned Cargo home.
+Use Docker on the corresponding native Linux architecture.
+The execution container uses Git to apply patches but cannot fetch missing inputs.
+After preparation:
 
 ```sh
 RUST_ROOT=/absolute/path/to/rust-1.99.0 \
@@ -38,9 +39,13 @@ bash scripts/release/linux-gnu.sh x86_64-unknown-linux-gnu
 # On a native ARM64 host, use aarch64-unknown-linux-gnu.
 ```
 
-The wrapper checks native architecture/glibc and owns image/cache/SDK mounts. Image creation may
-need networking; execution uses `--network=none`. Internal `_gnu-native` orders format, workspace
-tests, allocator checks, strict lint, locked release build and ABI admission with offline Cargo.
+The wrapper checks native architecture and glibc and owns the image, cache and SDK mounts.
+Image creation may need networking; execution uses `--network=none`.
+The internal `_gnu-native` target runs formatting, tests, the allocator check, strict lint,
+the locked release build and ABI admission with offline Cargo.
+Tests and lint each cover the workspace and the [grammar compiler](native.md#native-suites-and-inputs) separately.
+Make puts the verified source snapshot and the writable temporary directory next to each other.
+The maintenance command rejects output inside the source tree, including when a test creates that output.
 
 Actual-helper smoke follows separate exact-artifact staging/preparation before consumers;
 `_gnu-native` is not a standalone host-baseline check or that smoke. Honor
@@ -56,6 +61,31 @@ Public registry/GitHub verification requires its explicit extension-release auth
 profile; it is not hermetic coverage or fallback for missing current-source inputs. Linux
 enforcement controls do not establish equivalent OS-level egress enforcement elsewhere.
 
+## Verify native notice delivery
+
+Use the [reviewed inputs](../releases.md#notice-inventory-and-authority) to check the result of each native producer.
+The inert packaging tests check the archive format, not which sources the real producer selected.
+
+1. Compare `notices/notice-sources.json` with the expected package, version, logical path, source and digest for each entry.
+   For example, `syntaxes/01_Packages/Rust/LICENSE.txt` must come from that path under `assets/` at the pinned bat revision.
+   Keep separate paths even when their texts match. Check the full list in both directions, not a fixed total.
+2. Match each `===== name version: path =====` heading in `notices/NOTICE` to its record in order.
+   Hash the original payload bytes. Each section adds one LF before its heading and one after its payload.
+   Exclude both framing bytes between sections, but only the last framing LF at end of file.
+   Trimming the text can hide a missing final newline or change CRLF input.
+3. Compare that file byte for byte with `assets/NOTICE` and `packages/<target>/NOTICE`.
+   The common release `NOTICE` must group byte-identical inventories once under their target names
+   and preserve every distinct inventory. A platform package carries its own document, not the common one.
+4. Before publication, run `npm pack --offline --ignore-scripts` on the producer's actual `packages/<target>`
+   directory from a fresh temporary directory outside the checkout. Require one regular `package/NOTICE` member.
+   On the matching platform, install that exact tarball in a disposable project with `npm install --offline --ignore-scripts`.
+   Compare the member bytes with the staged platform file and the installed native package's `NOTICE`.
+   Reject omissions or substitutions even if the archive integrity and every remaining record agree.
+
+Stop before publication if any comparison fails. Rebuild from corrected inputs rather than editing a staged archive.
+The current-source consumer suite below packages the real executable with a test-only notice.
+It cannot verify the producer's notice bytes.
+
 ## Current-source consumer and external delivery
 
 `test:installed-native` / `--suite consumer` is the ordinary clean-consumer interface. Prepare
@@ -69,9 +99,11 @@ original cwd. The fixture imports the actual package entry, including its card c
 palette and paid-read dependencies, and verifies package-owned bootstrap and palette files resolve
 from their installed module location rather than the process cwd.
 
-Both the optional native npm payload and the raw download endpoint must contain the
-**same tested commit/nativeTree bytes**. Public release selection or fetching missing transitive
-packages during this lane violates the ordinary-test boundary.
+Both the optional native npm payload and the raw download endpoint must contain the **same verified executable bytes**.
+For a staged CI artifact, check the commit, target, declared size and digest before recording the consumer's own `nativeTree`.
+The consumer need not reproduce the producer's filesystem: the producer compiles the selected grammar sources, but the consumer does not.
+Reusing a prepared helper still requires its recorded source fingerprint to match the selected local inputs.
+Public release selection or fetching missing transitive packages during this lane violates the ordinary-test boundary.
 
 Online consumer preparation acquires the lock with `npm install --package-lock-only`, then
 captures independent graph/peer preflight with a fresh-cache `npm ci --dry-run`. All final lock
@@ -165,10 +197,14 @@ SDK/loader overrides are not inherited.
 A native-build control requires real SDK discovery, LLVM startup/stripping and Cargo release
 stripping before the workspace is stamped.
 
-macOS Cargo caches retain registry inputs and compiled dependencies, not workspace outputs. After
-native staging has copied and verified the executable, Cargo cleans package `occipital` in debug
-and release profiles before the cache is saved. Ordinary macOS CI retains Cargo's default
-incremental policy; avoiding retained state alone is not proof of a lower total build cost.
+macOS Cargo caches retain registry inputs and compiled dependencies, not workspace outputs.
+After native staging has copied and verified the executable, clean both `occipital` and `occipital-grammars`
+in debug and release profiles before saving the cache.
+Cover the host and the explicit target: the compiler runs on the build host,
+and cleaning just the target can leave a host library in the cache.
+Verify that the workspace products have gone and the compiled dependencies remain.
+Ordinary macOS CI retains Cargo's default incremental policy.
+Removing workspace state alone does not establish a lower total build cost.
 
 Local developer defaults and release-profile settings remain unchanged. The gate's Bash timer
 reports elapsed, user and system CPU seconds for the Node/Cargo process tree, not billed time or

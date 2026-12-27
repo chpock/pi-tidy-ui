@@ -63,7 +63,15 @@ The arrows denote responsibility and data flow, not a requirement to perform an 
 
 Host libraries require Pi and pi-tui 1.0.1 or later; development copies are pinned to the supported minimum 1.0.1. Runtime imports use the public installed host packages, not bundled duplicate classes or private package paths. The Pi host adapter nevertheless inspects some private component **shapes** to establish safe integration. That narrower compatibility dependency and its fail-closed behavior are explicit in [host capture](host-integration.md#startup-and-attachment).
 
-The native process uses Syntect/two-face assets and its own trusted vocabulary. Owned stdio uses bounded length-framed JSON, not JSON-lines. The optional shared path uses the public Subconscious service transport and the same v4 application contract. Source version `0.0.0` uses only the colocated helper; real-version delivery has a separate exact acquisition contract. Current v4 source compatibility must not be confused with the published v3 binaries. See [providers](syntax/providers.md), [daemon runtime](occipital/runtime.md) and [delivery](releases.md).
+Occipital parses source with Syntect and a [bundled set of grammars and vocabulary](occipital/assets.md).
+The build prepares the grammar definitions from pinned bat sources.
+Neither the helper nor the extension needs a bat checkout at runtime.
+
+Owned stdio uses bounded length-framed JSON, not JSON-lines.
+The optional shared path uses the public Subconscious service transport and the same v4 application contract.
+Source version `0.0.0` uses only the colocated helper; real-version delivery has a separate exact acquisition contract.
+Current v4 source compatibility must not be confused with the published v3 binaries.
+See [providers](syntax/providers.md), [daemon runtime](occipital/runtime.md) and [delivery](releases.md).
 
 ## One card from result to terminal
 

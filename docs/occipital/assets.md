@@ -6,9 +6,40 @@ This chapter explains generation and change impact. The [protocol reference](pro
 
 ## Build inputs and dependency roles
 
-`crates/occipital/Cargo.toml` selects Syntect’s parsing, dump-loading and Oniguruma backend, together with the matching two-face grammar assets. Syntect and two-face also appear as build dependencies with matching versions and features. The generator must inspect the same grammar family that the runtime parser uses.
+Occipital embeds one newline-aware Syntect grammar set and its vocabulary.
+The build starts from pinned bat source definitions, not a precompiled file in the repository.
+This lets us apply a correction **before** Syntect resolves references between languages.
+See [Grammar maintenance](grammar-maintenance.md) for the checkout layout, patch order and recovery procedure.
 
-`build.rs` loads `two_face::syntax::extra_newlines()` and calls `vocabulary_build.rs`. Cargo reruns this step when the build script, extractor, crate manifest or workspace lockfile changes. Its output is a Rust source file under `OUT_DIR`, containing the sorted names, count and fingerprints. `crates/occipital/src/vocabulary.rs` includes that generated file in the executable.
+Only explicit provisioning can acquire the missing grammar sources.
+After provisioning, the Cargo build checks the selected files and stages patched definitions outside the source directories.
+It uses Git to apply the patches, not to look up the checkout history.
+No bat executable, Node process or network access is needed to compile those inputs with Cargo.
+
+The unpublished `occipital-grammars` package shares the workspace lockfile with Occipital.
+The build script and the maintenance command use its `compiler` feature.
+The daemon does not need the YAML reader to parse a line.
+
+The compiler uses Syntect's YAML loader and Oniguruma backend, adds Plain Text first, then loads every definition in recipe order.
+Syntect links the complete set. The compiler serializes it, reloads those bytes and extracts the vocabulary from the reloaded set.
+If there are local patches, it first verifies the upstream set and then links the modified definitions together.
+Without local patches it reuses the verified upstream result.
+It never compiles a separate set for the vocabulary.
+
+The two build products live under Cargo's `OUT_DIR`:
+
+- `grammars/grammars.dump` contains the linked set. The private loader in `crates/occipital/src/grammars.rs` embeds those bytes.
+  The first `Engine` loads them. Later engines in the process share the same set through `OnceLock`.
+- `build.rs` writes the names and fingerprints to `vocabulary.rs`. `crates/occipital/src/vocabulary.rs` includes that table.
+
+The helper never looks for YAML files or user grammar directories at runtime.
+The vocabulary tests and the source engine's reference parser use the same embedded bytes but traverse them independently.
+To verify the bytes themselves, [compare the build output with a fresh compilation](grammar-maintenance.md#check-the-application-build).
+
+The original two-face package supplied the compiled set to both the build and the runtime.
+It is now a reference for the initial migration, not a dependency.
+The attributed Markdown patch preserves the original bytes at bat 0.26.1.
+Changing those bytes and changing how source is interpreted are separate review questions.
 
 Other dependencies serve different boundaries: SHA-256 provides identities; Tokio and the public Subconscious crates support runtime/carrier ownership. No theme-file parser, custom-theme loader or daemon palette configuration is part of this process.
 
@@ -75,6 +106,10 @@ The source engine checks that pushed parser scopes have a portable representatio
 
 Several fingerprints coexist because they invalidate different reusable results:
 
+- **Native source fingerprint (`nativeTree`):** which native input files and bytes were included in this prepared snapshot?
+  A Rust build includes the selected bat files.
+  A job using a staged binary without Rust checks the commit and the binary declaration instead of reproducing the producer's source tree.
+  This fingerprint is not a protocol field.
 - **Asset identity:** which parser/grammar revision produced SOURCE semantics?
 - **Vocabulary identity:** how are portable scope IDs interpreted under those assets?
 - **Rule identity:** which ordered generic caller definition and binding-slot layout does the resolver interpret? It is independent of palette colors.
@@ -92,7 +127,14 @@ When changing the implementation, identify which layer’s meaning changed befor
 
 ### Parser, grammar or feature changes
 
-Keep runtime and build-time parser/assets dependencies aligned. Update the declared full asset revision when semantics change, regenerate the vocabulary through the normal build, and check the linked-context assumptions against the new public API.
+Use compatible Syntect versions and the same regular expression backend when building and loading the set.
+Keep the YAML reader in the build and maintenance tools, not the daemon.
+Update the declared full asset revision when semantics change, regenerate the vocabulary through the normal build,
+and check the linked-context assumptions against the new public API.
+
+The initial revision string still names `two-face/0.5.2+bat-0.26.1` because it identifies the original parser behavior.
+It is not a list of current dependencies.
+Replacing that name just to match the build machinery would invalidate both identities even when the set and scope table are identical.
 
 A stable set of scope names does not establish stable parsing. Conversely, adding a name can shift later sorted IDs even when many grammar rules are unchanged. Consumers must negotiate the generated identity rather than infer compatibility from an executable version or a familiar source language.
 

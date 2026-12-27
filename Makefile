@@ -38,16 +38,26 @@ $(RUST_ENV) "$(NODE)" --input-type=module -e ' \
   const expected = snapshotIdentity(source, files).nativeTree, work = mkdtempSync("/tmp/tt-native-"); \
   let status = 0; \
   try { \
-    if (materializeSource(source, work, files).nativeTree !== expected) throw new Error("Native source changed during materialization"); \
-    const testRoot = join(work, "test-root"), home = join(work, "home"); mkdirSync(testRoot); mkdirSync(home); \
+    /* Grammar verification writes temporary output and rejects paths inside its input tree. */ \
+    const project = join(work, "project"), testRoot = join(work, "test-root"), home = join(work, "home"); \
+    if (materializeSource(source, project, files).nativeTree !== expected) throw new Error("Native source changed during materialization"); \
+    mkdirSync(testRoot); mkdirSync(home); \
     const env = {...process.env, ...rustLoaderEnvironment(process.env.RUSTUP_TOOLCHAIN), CARGO_TARGET_DIR: output, HOME: home, TIDY_TEST_ROOT: testRoot, TMPDIR: testRoot, TMP: testRoot, TEMP: testRoot}; \
     const targets = target ? ["--target", target] : []; \
     const build = ["build", "--release", "--locked", "--offline", "-p", "occipital", ...targets]; \
-    const lint = ["clippy", "--workspace", "--all-targets", "--locked", "--offline", ...targets, "--", "-D", "warnings"]; \
-    const phases = phase === "gnu" ? [["fmt", "--all", "--check"], ["test", "--workspace", "--locked", "--offline", ...targets], ["test", "--locked", "--offline", "-p", "occipital", "--example", "engine_probe", ...targets, "allocator_diagnostic_tracks_the_actual_glibc_api"], lint, build] : [phase === "lint" ? lint : build]; \
+    const compiler = ["-p", "occipital-grammars", "--features", "compiler"]; \
+    const lint = selection => ["clippy", ...selection, "--all-targets", "--locked", "--offline", ...targets, "--", "-D", "warnings"]; \
+    const lints = [lint(["--workspace"]), lint(compiler)]; \
+    const phases = phase === "gnu" ? [ \
+      ["fmt", "--all", "--check"], \
+      ["test", "--workspace", "--locked", "--offline", ...targets], \
+      ["test", ...compiler, "--locked", "--offline", ...targets], \
+      ["test", "--locked", "--offline", "-p", "occipital", "--example", "engine_probe", ...targets, "allocator_diagnostic_tracks_the_actual_glibc_api"], \
+      ...lints, build, \
+    ] : phase === "lint" ? lints : [build]; \
     /* Do not certify leftover output if Cargo emits to another path. */ \
     if (phase === "install") rmSync(binary, {force:true}); \
-    for (const args of phases) { const result = spawnSync(cargo, args, {cwd: work, env, stdio: "inherit"}); if (result.status !== 0) { status = result.status ?? 1; break; } } \
+    for (const args of phases) { const result = spawnSync(cargo, args, {cwd: project, env, stdio: "inherit"}); if (result.status !== 0) { status = result.status ?? 1; break; } } \
     if (status === 0 && phase === "gnu") await verifyLinuxRuntime(binary); \
     if (status === 0 && phase === "install") installDevelopmentOccipital(source, binary, expected); \
   } finally { rmSync(work, {recursive: true, force: true}); } \
@@ -63,13 +73,13 @@ help:
 	  'build' 'Build and install local Occipital; requires pinned RUST_ROOT and owned CARGO_HOME' \
 	  'dev-check' 'Check installed Occipital against current native sources without building' \
 	  'check' 'Strict selected-host TypeScript check; requires absolute INPUTS' \
-	  'check-native' 'Prepared offline Rust formatting and strict Clippy checks' \
+	  'check-native' 'Prepared offline Rust formatting and strict Clippy for the workspace and grammar compiler' \
 	  'test' 'Required same-source unit/SDK/GC coverage from prepared INPUTS' \
 	  'test-gc' 'Alias for the same mandatory GC-enabled unit suite' \
 	  'test-focus' 'Comma-separated TEST_FILES basenames and optional TEST_PATTERN' \
 	  'test-feature' 'Types + product baseline + FEATURES and actual CLI; optional JOBS file bound; refresh source' \
 	  'test-product' 'Common product SDK/logic/GC without native/shared/profile inputs' \
-	  'test-rust' 'Prepared offline workspace tests and doctests' \
+	  'test-rust' 'Prepared offline workspace and grammar compiler tests and doctests' \
 	  'test-rust-harness' 'All native-build controls; INPUTS must be from scripts/test/native-build/prepare-native.mjs' \
 	  'test-native' 'Required same-source native helper controls' \
 	  'test-syntax' 'Physical syntax CLI with required prepared real shared host' \

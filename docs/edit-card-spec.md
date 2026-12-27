@@ -45,7 +45,16 @@ OpenCode pins `@opentui/core` 0.4.5. Its published npm `gitHead` is `0c8c4f7cff2
 - `packages/core/src/renderables/Diff.ts`, unified/split builders: old/new line numbers, signs **after** the number, unchanged context, paired replacements, blank counterparts and wrap alignment. Code receives a filetype and syntax style; added/deleted backgrounds do not replace token foregrounds. Hunk headers are not code rows.
 - `packages/core/src/renderables/LineNumberRenderable.ts`: one gutter space before the right-aligned number, ` +`/` -` after it, one space before code; wrapped continuations have blank gutters.
 
-This is a source-grounded transfer of the display format, not a pixel-perfect OpenCode screenshot or parser-grammar equivalence claim. OpenCode uses Tree-sitter. pi-tidy-ui uses Pi's public filename/language resolver and the [syntax pipeline](syntax-highlighting-spec.md): asynchronous Syntect/two-face classification when Occipital is usable, with neutral-role paint when no compatible input is available or an explicit whole-card Follow Pi fallback under that contract. The Follow Pi palette is the default; a locally selected owned palette supplies the complete card palette without changing diff/frame geometry. No OpenTUI dependency or grammar-equivalence claim is introduced.
+The layout follows OpenCode's display format, not its exact pixels or grammar output.
+OpenCode uses Tree-sitter.
+pi-tidy-ui uses Pi's public filename/language resolver and the [syntax pipeline](syntax-highlighting-spec.md).
+When Occipital is available, it parses the text asynchronously with its bundled Syntect grammars.
+The card does not infer token categories from the spelling of an identifier.
+
+The pipeline specifies when to paint neutral roles and when to fall back to Follow Pi for the whole card.
+Follow Pi is the default.
+A locally selected owned palette supplies the complete card palette without changing diff or frame geometry.
+The layout does not depend on OpenTUI.
 
 ## Metadata and scope
 

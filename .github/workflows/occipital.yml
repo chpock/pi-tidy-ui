@@ -150,6 +150,17 @@ jobs:
       - name: Prepare enforced Linux network isolation
         if: startsWith(matrix.target, 'linux-')
         run: bash scripts/test/prepare-linux-isolation.sh
+      - uses: actions/cache@v6.1.0
+        id: grammar-cache
+        if: ${{ !inputs.clean-build }}
+        with:
+          path: ${{ runner.temp }}/grammar-inputs
+          key: grammar-inputs-v1-${{ runner.os }}-${{ hashFiles('crates/occipital/grammars/recipe.json') }}
+      - name: Provision pinned Occipital grammar sources
+        env:
+          GRAMMAR_CACHE_HIT: ${{ steps.grammar-cache.outputs.cache-hit }}
+          GRAMMAR_CLEAN: ${{ inputs.clean-build }}
+        run: node crates/occipital/grammars/cli.mjs ci
       - name: Prepare neutral native source snapshot
         run: |
           tools_args=()
@@ -234,7 +245,15 @@ jobs:
           const env = childEnv(join(inputs.runRoot,'native-runtime'), {...build, ...rustLoaderEnvironment(root), PATH:[join(root,'bin'),build.PATH,inputs.tools.path ?? inputs.tools.bin].filter(Boolean).join(delimiter), CARGO_HOME:process.env.CARGO_HOME, CARGO_TARGET_DIR:process.env.CARGO_TARGET_DIR, CARGO_NET_OFFLINE:'true', RUSTC:join(root,'bin',process.platform==='win32'?'rustc.exe':'rustc'), RUSTUP_AUTO_INSTALL:'0', RUSTUP_TOOLCHAIN:root}, inputs);
           const cargo = join(root,'bin',process.platform==='win32'?'cargo.exe':'cargo'), target = process.env.RUST_TARGET;
           const {runNativeCommand} = await import('./scripts/test/native-build/native-diagnostics.mjs');
-          for (const args of [['fmt','--all','--check'], ['test','--workspace','--locked','--offline','--target',target], ['clippy','--workspace','--all-targets','--locked','--offline','--target',target,'--','-D','warnings'], ['build','--release','--locked','--offline','-p','occipital','--target',target]]) {
+          const compiler = ['-p','occipital-grammars','--features','compiler'];
+          for (const args of [
+            ['fmt','--all','--check'],
+            ['test','--workspace','--locked','--offline','--target',target],
+            ['test',...compiler,'--locked','--offline','--target',target],
+            ['clippy','--workspace','--all-targets','--locked','--offline','--target',target,'--','-D','warnings'],
+            ['clippy',...compiler,'--all-targets','--locked','--offline','--target',target,'--','-D','warnings'],
+            ['build','--release','--locked','--offline','-p','occipital','--target',target],
+          ]) {
             const result = process.platform === 'darwin'
               ? await runNativeCommand(cargo,args,{cwd:process.env.NATIVE_SOURCE,env,phase:args[0]})
               : spawnSync(cargo,args,{cwd:process.env.NATIVE_SOURCE,env,stdio:'inherit'});
@@ -274,6 +293,7 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import {spawnSync} from 'node:child_process';
+          import {lstatSync,readdirSync,rmSync} from 'node:fs';
           import {join,delimiter} from 'node:path';
           import {childEnv,rustLoaderEnvironment} from './scripts/test/context.mjs';
           import {readNativeInputs} from './scripts/test/native-build/prepare-native.mjs';
@@ -283,24 +303,47 @@ jobs:
           const env=childEnv(join(inputs.runRoot,'cache-cleanup'),{...rustLoaderEnvironment(root),
             PATH:join(root,'bin')+delimiter+inputs.tools.path,CARGO_HOME:home,CARGO_TARGET_DIR:target,
             CARGO_NET_OFFLINE:'true',RUSTC:inputs.rust.rustc,RUSTUP_TOOLCHAIN:root,RUSTUP_AUTO_INSTALL:'0'},inputs);
+          // Cargo itself can follow redirected output directories. Check both layouts
+          // before the first clean, not just before removing the remaining host state.
+          const triple=process.env.RUST_TARGET,explicit=join(target,triple);
+          function checkDirectory(path){
+            const entry=lstatSync(path,{throwIfNoEntry:false});
+            if(entry && !entry.isDirectory())throw new Error('Expected a real Cargo output directory: '+path);
+            return Boolean(entry);
+          }
+          checkDirectory(target);
+          checkDirectory(explicit);
+          for(const scope of [target,explicit])for(const profile of ['debug','release']){
+            const directory=join(scope,profile);
+            checkDirectory(directory);
+            for(const child of ['deps','.fingerprint','build','incremental','examples'])checkDirectory(join(directory,child));
+          }
           const before=summarizeNativeCache(home,target);
-          for(const profile of [[],['--release']]){
-            const result=spawnSync(inputs.rust.cargo,['clean','--offline','--package','occipital','--target',process.env.RUST_TARGET,...profile],{cwd:process.env.NATIVE_SOURCE,env,stdio:'inherit'});
+          for(const scope of [['--target',triple],[]])for(const profile of [[],['--release']]){
+            const result=spawnSync(inputs.rust.cargo,['clean','--offline','--workspace',...scope,...profile],{cwd:process.env.NATIVE_SOURCE,env,stdio:'inherit'});
             if(result.status!==0)process.exit(result.status??1);
+          }
+          // Cargo does not report the host build script's incremental directories,
+          // including older sessions. Leave the rest of the dependency cache intact.
+          const incremental=join(target,'debug','incremental');
+          if(checkDirectory(incremental)){
+            for(const entry of readdirSync(incremental,{withFileTypes:true})){
+              if(entry.isDirectory() && entry.name.startsWith('build_script_build-'))rmSync(join(incremental,entry.name),{recursive:true});
+            }
           }
           console.log('Native dependency cache summary: '+JSON.stringify({before,after:summarizeNativeCache(home,target)}));
           JS
       - name: Verify original source identity after neutral staging
         run: |
+          node crates/occipital/grammars/cli.mjs registration
           node --input-type=module <<'JS'
-          import {readFileSync} from 'node:fs';
           import {join} from 'node:path';
-          import {childEnv,rustLoaderEnvironment} from './scripts/test/context.mjs';
+          import {childEnv} from './scripts/test/context.mjs';
           import {readNativeInputs} from './scripts/test/native-build/prepare-native.mjs';
           import {sourceIdentity} from './scripts/test/prepare.mjs';
           const inputs = readNativeInputs(join(process.env.RUNNER_TEMP,'native-build-inputs/inputs.json'));
-          const source = sourceIdentity(inputs.source.root,inputs.tools,childEnv(join(inputs.runRoot,'identity'),{},inputs));
-          if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree) throw new Error('Native build modified the tested checkout');
+          const source = sourceIdentity(inputs.source.root,inputs.tools,childEnv(join(inputs.runRoot,'identity'),{},inputs),inputs);
+          if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree || source.nativeTree !== inputs.source.nativeTree) throw new Error('Native build modified the tested checkout');
           JS
       - name: Transfer this commit's native inputs to dependent jobs
         uses: actions/upload-artifact@v7.0.2

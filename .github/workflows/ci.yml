@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       clean-native-build:
-        description: 'Build every native target without restoring Cargo outputs (reproducibility control)'
+        description: 'Build every native target without reusing Cargo outputs or cached grammar sources (reproducibility control)'
         type: boolean
         default: false
 

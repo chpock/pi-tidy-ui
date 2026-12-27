@@ -9,10 +9,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { candidateTargets, daemonVersion, stageRelease } from "../../../scripts/release/native-release.mjs";
-import { decodeAcknowledgements, prepareNotices } from "../../../scripts/release/native-notices.mjs";
+import { prepareNotices } from '../../../scripts/release/native-notices.mjs';
 import { enabledTargets } from "../../../scripts/release/platforms.mjs";
 import { assembleRelease, artifactName, assetName } from "../../../scripts/release/native-ci.mjs";
-import { deflateSync } from 'node:zlib';
 
 const root = resolve(import.meta.dirname, "../../..");
 const run = promisify(execFile);
@@ -129,15 +128,88 @@ test('existing staging directory is not overwritten', async t => {
   assert.equal(await readFile(join(output, 'keep'), 'utf8'), 'keep');
 });
 
-function uint64(value) { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(value)); return b; }
-function string(value) { const b = Buffer.from(value); return Buffer.concat([uint64(b.length), b]); }
-test('pinned two-face acknowledgement decoder preserves original license text and rejects malformed dumps', () => {
-  const kind = Buffer.alloc(4); kind.writeUInt32LE(1);
-  const packed = deflateSync(Buffer.concat([uint64(1), kind, string('Exact license\n'), string('syntaxes/example/LICENSE'), uint64(0)]));
-  assert.deepEqual(decodeAcknowledgements(packed), { syntaxes: [{ kind: 1, text: 'Exact license\n', path: 'syntaxes/example/LICENSE' }], themes: [] });
-  assert.throws(() => decodeAcknowledgements(deflateSync(Buffer.from('bad'))));
-  assert.throws(() => decodeAcknowledgements(Buffer.from('invalid zlib')));
-  assert.throws(() => decodeAcknowledgements(deflateSync(Buffer.concat([uint64(0), uint64(0), Buffer.from('extra')]))));
+// The checked-in recipe and historical texts are available even to package-only
+// jobs. Reject altered associations before asking for the first vendored file.
+async function grammarFixture(t) {
+  const { directory } = await fixture(t), grammars = 'crates/occipital/grammars';
+  const recipe = JSON.parse(await readFile(join(root, grammars, 'recipe.json')));
+  const metadata = { workspace_root: directory, packages: [
+    { name: 'occipital', version: '0.0.0' },
+    { name: 'occipital-grammars', version: '0.0.0', manifest_path: join(directory, grammars, 'Cargo.toml') },
+  ] };
+  await mkdir(join(directory, grammars), { recursive: true });
+  const themes = 'scripts/release/notices/two-face-themes.json';
+  await mkdir(join(directory, 'scripts/release/notices'), { recursive: true });
+  await writeFile(join(directory, themes), await readFile(join(root, themes)));
+  return { directory, recipe, themes, async reject(expected) {
+    await writeFile(join(directory, grammars, 'recipe.json'), JSON.stringify(recipe));
+    const output = join(directory, 'notices');
+    await assert.rejects(prepareNotices({ metadata, output }), expected);
+    await assert.rejects(stat(output), { code: 'ENOENT' });
+  } };
+}
+
+test('grammar notices direct a missing historical theme file back to version control', async t => {
+  const f = await grammarFixture(t);
+  await rm(join(f.directory, f.themes));
+  await f.reject(error => {
+    assert.ok(error.message.includes(f.themes));
+    assert.match(error.message, /restore .*from version control/i);
+    assert.doesNotMatch(error.message, /provision/i);
+    return true;
+  });
+});
+
+test('grammar notices require the declared physical file and its original bytes', async t => {
+  const f = await grammarFixture(t);
+  await f.reject(/missing vendor\/bat\/LICENSE-APACHE.*provision the pinned grammar sources/i);
+  await mkdir(join(f.directory, 'vendor/bat'), { recursive: true });
+  await writeFile(join(f.directory, 'vendor/bat/LICENSE-APACHE'), 'Substituted license\n');
+  await f.reject(/(?:digest|checksum|sha-256).*vendor\/bat\/LICENSE-APACHE/i);
+});
+
+for (const [damage, change] of [
+  ['missing input list', recipe => { delete recipe.inputs; }],
+  ['malformed record', recipe => { recipe.inputs[0].pop(); }],
+  ['omitted file and declaration', recipe => { recipe.inputs = recipe.inputs.filter(([p]) => p !== 'bat/NOTICE'); }],
+  ['substituted syntax digest', recipe => {
+    const licenses = recipe.inputs.filter(([p]) => p.startsWith('bat/assets/syntaxes/') && p.endsWith('/LICENSE'));
+    [licenses[0][2], licenses[1][2]] = [licenses[1][2], licenses[0][2]];
+  }],
+  ['equal-text alias', recipe => {
+    const license = recipe.inputs.find(([p]) => p.endsWith('/Lean/LICENSE'));
+    license[0] = license[0].replace('/Lean/', '/Renamed/');
+  }],
+  ['extra notice', recipe => { recipe.inputs.push(['bat/assets/syntaxes/extra/LICENSE', ...recipe.inputs[0].slice(1)]); }],
+  ['different bat revision', recipe => { recipe.bat = '0'.repeat(40); }],
+]) test(`grammar notices reject a recipe with ${damage}`, async t => {
+  const f = await grammarFixture(t);
+  change(f.recipe);
+  await f.reject(/invalid grammar notice|unexpected grammar notice|incomplete grammar notice/i);
+});
+
+test('grammar notices reject malformed, incomplete, extended and altered theme data', async t => {
+  const f = await grammarFixture(t), path = join(f.directory, f.themes);
+  const original = await readFile(path, 'utf8'), entries = Object.entries(JSON.parse(original));
+  for (const bytes of ['{', original + 'extra', JSON.stringify(Object.fromEntries(entries.slice(1))),
+    JSON.stringify({ ...Object.fromEntries(entries), 'themes/extra/LICENSE': entries[0][1] }),
+    original.replace('Copyright', 'CoPyright')]) {
+    await writeFile(path, bytes);
+    await f.reject(/invalid.*two-face-themes\.json/i);
+  }
+});
+
+test('historical theme notices preserve all 12 upstream paths and exact license texts', async () => {
+  // The themes vector in two-face 0.5.2+bat-0.26.1, generated/acknowledgements_full.bin.
+  // Hash the original path/text associations, not just the set of license texts.
+  const bytes = await readFile(join(root, 'scripts/release/notices/two-face-themes.json'));
+  const notices = JSON.parse(bytes);
+  assert.ok(bytes.equals(Buffer.from(`${JSON.stringify(notices, null, 2)}\n`)), 'expected ordered UTF-8 JSON with a final LF');
+  const entries = Object.entries(notices);
+  assert.equal(entries.length, 12);
+  const pairs = entries.map(([path, text]) => [path, createHash('sha256').update(text).digest('hex')]);
+  assert.equal(createHash('sha256').update(JSON.stringify(pairs)).digest('hex'),
+    'c725c88b196ffada04a46b38dd9ba636de4fc5ab592cd698090a6d269c7522e9');
 });
 
 test('extension-only version changes reuse an unchanged daemon release; daemon changes do not derive from extension version', async t => {
@@ -190,6 +262,36 @@ test('notice preparation copies source texts exactly and reports unsourced depen
   }] });
   assert.deepEqual(supplemented.gaps, []); assert.equal(supplemented.inventory.length, 3);
   assert.equal(supplemented.inventory.find(item => item.name === 'unsourced').source, 'https://example.invalid/pinned-commit/LICENSE');
+});
+
+test('notice preparation cannot credit upstream compatibility licenses to occipital-grammars', async t => {
+  const f = await fixture(t), workspace = join(f.directory, 'workspace');
+  const daemon = join(workspace, 'crates/occipital'), grammars = join(daemon, 'grammars');
+  await mkdir(join(grammars, 'compat'), { recursive: true });
+  await writeFile(join(workspace, 'Cargo.toml'), '[workspace]\nmembers = ["crates/occipital", "crates/occipital/grammars"]\n');
+  const packages = [
+    { name: 'occipital', version: '0.0.0', manifest_path: join(daemon, 'Cargo.toml') },
+    { name: 'occipital-grammars', version: '0.0.0', manifest_path: join(grammars, 'Cargo.toml') },
+  ];
+  for (const pkg of packages) await writeFile(pkg.manifest_path, `[package]\nname = "${pkg.name}"\nversion = "${pkg.version}"\n`);
+  await writeFile(join(grammars, 'compat/LICENSE-APACHE'), 'Upstream Apache fixture\n');
+  await writeFile(join(grammars, 'compat/LICENSE-MIT'), 'Upstream MIT fixture\n');
+
+  // The two license files alone cannot supply the required grammar notices.
+  const missingInput = /(?:missing|required|not found|no such file|unavailable|incomplete)/i;
+  const grammarSource = /\b(?:bat|two-face|syntaxes|themes|grammar notices?)\b|recipe\.json/i;
+  let report;
+  try {
+    report = await prepareNotices({ metadata: { workspace_root: workspace, packages }, output: join(f.directory, 'notices') });
+  } catch (error) {
+    assert.match(error.message, missingInput);
+    assert.match(error.message, grammarSource);
+    return;
+  }
+  const misattributed = report.inventory.filter(item => item.name === 'occipital-grammars').map(item => item.path);
+  assert.deepEqual(misattributed, [], `upstream licenses do not belong to the internal grammar package (${report.gaps.length} gaps)`);
+  assert.ok(report.gaps.some(gap => missingInput.test(gap) && grammarSource.test(gap)),
+    `expected a gap identifying the missing grammar notice input, got ${JSON.stringify(report.gaps)}`);
 });
 
 for (const windowsArm64 of [false, true]) {

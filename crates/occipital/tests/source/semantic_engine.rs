@@ -6,6 +6,10 @@ use occipital::{
 };
 use std::io::Write;
 use syntect::parsing::{ParseState, ScopeStack};
+
+#[path = "../../src/grammars.rs"]
+mod grammars;
+
 fn hint(name: &str) -> SyntaxHint {
     SyntaxHint {
         language: Some(name.into()),
@@ -95,7 +99,7 @@ fn patch(old: &mut Vec<Span>, chunk: &SourceChunk, text: &str) {
 }
 // Independent Syntect traversal: no new emitter, table, stream state or operation helper.
 fn oracle(text: &str, language: &str, window: usize) -> Vec<Span> {
-    let set = two_face::syntax::extra_newlines();
+    let set = grammars::load();
     let syntax = set.find_syntax_by_name(language).unwrap();
     let mut parse = ParseState::new(syntax);
     let mut stack = ScopeStack::new();
@@ -188,6 +192,43 @@ fn actual_parsers_preserve_every_full_context_and_utf8_boundary() {
     )
     .unwrap();
 }
+
+#[test]
+fn markdown_keeps_each_marker_in_its_expected_language() {
+    let text = include_str!("../fixtures/grammar-reindex.md");
+    let chunk = finite(text, "Markdown", 65536);
+    assert_eq!(chunk.replace_from, 0);
+    assert_eq!(chunk.source_bytes as usize, text.len());
+    let ranges = spans(&chunk, text);
+
+    // Use occurrence order, not the fence labels: exchanging two labels must fail.
+    let expected = [
+        "markup.raw.inline.markdown",
+        "source.ts",
+        "source.python",
+        "source.rust",
+    ];
+    let markers: Vec<_> = text.match_indices("item.value").collect();
+    assert_eq!(markers.len(), expected.len());
+    for ((start, marker), root) in markers.into_iter().zip(expected) {
+        for (from, to, path) in &ranges {
+            if *to as usize <= start || *from as usize >= start + marker.len() {
+                continue;
+            }
+            let mut scopes = path
+                .as_ref()
+                .unwrap()
+                .iter()
+                .map(|&id| ScopeId::from_raw(id).unwrap().name());
+            assert_eq!(scopes.next(), Some("text.html.markdown"));
+            let roots: Vec<_> = scopes
+                .filter(|&s| s.starts_with("source.") || s == "markup.raw.inline.markdown")
+                .collect();
+            assert_eq!(roots, [root], "item.value at byte {start}");
+        }
+    }
+}
+
 #[test]
 fn every_scalar_prefix_append_matches_finite_modulo_reply_ids() {
     let cases = [
@@ -961,7 +1002,7 @@ fn explicit_language_survives_stream_open_append_finalize() {
 #[test]
 fn all_bundled_grammar_entry_points_smoke_compile() {
     let mut engine = Engine::new(Limits::default());
-    let names: Vec<_> = two_face::syntax::extra_newlines()
+    let names: Vec<_> = grammars::load()
         .syntaxes()
         .iter()
         .map(|s| s.name.clone())

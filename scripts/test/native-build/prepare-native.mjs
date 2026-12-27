@@ -104,7 +104,7 @@ export function prepareNative(options = {}) {
     const observed = execFileSync(path, ['--version'], { cwd: runParent, env: rustEnv, encoding: 'utf8' }).trim();
     if (!observed.startsWith(`${name} ${expected} (`)) throw new Error('Prepared Rust toolchain version mismatch');
   }
-  const source = sourceIdentity(root, tools, environment);
+  const source = sourceIdentity(root, tools, environment, inputs);
   if (source.files.some(name => name.split(/[\\/]/).includes('node_modules'))) throw new Error('Native source inventory must not contain node_modules');
   inputs.runRoot = mkdtempSync(join(realpathSync(runParent), 'tt-'));
   try {

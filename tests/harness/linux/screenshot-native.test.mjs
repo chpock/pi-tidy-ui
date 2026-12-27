@@ -8,9 +8,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { childEnv, digest, readInputs } from '../../../scripts/test/context.mjs';
+import { childEnv, readInputs } from '../../../scripts/test/context.mjs';
 import { renderFoot } from '../../../scripts/screenshot/foot.mjs';
 import { runTool } from '../../fixtures/terminal/screenshot-tools.mjs';
+import { inertNativeInputs } from '../native-harness/inert-native.mjs';
 
 function fixture(t, mode) {
   const root = mkdtempSync(join(tmpdir(), 'screenshot-tools-')), output = join(root, 'output'), groups = [];
@@ -23,10 +24,8 @@ function fixture(t, mode) {
     writeFileSync(path, `#!${process.execPath}\nimport { runTool } from ${JSON.stringify(actor)};\nawait runTool(${JSON.stringify(name)}, ${JSON.stringify(root)});\n`, { mode: 0o755 });
     return [name, path];
   }));
-  const inputs = { ...readInputs(), tools: { ...readInputs().tools, ...tools } };
-  const native = join(root, 'inert-native'); writeFileSync(native, 'not executed: orchestration fixture only');
-  const bytes = readFileSync(native);
-  inputs.native = { path: native, commit: inputs.source.commit, nativeTree: inputs.source.nativeTree, bytes: bytes.length, sha256: digest(bytes) };
+  const inputs = mode === 'cancel' ? inertNativeInputs(root) : readInputs();
+  inputs.tools = { ...inputs.tools, ...tools };
   const inputPath = join(root, 'inputs.json'); writeFileSync(inputPath, JSON.stringify(inputs));
   const journal = () => readFileSync(join(root, 'journal.jsonl'), 'utf8').trim().split('\n').map(line => JSON.parse(line));
   t.after(async () => {

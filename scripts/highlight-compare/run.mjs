@@ -52,7 +52,7 @@ export async function run(options) {
   }
   mkdirSync(output, { recursive: true, mode: 0o700 });
   const environment = childEnv(join(output, 'environment'), { TIDY_TEST_CONTEXT_READY: '1' }, inputs);
-  const source = sourceIdentity(inputs.source.root, inputs.tools, environment);
+  const source = sourceIdentity(inputs.source.root, inputs.tools, environment, inputs);
   if (source.commit !== inputs.source.commit || source.tree !== inputs.source.tree || snapshotIdentity(inputs.pi.root, source.files).tree !== source.tree) throw new Error('Comparison sources changed; refresh the prepared source snapshot');
   const request = join(output, 'request.json'), envFile = join(output, 'environment.json');
   writeFileSync(request, JSON.stringify(options, null, 2), { flag: 'wx', mode: 0o600 });

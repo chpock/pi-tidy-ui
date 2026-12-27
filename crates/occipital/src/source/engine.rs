@@ -835,7 +835,7 @@ impl Engine {
         static SYNTAXES: OnceLock<SyntaxSet> = OnceLock::new();
         Self {
             limits,
-            syntaxes: SYNTAXES.get_or_init(two_face::syntax::extra_newlines),
+            syntaxes: SYNTAXES.get_or_init(crate::grammars::load),
             slots: Vec::new(),
             next_serial: 0,
             now_ms: 0,

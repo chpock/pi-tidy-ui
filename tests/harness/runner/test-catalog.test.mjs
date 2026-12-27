@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { featurePlan, resolveSelection, testEntries, validateCatalogue } from '../../../scripts/test/catalog.mjs';
 import { childEnv, readInputs, validateRequirements } from '../../../scripts/test/context.mjs';
+import { sourceIdentity } from '../../../scripts/test/prepare.mjs';
 import { execute } from '../../../scripts/test/run.mjs';
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'catalog-'));
@@ -66,7 +67,16 @@ test('required services fail closed before execution rather than becoming missin
 });
 test('actual footer SDK command runs without native shared profile registry or Cargo inputs',async t=>{
   const root=fixture(t), original=readInputs(), path=join(root,'inputs.json'), output=join(root,'report.json');
-  const base={...original,native:undefined,sharedHost:undefined,integration:undefined,registry:undefined,rust:undefined}; writeFileSync(path,JSON.stringify(base));
+  const base={...original,native:undefined,sharedHost:undefined,integration:undefined,registry:undefined,rust:undefined};
+  if (original.rust) {
+    // Drop the Rust-only files from the nested runner's identity and inventory
+    // without modifying the parent's snapshot or copying its sealed Pi graph.
+    const {files,...source}=sourceIdentity(original.source.root,original.tools,childEnv(join(root,'identity'),{},base));
+    base.source=source;
+    base.runRoot=root;
+    writeFileSync(join(root,'source-files.json'),JSON.stringify(files));
+  }
+  writeFileSync(path,JSON.stringify(base));
   const result=await execute({inputs:path,suite:'groups',groups:'footer',layer:'node',output});
   assert.equal(result.status,'passed'); assert.equal(result.counts.fail,0); assert.equal(result.counts.skipped,0); assert.deepEqual(result.requirements,[]);
   assert.ok(result.selected.includes('product/footer/footer.sdk.test.ts'));
