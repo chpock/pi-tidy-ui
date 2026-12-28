@@ -30,6 +30,19 @@ It shares verification and cleanup with the benchmark guard but preserves the ca
 Its default is **300 seconds** and its maximum is **600 seconds** for the entire command.
 For ordinary tests in Pi, use the [Bash tool time limits](testing/containment.md) instead.
 
+Both launchers preserve the argument list after `--`, including empty arguments, whitespace and literal dollar signs.
+For example, `${path}` in a JavaScript template must reach Node unchanged.
+Quote arguments for the calling shell first. The guard cannot undo expansions that happened before it started.
+When the installed `systemd-run` supports `--expand-environment=no`, the guard uses it to prevent a second expansion.
+Older clients that pass scope arguments literally need no such option.
+The guard does not retry a failed launch without the option.
+
+Use a label of 1–80 ASCII letters, digits or hyphens, starting with a letter or digit.
+For example, use `pi-1-0-1`, not `pi-1.0.1`.
+If the guard rejects a request, check `failure` in the receipt for `invalid-label`, `invalid-limit`,
+`invalid-command` or `invalid-env-file`. These codes identify the field without recording its rejected value.
+`scope-argv-unsupported` means the guard could not establish literal argument handling and did not launch the target.
+
 For `safe-run.py`, the receipt parent must exist and the receipt path must be absolute and new.
 The target gets no inherited application environment: by default it receives only `TIDY_TEST_SCOPE_RECEIPT`, an absolute path to the running/final receipt.
 Optional `--env-file /absolute/private.json` supplies a complete string map (owned regular non-symlink file, mode `0600`, at most 1 MiB); the guard overwrites that one receipt variable with the actual path.

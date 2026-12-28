@@ -33,6 +33,14 @@ class UnsupportedPlatformError(RuntimeError):
     pass
 
 
+class GuardFailure(ValueError):
+    """Only fixed, value-free failure codes may cross the receipt boundary."""
+
+
+class ScopeInterrupted(Exception):
+    """Unlike InterruptedError, this escapes the pipe selector in subprocess.run."""
+
+
 def require_linux():
     if sys.platform != 'linux':
         raise UnsupportedPlatformError('Linux systemd/cgroup v2 containment is required')
@@ -40,12 +48,12 @@ def require_linux():
 
 def validate_request(label, limit, command, *, max_seconds=300):
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9-]{0,79}', label):
-        raise ValueError('label must be a short ASCII slug')
-    if not 1 <= limit <= max_seconds:
-        raise ValueError(f'runtime limit must be between 1 and {max_seconds} seconds')
-    if (not command or not pathlib.Path(command[0]).is_absolute()
-            or any(not isinstance(arg, str) or '\0' in arg for arg in command)):
-        raise ValueError('an absolute command and NUL-free arguments are required')
+        raise GuardFailure('invalid-label')
+    if not isinstance(limit, int) or not 1 <= limit <= max_seconds:
+        raise GuardFailure('invalid-limit')
+    if (not command or any(not isinstance(arg, str) or '\0' in arg for arg in command)
+            or not pathlib.Path(command[0]).is_absolute()):
+        raise GuardFailure('invalid-command')
 
 
 def validate_environment(value):
@@ -289,7 +297,35 @@ def inside(args, command, *, pin_cpus=True):
 
 
 def interrupted(signum, frame):
-    raise InterruptedError(signum)
+    raise ScopeInterrupted(signum)
+
+
+def scope_argv_options(tool):
+    # Probe the client, never the target. Backports can support the option even
+    # on older releases. Before v254, scopes passed argv through literally.
+    option = '--expand-environment=no'
+
+    def probe(*flags):
+        return subprocess.run([tool, *flags, '--version'], timeout=2, env={**os.environ, 'LC_ALL': 'C'},
+                              stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    try:
+        result = probe(option)
+        if result.returncode == 0 and re.match(rb'systemd [0-9]+\b', result.stdout):
+            return [option]
+        # getopt may prefix its diagnostic with argv[0] or just the basename.
+        unknown = b": unrecognized option '--expand-environment=no'"
+        if (result.returncode == 1 and not result.stdout
+                and result.stderr.strip() in (os.fsencode(tool) + unknown, b'systemd-run' + unknown)):
+            legacy = probe()
+            version = re.match(rb'systemd ([0-9]{3})\b', legacy.stdout)
+            if legacy.returncode == 0 and version and int(version[1]) < 254:
+                return []
+    except InterruptedError:
+        raise
+    except (subprocess.TimeoutExpired, OSError):
+        pass
+    raise GuardFailure('scope-argv-unsupported')
 
 
 def outside(args, command, *, max_seconds=300, pin_cpus=True,
@@ -297,12 +333,11 @@ def outside(args, command, *, max_seconds=300, pin_cpus=True,
     receipt = pathlib.Path(args.receipt)
     claim_receipt(receipt)
     started = time.monotonic()
-    record = {'schema': 1, 'label': args.label, 'outcome': 'running',
+    record = {'schema': 1, 'outcome': 'running',
               'startedUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-              'limitSeconds': args.limit_seconds, 'stopGraceSeconds': 2,
+              'stopGraceSeconds': 2,
               'outputLimitBytes': OUTPUT_LIMIT,
               'peakSemantics': 'whole-scope accounted memory, including launcher and cleanup; not target RSS or phase peak'}
-    write_json(receipt, record)
     process = None
     handles = {}
     result = None
@@ -313,8 +348,15 @@ def outside(args, command, *, max_seconds=300, pin_cpus=True,
     previous = {}
     try:
         validate_request(args.label, args.limit_seconds, command, max_seconds=max_seconds)
+        record.update(label=args.label, limitSeconds=args.limit_seconds)
+        write_json(receipt, record)
         require_linux()
-        environment = load_environment(args.env_file)
+        try:
+            environment = load_environment(args.env_file)
+        except InterruptedError:
+            raise
+        except (ValueError, OSError, RecursionError):
+            raise GuardFailure('invalid-env-file') from None
         if expose_receipt:
             environment['TIDY_TEST_SCOPE_RECEIPT'] = str(receipt)
         systemd_run = shutil.which('systemd-run')
@@ -323,10 +365,11 @@ def outside(args, command, *, max_seconds=300, pin_cpus=True,
             raise RuntimeError('systemd user controls unavailable')
         for sig in (signal.SIGINT, signal.SIGTERM):
             previous[sig] = signal.signal(sig, interrupted)
+        argv_options = scope_argv_options(systemd_run)
         with tempfile.TemporaryDirectory(prefix='tidy-scope-') as directory:
             state = pathlib.Path(directory)
             write_json(state / 'env.json', environment)
-            call = [systemd_run, '--user', '--scope', '--quiet', '--unit=' + unit,
+            call = [systemd_run, '--user', '--scope', *argv_options, '--quiet', '--unit=' + unit,
                     '--property=MemoryAccounting=yes', '--property=MemoryHigh=' + LIMITS['memory.high'],
                     '--property=MemoryMax=' + LIMITS['memory.max'], '--property=MemorySwapMax=0',
                     '--property=OOMPolicy=kill', '--property=TasksMax=128',
@@ -388,9 +431,11 @@ def outside(args, command, *, max_seconds=300, pin_cpus=True,
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=3)
+    except GuardFailure as error:
+        failure = str(error)
     except UnsupportedPlatformError:
         failure = 'unsupported-platform'
-    except InterruptedError:
+    except (ScopeInterrupted, InterruptedError):
         failure = 'interrupted'
     except TimeoutError:
         failure = 'timeout'
@@ -409,17 +454,28 @@ def outside(args, command, *, max_seconds=300, pin_cpus=True,
     return 0 if record['outcome'] == 'passed' else 1
 
 
+def parse_limit(value):
+    # Let admission record invalid-limit instead of argparse echoing the input.
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
 def main(*, entry_path, max_seconds=300, pin_cpus=True, expose_receipt=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--receipt')
     parser.add_argument('--label', required=True)
-    parser.add_argument('--limit-seconds', type=int, default=300)
+    parser.add_argument('--limit-seconds', type=parse_limit, action='append')
     parser.add_argument('--env-file')
     parser.add_argument('--inside', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--unit', help=argparse.SUPPRESS)
     parser.add_argument('--state', help=argparse.SUPPRESS)
     parser.add_argument('command', nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    # A later integer can override an earlier integer, never a conversion error.
+    limits = args.limit_seconds or [300]
+    args.limit_seconds = None if None in limits else limits[-1]
     command = args.command[1:] if args.command[:1] == ['--'] else args.command
     if args.inside:
         validate_request(args.label, args.limit_seconds, command, max_seconds=max_seconds)

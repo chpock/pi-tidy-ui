@@ -193,6 +193,7 @@ with tempfile.TemporaryDirectory() as directory:
     args = types.SimpleNamespace(receipt=str(receipt), label='control', limit_seconds=3, env_file=None)
     scope.require_linux = lambda: None
     scope.shutil.which = lambda name: str(pathlib.Path(directory) / name)
+    scope.subprocess.run = lambda *a, **k: types.SimpleNamespace(returncode=0, stdout=b'systemd 262', stderr=b'')
     calls = []
     class Launcher:
         returncode = None

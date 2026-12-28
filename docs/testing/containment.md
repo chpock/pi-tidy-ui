@@ -64,7 +64,8 @@ It requires 2 GiB aggregate RAM, a 1.5 GiB high watermark, zero swap, group OOM 
 
 Use a new absolute receipt path in an existing directory and an absolute executable.
 The target gets only the receipt locator unless you supply an explicit environment.
-See the [scope and receipt details](../performance-testing.md#execution-environment).
+Use a short label such as `pi-1-0-1` and place the command after `--`.
+See [literal arguments, label rules and receipts](../performance-testing.md#execution-environment).
 
 ## Type checking
 

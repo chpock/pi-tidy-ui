@@ -91,10 +91,14 @@ with tempfile.TemporaryDirectory() as directory:
 `);
 });
 
-test('safe-run: both entries verify their CPU policy and publish resource receipts before releasing the target', () => {
+test('safe-run: both entries preserve literal argv and verify affinity and receipts before target release', () => {
   python(`
-for pinned, mismatch, explicit in [(False, False, False), (False, False, True), (False, True, False), (True, False, False), (True, False, True), (True, True, False)]:
-    scope = load(${JSON.stringify(ordinaryPath)}).scope
+import itertools, subprocess
+target = [sys.executable, '', '   ', 'two words', '$NAME', '\${NAME}', '$$',
+          'const dir = \`\${path}/sub\`', 'echo "\${f%.tar.xz}"', '--help']
+for pinned, (mismatch, explicit) in itertools.product([False, True], [(False, False), (False, True), (True, True)]):
+    entry = benchmark if pinned else ordinary
+    scope = entry.scope
     with tempfile.TemporaryDirectory() as directory:
         root = pathlib.Path(directory)
         receipt = root / 'receipt.json'
@@ -102,13 +106,29 @@ for pinned, mismatch, explicit in [(False, False, False), (False, False, True), 
         scope.write_json(env_file, {'SAFE': 'explicit', 'TIDY_TEST_SCOPE_RECEIPT': 'untrusted'})
         maximum = 300 if pinned else 600
         cpus = [2, 4] if pinned else [2, 4, 6, 8]
-        entry = ${JSON.stringify(benchmarkPath)} if pinned else ${JSON.stringify(ordinaryPath)}
-        args = types.SimpleNamespace(receipt=str(receipt), label='control', limit_seconds=maximum, env_file=str(env_file) if explicit else None)
+        entry_path = ${JSON.stringify(benchmarkPath)} if pinned else ${JSON.stringify(ordinaryPath)}
+        sys.argv = [entry_path, '--receipt', str(receipt), '--label', 'control', '--limit-seconds', '1', '--limit-seconds', str(maximum)]
+        if explicit: sys.argv.extend(['--env-file', str(env_file)])
+        sys.argv.extend(['--', *target])
         expected_environment = {'SAFE': 'explicit', 'TIDY_TEST_SCOPE_RECEIPT': 'untrusted'} if explicit else {}
         if not pinned:
             expected_environment['TIDY_TEST_SCOPE_RECEIPT'] = str(receipt)
         scope.require_linux = lambda: None
         scope.shutil.which = lambda name: '/' + name
+        # Model an old literal client, a backport and the modern expanding default.
+        version = 262 if mismatch else 253
+        supports_flag = explicit
+        probes = []
+        def probe(argv, **options):
+            probes.append(argv)
+            assert argv in [['/systemd-run', '--expand-environment=no', '--version'], ['/systemd-run', '--version']]
+            assert 0 < options['timeout'] <= 3 and options['env']['LC_ALL'] == 'C'
+            if not supports_flag and '--expand-environment=no' in argv:
+                tool = '/systemd-run' if pinned else 'systemd-run'
+                error = f"{tool}: unrecognized option '--expand-environment=no'".encode()
+                return subprocess.CompletedProcess(argv, 1, b'', error)
+            return subprocess.CompletedProcess(argv, 0, f'systemd {version} (fixture)'.encode(), b'')
+        scope.subprocess.run = probe
         scope.os.sched_getaffinity = lambda pid: {2, 4, 6, 8} if pid == 0 else set(cpus)
         scope.open_counters = lambda group: {'fake': 1}
         sample = {'memoryPeakBytes': 1234, 'memoryEvents': {'oom_kill': 0}, 'pidsPeak': 3, 'pidsEvents': {'max': 0}, 'unavailable': []}
@@ -144,10 +164,14 @@ for pinned, mismatch, explicit in [(False, False, False), (False, False, True), 
             return original_touch(path, *a, **kw)
         pathlib.Path.touch = touch
         try:
-            code = scope.outside(args, [sys.executable], max_seconds=maximum, pin_cpus=pinned, expose_receipt=not pinned, entry_path=entry)
+            code = entry.main()
         finally: pathlib.Path.touch = original_touch
         result = json.loads(receipt.read_text())
         assert len(calls) == 1 and len(stops) == 1
+        assert 1 <= len(probes) <= 2
+        call = calls[0]
+        assert call[call.index('--') + 1:] == target
+        assert ('--expand-environment=no' in call[:call.index(sys.executable)]) is supports_flag
         assert bool(released) is not mismatch
         assert code == (1 if mismatch else 0)
         assert result['outcome'] == ('failed' if mismatch else 'passed')
@@ -155,23 +179,111 @@ for pinned, mismatch, explicit in [(False, False, False), (False, False, True), 
         if not mismatch:
             assert result['preCleanup'] == sample and result['finalLifetime'] == sample
             assert result['cleanupStopped'] is True and result['limitSeconds'] == maximum
-            call = calls[0]
             assert call[call.index(sys.executable) + 1:call.index(sys.executable) + 3] == ['-I', '-S']
-            assert entry in call
+            assert entry_path in call
 `);
 });
 
-test('safe-run: over-limit ordinary admission never starts a scope or target', () => {
+test('safe-run: rejected fields are identified without disclosing values in any receipt or launching a process', () => {
   python(`
-scope = ordinary.scope
 with tempfile.TemporaryDirectory() as directory:
-    args = types.SimpleNamespace(receipt=str(pathlib.Path(directory) / 'receipt.json'), label='control', limit_seconds=601, env_file=None)
-    calls = []
-    scope.subprocess.Popen = lambda *a, **kw: calls.append(True)
-    assert scope.outside(args, [sys.executable], max_seconds=600, pin_cpus=False, expose_receipt=True) == 1
-    result = json.loads(pathlib.Path(args.receipt).read_text())
-    assert not calls and result['outcome'] == 'failed'
-    assert result['failure'] == 'scope-ValueError'
+    root = pathlib.Path(directory)
+    env = root / 'private-file'
+    ordinary.scope.write_json(env, {'TOKEN': 91827364})
+    snapshots, calls = [], []
+    write = ordinary.scope.write_json
+    def capture(path, value):
+        snapshots.append(json.dumps(value))
+        write(path, value)
+    for entry, maximum in [(ordinary, 600), (benchmark, 300)]:
+        scope = entry.scope
+        scope.require_linux = lambda: None
+        scope.write_json = capture
+        scope.subprocess.Popen = lambda *a, **kw: calls.append(True)
+        for field, options, executable, private in [
+            ('label', ['--label', 'private.1'], sys.executable, 'private.1'),
+            ('limit', ['--limit-seconds', str(maximum + 1)], sys.executable, '"limitSeconds": ' + str(maximum + 1)),
+            ('limit', ['--limit-seconds', 'private-limit'], sys.executable, 'private-limit'),
+            ('limit', ['--limit-seconds', 'private-limit', '--limit-seconds', '3'], sys.executable, 'private-limit'),
+            ('command', [], 'private-relative', 'private-relative'),
+            ('env-file', ['--env-file', str(env)], sys.executable, '91827364'),
+        ]:
+            snapshots.clear()
+            receipt = root / (field + '.json')
+            sys.argv = ['entry', '--receipt', str(receipt), '--label', 'control', *options, '--', executable, 'private-arg']
+            assert entry.main() == 1
+            result = json.loads(receipt.read_text())
+            assert not calls and result['outcome'] == 'failed'
+            assert result['failure'] == 'invalid-' + field, result.get('failure')
+            assert snapshots and all(private not in row and 'private-arg' not in row and 'private-file' not in row for row in snapshots)
+            receipt.unlink()
+`);
+});
+
+test('safe-run: a signal during the blocked client probe reaps its child and closes the receipt without a scope', { skip: process.platform === 'win32' }, () => {
+  python(`
+import itertools, signal, subprocess
+with tempfile.TemporaryDirectory() as directory:
+    failures = []
+    for entry, sig in itertools.product([ordinary, benchmark], [signal.SIGTERM, signal.SIGINT]):
+        scope = entry.scope
+        scope.require_linux = lambda: None
+        scope.shutil.which = lambda name: '/' + name
+        receipt = pathlib.Path(directory) / 'receipt.json'
+        sys.argv = ['entry', '--receipt', str(receipt), '--label', 'control', '--', sys.executable]
+        children = []
+        class Probe(subprocess.Popen):
+            def __init__(self, argv, **options):
+                assert argv[-1] == '--version'
+                # Signal the waiting parent from the child, not before communicate():
+                # the selector can swallow InterruptedError while polling the pipes.
+                script = f'import os, time; time.sleep(0.05); os.kill({os.getpid()}, {int(sig)}); time.sleep(5)'
+                super().__init__([sys.executable, '-I', '-S', '-c', script], **options)
+                children.append(self)
+        previous = signal.signal(sig, signal.SIG_IGN)
+        original = subprocess.Popen
+        try:
+            subprocess.Popen = Probe
+            assert entry.main() == 1
+            assert signal.getsignal(sig) == signal.SIG_IGN
+            assert len(children) == 1 and children[0].returncode is not None
+            result = json.loads(receipt.read_text())
+            assert result['outcome'] == 'failed'
+            failures.append(result.get('failure'))
+            assert result['launcherExitCode'] is None
+        finally:
+            subprocess.Popen = original
+            signal.signal(sig, previous)
+            receipt.unlink()
+    assert failures == ['interrupted'] * 4, failures
+`);
+});
+
+test('safe-run: unknown systemd capabilities fail before any scope or command launch', () => {
+  python(`
+import subprocess
+scope = ordinary.scope
+scope.require_linux = lambda: None
+scope.shutil.which = lambda name: '/' + name
+with tempfile.TemporaryDirectory() as directory:
+    unknown = b"systemd-run: unrecognized option '--expand-environment=no'"
+    for error in [b'private-diagnostic', b'', None, unknown]:
+        receipt = pathlib.Path(directory) / 'receipt.json'
+        sys.argv = ['entry', '--receipt', str(receipt), '--label', 'control', '--', sys.executable, 'private-arg']
+        probes, launches = [], []
+        def probe(argv, **options):
+            probes.append(argv)
+            if error is None: raise subprocess.TimeoutExpired(argv, 1)
+            if error == unknown and len(probes) == 2:
+                return subprocess.CompletedProcess(argv, 0, b'systemd 254', b'')
+            return subprocess.CompletedProcess(argv, int(bool(error)), b'', error)
+        scope.subprocess.run = probe
+        scope.subprocess.Popen = lambda *a, **kw: launches.append(True)
+        assert ordinary.main() == 1
+        assert probes and not launches and all('private-arg' not in probe for probe in probes)
+        assert json.loads(receipt.read_text())['failure'] == 'scope-argv-unsupported'
+        assert 'private' not in receipt.read_text()
+        receipt.unlink()
 `);
 });
 
