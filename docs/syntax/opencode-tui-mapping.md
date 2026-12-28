@@ -49,8 +49,11 @@ The 28 local roles preserve OpenCode's ordinary panel and separate diff surfaces
 The role map intentionally keeps ordinary numbers (`textMuted`) distinct from diff line numbers (`diffLineNumber`), and context code/gutter distinct from the panel. No `card` object or GUI palette donor is retained in generated assets.
 
 The generator resolves the donors above even when a palette substitutes a fixed foreground.
-The following examples from `DIFF_ROLE_FOREGROUND_OVERRIDES` in `scripts/themes/opencode-tui.mjs` affect both Truecolor and 256-color output.
+The following examples from `DIFF_ROLE_FOREGROUND_OVERRIDES` in `scripts/themes/opencode-tui.mjs` supply RGB values for both modes.
+Different RGB values can map to the same terminal index.
 They leave the syntax colors inside the line unchanged.
+For example, Rose Pine Dark and Zenburn Dark lighten `+` to `#3b8299` and `#95bc95`, respectively, and Solarized Dark lightens `-` to `#ea3c2f`.
+The signs retain indices 66, 108 and 166, respectively, in 256-color mode.
 
 | Variant | Role and RGB foreground | Purpose |
 |---|---|---|
@@ -118,9 +121,31 @@ In Cursor Dark the original `#616161` was faint even on the ordinary panel (2.97
 The replacement `#8a8a8a` gives 5.34:1 there and 4.05:1 on additions in Truecolor.
 If only a converted background causes the loss, prefer a [targeted background exception](indexed-backgrounds.md#diff-backgrounds).
 
+### Text contrast
+
+The generator applies foreground overrides by region, not by matching a shared source color.
+For example, HTML tags and YAML keys use `syntax-tag`; changing `syntax-property` would miss those keys.
+Check both formats alongside attributes, strings and numeric values.
+
+| Palette | Regions | Foreground |
+|---|---|---|
+| Nord Dark, Solarized Dark, Dracula Light | `syntax-tag`, `syntax-function-builtin`, `syntax-critical` | `#d9737e`, `#ec423f`, `#c52e22` respectively |
+| Solarized Dark | `syntax-number`, `syntax-constant`, `syntax-language-constant` | `#e14490` |
+| Solarized Dark | `markdown-strong` | `#da5a25` |
+| Solarized Dark | `markdown-link-text`, `markdown-image-text` | `#757acd` |
+| Zenburn Dark | `markdown-code`, `markdown-code-block` | `#9fbf9f` |
+
+Quote text uses `markdown-block-quote` independently of the `>` marker and ordinary comments.
+The Dark variants with separate quote text overrides are Cursor, Kanagawa, Material, One Dark, Osaka Jade, Palenight and Solarized.
+Code fences, link delimiters and horizontal rules retain their own colors.
+
+Check the emitted foreground against all four code backgrounds in both modes.
+For example, Dracula Light uses a deeper red so Pi emits index 160 for tags rather than orange 166.
+This also keeps tags distinct from the deletion sign at index 124.
+
 ### Selected neighboring-role foreground overrides
 
-`scripts/themes/syntax-region-overrides.json` records the comment foregrounds and the eleven neighboring-role substitutions below.
+`scripts/themes/syntax-region-overrides.json` records the contrast adjustments for syntax and Markdown as well as the eleven neighboring-role substitutions below.
 The generator retains the donor's attributes. These substitutions do not affect Follow Pi or change the source fixtures.
 
 | Palette | Region | Foreground | Neighboring regions checked |

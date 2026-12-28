@@ -9,6 +9,8 @@ been reconstructed.
 
 ### Changed
 
+- HTML tags and YAML keys stand out more in Nord Dark, Solarized Dark and Dracula Light.
+  Selected themes also make numbers, Markdown quotes, code and diff signs easier to read.
 - With AFT 0.77.0, Read cards number only the lines you received and keep paging instructions
   out of the code. They warn when the output hits a line limit or a scan stops before your range.
   Edit shows `[no changes]` when AFT confirms that the replacement left the text unchanged.

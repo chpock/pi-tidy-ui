@@ -64,7 +64,7 @@
       ]
     },
     "syntax-critical": {
-      "foreground": "#bf616a",
+      "foreground": "#d9737e",
       "attributes": [
         "bold"
       ]
@@ -156,7 +156,7 @@
       "attributes": []
     },
     "syntax-function-builtin": {
-      "foreground": "#bf616a",
+      "foreground": "#d9737e",
       "attributes": []
     },
     "syntax-command": {
@@ -172,7 +172,7 @@
       "attributes": []
     },
     "syntax-tag": {
-      "foreground": "#bf616a",
+      "foreground": "#d9737e",
       "attributes": []
     },
     "syntax-attribute": {

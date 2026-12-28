@@ -40,7 +40,10 @@ The asset provenance identifies the OpenCode base.
 See [Light palette adaptations](opencode-tui-mapping.md#light-palette-adaptations) for additional sources, licenses and offline changes.
 
 Each asset has **revision 4**, its manifest-matching ID and label, provenance (`repository`, pinned commit, exact TUI source path and variant), exactly 47 `regions`, exactly 28 `roles` and a required `indexedBackgrounds` object.
-The 44 common regions start from TUI-derived mappings. Eleven region/variant entries across nine palette IDs replace only their foreground through the static override table. The receiver, member and call colors come from the [static accent table](opencode-tui-mapping.md#static-semantic-accents).
+The 44 common regions start from TUI-derived mappings.
+The static override table changes foregrounds to improve text and comment contrast and distinguish neighboring roles.
+The [eleven neighboring-role substitutions](opencode-tui-mapping.md#selected-neighboring-role-foreground-overrides) cover nine palette IDs.
+The receiver, member and call colors come from the [static accent table](opencode-tui-mapping.md#static-semantic-accents).
 
 The generator writes each region as `{foreground,attributes}` with a six-digit RGB foreground.
 The loader also accepts a six-digit RGB string for a region with no attributes.
@@ -142,7 +145,14 @@ Reference-definition URLs remain links because the grammar does not encode their
 
 The winning foreground region owns its foreground and intrinsic fonts; fonts do not accumulate from every enclosing color category. Independent selector typography composes bold/italic/strike and link-label underline. Strike/link delimiters clear only their corresponding bit; bold/italic delimiters inherit semantic foreground rather than generic punctuation. Thus an italic region does not force italic on a deeper token selecting another foreground.
 
-There is no speculative `syntax-object`, success/info syntax category, blanket Markdown-text color, emphasis color or strike color. Neutral text uses its card role; emphasis/strike remain font-only. Unclassified structures are not guessed from text. TUI marker colors copy their mapped parent where TUI defines no separate shade; Follow Pi's marker policy remains separate.
+There is no speculative `syntax-object`, success/info syntax category, blanket Markdown-text color, emphasis color or strike color.
+Neutral text uses its card role; emphasis/strike remain font-only.
+Unclassified structures are not guessed from text.
+Where the TUI supplies no separate shade, a marker and its content start from the same donor.
+A [content-only override](opencode-tui-mapping.md#text-contrast) leaves a separate marker region unchanged:
+Zenburn Dark lightens inline code but not the backticks.
+In contrast, `**` in `**strong phrase**` shares `markdown-strong` with the words and changes color with them.
+Follow Pi has a separate marker policy.
 
 ## Authoring provenance and maintenance
 

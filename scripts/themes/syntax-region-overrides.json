@@ -8,10 +8,16 @@
     "syntax-comment": "#929292"
   },
   "cursor-dark": {
-    "syntax-comment": "#8a8a8a"
+    "syntax-comment": "#8a8a8a",
+    "markdown-block-quote": "#7c7c7c"
   },
   "dracula-dark": {
     "syntax-comment": "#8393c5"
+  },
+  "dracula-light": {
+    "syntax-tag": "#c52e22",
+    "syntax-function-builtin": "#c52e22",
+    "syntax-critical": "#c52e22"
   },
   "github-dark": {
     "syntax-type": "#ffab66"
@@ -29,7 +35,10 @@
     "syntax-type": "#005f75"
   },
   "nord-dark": {
-    "syntax-type": "#c0e4c2"
+    "syntax-type": "#c0e4c2",
+    "syntax-tag": "#d9737e",
+    "syntax-function-builtin": "#d9737e",
+    "syntax-critical": "#d9737e"
   },
   "everforest-dark": {
     "syntax-comment": "#8e998c",
@@ -46,13 +55,15 @@
     "syntax-attribute": "#994d76"
   },
   "kanagawa-dark": {
-    "syntax-comment": "#87867d"
+    "syntax-comment": "#87867d",
+    "markdown-block-quote": "#7e7d75"
   },
   "kanagawa-light": {
     "syntax-comment": "#756e61"
   },
   "material-dark": {
-    "syntax-comment": "#77939f"
+    "syntax-comment": "#77939f",
+    "markdown-block-quote": "#748e9a"
   },
   "material-light": {
     "syntax-comment": "#62747c"
@@ -64,7 +75,8 @@
     "syntax-comment": "#8f8a73"
   },
   "one-dark-dark": {
-    "syntax-comment": "#848b96"
+    "syntax-comment": "#848b96",
+    "markdown-block-quote": "#888f9c"
   },
   "one-dark-light": {
     "syntax-comment": "#707178"
@@ -73,10 +85,12 @@
     "syntax-comment": "#717171"
   },
   "osaka-jade-dark": {
-    "syntax-comment": "#757c74"
+    "syntax-comment": "#757c74",
+    "markdown-block-quote": "#74897c"
   },
   "palenight-dark": {
-    "syntax-comment": "#818aad"
+    "syntax-comment": "#818aad",
+    "markdown-block-quote": "#959cc3"
   },
   "palenight-light": {
     "syntax-comment": "#697791"
@@ -88,7 +102,17 @@
     "syntax-comment": "#787275"
   },
   "solarized-dark": {
-    "syntax-comment": "#71858a"
+    "syntax-comment": "#71858a",
+    "syntax-tag": "#ec423f",
+    "syntax-function-builtin": "#ec423f",
+    "syntax-critical": "#ec423f",
+    "syntax-number": "#e14490",
+    "syntax-language-constant": "#e14490",
+    "syntax-constant": "#e14490",
+    "markdown-strong": "#da5a25",
+    "markdown-link-text": "#757acd",
+    "markdown-image-text": "#757acd",
+    "markdown-block-quote": "#7f959c"
   },
   "solarized-light": {
     "syntax-comment": "#777f7f"
@@ -97,6 +121,8 @@
     "syntax-comment": "#767676"
   },
   "zenburn-dark": {
-    "syntax-comment": "#a0b99b"
+    "syntax-comment": "#a0b99b",
+    "markdown-code": "#9fbf9f",
+    "markdown-code-block": "#9fbf9f"
   }
 }

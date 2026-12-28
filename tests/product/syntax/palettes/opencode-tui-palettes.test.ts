@@ -29,36 +29,41 @@ const SEMANTIC_ACCENT_REGIONS = ['syntax-receiver', 'syntax-member', 'syntax-cal
 const APPROVED_REGION_OVERRIDES = {
   'aura-dark': { 'syntax-comment': '#929292', 'syntax-type': '#c5a0ff', 'syntax-primitive': '#efb1ff' },
   'aura-light': { 'syntax-comment': '#929292' },
-  'cursor-dark': { 'syntax-comment': '#8a8a8a' },
+  'cursor-dark': { 'syntax-comment': '#8a8a8a', 'markdown-block-quote': '#7c7c7c' },
   'dracula-dark': { 'syntax-comment': '#8393c5' },
+  'dracula-light': { 'syntax-tag': '#c52e22', 'syntax-function-builtin': '#c52e22', 'syntax-critical': '#c52e22' },
   'github-dark': { 'syntax-type': '#ffab66' },
   'github-light': { 'syntax-type': '#a0261b' },
   'gruvbox-dark': { 'syntax-type': '#72c77c' },
   'mercury-dark': { 'syntax-type': '#9addf6' },
   'mercury-light': { 'syntax-type': '#005f75' },
-  'nord-dark': { 'syntax-type': '#c0e4c2' },
+  'nord-dark': { 'syntax-type': '#c0e4c2', 'syntax-tag': '#d9737e', 'syntax-function-builtin': '#d9737e', 'syntax-critical': '#d9737e' },
   'everforest-dark': { 'syntax-comment': '#8e998c', 'syntax-number': '#ffa982', 'syntax-attribute': '#ffa982' },
   'everforest-light': { 'syntax-comment': '#777e75' },
   'flexoki-dark': { 'syntax-comment': '#7b7a75' },
   'flexoki-light': { 'syntax-attribute': '#994d76' },
-  'kanagawa-dark': { 'syntax-comment': '#87867d' },
+  'kanagawa-dark': { 'syntax-comment': '#87867d', 'markdown-block-quote': '#7e7d75' },
   'kanagawa-light': { 'syntax-comment': '#756e61' },
-  'material-dark': { 'syntax-comment': '#77939f' },
+  'material-dark': { 'syntax-comment': '#77939f', 'markdown-block-quote': '#748e9a' },
   'material-light': { 'syntax-comment': '#62747c' },
   'matrix-light': { 'syntax-comment': '#596959' },
   'monokai-dark': { 'syntax-comment': '#8f8a73' },
-  'one-dark-dark': { 'syntax-comment': '#848b96' },
+  'one-dark-dark': { 'syntax-comment': '#848b96', 'markdown-block-quote': '#888f9c' },
   'one-dark-light': { 'syntax-comment': '#707178' },
   'orng-light': { 'syntax-comment': '#717171' },
-  'osaka-jade-dark': { 'syntax-comment': '#757c74' },
-  'palenight-dark': { 'syntax-comment': '#818aad' },
+  'osaka-jade-dark': { 'syntax-comment': '#757c74', 'markdown-block-quote': '#74897c' },
+  'palenight-dark': { 'syntax-comment': '#818aad', 'markdown-block-quote': '#959cc3' },
   'palenight-light': { 'syntax-comment': '#697791' },
   'rosepine-dark': { 'syntax-comment': '#817d96' },
   'rosepine-light': { 'syntax-comment': '#787275' },
-  'solarized-dark': { 'syntax-comment': '#71858a' },
+  'solarized-dark': {
+    'syntax-comment': '#71858a', 'syntax-tag': '#ec423f', 'syntax-function-builtin': '#ec423f', 'syntax-critical': '#ec423f',
+    'syntax-number': '#e14490', 'syntax-language-constant': '#e14490', 'syntax-constant': '#e14490',
+    'markdown-strong': '#da5a25', 'markdown-link-text': '#757acd', 'markdown-image-text': '#757acd', 'markdown-block-quote': '#7f959c',
+  },
   'solarized-light': { 'syntax-comment': '#777f7f' },
   'vesper-light': { 'syntax-comment': '#767676' },
-  'zenburn-dark': { 'syntax-comment': '#a0b99b' },
+  'zenburn-dark': { 'syntax-comment': '#a0b99b', 'markdown-code': '#9fbf9f', 'markdown-code-block': '#9fbf9f' },
 } as const;
 const TYPE_PALETTE_IDS = [
   'aura-dark', 'github-dark', 'github-light', 'gruvbox-dark', 'mercury-dark', 'mercury-light', 'nord-dark',
@@ -95,6 +100,30 @@ test('approved neighboring syntax colors remain distinct after Pi encoding in bo
   }
   assert.deepEqual(mismatches, [], mismatches.join('\n'));
 });
+
+test('Dracula Light tags, built-ins and critical text stay distinct from the deletion sign in both modes', () => {
+  const { regions, roles } = paletteFile('dracula-light');
+  for (const mode of OUTPUT_MODES) {
+    const deletion = emittedAnsi(roles.removedSign.foreground, mode);
+    for (const name of ['syntax-tag', 'syntax-function-builtin', 'syntax-critical']) {
+      const text = emittedAnsi(regions[name].foreground, mode);
+      assert.notEqual(text, deletion, `${name}/${mode}`);
+      if (mode === '256color') assert.equal(text, '\x1b[38;5;160m', name);
+    }
+  }
+});
+
+test('diff sign RGB adjustments preserve the indexed signs and line numbers, including Gruvbox Light', () => {
+  for (const [id, direction, sign, gutter] of [
+    ['rosepine-dark', 'added', 66, 103], ['zenburn-dark', 'added', 108, 252],
+    ['solarized-dark', 'removed', 166, 103], ['gruvbox-light', 'added', 100, 59],
+  ] as const) {
+    const { roles } = paletteFile(id);
+    assert.equal(emittedAnsi(roles[`${direction}Sign`].foreground, '256color'), `\x1b[38;5;${sign}m`, `${id} sign`);
+    assert.equal(emittedAnsi(roles[`${direction}Gutter`].foreground, '256color'), `\x1b[38;5;${gutter}m`, `${id} line number`);
+  }
+});
+
 const ROLE_NAMES = [
   'panel', 'plain', 'code', 'output', 'empty', 'padding', 'service', 'muted', 'footer', 'reminder', 'overflow',
   'diagnostic', 'title', 'prompt', 'frame', 'error', 'errorFrame', 'warning', 'gutter', 'numbers', 'contextCode',
@@ -170,12 +199,15 @@ const APPROVED_DIFF_ROLE_FOREGROUND_OVERRIDES: Record<string, Record<string, str
   'osaka-jade-dark': { addedGutter: '#93bda5', removedGutter: '#c99b9e' },
   'osaka-jade-light': { addedSign: '#287548', removedSign: '#a52f25' },
   'palenight-light': { addedSign: '#6e8c44', removedSign: '#be2f2c' },
+  'rosepine-dark': { addedSign: '#3b8299' },
+  'solarized-dark': { removedSign: '#ea3c2f' },
   'solarized-light': { addedSign: '#647300', removedSign: '#cf2f2c' },
   'synthwave84-dark': { addedGutter: '#b4bab7' },
   'synthwave84-light': { addedSign: '#409343', removedSign: '#be2f2c' },
   'vercel-dark': { addedGutter: '#93bda5' },
   'vesper-dark': { addedGutter: '#93bda5', removedGutter: '#c99b9e' },
   'vesper-light': { addedSign: '#287c65', removedSign: '#c26161' },
+  'zenburn-dark': { addedSign: '#95bc95' },
   'zenburn-light': { addedGutter: '#247045', removedGutter: '#a42f22' },
 };
 function expectedIndexedBackgrounds(id: string): Record<string, number> {

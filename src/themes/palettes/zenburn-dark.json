@@ -100,7 +100,7 @@
       ]
     },
     "markdown-code": {
-      "foreground": "#7f9f7f",
+      "foreground": "#9fbf9f",
       "attributes": []
     },
     "markdown-block-quote": {
@@ -140,7 +140,7 @@
       ]
     },
     "markdown-code-block": {
-      "foreground": "#7f9f7f",
+      "foreground": "#9fbf9f",
       "attributes": []
     },
     "syntax-number": {
@@ -362,7 +362,7 @@
       "attributes": []
     },
     "addedSign": {
-      "foreground": "#8fb28f",
+      "foreground": "#95bc95",
       "background": "#4f5f4f",
       "attributes": []
     },

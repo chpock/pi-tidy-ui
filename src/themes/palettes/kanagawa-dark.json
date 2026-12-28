@@ -104,7 +104,7 @@
       "attributes": []
     },
     "markdown-block-quote": {
-      "foreground": "#727169",
+      "foreground": "#7e7d75",
       "attributes": [
         "italic"
       ]

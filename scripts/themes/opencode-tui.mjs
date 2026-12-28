@@ -107,6 +107,8 @@ const DIFF_ROLE_FOREGROUND_OVERRIDES = Object.freeze({
   'osaka-jade-dark': Object.freeze({ addedGutter: '#93bda5', removedGutter: '#c99b9e' }),
   'osaka-jade-light': Object.freeze({ addedSign: '#287548', removedSign: '#a52f25' }),
   'palenight-light': Object.freeze({ addedSign: '#6e8c44', removedSign: '#be2f2c' }),
+  'rosepine-dark': Object.freeze({ addedSign: '#3b8299' }),
+  'solarized-dark': Object.freeze({ removedSign: '#ea3c2f' }),
   'solarized-light': Object.freeze({ addedSign: '#647300', removedSign: '#cf2f2c' }),
   'synthwave84-dark': Object.freeze({ addedGutter: '#b4bab7' }),
   'synthwave84-light': Object.freeze({ addedSign: '#409343', removedSign: '#be2f2c' }),
@@ -116,6 +118,7 @@ const DIFF_ROLE_FOREGROUND_OVERRIDES = Object.freeze({
   'vercel-light': Object.freeze({ removedSign: '#dc2847' }),
   'vesper-dark': Object.freeze({ addedGutter: '#93bda5', removedGutter: '#c99b9e' }),
   'vesper-light': Object.freeze({ addedSign: '#287c65', removedSign: '#c26161' }),
+  'zenburn-dark': Object.freeze({ addedSign: '#95bc95' }),
   'zenburn-light': Object.freeze({ addedGutter: '#247045', removedGutter: '#a42f22' }),
 });
 function indexedBackgroundsFor(id) {
