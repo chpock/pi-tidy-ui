@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { digest, readInputs, readObserverPlan } from '../../../scripts/test/context.mjs';
 
 const cache = new Map();
 const methods = ['getUserInput', 'setupEditorSubmitHandler', 'mountInteractiveTui'];
 
 export function planTerminalObserver(inputs) {
+  if (process.env.TIDY_TEST_OBSERVER_PLAN !== undefined || process.env.TIDY_TEST_OBSERVER_DIGEST !== undefined) {
+    return readObserverPlan(inputs, process.env);
+  }
+  // Standalone measurements and Node-only discovery controls have no CLI stage.
+  return discoverTerminalObserver(inputs);
+}
+
+function discoverTerminalObserver(inputs) {
   if (cache.has(inputs.pi.cli)) return cache.get(inputs.pi.cli);
   const ts = createRequire(join(inputs.pi.root, 'package.json'))('typescript');
   const visited = new Set(), candidates = [], editors = [];
@@ -77,4 +86,10 @@ export function planTerminalObserver(inputs) {
   const plan = { schema: 1, ...candidates[0], editor: editors[0], visited: [...visited] };
   cache.set(inputs.pi.cli, plan);
   return plan;
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const bytes = JSON.stringify(discoverTerminalObserver(readInputs()));
+  writeFileSync(process.env.TIDY_TEST_OBSERVER_PLAN, bytes, { flag: 'wx', mode: 0o600 });
+  process.stdout.write(digest(bytes));
 }

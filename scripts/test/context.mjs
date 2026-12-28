@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, isAbsolute, join, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -12,6 +13,29 @@ export function readInputs(path = process.env.TIDY_TEST_INPUTS) {
     if (typeof value !== 'string' || !isAbsolute(value)) throw new Error('Prepared test input paths must be absolute');
   }
   return { ...inputs, inputsPath: path };
+}
+
+// Admission and the Pi preload must accept the same observer bindings and timing.
+export function validateObserverPlan(plan, measuring = false) {
+  const binding = name => typeof name === 'string' && /^[$A-Z_a-z][$\w]*$/.test(name);
+  if (plan?.schema !== 1 || !binding(plan.binding) || !Number.isSafeInteger(plan.interruptWindow) || plan.interruptWindow < 0) {
+    throw new Error('Invalid terminal observer plan');
+  }
+  if (!measuring && (!binding(plan.editor?.binding) || plan.editor.module !== plan.module && !binding(plan.editor.exportName))) {
+    throw new Error('Invalid native autocomplete observer plan');
+  }
+}
+
+// Admit the producer's exact private output before launch and on each worker read.
+// The terminal preload still verifies the actual loaded Pi and editor source bytes.
+export function readObserverPlan(inputs, { TIDY_TEST_OBSERVER_PLAN: path, TIDY_TEST_OBSERVER_DIGEST: expected }) {
+  if (!path || !expected) throw new Error('Required terminal observer plan is missing');
+  const bytes = readFileSync(path);
+  if (digest(bytes) !== expected) throw new Error('Terminal observer plan digest mismatch');
+  const plan = JSON.parse(bytes);
+  if (plan?.visited?.[0] !== pathToFileURL(inputs.pi.cli).href) throw new Error('Invalid observer plan for selected CLI');
+  validateObserverPlan(plan);
+  return plan;
 }
 
 export function toolPath(name, inputs = readInputs()) {

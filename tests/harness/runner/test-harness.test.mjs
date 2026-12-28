@@ -240,6 +240,246 @@ function admissionFixture(t, probe = 'import {test} from "node:test"; test("inte
   const save = () => writeFileSync(path, JSON.stringify(inputs)); save();
   return { ...value, inputs, path, output, coding, save, execute: (options = {}) => execute({ inputs: path, output, suite: 'harness', files: 'harness/test-fixtures.test.ts', ...options }) };
 }
+const observerFile = 'tests/fixtures/terminal/terminal-observer-plan.mjs';
+const cliProbe = 'cli/editor/observer.cli.test.mjs';
+function observerFixture(t, probe, ordinary = '', additionalFiles = {}) {
+  const f = admissionFixture(t, ordinary, 'runtime # 100% observer', {
+    [observerFile]: readFileSync(join(readInputs().pi.root, observerFile)),
+    ['tests/' + cliProbe]: probe,
+    'tests/cli/footer/observer.cli.test.mjs': probe,
+    ...additionalFiles,
+  });
+  // Record actual source traversal and process exit, not just a TypeScript import.
+  const compiler = join(f.inputs.pi.root, 'node_modules/typescript');
+  mkdirSync(compiler);
+  writeFileSync(join(compiler, 'index.js'), `
+    const record = event => require('node:fs').appendFileSync('observer.log', event + ':' + process.pid + '\\n');
+    const ts = require(${JSON.stringify(join(readInputs().pi.root, 'node_modules/typescript'))});
+    module.exports = { ...ts, createSourceFile(...args) {
+      record('parse'); process.once('exit', () => record('exit'));
+      return ts.createSourceFile(...args);
+    } };
+  `);
+  writeFileSync(f.inputs.pi.cli, `
+    class Interactive {
+      getUserInput() {} setupEditorSubmitHandler() {} mountInteractiveTui() {}
+      handleCtrlC() { if (Date.now() - this.lastSigintTime < 731) return; }
+    }
+    class Editor { startAutocompleteRequest() {} cancelAutocompleteRequest() {} }
+  `);
+  return f;
+}
+
+test('CLI run finishes one private observer traversal before either file worker and removes the plan', async t => {
+  const f = observerFixture(t, `
+    import {appendFileSync, writeFileSync} from 'node:fs'; import {basename} from 'node:path';
+    import test from 'node:test'; import {readInputs} from '../../../scripts/test/context.mjs';
+    import {planTerminalObserver} from '../../fixtures/terminal/terminal-observer-plan.mjs';
+    test('observe', () => {
+      appendFileSync('observer.log', 'worker:' + process.pid + '\\n');
+      const plan = planTerminalObserver(readInputs());
+      writeFileSync(basename(import.meta.dirname) + '.json', JSON.stringify(plan));
+    });
+  `);
+  const options = { suite: 'groups', files: cliProbe + ',cli/footer/observer.cli.test.mjs', jobs: '2' };
+  const report = await f.execute(options);
+  assert.equal(report.status, 'passed'); assert.equal(report.counts.pass, 2);
+  assert.deepEqual(report.steps.map(step => step.name), ['terminal-observer', 'groups']);
+  assert.equal(report.resources.files.length, 2);
+  const events = readFileSync(join(f.inputs.pi.root, 'observer.log'), 'utf8').trim().split('\n');
+  assert.deepEqual(events.map(line => line.split(':')[0]), ['parse', 'exit', 'worker', 'worker']);
+  const pids = events.map(line => line.split(':')[1]);
+  assert.equal(pids[0], pids[1]); assert.equal(new Set(pids).size, 3);
+  const [one, two] = ['editor', 'footer'].map(name => JSON.parse(readFileSync(join(f.inputs.pi.root, name + '.json'))));
+  assert.deepEqual(one, two); assert.equal(one.interruptWindow, 731);
+  assert.equal(one.sha256, createHash('sha256').update(readFileSync(f.inputs.pi.cli)).digest('hex'));
+  assert.equal(one.editor.sha256, one.sha256);
+  assert.deepEqual(one.visited, [pathToFileURL(f.inputs.pi.cli).href]);
+  assert.equal(existsSync(report.runDirectory), false);
+  writeFileSync(f.inputs.pi.cli, readFileSync(f.inputs.pi.cli, 'utf8').replace('731', '732'));
+  const repeat = await f.execute(options);
+  assert.equal(repeat.status, 'passed'); assert.equal(repeat.counts.pass, 2);
+  assert.notEqual(repeat.runDirectory, report.runDirectory);
+  assert.equal(existsSync(repeat.runDirectory), false);
+  assert.equal(readFileSync(join(f.inputs.pi.root, 'observer.log'), 'utf8').match(/^parse:/gm)?.length, 2);
+  assert.equal(JSON.parse(readFileSync(join(f.inputs.pi.root, 'editor.json'))).interruptWindow, 732);
+});
+
+test('unsupported terminal discovery stops a CLI run before any test worker', async t => {
+  const f = observerFixture(t, `import {writeFileSync} from 'node:fs'; writeFileSync('worker-started', 'yes');`);
+  writeFileSync(f.inputs.pi.cli, '');
+  const report = await f.execute({ files: cliProbe });
+  assert.equal(existsSync(join(f.inputs.pi.root, 'worker-started')), false);
+  assert.equal(report.status, 'harness-failed');
+  assert.equal(report.steps.length, 1);
+  assert.equal(report.steps[0].status, 'harness-failed');
+  assert.equal(report.reason, 'terminal-observer');
+  assert.deepEqual(report.counts, {});
+  assert.equal(existsSync(report.runDirectory), false);
+});
+
+test('noninteger native Ctrl+C window fails observer admission before any CLI worker', async t => {
+  const f = observerFixture(t, `import {writeFileSync} from 'node:fs'; writeFileSync('worker-started', 'yes');`);
+  writeFileSync(f.inputs.pi.cli, readFileSync(f.inputs.pi.cli, 'utf8').replace('731', '731.5'));
+  const report = await f.execute({ files: cliProbe });
+  assert.equal(existsSync(join(f.inputs.pi.root, 'worker-started')), false);
+  assert.equal(report.status, 'harness-failed'); assert.equal(report.reason, 'terminal-observer');
+  assert.deepEqual(report.steps.map(step => step.status), ['harness-failed']);
+  assert.deepEqual(report.counts, {});
+  assert.equal(existsSync(report.runDirectory), false);
+});
+
+for (const fault of ['missing', 'malformed', 'other-cli']) test(`planner rejects ${fault} output before admitting a CLI worker`, async t => {
+  const probe = `import {writeFileSync} from 'node:fs'; writeFileSync('worker-started', 'yes');`;
+  // Return a matching receipt even for the wrong result. Integrity alone is not identity.
+  const producer = `
+    import {writeFileSync} from 'node:fs'; import {createHash} from 'node:crypto';
+    const bytes = ${JSON.stringify(fault === 'malformed' ? '{' : JSON.stringify({schema:1, visited:['file:///other-cli.js']}))};
+    if (${JSON.stringify(fault)} !== 'missing') writeFileSync(process.env.TIDY_TEST_OBSERVER_PLAN, bytes);
+    process.stdout.write(createHash('sha256').update(bytes).digest('hex'));
+  `;
+  const f = observerFixture(t, probe, '', { [observerFile]: producer });
+  const report = await f.execute({ files: cliProbe });
+  assert.equal(existsSync(join(f.inputs.pi.root, 'worker-started')), false);
+  assert.equal(report.status, 'harness-failed'); assert.equal(report.reason, 'terminal-observer');
+  assert.deepEqual(report.steps.map(step => step.status), ['harness-failed']);
+  assert.equal(existsSync(report.runDirectory), false);
+});
+
+test('CLI workers refuse a missing or substituted observer plan without a local reparse', async t => {
+  const f = observerFixture(t, `
+    import {readFileSync, rmSync, writeFileSync} from 'node:fs'; import {join} from 'node:path';
+    import test from 'node:test'; import assert from 'node:assert/strict';
+    import {readInputs} from '../../../scripts/test/context.mjs';
+    import {planTerminalObserver} from '../../fixtures/terminal/terminal-observer-plan.mjs';
+    test('required plan', () => {
+      const file = join(process.env.TIDY_TEST_ROOT, 'terminal-observer.json');
+      const plan = JSON.parse(readFileSync(file));
+      assert.throws(() => planTerminalObserver({pi:{cli:'another-cli'}}), /selected CLI/i);
+      rmSync(file);
+      assert.throws(() => planTerminalObserver(readInputs()), /ENOENT/);
+      writeFileSync(file, JSON.stringify({ ...plan, interruptWindow: 990 }));
+      assert.throws(() => planTerminalObserver(readInputs()), /digest/i);
+      writeFileSync(file, '{');
+      assert.throws(() => planTerminalObserver(readInputs()), /digest/i);
+      assert.equal(process.env.TIDY_TEST_OBSERVER_PLAN, file);
+      delete process.env.TIDY_TEST_OBSERVER_PLAN;
+      assert.throws(() => planTerminalObserver(readInputs()), /required/i);
+    });
+  `);
+  const report = await f.execute({ files: cliProbe });
+  assert.equal(report.status, 'passed'); assert.equal(report.counts.pass, 1);
+  assert.equal(readFileSync(join(f.inputs.pi.root, 'observer.log'), 'utf8').match(/^parse:/gm)?.length, 1);
+  assert.equal(existsSync(report.runDirectory), false);
+});
+
+// Import the prepared harness with its real terminal dependencies, not a stub reader.
+const terminalHarness = new URL('../../fixtures/terminal/terminal-harness.mjs', import.meta.url).href;
+
+test('failed terminal profile in a Node-only run never traverses the CLI', async t => {
+  const f = observerFixture(t, '', `
+    import test from 'node:test'; import assert from 'node:assert/strict';
+    import {PiTerminal} from ${JSON.stringify(terminalHarness)};
+    test('profile rejected', () => {
+      const failure = Error('missing profile');
+      assert.throws(() => new PiTerminal('bad-profile', { profileFactory() { throw failure; } }), error => error === failure);
+    });
+  `);
+  const report = await f.execute({ files: 'harness/test-fixtures.test.ts' });
+  assert.equal(report.status, 'passed'); assert.equal(report.counts.pass, 1);
+  assert.equal(existsSync(join(f.inputs.pi.root, 'observer.log')), false);
+});
+
+test('performance layout uses the admitted traversal without reopening the observer plan', async t => {
+  const layout = new URL('../../fixtures/performance/performance-layout-plan.mjs', import.meta.url).href;
+  const f = observerFixture(t, `
+    import {rmSync} from 'node:fs'; import test from 'node:test'; import assert from 'node:assert/strict';
+    import {readInputs} from '../../../scripts/test/context.mjs';
+    import {planTerminalObserver} from '../../fixtures/terminal/terminal-observer-plan.mjs';
+    import {planPerformanceLayout} from ${JSON.stringify(layout)};
+    test('already admitted modules', () => {
+      const inputs = readInputs(), observer = planTerminalObserver(inputs);
+      rmSync(process.env.TIDY_TEST_OBSERVER_PLAN);
+      assert.equal(planPerformanceLayout(inputs, observer.visited).module, observer.module);
+    });
+  `);
+  writeFileSync(f.inputs.pi.cli, 'function renderLayoutFrame() {}', { flag: 'a' });
+  const report = await f.execute({ files: cliProbe });
+  assert.equal(report.status, 'passed'); assert.equal(report.counts.pass, 1);
+});
+
+for (const measuring of [false, true]) test(`uncaught missing observer at terminal startup is a harness failure (measuring=${measuring})`, async t => {
+  const f = observerFixture(t, `
+    import {rmSync} from 'node:fs'; import test from 'node:test';
+    import {PiTerminal} from ${JSON.stringify(terminalHarness)};
+    test('late plan removal', () => {
+      const removePlan = () => rmSync(process.env.TIDY_TEST_OBSERVER_PLAN);
+      if (!${measuring}) removePlan();
+      new PiTerminal('missing-plan', { seedFixtures: false,
+        extraEnv: ${measuring} ? { TIDY_UI_TEST_PERFORMANCE: '1' } : {},
+        profileFactory: ${measuring} ? removePlan : undefined });
+    });
+  `);
+  const report = await f.execute({ files: cliProbe });
+  assert.equal(report.counts.fail, 1);
+  assert.equal(report.status, 'harness-failed'); assert.equal(report.reason, 'terminal-observer');
+  assert.deepEqual(report.steps.map(step => step.status), ['passed', 'harness-failed']);
+  assert.equal(report.steps[1].reason, 'terminal-observer');
+  assert.equal(existsSync(report.runDirectory), false);
+});
+
+test('CLI planning preserves bootstrap failures and does not turn test assertions into harness errors', async t => {
+  const f = observerFixture(t, `import test from 'node:test'; test('product', () => { throw Error('product control'); });`);
+  f.inputs.node = { ...f.inputs.node, version: 'v0.0.0' }; f.save();
+  const setup = await f.execute({ files: cliProbe });
+  assert.equal(setup.status, 'setup-failed'); assert.equal(setup.reason, 'bootstrap-runtime');
+  assert.equal(setup.steps.length, 1); assert.equal(existsSync(setup.runDirectory), false);
+  f.inputs.node.version = process.version; f.save();
+  const product = await f.execute({ files: cliProbe });
+  assert.equal(product.status, 'failed'); assert.equal(product.reason, 'test-failure');
+  assert.deepEqual(product.steps.map(step => step.status), ['passed', 'failed']);
+  assert.equal(product.counts.fail, 1); assert.equal(existsSync(product.runDirectory), false);
+});
+
+test('observer planning follows resolved layers, including a mixed run but not its Node-only subset', async t => {
+  const f = observerFixture(t, `import {writeFileSync} from 'node:fs'; writeFileSync('worker-started', 'yes');`);
+  const options = { files: 'harness/test-fixtures.test.ts,' + cliProbe };
+  const node = await f.execute({ ...options, layer: 'node' });
+  assert.equal(node.status, 'passed'); assert.equal(node.steps.length, 1);
+  assert.equal(existsSync(join(f.inputs.pi.root, 'observer.log')), false);
+  const mixed = await f.execute(options);
+  assert.equal(mixed.status, 'passed'); assert.equal(mixed.steps.length, 2);
+  assert.equal(readFileSync(join(f.inputs.pi.root, 'observer.log'), 'utf8').match(/^parse:/gm)?.length, 1);
+});
+
+for (const signal of ['SIGINT', 'SIGTERM']) test(`observer planning interruption by ${signal} reaps the producer before cleanup`,
+  { skip: process.platform === 'win32', timeout: 30000 }, async t => {
+    const f = observerFixture(t, `import {writeFileSync} from 'node:fs'; writeFileSync('worker-started', 'yes');`);
+    const ready = join(f.inputs.pi.root, 'producer-ready');
+    writeFileSync(join(f.inputs.pi.root, 'node_modules/typescript/index.js'), `
+      require('node:fs').writeFileSync('producer-ready', String(process.pid));
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15000);
+    `);
+    const { runner, closed } = startControlCLI({ ...f, selected: [cliProbe] }, 1);
+    try {
+      await controlWait(() => existsSync(ready) || runner.exitCode !== null, 'planning must reach the held parser');
+      assert.equal(existsSync(ready), true);
+      const producer = Number(readFileSync(ready, 'utf8'));
+      assert.equal(processAlive(producer), true);
+      runner.kill(signal);
+      assert.deepEqual(await closed, { code: 1, signal: null });
+      assert.equal(processAlive(producer), false);
+      const report = JSON.parse(readFileSync(f.output));
+      assert.equal(report.reason, 'interrupted'); assert.equal(report.interruption, signal);
+      assert.deepEqual(report.steps.map(step => [step.name, step.status]), [['terminal-observer', 'failed']]);
+      assert.equal(existsSync(join(f.inputs.pi.root, 'worker-started')), false);
+      assert.equal(existsSync(report.runDirectory), false);
+    } finally {
+      if (runner.exitCode === null && !runner.signalCode) runner.kill('SIGTERM');
+      await closed;
+    }
+  });
+
 
 test('repeated materialization removes tracked deletions and removed untracked native build inputs', t => {
   const { root, checkout, tools, env } = repository(t, { 'tests/deleted.test.mjs': 'old test', 'crates/occipital/src/lib.rs': 'pub fn current() {}' });
@@ -1249,10 +1489,10 @@ test('legacy unsealed descriptors keep byte-checked execution but cannot enter s
 test('strict compiler old-space allowance reaches only the check child', { timeout: 20000 }, async t => {
   const startup = 'JSON.stringify({ execArgv: process.execArgv, nodeOptions: process.env.NODE_OPTIONS ?? null })';
   const cliFile = 'cli/lifecycle/smoke/launch-arguments.cli.test.mjs';
-  const f = admissionFixture(t, `
+  const f = observerFixture(t, '', `
     import {test} from 'node:test'; import {writeFileSync} from 'node:fs';
     test('ordinary worker startup', () => writeFileSync('node-startup.json', ${startup}));
-  `, 'runtime', { ['tests/' + cliFile]: `
+  `, { ['tests/' + cliFile]: `
     import {test} from 'node:test'; import assert from 'node:assert/strict';
     import {writeFileSync} from 'node:fs'; import {spawnSync} from 'node:child_process';
     import {readInputs} from '../../../../scripts/test/context.mjs';
@@ -1266,7 +1506,7 @@ test('strict compiler old-space allowance reaches only the check child', { timeo
   const compiler = join(f.inputs.pi.root, 'node_modules/typescript/bin/tsc');
   mkdirSync(dirname(compiler), { recursive: true });
   writeFileSync(compiler, `require('node:fs').writeFileSync('check-startup.json', ${startup});`);
-  writeFileSync(join(f.coding, 'cli.js'), `import {writeFileSync} from 'node:fs'; writeFileSync('cli-startup.json', ${startup});`);
+  writeFileSync(f.inputs.pi.cli, readFileSync(f.inputs.pi.cli, 'utf8') + `import {writeFileSync} from 'node:fs'; writeFileSync('cli-startup.json', ${startup});`);
   const parentArguments = [...process.execArgv];
   const check = await f.execute({ suite: 'check', files: undefined });
   assert.equal(check.status, 'passed');

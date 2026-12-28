@@ -102,6 +102,17 @@ export function createPtyOutputWriter(term) {
   };
 }
 
+function startupObserver(inputs) {
+  try { return planTerminalObserver(inputs); }
+  catch (error) {
+    const status = process.env.TIDY_TEST_BOOTSTRAP_STATUS;
+    if (status && (process.env.TIDY_TEST_OBSERVER_PLAN !== undefined || process.env.TIDY_TEST_OBSERVER_DIGEST !== undefined)) {
+      writeFileSync(status, JSON.stringify({ reason: 'terminal-observer' }));
+    }
+    throw error;
+  }
+}
+
 export class PiTerminal {
   // The integration-profile helper may supply additional isolated settings, environment and explicit extensions.
   constructor(name, { tidyUi = false, mode = 'fullscreen', session, flags = [],
@@ -123,9 +134,11 @@ export class PiTerminal {
       const config = join(this.agent, 'extensions/pi-tidy-ui/config.json');
       mkdirSync(dirname(config), { recursive: true }); writeFileSync(config, JSON.stringify(tidyUiSettings));
     }
+    let observer;
     try {
       this.profile = profileFactory?.({ homeDir: this.temp, agentDir: this.agent, workDir: this.work,
         provider: 'tidy-ui-offline', model: 'scripted' });
+      observer = startupObserver(inputs);
     } catch (error) {
       this.dispose();
       throw error;
@@ -184,7 +197,7 @@ export class PiTerminal {
     args.push('--model', 'tidy-ui-offline/scripted', '--tui-mode', mode, ...flags);
     if (session) args.push('--session', session);
     const observerPlan = join(this.output, 'native-observer.json');
-    writeFileSync(observerPlan, JSON.stringify({ ...planTerminalObserver(inputs), ...(measuring ? { layout: planPerformanceLayout(inputs) } : {}) }, null, 2));
+    writeFileSync(observerPlan, JSON.stringify({ ...observer, ...(measuring ? { layout: planPerformanceLayout(inputs, observer.visited) } : {}) }, null, 2));
     const env = childEnv(this.temp, {
       HOME: this.temp, USERPROFILE: this.temp,
       ...this.profile?.env, ...extraEnv,

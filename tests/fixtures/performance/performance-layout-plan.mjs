@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { planTerminalObserver } from '../terminal/terminal-observer-plan.mjs';
 
-export function planPerformanceLayout(inputs) {
+export function planPerformanceLayout(inputs, visited = planTerminalObserver(inputs).visited) {
   const ts = createRequire(join(inputs.pi.root, 'package.json'))('typescript');
   function candidates(urls) {
     const found = [];
@@ -23,7 +23,7 @@ export function planPerformanceLayout(inputs) {
     return found;
   }
   // Published CLIs bundle their own TUI; the independently installed SDK is not that renderer.
-  let found = candidates(planTerminalObserver(inputs).visited);
+  let found = candidates(visited);
   if (!found.length) found = candidates([pathToFileURL(realpathSync(join(inputs.pi.root, 'node_modules/@earendil-works/pi-tui/dist/layout.js'))).href]);
   assert.equal(found.length, 1, 'Unsupported Pi performance layout entry');
   return found[0];

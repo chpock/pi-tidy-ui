@@ -10,12 +10,20 @@ import { PiTerminal, assertFits } from '../../fixtures/terminal/terminal-harness
 import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
 import { childEnv, readInputs, toolPath } from '../../../scripts/test/context.mjs';
 
+// These two controls create terminals in another Node process, not in the worker.
+// Share the admitted plan, never the suite's temp or compilation cache roots.
+const observerEnv = {
+  TIDY_TEST_OBSERVER_PLAN: process.env.TIDY_TEST_OBSERVER_PLAN,
+  TIDY_TEST_OBSERVER_DIGEST: process.env.TIDY_TEST_OBSERVER_DIGEST,
+  TIDY_TEST_BOOTSTRAP_STATUS: process.env.TIDY_TEST_BOOTSTRAP_STATUS,
+};
+
 test('CLI compilation caches reuse code, not sessions, and reject changed source with a warm loader', { timeout: 60000 }, async t => {
   const probe = mkdtempSync(join(tmpdir(), 'pi-compile-probe-'));
   // A child-owned TMPDIR isolates the cold control from other files using the runner cache.
   const child = spawn(readInputs().node.path, [
     fileURLToPath(new URL('../../fixtures/terminal/compilation-cache-control.mjs', import.meta.url)), probe], {
-    env: childEnv(join(probe, 'suite')), stdio: ['ignore', 'ignore', 'pipe'], timeout: 45000,
+    env: childEnv(join(probe, 'suite'), observerEnv), stdio: ['ignore', 'ignore', 'pipe'], timeout: 45000,
   });
   let stderr = '', startupError;
   child.stderr.on('data', data => { stderr += data; });
@@ -75,7 +83,7 @@ test('terminal harness uses the prepared CLI despite an ambient CLI override and
       const dump = await terminal.capture('selected-cli');
       console.log(JSON.stringify({ starts: terminal.events().filter(event => event.type === 'start').length, tools: dump.tools.length }));
     } finally { await closeTerminals([terminal]); }
-  `], { cwd: inputs.pi.root, env: childEnv(root, { PI_TEST_CLI: '/must-not-be-executed/ambient-pi' }),
+  `], { cwd: inputs.pi.root, env: childEnv(root, { ...observerEnv, PI_TEST_CLI: '/must-not-be-executed/ambient-pi' }),
     encoding: 'utf8', timeout: 25000 });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout), { starts: 1, tools: 0 });

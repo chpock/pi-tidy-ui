@@ -32,10 +32,17 @@ On Linux, a physical reload control deliberately holds an isolated helper copy o
 
 ## Frames and input
 
-The selected CLI receives a test-only in-memory observer through Node's synchronous load hook. Its
-plan follows the actual CLI import graph, identifies the native interactive class and hashes its
-original module; incompatible shapes or source changes fail explicitly. Command and frame receipts
-observe the existing input loop, submit promise, native render scheduling and autocomplete work.
+The selected CLI receives a test-only observer through Node's synchronous load hook.
+For any selection containing physical CLI files, the runner first starts a short-lived Node process.
+It follows the selected CLI's import graph and locates the native interactive and autocomplete classes.
+It records the bindings, source hashes and visited modules in a private plan for this run.
+The process exits before test workers start, so the parser's memory does not stay resident in every worker.
+
+Workers reuse the plan, not a running Pi or an evaluated module.
+Each terminal still records `native-observer.json` in its own evidence directory.
+The preload checks the instrumented source against the recorded hashes even on a warm compilation cache.
+Performance measurements add their own layout information; ordinary sessions do not discover layout bindings.
+Command and frame receipts observe the existing input loop, submit promise, native render scheduling and autocomplete work.
 
 `/reload` waits for native submit completion (including shortcut rebinding) and its parsed frame;
 it does not require the terminal to reprint unchanged `Reloaded` status cells.

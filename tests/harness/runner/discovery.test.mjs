@@ -312,13 +312,15 @@ test('physical compatibility runner records the full-suite boundary and propagat
   childProcess.spawn = (command,args,options) => {
     starts++;
     assert.equal(command,inputs.node.path);
+    if (!args.includes('--test')) return spawn(command,args,options);
     assert.deepEqual(args.slice(-selected.files.length),selected.files.map(file=>join(inputs.pi.root,'tests',file)));
     return spawn(command,[...args.slice(0,-selected.files.length),join(root,'tests/cli/editor/failure.test.mjs')],options);
   };
   syncBuiltinESMExports();
   try {
     const result = await execute({inputs:inputs.inputsPath,suite:'cli-compatibility',output});
-    assert.equal(starts,1);
+    assert.equal(starts,2);
+    assert.deepEqual(result.steps.map(step=>step.status),['passed','failed']);
     assert.equal(result.status,'failed');assert.equal(result.exitCode,1);
     assert.deepEqual(result.selected,selected.files);
     assert.equal(result.coverage,'compatibility');

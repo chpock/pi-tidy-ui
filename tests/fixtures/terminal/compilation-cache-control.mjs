@@ -90,15 +90,20 @@ export default function probe() {
           .some(message => log.includes(`[compile cache] ${message} was accepted, keeping the in-memory entry`));
         assert.ok(accepted, 'native CLI bytecode must actually be reused');
         const badPlan = join(probe, 'invalid-observer.json');
-        writeFileSync(badPlan, JSON.stringify({ ...plan, sha256: '0'.repeat(64) }));
-        const inputs = readInputs();
-        const rejected = spawnSync(inputs.node.path, ['--import', pathToFileURL(join(fixtures, 'terminal/terminal-preload.mjs')).href, inputs.pi.cli, '--version'], {
-          cwd: root, env: childEnv(join(probe, 'hash-rejection'), { NODE_COMPILE_CACHE: terminal.codeCache.node,
-            TIDY_UI_TEST_OBSERVER_PLAN: badPlan }, inputs), encoding: 'utf8', timeout: 12000,
-        });
-        assert.equal(rejected.error?.message, undefined);
-        assert.notEqual(rejected.status, 0, 'a warm compilation cache must not bypass selected-source validation');
-        assert.match(rejected.stderr, /Selected Pi changed after terminal observer planning/u);
+        const inputs = readInputs(), wrongHash = '0'.repeat(64);
+        for (const [changed, diagnostic] of [
+          [{ ...plan, sha256: wrongHash }, /Selected Pi changed after terminal observer planning/u],
+          [{ ...plan, editor: { ...plan.editor, sha256: wrongHash } }, /Selected Pi autocomplete changed after terminal observer planning/u],
+        ]) {
+          writeFileSync(badPlan, JSON.stringify(changed));
+          const rejected = spawnSync(inputs.node.path, ['--import', pathToFileURL(join(fixtures, 'terminal/terminal-preload.mjs')).href, inputs.pi.cli, '--version'], {
+            cwd: root, env: childEnv(join(probe, 'hash-rejection'), { NODE_COMPILE_CACHE: terminal.codeCache.node,
+              TIDY_UI_TEST_OBSERVER_PLAN: badPlan }, inputs), encoding: 'utf8', timeout: 12000,
+          });
+          assert.equal(rejected.error?.message, undefined);
+          assert.notEqual(rejected.status, 0, 'a warm compilation cache must not bypass selected-source validation');
+          assert.match(rejected.stderr, diagnostic);
+        }
       }
     } finally { await closeTerminals([terminal]); }
     assert.deepEqual(history().map(entry => entry.label), ['FIRST', 'FIRST', 'FIRST', 'OTHER'].slice(0, index + 3));

@@ -89,6 +89,22 @@ Reports retain selected files and explicit filters, every observed test case, co
 runtime/host/source identities and setup/harness/product failure classification.
 On normal exit the runner removes disposable execution environments and retains the report directory.
 
+After validating the selected inputs, the runner schedules one [observer planning step](cli.md#frames-and-input)
+if the resolved selection contains CLI files. This includes mixed selections and each individual CLI partition.
+Node-only selections, including `make test-shared`, need no such step.
+Planning uses the selected Node executable and the run's isolation settings.
+It contributes to whole-run resource measurements but not to test counts or file-worker statistics.
+
+The planning process returns the SHA-256 digest of its output to the runner.
+Before starting workers, the runner checks the file against that digest and the selected CLI.
+Each worker checks the same information when it opens the plan.
+If planning fails or is interrupted, the runner does not start test workers.
+If the file disappears or changes later, terminal startup fails without another parse.
+Both invalid plans and failed terminal plan reads are harness errors (`terminal-observer`),
+distinct from bootstrap runtime mismatches and test assertions.
+The runner removes the shared plan with its temporary directory, including after a handled interruption.
+It never reuses the plan across invocations.
+
 Each `scripts/test/run.mjs` invocation writes an atomically replaced `report.json`, a
 `*.progress.jsonl` stream for run/step start and completion, and—when Node's test runner executes
 cases—a `*.tests.jsonl` event stream. After an interruption, use the last valid checkpoint and

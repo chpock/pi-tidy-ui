@@ -4,7 +4,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { childEnv, readInputs, rustBuildEnvironment, toolPath, validateHost, validateRequirements } from './context.mjs';
+import { childEnv, readInputs, readObserverPlan, rustBuildEnvironment, toolPath, validateHost, validateRequirements } from './context.mjs';
 import { resolveSelection } from './catalog.mjs';
 export { selectSuite } from './catalog.mjs';
 import { defaultInputsPath, snapshotIdentity, sourceIdentity, validateNeutralRunRoot } from './prepare.mjs';
@@ -46,6 +46,7 @@ export function isolatedCommand(command, args, inputs) {
 async function executeStep({ command, args, cwd, env, inputs, networkIsolated, bootstrapStatus, report, reportPath, artifacts, suite, name }) {
   const started = performance.now(), startedAt = new Date().toISOString();
   const step = { name, startedAt, status: 'running', elapsedMs: null, resources: { scopeBefore: scopeResources() } };
+  const planning = name === 'terminal-observer';
   report.steps.push(step); report.status = 'running'; report.phase = 'execution'; report.currentStep = name; report.reason = 'child-start';
   appendProgress(artifacts.events, { event: 'step-started', step: name, at: startedAt });
   writeReport(reportPath, report);
@@ -65,6 +66,8 @@ async function executeStep({ command, args, cwd, env, inputs, networkIsolated, b
     let tail = '';
     child = spawn(executable, argv, { cwd, env, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', bytes => {
+      // The planner returns only a receipt for the exact bytes it produced, never TAP.
+      if (planning) { tail += bytes.toString(); return; }
       process.stdout.write(bytes);
       tail += bytes.toString();
       const rows = tail.split('\n'); tail = rows.pop();
@@ -86,11 +89,21 @@ async function executeStep({ command, args, cwd, env, inputs, networkIsolated, b
     report.exitCode = result.code; report.signal = result.signal;
     if (existsSync(bootstrapStatus)) {
       const bootstrap = JSON.parse(readFileSync(bootstrapStatus, 'utf8'));
-      const allowed = ['bootstrap-runtime', 'bootstrap-sdk-import', 'bootstrap-class-identity'];
+      const allowed = ['bootstrap-runtime', 'bootstrap-sdk-import', 'bootstrap-class-identity', 'terminal-observer'];
       report.status = bootstrap.reason === 'bootstrap-runtime' ? 'setup-failed' : 'harness-failed';
       report.reason = allowed.includes(bootstrap.reason) ? bootstrap.reason : 'bootstrap-status';
+    } else if (planning && !interruption) {
+      try {
+        if (result.code !== 0) throw new Error('Terminal observer discovery failed');
+        env.TIDY_TEST_OBSERVER_DIGEST = tail;
+        readObserverPlan(inputs, env);
+      } catch (error) {
+        if (result.code === 0) console.error(error.message);
+        report.status = 'harness-failed'; report.reason = 'terminal-observer';
+      }
     }
     step.status = report.status; step.exitCode = result.code; step.signal = result.signal;
+    if (report.reason === 'terminal-observer') step.reason = report.reason;
   } catch (error) {
     report.status = 'harness-failed'; report.reason = 'runner-exception';
     step.status = 'harness-failed'; step.reason = 'runner-exception';
@@ -205,6 +218,10 @@ export async function execute({ inputs: path, suite = 'unit', files, groups, lay
       }
     } else if (suite === 'consumer' || suite === 'published-consumer') args.push(join(inputs.pi.root, 'tests', selected[0]));
     else {
+      if (selection.layers.includes('cli')) {
+        env.TIDY_TEST_OBSERVER_PLAN = join(env.TIDY_TEST_ROOT, 'terminal-observer.json');
+        stages.push(['terminal-observer', [...args, join(cwd, 'tests/fixtures/terminal/terminal-observer-plan.mjs')]], [suite, args]);
+      }
       args.unshift('--import', pathToFileURL(join(inputs.pi.root, 'scripts/test/resource-worker.mjs')).href);
       args.push('--expose-gc', '--test', '--test-reporter=tap', '--test-reporter-destination=stdout',
         `--test-reporter=${pathToFileURL(join(inputs.pi.root, 'scripts/test/progress-reporter.mjs')).href}`,
