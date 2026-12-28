@@ -110,8 +110,10 @@ For the broader native/Rust/shared/profile/consumer union, prepare the
 ## Multiple Node and Pi versions
 
 Run the expanded Node/Pi matrix for host or runtime contract changes and for full compatibility or release acceptance.
-Run full unit and CLI suites and version/platform matrices when contract impact requires them,
-including broad harness, compatibility or release changes. An ordinary feature edit does not require the full matrix.
+For broad harness, compatibility or release changes, run the suites and version/platform matrices required by the affected contracts.
+For each [complete CLI profile](ci.md#sdk-and-physical-cli-profiles), run `make test-shared` once in addition to the full CLI suite.
+Neither `unit` nor `cli` runs these shared integration tests.
+An ordinary feature edit does not require the full matrix.
 
 Use separate output directories for each Node/Pi selection. To reuse the verified current-source
 helper in a second host graph, set `PI_VERSION` to the exact alternate version recorded by CI (not

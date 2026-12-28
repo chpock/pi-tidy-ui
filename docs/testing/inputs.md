@@ -89,7 +89,7 @@ HOME/config/runtime/discovery roots. The pinned host
 [supports OS-assigned loopback ports and publishes the actual bound port](https://github.com/cortexkit/subconscious/blob/subc-core-v0.20.83/crates/subc-daemon/src/bootstrap.rs#L1438-L1501);
 no find-free-port probe, retry or cross-run lock is needed.
 
-The simultaneous real-host control `tests/cli/shared/syntax/shared-host-isolation.cli.test.mjs`
+The simultaneous real-host control `tests/integration/shared/syntax/shared-host-isolation.test.mjs`
 verifies distinct published ports, independent helper processes and real traffic while both hosts
 remain live. Leaving the production default port implicit makes otherwise-private fixtures collide
 during parallel file execution.

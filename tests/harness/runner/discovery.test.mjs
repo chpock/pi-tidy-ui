@@ -42,6 +42,29 @@ test('new structural Node and CLI cases execute without registration and propaga
   }
 });
 
+test('shared integrations run as Node files outside SDK baselines and physical partitions', t => {
+  const { root, add } = fixture(t);
+  const shared = 'integration/shared/syntax/new.test.mjs', physical = 'cli/shared/syntax/new.cli.test.mjs';
+  for (const file of [shared, physical, 'integration/native/native.test.ts', 'product/bash/new.test.ts', 'cli/editor/editor.cli.test.mjs']) add(file);
+  const selection = resolveSelection(root, { suite: 'shared' });
+  assert.deepEqual(selection.files, [shared]);
+  assert.deepEqual(selection.requirements, ['native', 'shared']);
+  assert.deepEqual(resolveSelection(root, { files: shared }).requirements, ['native', 'shared']);
+  for (const suite of ['unit', 'compatibility', 'daemon-regression', 'native', 'cli-compatibility']) {
+    const plan = resolveSelection(root, { suite });
+    assert.ok(!plan.requirements.includes('shared'), suite);
+    assert.ok(!plan.files.includes(shared), suite);
+  }
+  assert.deepEqual(resolveSelection(root, { suite: 'syntax-terminal' }).files, [physical]);
+  assert.deepEqual(resolveSelection(root, { suite: 'cli' }).files, ['cli/editor/editor.cli.test.mjs', physical]);
+  for (const feature of ['syntax', 'shared']) {
+    const plan = featurePlan([feature], { root, baseline: false });
+    assert.deepEqual(plan.node, [shared]);
+    assert.deepEqual(plan.cli, [physical]);
+    assert.deepEqual(plan.requirements, ['native', 'shared']);
+  }
+});
+
 test('directory roles exclude support and share factory contracts without a per-file registry', t => {
   const { root, add } = fixture(t);
   for (const file of ['product/bash/new.test.ts', 'product/native/syntax/factory.test.mjs', 'integration/native/helper.test.ts', 'integration/profile/profile.test.mjs', 'harness/check.test.mjs', 'harness/delivery/staging.test.mjs', 'harness/delivery/package.test.mjs', 'native-build/cargo.test.mjs', 'fixtures/not-executable.test.mjs', 'helpers/support.test.ts', 'support/unused.test.mjs', 'product/bash/fixtures/nested.test.ts']) add(file);

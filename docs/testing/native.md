@@ -62,13 +62,16 @@ Verify the actual helper on standalone and embedded examples.
 Check the scopes at the token's byte range, not just the language or names found somewhere in the file.
 See [Grammar assets and compatibility](../occipital/assets.md) for the distinction between file bytes and interpretation.
 
-Prepare a verified same-source helper for `make test-native`. The full `make test-syntax` suite
-also needs the shared host; the `make test-installed` consumer needs the helper and registry
-archives prepared with `--archives`. See [input preparation](inputs.md).
+Prepare a verified same-source helper for `make test-native`.
+Add the [shared host](inputs.md#provision-the-shared-host) for both `make test-shared` and `make test-syntax`.
+Use the former to check transports, semantic requests, host isolation and independent consumer palettes without a Pi terminal.
+Use the latter for physical Pi scenarios, including those that use the shared host.
+The `make test-installed` consumer needs the helper and registry archives prepared with `--archives`.
 
 ```sh
 export INPUTS=/absolute/path/to/prepared/inputs.json
 make test-native
+make test-shared
 make test-syntax
 make test-installed
 make test-focus TEST_FILES=syntax-work.test.ts,syntax-host-presentation.test.ts,syntax-host-work.test.ts,syntax-runtime.test.ts

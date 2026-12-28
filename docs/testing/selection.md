@@ -93,6 +93,8 @@ is unchanged.
 - **[integration/](https://github.com/chpock/pi-tidy-ui/tree/main/tests/integration)**: `native/`
   requires the verified same-source helper (`native`); `profile/` requires the locked third-party
   packages (`integration`).
+  `shared/` tests use the helper and an explicit Subconscious host without launching a Pi terminal.
+  Run them separately with `make test-shared` (`--suite shared`).
 
 - **[cli/](https://github.com/chpock/pi-tidy-ui/tree/main/tests/cli)**: Physical Pi tests under
   feature directories. `native/` requires the helper, `shared/` requires helper plus explicit
@@ -113,9 +115,12 @@ is unchanged.
   Node tests requiring pinned native tools, including the real Cargo ancestry control; uses the
   existing native descriptor/bootstrap and runs before stamping.
 
-`unit` includes all `product/`, `integration/` and non-delivery `harness/` tests. `compatibility`
-includes all product/integration tests plus `harness/packaging/`; `daemon-regression` includes
-`integration/native/` plus `harness/packaging/`. `native-release` includes `harness/delivery/`.
+`unit` and `compatibility` both include `product/`, `integration/native/` and `integration/profile/`.
+`unit` also runs non-delivery `harness/` tests; `compatibility` adds only `harness/packaging/`.
+Neither requires a shared host. `daemon-regression` includes `integration/native/` plus `harness/packaging/`.
+`native-release` includes `harness/delivery/`.
+The `shared` suite selects only `integration/shared/`, while the `shared` feature spans both integration and CLI.
+`make test-feature FEATURES=syntax` runs `integration/shared/syntax/` in its Node stage and physical tests in its CLI stage.
 `cli` includes every physical test under `cli/` before partitioning.
 
 `cli-compatibility` is only the fixed smoke/editor physical union described in

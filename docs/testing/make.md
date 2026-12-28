@@ -20,7 +20,8 @@ Use the runner directly for [group/layer filters](selection.md#focused-runs) or
 | `test-product` | Product baseline without native, shared or profile inputs |
 | `test` or `test-gc` | Same unit/SDK suite with mandatory GC, same-source helper and locked profile |
 | `test-terminal` | Main physical CLI/replay subset; locked profile required |
-| `test-syntax` | Native/shared and other syntax CLI entries; helper and shared host required |
+| `test-shared` | Node integration with Occipital and Subconscious, without a Pi terminal |
+| `test-syntax` | Physical Pi tests for native, shared and other syntax scenarios; helper and shared host required |
 | `test-native` | Real same-source helper |
 | `grammars` | Prepare the linked set and its notices in `build/grammars/` without building Occipital |
 | `test-grammars` | Formatting, [compiler and grammar-set tests](../occipital/grammar-maintenance.md#test-the-compiler-separately) and strict Clippy for `grammars` |

@@ -532,7 +532,7 @@ test('GNU tooling-image cache is recipe/platform scoped and leaves full native c
 test('extension release retains every admission gate and publishes only the recorded archive through job-local OIDC without uploads',async()=>{
   const ci=await readFile(join(repo,'.github/workflows/ci.yml'),'utf8'),publication=workflowJob(ci,'extension-package');
   const gates=publication.match(/^    needs: \[([^\n]+)\]/m)[1].split(', ');
-  for(const gate of ['metadata','native-linux','native-platforms','consumer-linux','delivery','sdk','cli'])assert.ok(gates.includes(gate),gate);
+  for(const gate of ['metadata','native-linux','native-platforms','consumer-linux','delivery','sdk','cli','shared'])assert.ok(gates.includes(gate),gate);
   assert.match(publication,/if: github.event_name == 'push' && startsWith\(github.ref, 'refs\/tags\/pi-tidy-ui-v'\)/);
   assert.match(publication,/fetch-depth: 0/);assert.match(publication,/pattern: occipital-v\$\{\{ needs\.metadata\.outputs\.daemon_version \}\}-\*/);
   assert.match(publication,/gh api .*releases\/tags\/\$DAEMON_TAG/);assert.match(publication,/gh release download "\$DAEMON_TAG"/);
@@ -692,10 +692,10 @@ test('published consumer routing remains extension-tag only on the selected plat
 test('CI uses coherent prepared descriptors, catalogue capabilities and current-source native artifacts', async () => {
   const source = await readFile(join(repo, '.github/workflows/ci.yml'), 'utf8');
   const checks = await readFile(join(repo, '.github/workflows/ci-checks.yml'), 'utf8');
-  for (const name of ['sdk', 'cli']) {
+  for (const name of ['sdk', 'cli', 'shared']) {
     const job = workflowJob(source, name);
     assert.match(job, /needs: \[metadata, native-linux\]/);
-    assert.match(job, /fromJSON\(needs.metadata.outputs.(?:profiles|cli_profiles)\)/);
+    assert.match(job, /fromJSON\(needs.metadata.outputs.(?:profiles|cli_profiles|shared_profiles)\)/);
     assert.match(job, /uses: \.\/\.github\/workflows\/ci-checks.yml/);
     assert.match(job, /source-ref: \$\{\{ needs.metadata.outputs.source \}\}/);
     assert.doesNotMatch(job, /node --(?:expose-gc|test)|OCCIPITAL_TEST_BIN|PI_TEST_CLI/);

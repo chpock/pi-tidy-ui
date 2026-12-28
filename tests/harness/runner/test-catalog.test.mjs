@@ -54,7 +54,7 @@ test('platform scope is recorded, never advertised as an executed POSIX control'
 test('full legacy aliases form the complete owned union without dropping controller/profile cases',t=>{
   const root=fixture(t);
   for(const platform of ['linux','win32']) {
-    const plans=['unit','native-release','terminal','syntax-terminal','rust-harness','consumer','published-consumer'].map(suite=>resolveSelection(root,{suite,platform}));
+    const plans=['unit','native-release','terminal','syntax-terminal','shared','rust-harness','consumer','published-consumer'].map(suite=>resolveSelection(root,{suite,platform}));
     const all=new Set(plans.flatMap(plan=>[...plan.files,...plan.excluded.map(entry=>entry.file)]));
     assert.deepEqual([...all].sort(),testEntries.map(e=>e.file).sort());
     for(const excluded of plans.flatMap(plan=>plan.excluded)) assert.ok(!plans.some(plan=>plan.files.includes(excluded.file)));

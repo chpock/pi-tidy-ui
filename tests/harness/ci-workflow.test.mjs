@@ -36,7 +36,7 @@ function evaluateField(source,key,contexts){
 
 function needsFor(plan){
  const needs={metadata:{result:'success'}};
- for(const [branch,name]of Object.entries({grammars:'compile-grammars',nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',sdk:'sdk',cli:'cli',aftContracts:'aft-contracts',delivery:'delivery',daemonRegressions:'daemon-regressions',preparedPack:'extension-package',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',extensionRelease:'release-extension'}))needs[name]={result:plan.requiredBranches[branch]?'success':'skipped'};
+ for(const [branch,name]of Object.entries({grammars:'compile-grammars',nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',sdk:'sdk',cli:'cli',shared:'shared',aftContracts:'aft-contracts',delivery:'delivery',daemonRegressions:'daemon-regressions',preparedPack:'extension-package',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',extensionRelease:'release-extension'}))needs[name]={result:plan.requiredBranches[branch]?'success':'skipped'};
  return needs;
 }
 
@@ -46,12 +46,17 @@ test('every ordinary push and PR runs fixed complete profiles without diff routi
  const dispatch=source.split('  workflow_dispatch:\n')[1].split('\npermissions:')[0];
  assert.match(dispatch,/clean-native-build:/);assert.doesNotMatch(dispatch,/full:|features:|scope-head:|base-sha:|compatibility:|rationale:|windows-only:/);
  assert.doesNotMatch(source,/ci-scope|git diff|scope-decision|add-features|execute-conservative|pull_request_target|github\.request|pull-requests: write/);
- for(const name of ['sdk','cli','delivery']){
+ for(const name of ['sdk','cli','shared','delivery']){
   const branch=job(source,name);assert.match(branch,/uses: \.\/\.github\/workflows\/ci-checks.yml/);assert.match(branch,/fail-fast: false/);
   assert.match(branch,new RegExp('requiredBranches\\.'+name));assert.match(branch,/source-ref: \$\{\{ needs.metadata.outputs.source \}\}/);
   assert.doesNotMatch(branch,/--files|--groups|--pattern|--skip|scope|affected/);
  }
  assert.match(job(source,'sdk'),/needs: \[metadata, native-linux\]/);assert.match(job(source,'cli'),/needs: \[metadata, native-linux\]/);
+ const shared=job(source,'shared');
+ assert.match(shared,/needs: \[metadata, native-linux\]/);
+ assert.match(shared,/matrix: \$\{\{ fromJSON\(needs.metadata.outputs.shared_profiles\) \}\}/);
+ assert.match(shared,/layer: shared/);assert.doesNotMatch(shared,/shard:|cli-coverage:/);
+ for(const gate of ['extension-package','result'])assert.match(job(source,gate),/^    needs: \[[^\n]*\bshared\b/m);
  assert.match(job(source,'cli'),/shard: \$\{\{ matrix.shard \|\| '' \}\}/);
   assert.match(job(source,'cli'),/cli-coverage: \$\{\{ matrix.coverage \}\}/);
  assert.match(job(source,'delivery'),/needs: metadata/,'inert delivery must not wait for unrelated compilers');
@@ -81,6 +86,7 @@ test('actual metadata step pins one latest, records exact source and emits compl
   const plan=JSON.parse(outputs.plan),profiles=JSON.parse(outputs.profiles).include,shards=JSON.parse(outputs.cli_profiles).include;
   assert.equal(outputs.source,commit);assert.equal(plan.sourceRef,commit);assert.deepEqual(profiles,plan.profiles);
   assert.deepEqual(shards,plan.cliProfiles);assert.equal(plan.piSelection.latest,'1.3.0');
+  assert.deepEqual(JSON.parse(outputs.shared_profiles).include,plan.sharedProfiles);
   assert.equal(shards.length,plan.kind==='ordinary'?7:profiles.length*4);
   assert.equal(shards.filter(row=>row.coverage==='compatibility').length,plan.kind==='ordinary'?3:0);
   assert.deepEqual(JSON.parse(outputs.targets),plan.native.targets);
@@ -127,7 +133,7 @@ test('nightly has separate concurrency and final result; it cannot replace ordin
    assert.equal(evaluateField(job(source,native),'clean-build',{...jobs,inputs:{...inputs,'clean-native-build':true}}),true);
   }
  }
- for (const branch of ['sdk', 'cli']) assert.match(job(source,branch),/nightly: \$\{\{ needs.metadata.outputs.kind == 'nightly' \}\}/);
+ for (const branch of ['sdk', 'cli', 'shared']) assert.match(job(source,branch),/nightly: \$\{\{ needs.metadata.outputs.kind == 'nightly' \}\}/);
  const checks=readFileSync(join(repo,'.github/workflows/ci-checks.yml'),'utf8');
   assert.match(checks,/nightly \? 'compatibility' : 'unit'/);assert.match(checks,/\['delivery','daemon'\]\.includes\(layer\) && \(nightly \|\| process\.env\.PI_VERSION !== '1\.0\.1'\)/);
   const consumers=readFileSync(join(repo,'.github/workflows/occipital-consumer.yml'),'utf8');
@@ -173,9 +179,9 @@ test('actual required-result step rejects failed, cancelled, missing or skipped 
   const plan=await buildCIPlan({eventName,manualNightly,ref:'refs/heads/main',sha:commit,fetchLatest}),needs=needsFor(plan);
   const execute=(candidate,selected=plan)=>executeScript(root,script,{CI_PLAN:JSON.stringify(selected),CI_NEEDS:JSON.stringify(candidate)});
   assert.equal(execute(needs).status,0);
-  for(const result of ['failure','cancelled','skipped',undefined]){
-   const candidate=structuredClone(needs);if(result===undefined)delete candidate.cli;else candidate.cli.result=result;
-   const failed=execute(candidate,{...plan,sourceRef:'b'.repeat(40)});assert.notEqual(failed.status,0,'a later unrelated commit must not hide its CLI obligation');
+  for(const branch of ['cli','shared'])for(const result of ['failure','cancelled','skipped',undefined]){
+   const candidate=structuredClone(needs);if(result===undefined)delete candidate[branch];else candidate[branch].result=result;
+   const failed=execute(candidate,{...plan,sourceRef:'b'.repeat(40)});assert.notEqual(failed.status,0,`${branch}: ${result} must block CI`);
   }
   const failed=structuredClone(needs);failed.metadata.result='failure';assert.notEqual(execute(failed).status,0);
  }
@@ -247,6 +253,9 @@ test('complete role uses discovered requirements and fixed suites; CLI cannot na
  const source=readFileSync(join(repo,'.github/workflows/ci-checks.yml'),'utf8');
  assert.match(source,/resolveSelection\(process.cwd\(\), \{suite,/);assert.match(source,/selection.requirements.includes\(key\)/);
  assert.match(source,/--suite "\$CLI_SUITE"/);
+ const shared=step(source,'Run shared integrations');
+ assert.match(shared,/if: inputs.layer == 'shared'/);
+ assert.match(shared,/--suite shared --network-isolated/);
  assert.doesNotMatch(source,/--files|--groups|--pattern|--skip|--affected-only|test:feature|upload-artifact/);
  assert.match(source,/Strict selected-host types\n        if: inputs.layer == 'node'/);
  assert.match(source,/--pi-version "\$PI_VERSION"/);assert.match(source,/--integration/);assert.match(source,/--shared-host/);assert.match(source,/--native-artifact/);
@@ -323,6 +332,22 @@ test('actual reusable selection admits complete CLI shards or one fixed compatib
    assert.ok(receipt.selected.every(file=>file.startsWith('cli/editor/')||file.startsWith('cli/lifecycle/smoke/')));
    for(const requirement of ['native','shared','integration'])assert.equal(outputs[requirement],'false');
   }else assert.deepEqual(receipt.shard,{index:1,total:4});
+ }
+ for(const nightly of ['true','false']){
+  const result=execute({CHECK_LAYER:'shared',NIGHTLY:nightly,CLI_COVERAGE:''});
+  assert.equal(result.status,0,result.stdout+result.stderr);
+  const receipt=JSON.parse(result.stdout.trim());
+  assert.equal(receipt.suite,'shared');assert.equal(receipt.shard,null);
+  assert.deepEqual(receipt.requirements,['native','shared']);
+  assert.ok(receipt.selected.length>0);
+  assert.ok(receipt.selected.every(file=>file.startsWith('integration/shared/')));
+  assert.deepEqual(receipt.selected,receipt.completeSelection);
+  const outputs=Object.fromEntries(readFileSync(output,'utf8').trim().split('\n').map(line=>line.split('=')));
+  assert.deepEqual(outputs,{suite:'shared',native:'true',integration:'false',shared:'true'});
+ }
+ for(const extra of [{CLI_COVERAGE:'complete'},{CLI_COVERAGE:'compatibility'},{CLI_COVERAGE:'',CLI_SHARD:'1/4'}]){
+  assert.notEqual(execute({CHECK_LAYER:'shared',...extra}).status,0);
+  assert.equal(readFileSync(output,'utf8'),'');
  }
  for(const extra of [{CLI_COVERAGE:''},{CLI_COVERAGE:'unknown'},{CLI_COVERAGE:'complete'},{CLI_SHARD:'1/4'},{NIGHTLY:'true'},{CHECK_LAYER:'node'},{CHECK_LAYER:'node',CLI_COVERAGE:'',CLI_SHARD:'1/4'}]){
   const result=execute(extra);assert.notEqual(result.status,0,JSON.stringify(extra));

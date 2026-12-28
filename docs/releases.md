@@ -81,7 +81,8 @@ No tag or publication is needed.
 `.github/workflows/ci.yml` uses `scripts/test/ci-plan.mjs` to set [fixed obligations by event](testing/ci.md#event-matrix).
 All jobs test one SHA (PR HEAD for pull requests, the pushed commit for pushes).
 The [SDK and physical CLI profiles](testing/ci.md#sdk-and-physical-cli-profiles) define the Node/Pi matrix,
-the full four-shard CLI suite versus smoke/editor coverage, nightly exclusions and required results.
+the four CLI partitions and separate shared integration job for each complete profile,
+smoke/editor coverage, nightly exclusions and required results.
 Provisioning prerequisites never narrows the discovered tests. Neither local filters nor the
 [local feature-loop target](testing/prepare.md#local-development-target) constrain CI.
 
@@ -108,7 +109,7 @@ Both also require inert delivery once per Node with minimum Pi.
 
 - **Occipital:** Wait for all platform checks and the mandatory `daemon-regressions` branch
   (native integration and Pi-sensitive packaging on both Nodes). Omit unrelated UI/CLI, latest resolution and AFT.
-- **Extension:** Require the complete SDK, types, unit and physical CLI matrix, public native admission
+- **Extension:** Require the complete SDK, types, unit, shared integration and physical CLI matrix, public native admission
   and consumers, and the pinned [AFT pair](testing/ci.md#aft-read-and-edit-contracts) before packing and publishing.
 
 Local runs, scheduled jobs and [manual dispatch](testing/ci.md#run-nightly-on-demand) never authorize publication.
@@ -235,7 +236,7 @@ Every runner job has an explicit `timeout-minutes`; matrix entries each receive 
 | --- | ---: |
 | Ref/version and workflow lint | 5 |
 | Required complete/nightly result | 5 |
-| Prepared SDK, inert delivery or daemon regressions | 10 |
+| Prepared SDK, shared integration, inert delivery or daemon regressions | 10 |
 | AFT Read and Edit contracts, including preparation | 10 |
 | Grammar preparation, tests and transfer | 60 |
 | Occipital checks, cold Rust build and artifact staging | 60 |
@@ -310,7 +311,17 @@ Creating/pushing a tag is a separate operator action. The tag-triggered workflow
 
 ## Extension release preparation
 
-On an extension push tag, `extension-package` runs only after native, unit/SDK and physical CLI gates. It fetches the selected completed public release, compares current executables for every enabled platform and validates the declared public registry payloads, and stages the package only after every check passes. Changed bytes, missing assets, incomplete npm versions or a malformed nearest tag fail instead of choosing an older release. The same job packs and publishes exactly that admitted archive through OIDC with mandatory provenance; `Complete CI result` requires this job, including public-byte verification, to succeed. After verified npm publication, the separate `release-extension` job creates a notes-only GitHub Release from the same exact source/tag. It has only `contents: write`; npm's job retains only its existing read/OIDC permissions. The final CI result requires both jobs. No extra build, tarball upload or Actions artifact is introduced. Local preparation alone does not publish or grant authority. The preparation command takes explicit current/public artifact directories:
+On an extension push tag, `extension-package` runs only after native, unit/SDK, shared integration and physical CLI gates.
+It fetches the selected completed public release, compares current executables for every enabled platform
+and validates the declared public registry payloads, and stages the package only after every check passes.
+Changed bytes, missing assets, incomplete npm versions or a malformed nearest tag fail instead of choosing an older release.
+The same job packs and publishes exactly that admitted archive through OIDC with mandatory provenance;
+`Complete CI result` requires this job, including public-byte verification, to succeed.
+After verified npm publication, the separate `release-extension` job creates a notes-only GitHub Release from the same exact source/tag.
+It has only `contents: write`; npm's job retains only its existing read/OIDC permissions.
+The final CI result requires both jobs. No extra build, tarball upload or Actions artifact is introduced.
+Local preparation alone does not publish or grant authority.
+The preparation command takes explicit current/public artifact directories:
 
 ```sh
 SOURCE_COMMIT=FULL_EXTENSION_COMMIT node scripts/release/extension-release.mjs \

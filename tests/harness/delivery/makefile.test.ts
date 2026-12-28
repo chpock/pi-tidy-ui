@@ -10,20 +10,20 @@ import { dump, fixture, nativeFixture, recipe, skip } from './make-fixture.ts';
 test('Makefile defaults to help without executing preparation, build or tests', { skip }, async t => {
   const f = await fixture(t), result = f.run([]);
   assert.equal(result.status, 0, result.stderr);
-  for (const name of ['build', 'dev-check', 'check', 'test', 'test-gc', 'test-focus', 'test-native', 'test-syntax', 'test-terminal', 'test-release', 'test-installed']) assert.match(result.stdout, new RegExp('\\b'+name+'\\b'));
+  for (const name of ['build', 'dev-check', 'check', 'test', 'test-gc', 'test-focus', 'test-native', 'test-syntax', 'test-shared', 'test-terminal', 'test-release', 'test-installed']) assert.match(result.stdout, new RegExp('\\b'+name+'\\b'));
   assert.deepEqual(await f.entries(), []);
 });
 
 test('Makefile selected suites require explicit prepared inputs, never a colocated helper', { skip }, async t => {
   const f = await fixture(t);
   await writeFile(join(f.root, 'occipital'), 'stale same-version helper', { mode: 0o700 });
-  for (const target of ['check', 'test', 'test-gc', 'test-native', 'test-syntax', 'test-terminal', 'test-release', 'test-installed', 'native-smoke', 'test-rust', 'test-rust-harness', 'check-native']) {
+  for (const target of ['check', 'test', 'test-gc', 'test-native', 'test-syntax', 'test-shared', 'test-terminal', 'test-release', 'test-installed', 'native-smoke', 'test-rust', 'test-rust-harness', 'check-native']) {
     const result = f.run([target, 'INPUTS=']); assert.notEqual(result.status, 0); assert.match(result.stderr, /INPUTS/);
   }
   assert.deepEqual(await f.entries(), []);
-  const result = f.run(['check', 'test', 'test-gc', 'test-native', 'test-syntax', 'test-terminal', 'test-release', 'test-installed', 'test-rust', 'test-rust-harness', 'check-native']);
+  const result = f.run(['check', 'test', 'test-gc', 'test-native', 'test-syntax', 'test-shared', 'test-terminal', 'test-release', 'test-installed', 'test-rust', 'test-rust-harness', 'check-native']);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual((await f.entries()).map(e => e.args), ['check', 'unit', 'unit', 'native', 'syntax-terminal', 'terminal', 'native-release', 'consumer', 'rust', 'rust-harness', 'rust-check'].map(suite => suite === 'rust-harness'
+  assert.deepEqual((await f.entries()).map(e => e.args), ['check', 'unit', 'unit', 'native', 'syntax-terminal', 'shared', 'terminal', 'native-release', 'consumer', 'rust', 'rust-harness', 'rust-check'].map(suite => suite === 'rust-harness'
     ? ['scripts/test/native-build/native-harness.mjs', '--inputs', f.env.INPUTS]
     : ['scripts/test/run.mjs', '--inputs', f.env.INPUTS, '--suite', suite]));
 });
@@ -604,7 +604,7 @@ test('GNU consumer retains linked-worktree source metadata through an explicit r
 
 test('Make forwards one ordinary file bound and rejects JOBS for fixed entries before execution', { skip }, async t => {
   const f = await fixture(t);
-  for (const target of ['test', 'test-gc', 'test-focus', 'test-feature', 'test-product', 'test-native', 'test-syntax', 'test-terminal', 'test-release', 'native-smoke']) {
+  for (const target of ['test', 'test-gc', 'test-focus', 'test-feature', 'test-product', 'test-native', 'test-syntax', 'test-shared', 'test-terminal', 'test-release', 'native-smoke']) {
     const before = (await f.entries()).length;
     const result = f.run([target, 'JOBS=3', 'FEATURES=footer', 'TEST_FILES=one.test.ts']);
     assert.equal(result.status, 0, result.stderr);

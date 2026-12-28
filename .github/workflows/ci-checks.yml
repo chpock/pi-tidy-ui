@@ -62,7 +62,7 @@ jobs:
           import {appendFileSync} from 'node:fs';
           import {resolveSelection} from './scripts/test/catalog.mjs';
           const layer = process.env.CHECK_LAYER, nightly = process.env.NIGHTLY === 'true';
-          if (!['node','cli','delivery','daemon'].includes(layer)) throw new Error('Unknown fixed check layer');
+          if (!['node','cli','shared','delivery','daemon'].includes(layer)) throw new Error('Unknown fixed check layer');
           if (process.version !== 'v' + process.env.EXPECTED_NODE) throw new Error('Unexpected selected Node runtime');
           const coverage = process.env.CLI_COVERAGE, shard = process.env.CLI_SHARD;
           if (layer !== 'cli' && (shard || coverage)) throw new Error('Only CLI execution accepts coverage or shards');
@@ -72,7 +72,8 @@ jobs:
             if (coverage === 'compatibility' && (shard || nightly)) throw new Error('Physical compatibility is unsharded and cannot replace nightly complete coverage');
           }
           if (['delivery','daemon'].includes(layer) && (nightly || process.env.PI_VERSION !== '1.0.1')) throw new Error('Delivery checks run once per Node on the minimum Pi, never nightly');
-          const suite = layer === 'cli' ? coverage === 'compatibility' ? 'cli-compatibility' : 'cli' : layer === 'delivery' ? 'native-release' : layer === 'daemon' ? 'daemon-regression' : nightly ? 'compatibility' : 'unit';
+          const suite = layer === 'cli' ? coverage === 'compatibility' ? 'cli-compatibility' : 'cli'
+            : layer === 'shared' ? 'shared' : layer === 'delivery' ? 'native-release' : layer === 'daemon' ? 'daemon-regression' : nightly ? 'compatibility' : 'unit';
           const selection = resolveSelection(process.cwd(), {suite, ...(shard ? {shard} : {})});
           for (const [key,value] of Object.entries({suite, ...Object.fromEntries(['native','integration','shared'].map(key => [key,selection.requirements.includes(key)]))})) {
             appendFileSync(process.env.GITHUB_OUTPUT,key + '=' + String(value) + '\n');
@@ -129,6 +130,9 @@ jobs:
         env:
           CHECK_SUITE: ${{ steps.selection.outputs.suite }}
         run: node scripts/test/run.mjs --inputs "$RUNNER_TEMP/check-inputs/inputs.json" --suite "$CHECK_SUITE" --network-isolated
+      - name: Run shared integrations
+        if: inputs.layer == 'shared'
+        run: node scripts/test/run.mjs --inputs "$RUNNER_TEMP/check-inputs/inputs.json" --suite shared --network-isolated
       - name: Complete inert delivery and packaging checks
         if: inputs.layer == 'delivery'
         run: node scripts/test/run.mjs --inputs "$RUNNER_TEMP/check-inputs/inputs.json" --suite native-release --network-isolated

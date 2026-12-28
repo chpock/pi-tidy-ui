@@ -126,7 +126,7 @@ test('missing run context cannot fall back to a configured Pi installation', t =
 test('suite selection accounts for every test file without environment-gated omissions', () => {
   const inputs = readInputs();
   const all = discoverEntries(inputs.pi.root).filter(entry => entry.layer === 'node' || entry.layer === 'cli').map(entry => entry.file).sort();
-  const plans = ['unit', 'native-release', 'terminal', 'syntax-terminal', 'rust-harness'].map(suite => resolveSelection(inputs.pi.root, { suite }));
+  const plans = ['unit', 'native-release', 'terminal', 'syntax-terminal', 'shared', 'rust-harness'].map(suite => resolveSelection(inputs.pi.root, { suite }));
   const selected = new Set(plans.flatMap(plan => plan.files)), excluded = new Set(plans.flatMap(plan => plan.excluded.map(entry => entry.file)));
   assert.deepEqual([...new Set([...selected, ...excluded])].sort(), all);
   for (const file of excluded) assert.ok(!selected.has(file), 'explicitly out-of-platform controls are not executed');

@@ -16,6 +16,7 @@ the selected branch's SHA at dispatch for manual nightly. A manual dispatch does
 tag publication authority.
 All events that build Occipital, including nightly, require the Linux [grammar job](#producers-artifacts-and-caches) first.
 The number of native producers below counts platform builds only.
+Each [complete CLI profile](#sdk-and-physical-cli-profiles) below also requires a separate shared integration job.
 
 **Trigger — required checks:**
 
@@ -63,6 +64,12 @@ empty partitions.
 New CLI tests automatically join exactly one partition. Reports record both complete discovery and
 the selected partition.
 
+For each complete CLI profile, one separate required job runs `--suite shared` on the same Node and Pi versions.
+It checks the Node clients against Occipital and Subconscious without opening a Pi terminal.
+It does not run once per partition or on smoke/editor-only profiles.
+Ordinary CI runs it once, nightly twice and extension tags once per distinct Node/Pi pair.
+Occipital tags have no CLI profiles and do not run this suite.
+
 Ordinary CI uses the complete role only on **Linux x64 / Node 22.19.0 / exact latest Pi**. Each
 other distinct Node/Pi profile runs `--suite cli-compatibility` once, unsharded: the union of all
 tests under `tests/cli/lifecycle/smoke/` and `tests/cli/editor/`. These existing real-Pi scenarios
@@ -83,8 +90,8 @@ minimum-Pi CLI coverage. Ordinary consumers no longer establish newer-Node clean
 compatibility on every OS; both-Node release consumers retain that check.
 
 See the [release gates](../releases.md#release-gates) for tag-specific admission.
-With five targets and distinct minimum/latest Pi, ordinary coverage uses 27 active jobs,
-including one grammar build and one AFT contracts job.
+With five targets and distinct minimum/latest Pi, ordinary coverage uses 28 active jobs,
+including one grammar build, one shared integration job and one AFT contracts job.
 Job counts are not test counts or measurements of runner time.
 
 Aggregate runner time means the sum of observed job start-to-completion intervals, including
@@ -94,15 +101,16 @@ path separately rather than inferring savings from fewer jobs.
 ### Nightly and required results
 
 The nightly cron is **03:23 UTC**, best-effort GitHub scheduling, not a promised start time. Its
-latest-only `compatibility` union includes all `product/` and `integration/` tests and
-Pi-sensitive `harness/packaging`, not unrelated harness or inert delivery. Nightly has
+latest-only `compatibility` union includes `product/`, `integration/native/`, `integration/profile/`
+and Pi-sensitive `harness/packaging/`. Shared integration runs separately on both Nodes.
+Nightly has
 **no minimum-Pi profile, native consumer matrix, other-OS builds or delivery/publication jobs**.
 
 Scheduled nightly, manual nightly and ordinary CI use separate concurrency groups per ref.
 Manual nightly cannot cancel the scheduled run or vice versa. The `Nightly latest-Pi result`
 check cannot cancel or replace the ordinary `Complete CI result`.
 The final result requires the grammar build and every other planned branch to succeed.
-This includes all complete CLI partitions, any physical compatibility profiles and the AFT contracts.
+This includes all complete CLI partitions, shared integration jobs, physical compatibility profiles and AFT contracts.
 
 Required failure, cancellation or skip cannot turn green; a later commit's success is not evidence
 for the earlier source.
@@ -243,7 +251,7 @@ incremental-work counters and cleanup are unchanged.
 
 Windows ARM64 stays disabled unless `CI_WINDOWS_ARM64=true`; see
 [platform policy](../releases.md#platform-selection-and-immutable-releases). Linux x64 production
-unlocks SDK/CLI without waiting for other platforms or consumers. Discovered structural
+unlocks SDK, shared integration and CLI checks without waiting for other platforms or consumers. Discovered structural
 prerequisites determine native/shared/profile provisioning, **not which tests run**.
 
 Only `compile-grammars` needs [upstream files](../occipital/grammar-maintenance.md#provision-and-check-a-checkout).

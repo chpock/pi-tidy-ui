@@ -21,7 +21,7 @@ const plan = (extra = {}) => buildCIPlan({ ...options, fetchLatest:latest, ...ex
 const success = result => Object.fromEntries(Object.entries(result.requiredBranches).map(([key, required]) => [key, required ? 'success' : 'skipped']));
 const productProfiles = pis => NODE_VERSIONS.flatMap(node => pis.map(pi => ({node,pi})));
 const cliProfiles = profiles => profiles.flatMap(profile => Array.from({length:CLI_SHARDS}, (_, index) => ({...profile,coverage:'complete',shard:`${index + 1}/${CLI_SHARDS}`})));
-const branches = ['grammars','nativeHost','nativeRemaining','nativeHostConsumers','sdk','cli','aftContracts','delivery','daemonRegressions','publishedConsumer','preparedPack','daemonRelease','daemonNpm','extensionRelease'];
+const branches = ['grammars','nativeHost','nativeRemaining','nativeHostConsumers','sdk','cli','shared','aftContracts','delivery','daemonRegressions','publishedConsumer','preparedPack','daemonRelease','daemonNpm','extensionRelease'];
 
 test('fixed main push, PR and manual events have the same approved obligations and exact source authority', async () => {
   assert.equal(MINIMUM_PI,'1.0.1');
@@ -45,6 +45,7 @@ test('fixed main push, PR and manual events have the same approved obligations a
       {node:NODE_VERSIONS[1],pi:MINIMUM_PI,coverage:'compatibility'},
       {node:NODE_VERSIONS[1],pi:'1.7.3',coverage:'compatibility'},
     ]);
+    assert.deepEqual(result.sharedProfiles,[{node:NODE_VERSIONS[0],pi:'1.7.3'}]);
     assert.deepEqual(result.deliveryProfiles,productProfiles([MINIMUM_PI]));
     assert.equal(result.delivery,true);
     assert.equal(result.release,false);
@@ -144,6 +145,7 @@ test('equal minimum/latest collapses SDK profiles and every CLI shard, but night
       ...cliProfiles([{node:NODE_VERSIONS[0],pi:MINIMUM_PI}]),
       {node:NODE_VERSIONS[1],pi:MINIMUM_PI,coverage:'compatibility'},
     ]);
+    assert.deepEqual(result.sharedProfiles,event.eventName === 'schedule' ? result.profiles : [{node:NODE_VERSIONS[0],pi:MINIMUM_PI}]);
     assert.equal(result.piSelection.latest,MINIMUM_PI);
   }
 });
@@ -186,6 +188,7 @@ test('nightly is exclusively latest SDK/profile and every physical CLI shard wit
   assert.equal(result.sdkSuite,'compatibility');
   assert.deepEqual(result.profiles,productProfiles(['1.7.3']));
   assert.deepEqual(result.cliProfiles,cliProfiles(result.profiles));
+  assert.deepEqual(result.sharedProfiles,result.profiles);
   assert.deepEqual(result.native.targets,['linux-x64-gnu']);
   assert.deepEqual(result.native.matrix,result.native.host);
   assert.deepEqual(result.native.remaining,[]);
@@ -193,7 +196,7 @@ test('nightly is exclusively latest SDK/profile and every physical CLI shard wit
   assert.deepEqual(result.deliveryProfiles,[]);
   for (const key of ['delivery','release','publishedConsumer','preparedPack','daemonRelease','daemonNpm']) assert.equal(result[key],false,key);
   assert.deepEqual(result.requiredBranches,{
-    grammars:true,nativeHost:true,nativeRemaining:false,nativeHostConsumers:false,sdk:true,cli:true,
+    grammars:true,nativeHost:true,nativeRemaining:false,nativeHostConsumers:false,sdk:true,cli:true,shared:true,
     aftContracts:true,delivery:false,daemonRegressions:false,publishedConsumer:false,preparedPack:false,daemonRelease:false,daemonNpm:false,extensionRelease:false,
   });
 });
@@ -243,13 +246,14 @@ test('actual Occipital push tags require native/delivery and daemon gates withou
   assert.equal(result.sdkSuite,null);
   assert.deepEqual(result.profiles,[]);
   assert.deepEqual(result.cliProfiles,[]);
+  assert.deepEqual(result.sharedProfiles,[]);
   assert.deepEqual(result.piSelection,{minimum:MINIMUM_PI,latest:null,resolvedAt:null});
   assert.equal(result.aftContracts,null);
   assert.deepEqual(result.deliveryProfiles,productProfiles([MINIMUM_PI]));
   for (const key of ['delivery','release','daemonRelease','daemonNpm']) assert.equal(result[key],true,key);
   for (const key of ['publishedConsumer','preparedPack']) assert.equal(result[key],false,key);
   assert.deepEqual(result.requiredBranches,{
-    grammars:true,nativeHost:true,nativeRemaining:true,nativeHostConsumers:true,sdk:false,cli:false,
+    grammars:true,nativeHost:true,nativeRemaining:true,nativeHostConsumers:true,sdk:false,cli:false,shared:false,
     aftContracts:false,delivery:true,daemonRegressions:true,publishedConsumer:false,preparedPack:false,daemonRelease:true,daemonNpm:true,extensionRelease:false,
   });
 });
@@ -261,6 +265,7 @@ test('actual extension push tags add public delivery and required inert pack, ne
   assert.equal(result.sdkSuite,'unit');
   assert.deepEqual(result.profiles,productProfiles([MINIMUM_PI,'1.7.3']));
   assert.deepEqual(result.cliProfiles,cliProfiles(result.profiles));
+  assert.deepEqual(result.sharedProfiles,result.profiles);
   assert.equal(result.publishedConsumer,true);
   assert.equal(result.preparedPack,true);
   assert.equal(result.requiredBranches.publishedConsumer,true);
@@ -306,6 +311,7 @@ test('required result join rejects every missing, failed, cancelled, skipped or 
   for (const event of [{},{eventName:'schedule'},{ref:'refs/tags/occipital-v0.2.0'},{ref:'refs/tags/pi-tidy-ui-v0.3.0'}]) {
     const result = await plan(event);
     assert.equal(result.requiredBranches.grammars, true);
+    assert.equal(result.requiredBranches.shared, result.kind !== 'occipital-release');
     assert.equal(validateCIResults(result,success(result)),true);
     for (const [branch, required] of Object.entries(result.requiredBranches)) {
       for (const status of ['failure','cancelled','pending','neutral','',null,undefined,...(required ? ['skipped'] : [])]) {
@@ -392,8 +398,8 @@ test('ordinary budget has one complete reference, three compatibility profiles a
     const consumers=[...result.native.hostConsumers,...result.native.remaining.flatMap(row=>row.consumerMatrix)];
     assert.equal(consumers.length,result.native.targets.length);
     assert.ok(consumers.every(row=>row.node===NODE_VERSIONS[0]));
-    const jobs=2+Number(result.requiredBranches.grammars)+Number(result.requiredBranches.aftContracts)+result.native.matrix.length+consumers.length+result.profiles.length+result.cliProfiles.length+result.deliveryProfiles.length;
-    assert.equal(jobs,windowsArm64?29:27);
+    const jobs=2+Number(result.requiredBranches.grammars)+Number(result.requiredBranches.aftContracts)+result.native.matrix.length+consumers.length+result.profiles.length+result.cliProfiles.length+result.sharedProfiles.length+result.deliveryProfiles.length;
+    assert.equal(jobs,windowsArm64?30:28);
     for(const status of ['failure','cancelled','skipped',undefined]){
       const statuses=success(result);if(status===undefined)delete statuses.cli;else statuses.cli=status;
       assert.equal(validateCIResults(result,statuses),false,'compatibility failure cannot be waived by a later source');

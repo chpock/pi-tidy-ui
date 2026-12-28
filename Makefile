@@ -24,7 +24,7 @@ RUST_ENV = env -i PATH="$(RUST_ROOT)/bin:/usr/bin:/bin" HOME="$(CARGO_HOME)/test
 # Resolve Node on the caller's PATH without passing that PATH to Cargo.
 RUST_NODE = node="$$(command -v "$(NODE)")" && $(RUST_ENV) "$$node"
 
-.PHONY: _fixed-jobs-check help deps grammars test-grammars build dev-check native-build native-toolchain inputs-check check check-native test test-gc test-focus test-feature test-product test-rust test-rust-harness test-native test-syntax test-terminal test-release test-installed test-published pack-check native-smoke _native-lint _gnu-native
+.PHONY: _fixed-jobs-check help deps grammars test-grammars build dev-check native-build native-toolchain inputs-check check check-native test test-gc test-focus test-feature test-product test-rust test-rust-harness test-native test-shared test-syntax test-terminal test-release test-installed test-published pack-check native-smoke _native-lint _gnu-native
 
 help:
 	@printf '%-22s %s\n' \
@@ -44,6 +44,7 @@ help:
 	  'test-rust' 'Prepared offline Occipital tests and doctests; use test-grammars for the compiler' \
 	  'test-rust-harness' 'All native-build controls; INPUTS must be from scripts/test/native-build/prepare-native.mjs' \
 	  'test-native' 'Required same-source native helper controls' \
+	  'test-shared' 'Node integrations with the prepared native helper and real shared host' \
 	  'test-syntax' 'Physical syntax CLI with required prepared real shared host' \
 	  'test-terminal' 'Full physical CLI/replay with locked integration inputs' \
 	  'test-release' 'Inert packaging/version/release regressions' \
@@ -116,6 +117,9 @@ test-rust-harness: inputs-check
 
 test-native: inputs-check
 	$(RUN_FILES) --suite native
+
+test-shared: inputs-check
+	$(RUN_FILES) --suite shared
 
 test-syntax: inputs-check
 	$(RUN_FILES) --suite syntax-terminal

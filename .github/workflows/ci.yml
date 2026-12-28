@@ -41,6 +41,7 @@ jobs:
       kind: ${{ steps.plan.outputs.kind }}
       profiles: ${{ steps.plan.outputs.profiles }}
       cli_profiles: ${{ steps.plan.outputs.cli_profiles }}
+      shared_profiles: ${{ steps.plan.outputs.shared_profiles }}
       delivery_profiles: ${{ steps.plan.outputs.delivery_profiles }}
       daemon_profiles: ${{ steps.plan.outputs.daemon_profiles }}
       host: ${{ steps.plan.outputs.host }}
@@ -94,6 +95,7 @@ jobs:
           const plan = await buildCIPlan({eventName:process.env.EVENT_NAME,ref:process.env.EVENT_REF,sha:process.env.SOURCE_SHA,manualNightly:process.env.MANUAL_NIGHTLY === 'true',windowsArm64:process.env.WINDOWS_ARM64 === 'true'});
           const values = {plan:JSON.stringify(plan),source:plan.sourceRef,kind:plan.kind,
             profiles:JSON.stringify({include:plan.profiles}),cli_profiles:JSON.stringify({include:plan.cliProfiles}),delivery_profiles:JSON.stringify({include:plan.deliveryProfiles}),
+            shared_profiles:JSON.stringify({include:plan.sharedProfiles}),
             daemon_profiles:JSON.stringify({include:plan.daemonRegressionProfiles}),
             host:JSON.stringify(plan.native.host),remaining:JSON.stringify(plan.native.remaining),host_consumers:JSON.stringify(plan.native.hostConsumers),targets:JSON.stringify(plan.native.targets)};
           for (const [key,value] of Object.entries(values)) appendFileSync(process.env.GITHUB_OUTPUT,key + '=' + value + '\n');
@@ -255,6 +257,22 @@ jobs:
       shard: ${{ matrix.shard || '' }}
       cli-coverage: ${{ matrix.coverage }}
 
+  shared:
+    name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly' || 'Complete' }} shared integrations Node ${{ matrix.node }} Pi ${{ matrix.pi }}
+    needs: [metadata, native-linux]
+    if: fromJSON(needs.metadata.outputs.plan).requiredBranches.shared
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.metadata.outputs.shared_profiles) }}
+    uses: ./.github/workflows/ci-checks.yml
+    with:
+      layer: shared
+      source-ref: ${{ needs.metadata.outputs.source }}
+      node: ${{ matrix.node }}
+      pi: ${{ matrix.pi }}
+      daemon-version: ${{ needs.metadata.outputs.daemon_version }}
+      nightly: ${{ needs.metadata.outputs.kind == 'nightly' }}
+
   aft-contracts:
     name: AFT Read and Edit contracts
     needs: metadata
@@ -319,7 +337,7 @@ jobs:
       targets: ${{ needs.metadata.outputs.targets }}
 
   extension-package:
-    needs: [metadata, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, aft-contracts]
+    needs: [metadata, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, shared, aft-contracts]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/pi-tidy-ui-v') && needs['aft-contracts'].result == 'success'
     permissions:
       contents: read
@@ -390,7 +408,7 @@ jobs:
   result:
     name: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)) && 'Nightly latest-Pi result' || 'Complete CI result' }}
     if: always()
-    needs: [metadata, compile-grammars, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, aft-contracts, daemon-regressions, release-occipital, publish-occipital-npm, extension-package, release-extension]
+    needs: [metadata, compile-grammars, native-linux, native-platforms, consumer-linux, delivery, sdk, cli, shared, aft-contracts, daemon-regressions, release-occipital, publish-occipital-npm, extension-package, release-extension]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -412,7 +430,7 @@ jobs:
           const needs = JSON.parse(process.env.CI_NEEDS);
           if (needs.metadata.result !== 'success') throw new Error('CI metadata or latest-version selection failed');
           const plan = JSON.parse(process.env.CI_PLAN);
-          const mapping = {grammars:'compile-grammars',nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',delivery:'delivery',sdk:'sdk',cli:'cli',aftContracts:'aft-contracts',daemonRegressions:'daemon-regressions',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',preparedPack:'extension-package',extensionRelease:'release-extension'};
+          const mapping = {grammars:'compile-grammars',nativeHost:'native-linux',nativeRemaining:'native-platforms',nativeHostConsumers:'consumer-linux',delivery:'delivery',sdk:'sdk',cli:'cli',shared:'shared',aftContracts:'aft-contracts',daemonRegressions:'daemon-regressions',daemonRelease:'release-occipital',daemonNpm:'publish-occipital-npm',preparedPack:'extension-package',extensionRelease:'release-extension'};
           // Public-consumer checks are a mandatory part of the existing extension-tag platform consumers.
           const statuses = Object.fromEntries(Object.entries(mapping).map(([branch,job]) => [branch,needs[job]?.result]));
           statuses.publishedConsumer = plan.publishedConsumer ? needs['consumer-linux'].result : 'skipped';

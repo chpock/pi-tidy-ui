@@ -73,3 +73,10 @@ export async function sharedSyntaxHost(hostBinary, helperBinary) {
     return { root, alias, connection, peer, initialPeer, close, pids };
   } catch (error) { await close(); throw error; }
 }
+
+export async function peerSource(client) {
+  assert.equal(client.sourceWork.observe({ key: 'peer', version: 1, text: 'echo peer\n', language: 'bash', complete: true }), true);
+  await client.sourcePump.flush();
+  assert.equal(await client.whenSettled(), true, 'actual peer work and delivery completed');
+  assert.ok(client.sourceWork.status('peer')?.exact, 'actual peer classification');
+}

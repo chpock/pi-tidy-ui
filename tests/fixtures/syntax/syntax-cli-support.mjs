@@ -358,13 +358,7 @@ async function chooseTheme(terminal, paletteId) {
   return { ...labelEvidence, saved: persisted };
 }
 
-
-async function peerSource(client) {
-  assert.equal(client.sourceWork.observe({ key: 'peer', version: 1, text: 'echo peer\n', language: 'bash', complete: true }), true);
-  await client.sourcePump.flush();
-  assert.equal(await client.whenSettled(), true, 'actual peer work and delivery completed');
-  assert.ok(client.sourceWork.status('peer')?.exact, 'actual peer classification');
-}
+export { peerSource } from '../native/shared-syntax-host.mjs';
 
 async function keywordColor(terminal, color, name) {
   const dump = await captureThenRenderDiagnostics(terminal, name);
@@ -507,4 +501,4 @@ async function savedThemeSession() {
     return { directory, cards, session, bytes: readFileSync(session) };
 }
 
-export { inputs, requiredSharedHost, prepareSyntaxPackage, prepareSyntaxNative, pause, until, stats, work, sourceColors, body, assertRestoredFilePreview, traffic, persisted, finish, settledStats, intermediateStats, captureThenRenderDiagnostics, syntaxReady, scenario, stockReference, previewStats, menuSequence, menuAction, chooseTheme, waitForSavedThemePreference, peerSource, keywordColor, loggingFrame, loggingIdle, loggerWork, loggingPrivacy, themeMarkers, initialThemeStats, retainedNativeThemeStats, themeForegrounds, expectedThemeColors, expressionForeground, savedThemeSession, shebangScenario, shebangContextColors, shebangStringColors }
+export { inputs, requiredSharedHost, prepareSyntaxPackage, prepareSyntaxNative, pause, until, stats, work, sourceColors, body, assertRestoredFilePreview, traffic, persisted, finish, settledStats, intermediateStats, captureThenRenderDiagnostics, syntaxReady, scenario, stockReference, previewStats, menuSequence, menuAction, chooseTheme, waitForSavedThemePreference, keywordColor, loggingFrame, loggingIdle, loggerWork, loggingPrivacy, themeMarkers, initialThemeStats, retainedNativeThemeStats, themeForegrounds, expectedThemeColors, expressionForeground, savedThemeSession, shebangScenario, shebangContextColors, shebangStringColors }

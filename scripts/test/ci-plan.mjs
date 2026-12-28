@@ -91,19 +91,20 @@ export async function buildCIPlan(options) {
   }
   const profiles = daemon ? [] : profilesFor(nightly ? [latest] : [...new Set([MINIMUM_PI,latest])]);
   const native = nativePlan(kind,windowsArm64);
-  const cliProfiles = profiles.flatMap(profile => kind === 'ordinary' && (profile.node !== NODE_VERSIONS[0] || profile.pi !== latest)
-    ? [{...profile,coverage:'compatibility'}]
-    : Array.from({length:CLI_SHARDS}, (_, index) => ({...profile,coverage:'complete',shard:`${index + 1}/${CLI_SHARDS}`})));
+  const complete = profiles.filter(profile => kind !== 'ordinary' || profile.node === NODE_VERSIONS[0] && profile.pi === latest);
+  const cliProfiles = profiles.flatMap(profile => complete.includes(profile)
+    ? Array.from({length:CLI_SHARDS}, (_, index) => ({...profile,coverage:'complete',shard:`${index + 1}/${CLI_SHARDS}`}))
+    : [{...profile,coverage:'compatibility'}]);
   return {
     kind,sourceRef:sha,piSelection:{minimum:MINIMUM_PI,latest,resolvedAt},
     profiles,sdkSuite:daemon ? null : nightly ? 'compatibility' : 'unit',
-    cliProfiles,aftContracts,
+    cliProfiles,sharedProfiles:complete,aftContracts,
     native,delivery:!nightly,deliveryProfiles:nightly ? [] : profilesFor([MINIMUM_PI]),
     daemonRegressionProfiles:daemon ? profilesFor([MINIMUM_PI]) : [],
     release:daemon || extension,publishedConsumer:extension,preparedPack:extension,daemonRelease:daemon,daemonNpm:daemon,extensionRelease:extension,
     requiredBranches:{
       grammars:true,nativeHost:true,nativeRemaining:native.remaining.length > 0,nativeHostConsumers:native.hostConsumers.length > 0,
-      sdk:!daemon,cli:!daemon,aftContracts:!daemon,delivery:!nightly,daemonRegressions:daemon,publishedConsumer:extension,preparedPack:extension,daemonRelease:daemon,daemonNpm:daemon,extensionRelease:extension,
+      sdk:!daemon,cli:!daemon,shared:!daemon,aftContracts:!daemon,delivery:!nightly,daemonRegressions:daemon,publishedConsumer:extension,preparedPack:extension,daemonRelease:daemon,daemonNpm:daemon,extensionRelease:extension,
     },
   };
 }

@@ -21,12 +21,12 @@ function entryFor(file) {
   const parts = file.split('/'), category = parts.shift(), rule = categories[category];
   if (!rule) throw new Error('Unknown test category: ' + file);
   parts.pop();
-  if (category === 'integration' && !['native', 'profile'].includes(parts[0])) throw new Error('Unknown integration prerequisite: ' + file);
-  const requirements = category === 'integration'
-    ? parts[0] === 'native' ? ['native'] : ['integration']
-    : category === 'cli' && parts[0] === 'shared' ? ['native', 'shared']
-    : category === 'cli' && parts[0] === 'native' ? ['native']
-    : category === 'cli' && parts[0] === 'profile' ? ['integration'] : rule.requirements;
+  const integration = category === 'integration';
+  if (integration && !['native', 'profile', 'shared'].includes(parts[0])) throw new Error('Unknown integration prerequisite: ' + file);
+  const runtime = integration || category === 'cli';
+  const requirements = runtime && parts[0] === 'shared' ? ['native', 'shared']
+    : runtime && parts[0] === 'native' ? ['native']
+    : runtime && parts[0] === 'profile' ? ['integration'] : rule.requirements;
   const nativeContract = category === 'product' && parts[0] === 'native';
   const nativeRuntime = category === 'integration' && parts[0] === 'native';
   const features = union([...(category === 'harness' ? ['harness'] : []), ...(category === 'harness' && parts.includes('packaging') ? ['delivery'] : []), ...parts.filter(part => featureNames.includes(part))]);
@@ -34,6 +34,7 @@ function entryFor(file) {
   const nativeCLI = rule.layer === 'cli' && requirements.includes('native');
   const suites = [
     ...(delivery ? ['native-release'] : []),
+    ...(integration && parts[0] === 'shared' ? ['shared'] : []),
     ...(nativeContract || nativeRuntime ? ['native'] : []),
     ...(category === 'native-build' ? ['rust-harness'] : []),
     ...(rule.layer === 'cli' && (nativeCLI || parts.includes('syntax')) ? ['syntax-terminal'] : []),
@@ -105,7 +106,7 @@ export function resolveSelection(root, { suite = 'unit', groups, files, layer, p
   }
   const entries = discoverEntries(root), byFile = new Map(entries.map(entry => [entry.file, entry]));
   const fixedSuites = ['check', 'rust', 'rust-check', 'rust-allocator', 'consumer', 'published-consumer'];
-  const suites = new Set(['unit', 'product', 'compatibility', 'cli', 'cli-compatibility', 'groups', 'harness', 'native', 'native-release', 'daemon-regression', 'terminal', 'syntax-terminal', 'smoke', 'rust-harness', ...fixedSuites]);
+  const suites = new Set(['unit', 'product', 'compatibility', 'cli', 'cli-compatibility', 'groups', 'harness', 'native', 'shared', 'native-release', 'daemon-regression', 'terminal', 'syntax-terminal', 'smoke', 'rust-harness', ...fixedSuites]);
   if (!suites.has(suite)) throw new Error('Unknown test suite: ' + suite);
   if (layer !== undefined && !['node', 'cli'].includes(layer)) throw new Error('Unknown test layer');
   if (suite === 'cli-compatibility' && [files, groups, layer, pattern, skip, shard].some(value => value !== undefined)) throw new Error('Physical compatibility requires its fixed complete selection without filters or shards');
@@ -131,8 +132,8 @@ export function resolveSelection(root, { suite = 'unit', groups, files, layer, p
     if (new Set(selected).size !== selected.length) throw new Error('Duplicate selected test');
   } else if (groups !== undefined) selected = featureFiles(entries, groups.split(','), false).filter(entry => entry.layer !== 'script' && entry.category !== 'native-build').map(entry => entry.file);
   else if (suite === 'product') selected = entries.filter(entry => entry.product).map(entry => entry.file);
-  else if (suite === 'unit') selected = entries.filter(entry => entry.layer === 'node' && !entry.delivery && entry.category !== 'native-build').map(entry => entry.file);
-  else if (suite === 'compatibility') selected = entries.filter(entry => ['product', 'integration'].includes(entry.category) || entry.category === 'harness' && entry.file.split('/').includes('packaging')).map(entry => entry.file);
+  else if (suite === 'unit') selected = entries.filter(entry => entry.layer === 'node' && !entry.delivery && entry.category !== 'native-build' && !entry.suites.includes('shared')).map(entry => entry.file);
+  else if (suite === 'compatibility') selected = entries.filter(entry => entry.product || entry.category === 'integration' && !entry.suites.includes('shared') || entry.category === 'harness' && entry.file.split('/').includes('packaging')).map(entry => entry.file);
   else if (suite === 'daemon-regression') selected = entries.filter(entry => entry.category === 'integration' && entry.file.split('/')[1] === 'native' || entry.category === 'harness' && entry.file.split('/').includes('packaging')).map(entry => entry.file);
   else if (suite === 'cli-compatibility') selected = entries.filter(entry => entry.layer === 'cli' && (entry.file.startsWith('cli/editor/') || entry.file.startsWith('cli/lifecycle/smoke/'))).map(entry => entry.file);
   else if (suite === 'cli') selected = entries.filter(entry => entry.layer === 'cli').map(entry => entry.file);
