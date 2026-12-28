@@ -1,0 +1,29 @@
+--- syntaxes/01_Packages/Rust/Rust.sublime-syntax
++++ syntaxes/01_Packages/Rust/Rust.sublime-syntax
+@@ -243,6 +243,17 @@
+ 
+     - match: '\.'
+       scope: punctuation.accessor.dot.rust
++      push: after-accessor
++
++  after-accessor:
++    - include: comments
++    - match: '[0-9]+\b(?=\.(?!\.))'
++      scope: constant.numeric.integer.decimal.rust
++      pop: true
++    - match: '(?!await\b){{identifier}}(?=[ \t]*(?:[.=?+*%&|^<>;,\)\]\}\[\{\-]|/(?![*/])|!=|\b(?:as|else)\b))'
++      scope: meta.property.object.rust
++      pop: true
++    - include: else-pop
+ 
+   operators:
+     - match: \.{2,3}
+@@ -1164,6 +1175,8 @@
+     - include: no-path-identifiers
+ 
+   no-path-identifiers:
++    - match: '\bself\b(?=[ \t]*\.(?!\.))'
++      scope: variable.language.self.rust
+     - match: \b(self)\b
+       scope: variable.language.rust
+     - match: \b(super)\b

@@ -1,0 +1,30 @@
+--- syntaxes/01_Packages/Python/Python.sublime-syntax
++++ syntaxes/01_Packages/Python/Python.sublime-syntax
+@@ -199,7 +199,18 @@
+         - match: ''
+           pop: true
+ 
++  case-pattern:
++    - meta_content_scope: meta.pattern.possible.python
++    - match: '(?=\bif\b|:|[-+*/%@&|^><]*=)'
++      pop: true
++    - include: line-continuation-or-pop
++    - include: expression-as-a-statement
++
+   block-statements:
++    # A possible case pattern is not evidence of a call. Keep the normal
++    # nested expression contexts; a guard or suite starts outside the pattern.
++    - match: '^(?=[ \t\f]*case\b(?![ \t\f]*(?:[=;:]|\.(?![0-9]))))'
++      push: case-pattern
+     # async for ... in ...:
+     - match: \b(async +)?(for)\b
+       captures:
+@@ -832,7 +843,7 @@
+         1: punctuation.accessor.dot.python
+       push:
+         - meta_scope: meta.qualified-name.python
+-        - meta_content_scope: variable.function.python
++        - meta_content_scope: meta.function-call.method.python variable.function.python
+         - include: dotted-name-specials
+         - include: generic-names
+         - match: ''

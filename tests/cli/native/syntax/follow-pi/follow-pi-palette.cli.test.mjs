@@ -436,7 +436,7 @@ function assertFileSourceWitnesses(terminal, phase) {
 
 for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: standalone TSX and embedded HTML JavaScript use exact public Pi inks in ${output} and replay`,
   { timeout: 120000 }, async () => {
-    const terminals = [], markers = ['this', 'propStandalone', 'trim', 'FOLLOW_PI_STANDALONE_LOCAL', 'super', 'propEmbedded', 'toUpperCase', 'value', 'FOLLOW_PI_EMBEDDED_LOCAL'];
+    const terminals = [], markers = ['this', 'propStandalone', 'trim', 'FOLLOW_PI_STANDALONE_LOCAL', 'super', 'declEmbedded', 'propEmbedded', 'toUpperCase', 'value', 'FOLLOW_PI_EMBEDDED_LOCAL'];
     const create = (name, options = {}) => {
       const terminal = new PiTerminal(`follow-pi-semantic-${output}-${name}`, { mode: 'fullscreen', tidyUi: false, extensions: [fixture],
         dimensions: { columns: 120, rows: 100 }, extraEnv: { ...descriptor, PI_TRUE_COLOR: output === 'truecolor' ? '1' : '0',
@@ -456,7 +456,7 @@ for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: 
     const embedded = [
       '<!doctype html>',
       '<html><body><script>',
-      'class Base { propEmbedded = 1; }',
+      'class Base { declEmbedded = 1; }',
       'class Embedded extends Base {',
       '  read(input) { return super.propEmbedded + input.toUpperCase().length; }',
       '}',
@@ -470,7 +470,8 @@ for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: 
       { marker: 'FOLLOW_PI_STANDALONE_LOCAL', region: 'syntax-variable', role: 'syntaxVariable' },
       { marker: 'value', region: 'syntax-member', role: 'toolOutput' },
       { marker: 'super', region: 'syntax-receiver', role: 'syntaxType' },
-      { marker: 'propEmbedded', region: 'syntax-variable', role: 'syntaxVariable' },
+      { marker: 'declEmbedded', region: 'syntax-variable', role: 'syntaxVariable' },
+      { marker: 'propEmbedded', region: 'syntax-member', role: 'toolOutput' },
       { marker: 'toUpperCase', region: 'syntax-call', role: 'syntaxFunction' },
       { marker: 'FOLLOW_PI_EMBEDDED_LOCAL', region: 'syntax-variable', role: 'syntaxVariable' },
     ];

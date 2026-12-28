@@ -161,6 +161,12 @@ export function createSemanticRuleDefinition(): RuleDefinition {
       rule(['meta.function-call', 'variable.function.java'], 'syntax-call'),
       rule(['meta.function-call.ts', 'entity.name.function.ts'], 'syntax-call'),
       rule(['meta.function-call.tsx', 'entity.name.function.tsx'], 'syntax-call'),
+      rule(['meta.property.object.js', 'variable.other.member'], 'syntax-member'),
+      rule(['meta.function-call.method', 'variable.function.python'], 'syntax-call', null, [['meta.pattern']]),
+      rule(['source.rust', 'meta.property.object'], 'syntax-member'),
+      rule(['source.rust', 'variable.language.self'], 'syntax-receiver'),
+      rule(['variable.other.object.property.ts'], 'syntax-member'),
+      rule(['variable.other.object.property.tsx'], 'syntax-member'),
     ],
   };
 }

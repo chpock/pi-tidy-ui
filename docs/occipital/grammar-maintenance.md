@@ -77,10 +77,10 @@ The command rejects links inside the grammar paths so that it cannot check a dif
 For malformed input and submodule records, the error identifies the field or row.
 Restore the reviewed recipe before retrying; `provision` is not a recipe generator.
 
-For bat 0.26.1, both commands finish with:
+For bat 0.26.1 with the three local grammar patches, both commands finish with:
 
 ```text
-bat 979ba22628bc9d8171f2cffca2bd5c90c9fc0a9e: 77 syntax submodules, 304 source inputs verified
+bat 979ba22628bc9d8171f2cffca2bd5c90c9fc0a9e: 77 syntax submodules, 307 source inputs verified
 ```
 
 If a submodule has not been initialized, run `provision` from the project checkout.
@@ -131,8 +131,8 @@ At this pin, the build needs **301 files from bat**:
 | 66 | Existing syntax notice texts |
 | 3 | bat's `NOTICE`, `LICENSE-MIT` and `LICENSE-APACHE` |
 
-The parent repository carries the compatibility patch and its two upstream license texts.
-They account for the other three inputs in the checkout check.
+The parent repository supplies six more inputs: the compatibility patch, its two upstream license texts
+and the three local patches for JavaScript, Python and Rust.
 `compat/ORIGIN.md` records the exact source and removal condition of the patch.
 
 The [release inventory](../releases.md#notice-inventory-and-authority) also includes 12 historical theme notices.
@@ -280,7 +280,10 @@ Review the resulting grammar identity and compare standalone and embedded Markdo
 
 ## Local patch order and file format
 
-The initial migration has **13 bat patches, one compatibility patch and no local patches**.
+The recipe applies 13 bat patches, one compatibility patch and three local patches.
+The local patches distinguish JavaScript property access, Rust fields and receivers, and Python calls outside patterns.
+See [how the extension uses those scopes](../syntax/follow-pi.md#programming-languages-and-source-diff-syntax).
+
 For a local change, put a single-file unified diff directly in `crates/grammars/patches/`.
 Use names such as `010-rust-field.patch` and `020-rust-follow-up.patch`.
 The filenames determine order within that layer, so use fixed-width numbers.
@@ -378,13 +381,14 @@ You can also reproduce from an isolated copy that includes the compiler and all 
 The smaller application build tree alone is not enough.
 Reproduction needs Git for `git apply`, but neither repository metadata nor Node.
 
-On the initial pin, check for 220 entries including Plain Text, 18,711 vocabulary names and 983,684 linked bytes.
+Before local patches, the upstream reference has 220 entries including Plain Text, 18,711 vocabulary names and 983,684 linked bytes.
 The linked SHA-256 is `7b567f54cf1b4b33abb7b64258647c256f99043c4bee6804b38f9ef612d0110a`.
 The independent reference comes from the `extra_newlines` payload in the locked `two-face 0.5.2+bat-0.26.1` crate.
 The corresponding Git LFS pointer is only 131 bytes. Its object ID and size describe the payload, not the pointer itself.
 Neither the crate nor its generated file is a build input.
 
 Reproduction compares the compiled upstream set with that reference, then the final output with the reviewed `output` fields.
+With the three local patches, expect 220 entries, 18,717 names and 984,494 linked bytes.
 The reported facts must match both the reviewed recipe and the new compilation.
 If you also supply a file, check for `Actual dump matches every reproduced byte` and a successful exit.
 The source-only `check` command does not make either of these comparisons.
@@ -419,7 +423,7 @@ If a comparison fails, keep the failing bytes for diagnosis before building agai
 
 ## Add, edit or remove a local patch
 
-Use a disposable full checkout for this exercise. Start from the initial pin without local patches.
+Use a disposable full checkout for this exercise. Keep the reviewed local patches in place.
 Run the [reproduction commands](#reproduce-a-reviewed-result) first and keep the same shell.
 The example adds the marker used by the compiler regression. Never ship the marker.
 
@@ -439,8 +443,8 @@ mkdir -p "${G:?}/patches" &&
 PATCH
 ```
 
-Add this pair to `patches` in `recipe.json`, just after the compatibility patch.
-Separate the two pairs with a comma.
+Insert this pair in `patches` in `recipe.json`, between the compatibility patch and the first local patch.
+Add a comma after the new pair.
 
 ```json
 ["patches/001-probe.patch", "syntaxes/01_Packages/Rust/Rust.sublime-syntax"]
@@ -462,7 +466,7 @@ The draft command reads the declared patches and the pinned Git checkout offline
 It does not initialize missing submodules, edit the reviewed recipe or replace the independent upstream reference.
 Review the changed input, target, before and after digests, final result, vocabulary and any changes to unresolved includes.
 Expect one additional input and one additional patch step, not a change to any bat source.
-The marker adds `variable.other.probe-a` and `variable.other.probe-a.rust` to the vocabulary, for a total of 18,713 names.
+The marker adds `variable.other.probe-a` and `variable.other.probe-a.rust` to the vocabulary, for a total of 18,719 names.
 
 Only after review, try the candidate in the disposable checkout:
 

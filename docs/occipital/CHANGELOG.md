@@ -12,6 +12,9 @@ Release notes before the published 0.2.0 baseline have not been reconstructed.
   To build both from source, run `node crates/grammars/cli.mjs provision` once before using Make.
   Editing only Occipital no longer recompiles the grammars.
   Installed binaries need no extra files or setup.
+- The JavaScript (Babel) grammar distinguishes property access from spread and recognizes optional calls such as `obj.method?.()`.
+  Rust distinguishes `self` and named fields in member access. Python distinguishes dotted calls from class patterns in `case` clauses.
+  Clients should use the new asset and vocabulary fingerprints when caching results.
 
 ### Fixed
 

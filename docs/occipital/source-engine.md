@@ -98,9 +98,10 @@ A consumer may derive a canonical format from a file's first-line shebang and pl
 
 Occipital uses Syntect 5.3.0 with [grammars built from pinned bat sources](assets.md#build-inputs-and-dependency-roles).
 It reports syntax scopes, not resolved symbols or inferred types.
-In `this.capacity = capacity`, a grammar may assign identical scopes to the property and the local name.
-An identical scope stack gives a client rule no evidence to separate them.
-A palette change cannot recover that evidence.
+In `this.capacity = capacity`, the patched JavaScript (Babel) grammar distinguishes the property from the local name.
+The local reference does not prove where the variable was declared.
+In `push(obj.values, ...values)`, the original grammar assigned the same scopes to both names.
+No palette or selector could distinguish them until the grammar separated access from spread.
 
 Check the scopes before changing a rule.
 If a distinction is missing from the grammar, test a [source patch](grammar-maintenance.md#why-patches-precede-linking)

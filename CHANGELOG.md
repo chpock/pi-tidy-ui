@@ -14,6 +14,9 @@ been reconstructed.
   Edit shows `[no changes]` when AFT confirms that the replacement left the text unchanged.
 - Code cards now distinguish `this` and `super` in JavaScript, TypeScript and TSX,
   selected members in TypeScript, TSX and Go, and calls in JavaScript, TypeScript, TSX and Java.
+  In TypeScript and TSX, intermediate properties such as `values` in `obj.values.push()` also use the member color.
+  With updated Occipital grammars, cards also distinguish JavaScript properties from spread operands,
+  Rust `self` and fields in expressions such as `self.label.len()`, and Python calls such as `name.upper()`.
   Bundled palettes provide separate colors for these roles. Follow Pi uses the current Pi theme’s
   type, tool output and function colors, so calls can still look like declarations.
 - Selected owned palettes now use eleven fixed foreground overrides to separate nearby type, function-name,

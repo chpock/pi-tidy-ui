@@ -58,9 +58,9 @@ Every foreground rule except the invalid/deprecated rules excludes `invalid.ille
 | `constant.character`, `constant.other` | `syntaxNumber` (`syntax-constant`) | Character literals and symbolic constants use the common constant slot; more-specific Markdown reference identifiers keep their link classification. The escape specialization above stays string-colored. |
 | `entity.name.function`, `support.function` | `syntaxFunction` | Function names/support functions, except the more specific builtin rule. |
 | `support.function.builtin` | `syntaxType` | Builtins deliberately retain the existing type family; not every function subclass gets a new color. |
-| `variable.language.this.L`, `variable.language.super.L` (`L` = `js`, `ts` or `tsx`) | `syntaxType` (`syntax-receiver`) | Receiver only in these grammars. Java's `variable.language.java` scope is shared by `this` and the `class` in `Box.class`, so both remain in `syntax-variable`. |
-| `variable.other.property.L`, `[meta.definition.property.L, variable.object.property.L]`, `support.variable.property.dom.L` (`L` = `ts` or `tsx`); `variable.other.member.go`, `variable.other.member.declaration.go` | `toolOutput` (`syntax-member`) | Selected member-like names, not proof of field type; a Go method reference can also match. |
-| `[meta.function-call, variable.function.js]`, `[meta.function-call, variable.function.java]`, `[meta.function-call.ts, entity.name.function.ts]`, `[meta.function-call.tsx, entity.name.function.tsx]` | `syntaxFunction` (`syntax-call`) | Invocation only in these grammar contexts; TypeScript/TSX construction counts as invocation. Declarations remain `syntax-primitive`. |
+| `variable.language.this.L`, `variable.language.super.L` (`L` = `js`, `ts` or `tsx`); `[source.rust, variable.language.self]` | `syntaxType` (`syntax-receiver`) | Rust `self` before an accessor, not an import or a parameter. Java's `variable.language.java` scope is shared by `this` and the `class` in `Box.class`, so both remain in `syntax-variable`. |
+| `variable.other.property.L`, `variable.other.object.property.L`, `[meta.definition.property.L, variable.object.property.L]`, `support.variable.property.dom.L` (`L` = `ts` or `tsx`); `[meta.property.object.js, variable.other.member]`, `[source.rust, meta.property.object]`, `variable.other.member.go`, `variable.other.member.declaration.go` | `toolOutput` (`syntax-member`) | Selected member-like names, not proof of field type; a Go method reference can also match. |
+| `[meta.function-call, variable.function.js]`, `[meta.function-call, variable.function.java]`, `[meta.function-call.ts, entity.name.function.ts]`, `[meta.function-call.tsx, entity.name.function.tsx]`, `[meta.function-call.method, variable.function.python]` (exclude `meta.pattern` for Python) | `syntaxFunction` (`syntax-call`) | Invocation only in these grammar contexts; TypeScript/TSX construction counts as invocation. Declarations remain `syntax-primitive`. |
 | `entity.name.type`, `entity.name.class`, `support.type`, `support.class`, `storage.type.primitive` | `syntaxType` | Type/class/primitive family. |
 | `meta.preprocessor`, `meta.annotation` | `syntaxKeyword` | Preprocessor/annotation regions retain keyword semantics, subject to nested scope resolution. |
 | `punctuation` | `syntaxPunctuation` | Generic fallback, excluding bold/italic/strikethrough delimiters so their enclosing semantic foreground can survive. |
@@ -71,6 +71,20 @@ Every foreground rule except the invalid/deprecated rules excludes `invalid.ille
 | `meta.diff.header`, `[meta.diff.header, punctuation]`, `meta.diff.range`, `[meta.diff.range, punctuation]` | `mdHeading` | Diff headers/ranges retain the heading family. |
 
 Unmatched parsed source inherits the caller's neutral code role: `toolTitle` for Bash, `toolOutput` for ordinary files. The table does not inspect token spellings to manufacture missing grammar distinctions.
+
+The same rules drive owned palettes. The grammar supplies the evidence, so a compatible older helper may lack it.
+The adapter neither changes the selected language nor reparses the text.
+
+- JavaScript (Babel) distinguishes the accessor in `obj.values` from the spread operator in `...values`.
+  `import.meta` is not a property chain like `obj.import.meta`.
+  A visible invocation such as `obj.method?.()` takes precedence over ordinary selection.
+- In TypeScript and TSX, `values` is a member in both `obj.values.push` and `obj.values.push()`.
+  Adjacent properties can share a color. More specific support names keep their own roles.
+- Rust requires a visible continuation to distinguish a field from a method.
+  After `self.label` ends a line, a later `()` cannot change the committed line, so `label` can keep its previous color.
+  Macro arguments receive lexical highlighting: `self.label` looks the same whether the macro evaluates it or matches literal tokens.
+- In Python `case ns.Box(x) if obj.ok(): obj.run()`, only `ok` and `run` are calls.
+  An ordinary expression starting with `case`, such as `case(obj.run())`, can look like a pattern and retain its previous color.
 
 ### Markdown content and structural markers
 

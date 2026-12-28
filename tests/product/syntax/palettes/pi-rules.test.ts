@@ -86,13 +86,17 @@ test('semantic rules: only the approved receiver, member and invocation selector
     ['syntax-member', 'variable.other.member.go'], ['syntax-member', 'variable.other.member.declaration.go'],
     ['syntax-call', 'meta.function-call variable.function.js'], ['syntax-call', 'meta.function-call variable.function.java'],
     ['syntax-call', 'meta.function-call.ts entity.name.function.ts'], ['syntax-call', 'meta.function-call.tsx entity.name.function.tsx'],
+    ['syntax-member', 'meta.property.object.js variable.other.member'],
+    ['syntax-call', 'meta.function-call.method variable.function.python'],
+    ['syntax-member', 'source.rust meta.property.object'], ['syntax-receiver', 'source.rust variable.language.self'],
+    ['syntax-member', 'variable.other.object.property.ts'], ['syntax-member', 'variable.other.object.property.tsx'],
   ] as const;
   assert.equal(SEMANTIC_REGIONS.length, 47);
   assert.deepEqual(SEMANTIC_REGIONS.slice(0, 44), originalRegions);
   assert.deepEqual(SEMANTIC_REGIONS.slice(44), appendedRegions);
   const additions = createSemanticRuleDefinition().rules.filter(rule =>
     rule.foreground?.kind === 'binding' && rule.foreground.slot >= 44);
-  assert.equal(additions.length, 18);
+  assert.equal(additions.length, expected.length);
   const actual = additions.map(rule => {
     assert.equal(rule.foreground?.kind, 'binding');
     if (rule.foreground?.kind !== 'binding') throw new Error('new semantic selectors must bind a slot');
@@ -102,7 +106,9 @@ test('semantic rules: only the approved receiver, member and invocation selector
   }).sort((a, b) => a.region.localeCompare(b.region) || a.path.localeCompare(b.path));
   const invalidExclusions = [['invalid.illegal'], ['invalid.deprecated']];
   const expectedRules = expected.map(([region, path]) => ({
-    region, path, excludes: invalidExclusions, context: null, background: null, font: null,
+    region, path, excludes: path === 'meta.function-call.method variable.function.python'
+      ? [['meta.pattern'], ...invalidExclusions] : invalidExclusions,
+    context: null, background: null, font: null,
   })).sort((a, b) => a.region.localeCompare(b.region) || a.path.localeCompare(b.path));
   assert.deepEqual(actual, expectedRules, 'exactly the approved slot targets keep the common invalid exclusions and no context, font or background');
   const roles = PI_REGION_ROLES as unknown as Record<string, ThemeColor>;

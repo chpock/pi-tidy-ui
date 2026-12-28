@@ -132,9 +132,9 @@ The meanings and final Follow Pi bindings below are independent of TUI authoring
 | `markdown-link-delimiter` | Link/image punctuation | `linkDelimiter` policy |
 | `markdown-code-fence` | Block-code fence markers | exact `mdCodeBlockBorder` |
 | `markdown-quote-border` | Quote-prefix marker | exact `mdQuoteBorder` |
-| `syntax-receiver` | JavaScript/TypeScript/TSX `this` and `super`; Java receivers remain `syntax-variable` because the grammar also gives `Box.class` the same scope | `syntaxType` |
-| `syntax-member` | Selected TypeScript/TSX properties and Go member names; a Go method reference can also match | `toolOutput` |
-| `syntax-call` | Selected JavaScript/Java/TypeScript/TSX invocation names; TypeScript/TSX construction counts as invocation, not declaration | `syntaxFunction` |
+| `syntax-receiver` | JavaScript/TypeScript/TSX `this` and `super`; Rust `self` before a member access. Java receivers remain `syntax-variable` because the grammar also gives `Box.class` the same scope | `syntaxType` |
+| `syntax-member` | Selected JavaScript properties, TypeScript/TSX properties including intermediate selections, Rust fields and Go member names; a Go method reference can also match | `toolOutput` |
+| `syntax-call` | Selected JavaScript/Java/TypeScript/TSX invocation names and Python dotted calls outside possible patterns; TypeScript/TSX construction counts as invocation, not declaration | `syntaxFunction` |
 
 Reference-definition URLs remain links because the grammar does not encode their consumers. Parameter ownership comes from grammar context, not spelling. See [the rule table](follow-pi.md#semantic-rule-table) for paths/precedence.
 

@@ -38,13 +38,90 @@ const semanticCases: Case[] = [
     ].join('\n'), checks: [
       { text: 'this', binding: 'syntax-receiver' }, { text: 'this', occurrence: 2, binding: 'syntax-receiver' },
       { text: 'this', occurrence: 3, binding: 'syntax-receiver' }, { text: 'super', binding: 'syntax-receiver' },
-      { text: 'label', occurrence: 2, binding: 'syntax-variable' }, { text: 'toUpperCase', binding: 'syntax-call' },
+      { text: 'label', occurrence: 2, binding: 'syntax-member' }, { text: 'toUpperCase', binding: 'syntax-call' },
       { text: 'upper', binding: 'syntax-primitive' }, { text: 'upper', occurrence: 2, binding: 'syntax-primitive' },
       { text: 'upper', occurrence: 3, binding: 'syntax-call' }, { text: 'add', binding: 'syntax-primitive' },
       { text: 'push', binding: 'syntax-call' }, { text: 'push', occurrence: 2, binding: 'syntax-call' },
-      { text: 'values', occurrence: 2, binding: 'syntax-variable' }, { text: 'values', occurrence: 3, binding: 'syntax-variable' },
+      { text: 'values', occurrence: 2, binding: 'syntax-variable' }, { text: 'values', occurrence: 3, binding: 'syntax-member' },
     ],
   },
+  {
+    id: 'babel-access-vs-spread', path: 'access.js', source: [
+      'this.capacity = capacity;',
+      'push(obj.values, ...values, ...obj.values);',
+      'bridge.changed?.(); bridge?.changed(); bridge.changed;',
+      'obj. /* gap */ naïve; obj. /* gap */ méthode?.();',
+      'class Box { #items = []; add() { this.#items.push(1); } }',
+      'obj.method',
+      '  ();',
+    ].join('\n'), checks: [
+      { text: 'this', binding: 'syntax-receiver' }, { text: 'capacity', binding: 'syntax-member' },
+      { text: 'capacity', occurrence: 2, binding: 'syntax-variable' },
+      { text: 'values', binding: 'syntax-member' }, { text: 'values', occurrence: 2, binding: 'syntax-variable' },
+      { text: 'values', occurrence: 3, binding: 'syntax-member' },
+      { text: 'changed', binding: 'syntax-call' }, { text: 'changed', occurrence: 2, binding: 'syntax-call' },
+      { text: 'changed', occurrence: 3, binding: 'syntax-member' },
+      { text: 'naïve', binding: 'syntax-member' }, { text: 'méthode', binding: 'syntax-call' },
+      { text: '#items', occurrence: 2, binding: 'syntax-member' }, { text: 'method', binding: 'syntax-member' },
+    ],
+  },
+  {
+    id: 'babel-meta-properties', path: 'meta.mjs', source: [
+      'function example(obj) {',
+      '  return [import /* gap */ .meta.url, new.target, obj.import.meta, obj.new.target];',
+      '}',
+      'const cls = coding.CustomEditor.prototype;',
+    ].join('\n'), checks: [
+      { text: 'meta', binding: 'syntax-variable' }, { text: 'url', binding: 'syntax-member' },
+      { text: 'target', binding: 'syntax-variable' }, { text: 'import', occurrence: 2, binding: 'syntax-member' },
+      { text: 'meta', occurrence: 2, binding: 'syntax-member' }, { text: 'new', occurrence: 2, binding: 'syntax-member' },
+      { text: 'target', occurrence: 2, binding: 'syntax-member' }, { text: 'CustomEditor', binding: 'syntax-type' },
+    ],
+  },
+  {
+    id: 'babel-tagged-fields', path: 'tagged.js', source: [
+      'class C { #tag = String.raw;',
+      '  f() { return [this.#tag`x`, obj.tag`x`, this.#tag(), this.#tag]; }',
+      '}',
+    ].join('\n'), checks: [
+      { text: '#tag', occurrence: 2, binding: 'syntax-call' }, { text: 'tag', occurrence: 3, binding: 'syntax-call' },
+      { text: '#tag', occurrence: 3, binding: 'syntax-call' }, { text: '#tag', occurrence: 4, binding: 'syntax-member' },
+    ],
+  },
+  {
+    id: 'babel-spread-identifiers', path: 'spread.cjs', source: 'function test(await, yield) { return [...await, ...yield]; }', checks: [
+      { text: 'await', occurrence: 2, binding: 'syntax-variable' }, { text: 'yield', occurrence: 2, binding: 'syntax-variable' },
+    ],
+  },
+  {
+    id: 'explicit-javascript-routing', language: 'javascript', source: 'this.capacity = capacity;', checks: [
+      { text: 'this', binding: 'syntax-receiver' }, { text: 'capacity', binding: null },
+      { text: 'capacity', occurrence: 2, binding: 'syntax-variable' },
+    ],
+  },
+  {
+    id: 'jsx-access-vs-spread', path: 'view.jsx', source: 'const view = <Button name={obj.values} {...values} onClick={() => obj.method?.()} />;', checks: [
+      { text: 'values', binding: 'syntax-member' }, { text: 'values', occurrence: 2, binding: 'syntax-variable' },
+      { text: 'method', binding: 'syntax-call' }, { text: 'name', binding: 'syntax-attribute' },
+    ],
+  },
+  ...['ts', 'tsx'].map(extension => ({
+    id: `intermediate-property-${extension}`, path: `chain.${extension}`, source: [
+      'obj.values.push(...values);',
+      'const handle = obj.values.push;',
+      'const size = obj.data.length;',
+      'const run = obj.child.run();',
+      'type T = NS.Tools.Widget;',
+      'type Key = typeof obj.child.name;',
+    ].join('\n'), checks: [
+      { text: 'obj', binding: 'syntax-variable' }, { text: 'values', binding: 'syntax-member' },
+      { text: 'push', binding: 'syntax-primitive' }, { text: 'values', occurrence: 2, binding: 'syntax-variable' },
+      { text: 'values', occurrence: 3, binding: 'syntax-member' }, { text: 'push', occurrence: 2, binding: 'syntax-member' },
+      { text: 'data', binding: 'syntax-member' }, { text: 'length', binding: null },
+      { text: 'child', binding: 'syntax-member' }, { text: 'run', occurrence: 2, binding: 'syntax-call' },
+      { text: 'Tools', binding: 'syntax-type' }, { text: 'child', occurrence: 2, binding: 'syntax-member' },
+    ],
+  })),
   {
     id: 'semantic-typescript', path: 'semantic-diff.ts', source: [
       'class Box {',
@@ -131,8 +208,8 @@ const semanticCases: Case[] = [
       '</script></body></html>',
     ].join('\n'), checks: [
       { text: 'super', binding: 'syntax-receiver' },
-      { text: 'propEmbedded', binding: 'syntax-variable' }, { text: 'propEmbedded', occurrence: 2, binding: 'syntax-variable' },
-      { text: 'propEmbedded', occurrence: 3, binding: 'syntax-variable' },
+      { text: 'propEmbedded', binding: 'syntax-variable' }, { text: 'propEmbedded', occurrence: 2, binding: 'syntax-member' },
+      { text: 'propEmbedded', occurrence: 3, binding: 'syntax-member' },
       { text: 'toUpperCase', binding: 'syntax-call' }, { text: 'EMBEDDED_LOCAL', binding: 'syntax-variable' },
     ],
   },
@@ -152,13 +229,81 @@ const semanticCases: Case[] = [
   },
   {
     id: 'semantic-python-control', path: 'semantic-control.py', source: 'class Box:\n    def size(self, n: int) -> int:\n        return len(self.label.strip()) + n\n', checks: [
-      { text: 'self', occurrence: 2, binding: 'syntax-variable' }, { text: 'label', binding: null },
+      { text: 'self', occurrence: 2, binding: 'syntax-variable' }, { text: 'label', binding: null }, { text: 'strip', binding: 'syntax-call' },
     ],
   },
   {
     id: 'semantic-rust-control', path: 'semantic-control.rs', source: 'struct Boxed { label: String }\nimpl Boxed { fn size(&self, n: usize) -> usize { self.label.len() + n } }\n', checks: [
-      { text: 'self', occurrence: 2, binding: 'syntax-variable' }, { text: 'label', binding: 'syntax-variable' },
-      { text: 'label', occurrence: 2, binding: null }, { text: 'size', binding: 'syntax-primitive' },
+      { text: 'self', occurrence: 2, binding: 'syntax-receiver' }, { text: 'label', binding: 'syntax-variable' },
+      { text: 'label', occurrence: 2, binding: 'syntax-member' }, { text: 'size', binding: 'syntax-primitive' },
+    ],
+  },
+  {
+    id: 'rust-field-continuation', path: 'selection.rs', source: [
+      'use std::io::{self, Read};',
+      'fn inspect(&self) {',
+      '  self::inner::read(); let range = self..end;',
+      '  self.label = label; self.label.len(); self.run(); self.fetch::<T>();',
+      '  let _ = self.fut.await;',
+      '  let _ = self. /* gap */ value; words!(self.field);',
+      '  let _ = self.callback',
+      '    ();',
+      '  let _ = self.tail',
+    ].join('\n'), checks: [
+      { text: 'self', binding: 'syntax-variable' }, { text: 'self', occurrence: 2, binding: 'syntax-parameter' },
+      { text: 'self', occurrence: 3, binding: 'syntax-variable' }, { text: 'self', occurrence: 4, binding: 'syntax-variable' },
+      { text: 'self', occurrence: 5, binding: 'syntax-receiver' }, { text: 'label', binding: 'syntax-member' },
+      { text: 'label', occurrence: 2, binding: null }, { text: 'label', occurrence: 3, binding: 'syntax-member' },
+      { text: 'len', binding: 'syntax-primitive' }, { text: 'run', binding: 'syntax-primitive' }, { text: 'fetch', binding: null },
+      { text: 'await', binding: null }, { text: 'value', binding: 'syntax-member' },
+      { text: 'field', binding: 'syntax-member' }, { text: 'callback', binding: null }, { text: 'tail', binding: null },
+    ],
+  },
+  {
+    id: 'rust-tuple-separator', path: 'tuple.rs', source: 'let _ = self.0.name; let _ = 1.2;', checks: [
+      { text: '0', binding: 'syntax-number' }, { text: '.', occurrence: 2, binding: 'syntax-punctuation' },
+      { text: 'name', binding: 'syntax-member' }, { text: '1.2', binding: 'syntax-number' },
+    ],
+  },
+  {
+    id: 'python-calls-vs-patterns', path: 'calls.py', source: [
+      'match row:',
+      "    case {'child': ns.Box(",
+      '        ns.Item(x),',
+      '    )} if obj.valid(x): obj.emit(x)',
+      '    case ns.Pair(x, y): obj.send(x, y)',
+      '    case .5, ns.Point(x): obj.draw(x)',
+      'case.method()',
+      'case += obj.read()',
+      'case(obj.run())',
+      'case[0].run()',
+      'result = case(obj.run())',
+      'name.upper(), obj.upper, factory(), obj.__str__()',
+    ].join('\n'), checks: [
+      { text: 'Box', binding: 'syntax-variable' }, { text: 'Item', binding: 'syntax-variable' },
+      { text: 'valid', binding: 'syntax-call' }, { text: 'emit', binding: 'syntax-call' },
+      { text: 'Pair', binding: 'syntax-variable' }, { text: 'send', binding: 'syntax-call' },
+      { text: 'Point', binding: 'syntax-variable' }, { text: 'draw', binding: 'syntax-call' },
+      { text: 'method', binding: 'syntax-call' },
+      { text: '+=', binding: 'syntax-operator' }, { text: 'read', binding: 'syntax-call' },
+      // At statement start these ordinary uses of case can still introduce a pattern lexically.
+      { text: 'run', binding: 'syntax-variable' }, { text: 'run', occurrence: 2, binding: 'syntax-variable' },
+      { text: 'run', occurrence: 3, binding: 'syntax-call' }, { text: 'upper', binding: 'syntax-call' },
+      { text: 'upper', occurrence: 2, binding: null }, { text: 'factory', binding: 'syntax-variable' },
+      { text: '__str__', binding: 'syntax-primitive' },
+    ],
+  },
+  {
+    id: 'embedded-field-boundaries', path: 'selection.md', source: [
+      '```js', 'push(obj.values, ...values); bridge.changed?.();', '```',
+      '```python', 'name.upper()', 'match x:', '    case ns.Box(x): pass', '```',
+      '```rust', 'self.label.len();', '```',
+      'Outside: name.upper(), self.label.len(), obj.values',
+    ].join('\n'), checks: [
+      { text: 'values', binding: 'syntax-member' }, { text: 'values', occurrence: 2, binding: 'syntax-variable' },
+      { text: 'changed', binding: 'syntax-call' }, { text: 'upper', binding: 'syntax-call' }, { text: 'Box', binding: 'syntax-variable' },
+      { text: 'self', binding: 'syntax-receiver' }, { text: 'label', binding: 'syntax-member' }, { text: 'len', binding: 'syntax-primitive' },
+      { text: 'Outside: name.upper(), self.label.len(), obj.values', binding: null },
     ],
   },
   {
@@ -240,7 +385,7 @@ test('Follow Pi actual pinned grammar: focused bindings, nested fonts and nonvac
       assert.ok(latestSource, `captured SOURCE contexts for ${item.id}`);
       sourceByCase.set(item.id, latestSource);
       const values = read(item.id);
-      assert.equal(values.length, item.source.length, item.id);
+      assert.equal(values.length, Buffer.byteLength(item.source), item.id);
       for (const check of item.checks) {
         let at = -1;
         for (let occurrence = 0; occurrence < (check.occurrence ?? 1); occurrence++) {
@@ -249,7 +394,10 @@ test('Follow Pi actual pinned grammar: focused bindings, nested fonts and nonvac
         }
         const expected = check.binding === null ? 250 : baseBindings.indexOf(check.binding) + 1;
         assert.ok(expected > 0, `declared expected binding ${check.binding}`);
-        for (let i = at; i < at + check.text.length; i++) {
+        // Checkpoints use JS string indices; the native display ranges address UTF-8 bytes.
+        const start = Buffer.byteLength(item.source.slice(0, at));
+        const end = start + Buffer.byteLength(check.text);
+        for (let i = start; i < end; i++) {
           const value = values[i]!;
           if (value.red !== expected || check.attributes !== undefined && (value.attributes & check.attributes) !== check.attributes
             || check.clear !== undefined && (value.attributes & check.clear) !== 0) {

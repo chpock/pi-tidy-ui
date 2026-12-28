@@ -141,7 +141,14 @@ The palette regression checks these 20 selected pairings in both modes by compar
 
 The collapsed local taxonomy cannot express every TUI scope difference. For example, TUI's `tag.attribute` uses `syntaxKeyword`, while the common `syntax-attribute` category also contains general `attribute`/`annotation`, which use `warning`; the common semantic vocabulary has no narrower tag-attribute slot. Built-in markdown list markers use `markup.list`, so both local list categories use `markdownListItem` rather than treating TUI's separately exposed but unused `markdownListEnumeration` theme color as a donor. Likewise the common categories share TUI colors where their original grammar distinctions are unavailable; link delimiter underline is later cleared by the existing classifier's delimiter rule. The TUI donor mapping does not add GUI-derived marker shades.
 
-Other deliberate collapses remain. The TUI's call-specific syntax colors do not have one-to-one common slots: only selected JavaScript/Java/TypeScript/TSX calls use `syntax-call`, while calls in other grammars may still collapse into generic variable/function categories. Specialized import/function/type keywords versus the generic italic keyword category, and builtin versus ordinary type/variable/constant owners also remain collapsed. One heading category cannot express the TUI level-one-only underline. Existing emphasis and strikethrough are independent font modifiers, not additional foreground categories, so the palette cannot supply their separate TUI foregrounds. Per-token backgrounds such as inline-code backgrounds are likewise outside the semantic binding contract. These remaining distinctions cannot be reconstructed by replacing palette data alone.
+Other deliberate collapses remain.
+Only [selected invocation contexts](follow-pi.md#programming-languages-and-source-diff-syntax) use `syntax-call`.
+Other calls may still use generic variable or function colors.
+Specialized import/function/type keywords versus the generic italic keyword category, and builtin versus ordinary type/variable/constant owners also remain collapsed.
+One heading category cannot express the TUI level-one-only underline.
+Existing emphasis and strikethrough are independent font modifiers, not additional foreground categories, so the palette cannot supply their separate TUI foregrounds.
+Per-token backgrounds such as inline-code backgrounds are likewise outside the semantic binding contract.
+These remaining distinctions cannot be reconstructed by replacing palette data alone.
 
 The [palette reference](palettes.md) defines the data format, validation and runtime loading contract.
 

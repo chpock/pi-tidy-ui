@@ -1,0 +1,84 @@
+--- syntaxes/02_Extra/JavaScript (Babel).sublime-syntax
++++ syntaxes/02_Extra/JavaScript (Babel).sublime-syntax
+@@ -11,6 +11,10 @@
+   - cjs
+ first_line_match: ^#!\s*/.*\b(node|js)$\n?
+ scope: source.js
++variables:
++  field_escape: '(?:\\u(?:\h{4}|\{\h{1,6}\}))'
++  field_name: '#?(?:[$_\p{ID_Start}]|{{field_escape}})(?:[$\p{ID_Continue}\x{200C}\x{200D}]|{{field_escape}})*+'
++  inline_gap: '(?:[ \t]|/\*(?:[^*]|\*(?!/))*\*/)*'
+ contexts:
+   main:
+     - include: core
+@@ -948,7 +952,10 @@
+       captures:
+         1: variable.function.js
+   literal-module:
+-    - match: (?<!\.)\b(?>import|export|default|from|as)\b
++    - match: (?<!(?<!\.\.)\.)\bimport\b
++      scope: keyword.operator.module.js
++      push: before-meta-property
++    - match: (?<!\.)\b(?>export|default|from|as)\b
+       scope: keyword.operator.module.js
+   literal-number:
+     - match: '(?i)(?:\B[-+]|\b)0x[0-9a-f]*\.(\B|\b[0-9]+)'
+@@ -971,7 +978,10 @@
+     - match: '(?:\B[-+]|\b)(Infinity)\b'
+       scope: constant.language.infinity.js
+   literal-operators:
+-    - match: (?<!\.)\b(?>delete|instanceof|in|new|of|typeof|void|with)\b
++    - match: (?<!(?<!\.\.)\.)\bnew\b
++      scope: keyword.operator.js
++      push: before-meta-property
++    - match: (?<!\.)\b(?>delete|instanceof|in|of|typeof|void|with)\b
+       scope: keyword.operator.js
+     - match: |-
+         (?x)
+@@ -1037,6 +1047,35 @@
+       scope: keyword.operator.spread.js
+     - match: \.
+       scope: keyword.operator.accessor.js
++      push: after-accessor
++  before-meta-property:
++    - include: comments
++    - match: \.
++      scope: keyword.operator.accessor.js
++      set:
++        - include: comments
++        - match: '\b(?:target|meta)\b'
++          scope: variable.other.property.js
++          pop: true
++        - match: '(?=\S)'
++          pop: true
++    - match: '(?=\S)'
++      pop: true
++  after-accessor:
++    - include: comments
++    - match: '(?=(?:constructor|prototype|__proto__)\b|[_$a-zA-Z][$\w]*(?:\s*[(`]|\.prototype\b))'
++      pop: true
++    - match: '{{field_name}}(?={{inline_gap}}(?:\?\.{{inline_gap}})?\()'
++      scope: meta.function-call.method.js variable.function.js
++      pop: true
++    - match: '{{field_name}}(?={{inline_gap}}`)'
++      scope: meta.function-call.tagged-template.js variable.function.js
++      pop: true
++    - match: '{{field_name}}'
++      scope: meta.property.object.js variable.other.member.js
++      pop: true
++    - match: '(?=\S)'
++      pop: true
+   literal-prototype:
+     - match: '([_$a-zA-Z][$\w]*)(\.)(prototype)\s*(=)\s*'
+       scope: meta.prototype.declaration.js
+@@ -1150,10 +1189,6 @@
+       scope: variable.other.object.js
+       captures:
+         1: variable.other.object.js
+-    - match: '(?<=\.)\s*([_$a-zA-Z][$\w]*)'
+-      scope: meta.property.object.js
+-      captures:
+-        1: variable.other.property.js
+     - match: '[_$a-zA-Z][$\w]*'
+       scope: variable.other.readwrite.js
+   merge-conflits:

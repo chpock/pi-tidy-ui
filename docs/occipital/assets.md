@@ -150,9 +150,11 @@ Keep the YAML reader in the build and maintenance tools, not the daemon.
 Update the declared full asset revision when semantics change, regenerate the vocabulary through the normal build,
 and check the linked-context assumptions against the new public API.
 
-The initial revision string still names `two-face/0.5.2+bat-0.26.1` because it identifies the original parser behavior.
-It is not a list of current dependencies.
-Replacing that name just to match the build machinery would invalidate both identities even when the set and scope table are identical.
+The original parser revision identified `two-face/0.5.2+bat-0.26.1`.
+Switching to a byte-identical source build did not change that identity.
+The local JavaScript, Python and Rust patches change both parsing and vocabulary and therefore require new identities.
+They do not change how the resolver interprets selectors.
+An older client can still see different scopes, for example on the dot after a tuple index in `self.0.lock()`.
 
 A stable set of scope names does not establish stable parsing. Conversely, adding a name can shift later sorted IDs even when many grammar rules are unchanged. Consumers must negotiate the generated identity rather than infer compatibility from an executable version or a familiar source language.
 
