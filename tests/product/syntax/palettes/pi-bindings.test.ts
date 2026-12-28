@@ -35,11 +35,13 @@ test('Pi bindings: sample all stable slots once through the public prefix API, n
   assert.deepEqual(values[slot('syntax-receiver')]!.ink, { kind: 'rgb', r: 170, g: 0, b: 0 });
   assert.deepEqual(values[slot('syntax-member')]!.ink, { kind: 'rgb', r: 0, g: 187, b: 0 });
   assert.deepEqual(values[slot('syntax-call')]!.ink, { kind: 'rgb', r: 0, g: 0, b: 204 });
+  assert.deepEqual(values[slot('syntax-macro-name')]?.ink, { kind: 'rgb', r: 0, g: 187, b: 0 });
   const roles = PI_REGION_ROLES as unknown as Record<string, string>;
   assert.equal(roles['syntax-receiver'], 'syntaxType');
   assert.equal(roles['syntax-member'], 'toolOutput');
   assert.equal(roles['syntax-call'], 'syntaxFunction');
-  assert.equal(seen.filter(role => role === 'toolOutput').length, 1, 'the direct member binding is sampled once');
+  assert.equal(roles['syntax-macro-name'], 'toolOutput');
+  assert.equal(seen.filter(role => role === 'toolOutput').length, 1, 'member and macro share one public role sample');
 });
 
 test('Pi bindings: preserve the actual terminal mode instead of inventing RGB for indexed colors', () => {

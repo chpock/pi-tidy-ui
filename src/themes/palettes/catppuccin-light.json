@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "catppuccin-light",
   "label": "Catppuccin Light",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#2a5bbc",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#6d6926",
       "attributes": []
     }
   },

@@ -9,6 +9,8 @@ been reconstructed.
 
 ### Changed
 
+- In C, C++, Objective-C and Objective-C++ definitions such as `#define SCALE 3`,
+  the highlighter now colors `SCALE` separately from `#define` and the number.
 - HTML tags and YAML keys stand out more in Nord Dark, Solarized Dark and Dracula Light.
   Selected themes also make numbers, Markdown quotes, code and diff signs easier to read.
 - With AFT 0.77.0, Read cards number only the lines you received and keep paging instructions

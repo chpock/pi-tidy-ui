@@ -20,7 +20,7 @@ const REGION_ORDER = [
   'markdown-code-block', 'syntax-number', 'syntax-language-constant', 'syntax-parameter', 'syntax-function-builtin',
   'syntax-command', 'syntax-escape', 'syntax-string-delimiter', 'syntax-tag', 'syntax-attribute', 'syntax-preprocessor',
   'syntax-diff-header', 'markdown-heading-marker', 'markdown-code-delimiter', 'markdown-link-delimiter',
-  'markdown-code-fence', 'markdown-quote-border', 'syntax-receiver', 'syntax-member', 'syntax-call',
+  'markdown-code-fence', 'markdown-quote-border', 'syntax-receiver', 'syntax-member', 'syntax-call', 'syntax-macro-name',
 ];
 
 const FAMILIES = [
@@ -133,7 +133,7 @@ const LIGHT_OVERLAY_FAMILIES = [
   'cursor', 'vercel', 'rosepine', 'catppuccin', 'opencode',
 ];
 const LIGHT_OVERLAY_FAMILY_SET = new Set(LIGHT_OVERLAY_FAMILIES);
-const SEMANTIC_ACCENT_REGIONS = Object.freeze(['syntax-receiver', 'syntax-member', 'syntax-call']);
+const SEMANTIC_ACCENT_REGIONS = Object.freeze(['syntax-receiver', 'syntax-member', 'syntax-call', 'syntax-macro-name']);
 
 export function validateSemanticAccents(accents) {
   const ids = FAMILIES.flatMap(([family]) => ['dark', 'light'].map(variant => `${family}-${variant}`));
@@ -146,7 +146,7 @@ export function validateSemanticAccents(accents) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)
       || Object.keys(entry).length !== SEMANTIC_ACCENT_REGIONS.length
       || SEMANTIC_ACCENT_REGIONS.some(region => !Object.hasOwn(entry, region))) {
-      throw new Error(`Semantic accent entry for "${id}" must contain exactly receiver, member and call`);
+      throw new Error(`Semantic accent entry for "${id}" must contain exactly receiver, member, call and macro name`);
     }
     for (const region of SEMANTIC_ACCENT_REGIONS) {
       const style = entry[region];
@@ -394,7 +394,7 @@ export function generatePalette(family, label, variant, sourceTheme) {
   };
   const id = `${family}-${variant}`;
   return {
-    revision: 4,
+    revision: 5,
     id,
     label: `${label} ${variant === 'dark' ? 'Dark' : 'Light'}`,
     source: { repository: REPOSITORY, commit: COMMIT, path: sourcePath(family), variant },

@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "palenight-dark",
   "label": "Palenight Dark",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#d6cdff",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffedbb",
       "attributes": []
     }
   },

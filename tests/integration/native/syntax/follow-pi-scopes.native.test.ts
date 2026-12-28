@@ -313,6 +313,45 @@ const semanticCases: Case[] = [
       { text: 'size', occurrence: 2, binding: 'syntax-variable' },
     ],
   },
+  ...[
+    { id: 'c', path: 'fixture.c' }, { id: 'cpp', path: 'fixture.cpp' },
+    { id: 'header', path: 'fixture.h' }, { id: 'header-c', path: 'fixture.h', language: 'c' },
+    { id: 'header-cpp', path: 'fixture.h', language: 'cpp' },
+    { id: 'objc', path: 'fixture.m' }, { id: 'objc++', path: 'fixture.mm' },
+  ].map(({ id, ...hint }) => ({
+    id: `object-macro-${id}`, ...hint, source: [
+      '#include <array>',
+      '#define FIXTURE_SCALE 3',
+      '#define empty',
+      '#define Twice(x) ((x) * 2)',
+      '#define lower Twice(1)',
+      '#if defined(FIXTURE_SCALE)',
+      'int UPPERCASE = FIXTURE_SCALE;',
+      '#endif',
+      'const char *s = "#define LITERAL 5";',
+      '// #define COMMENT 7',
+    ].join('\n'), checks: [
+      { text: '#include', binding: 'syntax-keyword' }, { text: 'array', binding: 'syntax-string' },
+      { text: '#define', binding: 'syntax-keyword' }, { text: '3', binding: 'syntax-number' },
+      { text: 'Twice', binding: 'syntax-primitive' }, { text: 'x', binding: 'syntax-variable' },
+      { text: 'x', occurrence: 2, binding: 'syntax-preprocessor' }, { text: 'Twice', occurrence: 2, binding: 'syntax-variable' },
+      { text: 'FIXTURE_SCALE', occurrence: 2, binding: 'syntax-preprocessor' },
+      { text: 'UPPERCASE', binding: null }, { text: 'FIXTURE_SCALE', occurrence: 3, binding: null },
+      { text: 'LITERAL', binding: 'syntax-string' }, { text: 'COMMENT', binding: 'syntax-comment' },
+      { text: 'FIXTURE_SCALE', binding: 'syntax-macro-name' }, { text: 'empty', binding: 'syntax-macro-name' },
+      { text: 'lower', binding: 'syntax-macro-name' },
+    ],
+  })),
+  {
+    id: 'glsl-macro-control', path: 'control.glsl', source: '#define FIXTURE_SCALE 3\n', checks: [
+      { text: 'FIXTURE_SCALE', binding: 'syntax-preprocessor' }, { text: '3', binding: 'syntax-number' },
+    ],
+  },
+  {
+    id: 'embedded-object-macro', path: 'macro.md', source: '```cpp\n#define lower 17\n```\n', checks: [
+      { text: 'lower', binding: 'syntax-macro-name' }, { text: '17', binding: 'syntax-number' },
+    ],
+  },
 ];
 function contextAt(source: { contexts: number[][]; runs: number[] } | undefined, text: string, offset: number) {
   if (!source) return { id: -1, scopes: [] };

@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "flexoki-dark",
   "label": "Flexoki Dark",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#ff7768",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#abcd5b",
       "attributes": []
     }
   },

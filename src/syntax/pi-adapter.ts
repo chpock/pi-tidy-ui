@@ -74,6 +74,7 @@ export const PI_REGION_ROLES = Object.freeze({
   'syntax-receiver': 'syntaxType',
   'syntax-member': 'toolOutput',
   'syntax-call': 'syntaxFunction',
+  'syntax-macro-name': 'toolOutput',
 } as const satisfies Record<SemanticRegion, ThemeColor>);
 
 export function piBindingInkRole(binding: SemanticRegion): ThemeColor {

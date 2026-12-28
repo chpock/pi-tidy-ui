@@ -11,6 +11,10 @@
     "syntax-call": {
       "foreground": "#ff9dbc",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#c3c48b",
+      "attributes": []
     }
   },
   "aura-light": {
@@ -24,6 +28,10 @@
     },
     "syntax-call": {
       "foreground": "#ff9dbc",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#c3c48b",
       "attributes": []
     }
   },
@@ -39,6 +47,10 @@
     "syntax-call": {
       "foreground": "#ffcfb2",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#40e4ee",
+      "attributes": []
     }
   },
   "ayu-light": {
@@ -52,6 +64,10 @@
     },
     "syntax-call": {
       "foreground": "#ffcfb2",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#40e4ee",
       "attributes": []
     }
   },
@@ -67,6 +83,10 @@
     "syntax-call": {
       "foreground": "#6a95f8",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffc1ee",
+      "attributes": []
     }
   },
   "carbonfox-light": {
@@ -80,6 +100,10 @@
     },
     "syntax-call": {
       "foreground": "#3463c3",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#002f38",
       "attributes": []
     }
   },
@@ -95,6 +119,10 @@
     "syntax-call": {
       "foreground": "#a19dd9",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffecf6",
+      "attributes": []
     }
   },
   "catppuccin-frappe-dark": {
@@ -108,6 +136,10 @@
     },
     "syntax-call": {
       "foreground": "#a1b9f8",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#faedb2",
       "attributes": []
     }
   },
@@ -123,6 +155,10 @@
     "syntax-call": {
       "foreground": "#a1b9f8",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#faedb2",
+      "attributes": []
     }
   },
   "catppuccin-light": {
@@ -136,6 +172,10 @@
     },
     "syntax-call": {
       "foreground": "#2a5bbc",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#6d6926",
       "attributes": []
     }
   },
@@ -151,6 +191,10 @@
     "syntax-call": {
       "foreground": "#c0b8ea",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffefdf",
+      "attributes": []
     }
   },
   "catppuccin-macchiato-light": {
@@ -164,6 +208,10 @@
     },
     "syntax-call": {
       "foreground": "#c0b8ea",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffefdf",
       "attributes": []
     }
   },
@@ -179,6 +227,10 @@
     "syntax-call": {
       "foreground": "#c0da71",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffdeb9",
+      "attributes": []
     }
   },
   "cobalt2-light": {
@@ -192,6 +244,10 @@
     },
     "syntax-call": {
       "foreground": "#9a6f00",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#2c2b00",
       "attributes": []
     }
   },
@@ -207,6 +263,10 @@
     "syntax-call": {
       "foreground": "#b3c37d",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#cbbeff",
+      "attributes": []
     }
   },
   "cursor-light": {
@@ -220,6 +280,10 @@
     },
     "syntax-call": {
       "foreground": "#933918",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#002f35",
       "attributes": []
     }
   },
@@ -235,6 +299,10 @@
     "syntax-call": {
       "foreground": "#8fd900",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#b3d9af",
+      "attributes": []
     }
   },
   "dracula-light": {
@@ -248,6 +316,10 @@
     },
     "syntax-call": {
       "foreground": "#4f6637",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#4a1500",
       "attributes": []
     }
   },
@@ -263,6 +335,10 @@
     "syntax-call": {
       "foreground": "#9aedcf",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#f6edaa",
+      "attributes": []
     }
   },
   "everforest-light": {
@@ -276,6 +352,10 @@
     },
     "syntax-call": {
       "foreground": "#827000",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#c9232b",
       "attributes": []
     }
   },
@@ -291,6 +371,10 @@
     "syntax-call": {
       "foreground": "#ff7768",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#abcd5b",
+      "attributes": []
     }
   },
   "flexoki-light": {
@@ -304,6 +388,10 @@
     },
     "syntax-call": {
       "foreground": "#724504",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#00576d",
       "attributes": []
     }
   },
@@ -319,6 +407,10 @@
     "syntax-call": {
       "foreground": "#dfa3ed",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#c9d967",
+      "attributes": []
     }
   },
   "github-light": {
@@ -332,6 +424,10 @@
     },
     "syntax-call": {
       "foreground": "#8a2cb4",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#894e3b",
       "attributes": []
     }
   },
@@ -347,6 +443,10 @@
     "syntax-call": {
       "foreground": "#a8db64",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#79bec6",
+      "attributes": []
     }
   },
   "gruvbox-light": {
@@ -360,6 +460,10 @@
     },
     "syntax-call": {
       "foreground": "#1f5b1c",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#07506e",
       "attributes": []
     }
   },
@@ -375,6 +479,10 @@
     "syntax-call": {
       "foreground": "#a6aaec",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffedef",
+      "attributes": []
     }
   },
   "kanagawa-light": {
@@ -388,6 +496,10 @@
     },
     "syntax-call": {
       "foreground": "#766ca8",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#4d2743",
       "attributes": []
     }
   },
@@ -403,6 +515,10 @@
     "syntax-call": {
       "foreground": "#a2bce9",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffb29c",
+      "attributes": []
     }
   },
   "material-light": {
@@ -416,6 +532,10 @@
     },
     "syntax-call": {
       "foreground": "#53658e",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#421d00",
       "attributes": []
     }
   },
@@ -431,6 +551,10 @@
     "syntax-call": {
       "foreground": "#8295ff",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#a2da76",
+      "attributes": []
     }
   },
   "matrix-light": {
@@ -444,6 +568,10 @@
     },
     "syntax-call": {
       "foreground": "#5e6dd0",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#481700",
       "attributes": []
     }
   },
@@ -459,6 +587,10 @@
     "syntax-call": {
       "foreground": "#d2a8fa",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#6ddbd9",
+      "attributes": []
     }
   },
   "mercury-light": {
@@ -472,6 +604,10 @@
     },
     "syntax-call": {
       "foreground": "#582cb6",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#766490",
       "attributes": []
     }
   },
@@ -487,6 +623,10 @@
     "syntax-call": {
       "foreground": "#8bff93",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#d7dcff",
+      "attributes": []
     }
   },
   "monokai-light": {
@@ -500,6 +640,10 @@
     },
     "syntax-call": {
       "foreground": "#9a6d00",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#174224",
       "attributes": []
     }
   },
@@ -515,6 +659,10 @@
     "syntax-call": {
       "foreground": "#6ca8be",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#f9bff5",
+      "attributes": []
     }
   },
   "nightowl-light": {
@@ -528,6 +676,10 @@
     },
     "syntax-call": {
       "foreground": "#5b2daa",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#113994",
       "attributes": []
     }
   },
@@ -543,6 +695,10 @@
     "syntax-call": {
       "foreground": "#b2c6f5",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#f2ac9b",
+      "attributes": []
     }
   },
   "nord-light": {
@@ -556,6 +712,10 @@
     },
     "syntax-call": {
       "foreground": "#296d7a",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#976c2c",
       "attributes": []
     }
   },
@@ -571,6 +731,10 @@
     "syntax-call": {
       "foreground": "#89dcfc",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffc3c4",
+      "attributes": []
     }
   },
   "one-dark-light": {
@@ -584,6 +748,10 @@
     },
     "syntax-call": {
       "foreground": "#6260bb",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#da2b6c",
       "attributes": []
     }
   },
@@ -599,6 +767,10 @@
     "syntax-call": {
       "foreground": "#ffc0d3",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#f2e96d",
+      "attributes": []
     }
   },
   "opencode-light": {
@@ -612,6 +784,10 @@
     },
     "syntax-call": {
       "foreground": "#5964ab",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#b61a55",
       "attributes": []
     }
   },
@@ -627,6 +803,10 @@
     "syntax-call": {
       "foreground": "#c1820c",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ff89a4",
+      "attributes": []
     }
   },
   "orng-light": {
@@ -640,6 +820,10 @@
     },
     "syntax-call": {
       "foreground": "#972c00",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#b61a55",
       "attributes": []
     }
   },
@@ -655,6 +839,10 @@
     "syntax-call": {
       "foreground": "#a69765",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffbdb5",
+      "attributes": []
     }
   },
   "osaka-jade-light": {
@@ -668,6 +856,10 @@
     },
     "syntax-call": {
       "foreground": "#195846",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#3e2100",
       "attributes": []
     }
   },
@@ -683,6 +875,10 @@
     "syntax-call": {
       "foreground": "#d6cdff",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffedbb",
+      "attributes": []
     }
   },
   "palenight-light": {
@@ -696,6 +892,10 @@
     },
     "syntax-call": {
       "foreground": "#1570b4",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#3d2f00",
       "attributes": []
     }
   },
@@ -711,6 +911,10 @@
     "syntax-call": {
       "foreground": "#ef997a",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#bfffeb",
+      "attributes": []
     }
   },
   "rosepine-light": {
@@ -724,6 +928,10 @@
     },
     "syntax-call": {
       "foreground": "#9a4d15",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#642f65",
       "attributes": []
     }
   },
@@ -739,6 +947,10 @@
     "syntax-call": {
       "foreground": "#9ea1ff",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#5ccac1",
+      "attributes": []
     }
   },
   "solarized-light": {
@@ -752,6 +964,10 @@
     },
     "syntax-call": {
       "foreground": "#00649e",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#866400",
       "attributes": []
     }
   },
@@ -767,6 +983,10 @@
     "syntax-call": {
       "foreground": "#d7a700",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#abe3c6",
+      "attributes": []
     }
   },
   "synthwave84-light": {
@@ -780,6 +1000,10 @@
     },
     "syntax-call": {
       "foreground": "#c25400",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#461900",
       "attributes": []
     }
   },
@@ -795,6 +1019,10 @@
     "syntax-call": {
       "foreground": "#a9a4d5",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffedbb",
+      "attributes": []
     }
   },
   "tokyonight-light": {
@@ -808,6 +1036,10 @@
     },
     "syntax-call": {
       "foreground": "#4422be",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#bc0400",
       "attributes": []
     }
   },
@@ -823,6 +1055,10 @@
     "syntax-call": {
       "foreground": "#b36cb2",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#00ceef",
+      "attributes": []
     }
   },
   "vercel-light": {
@@ -836,6 +1072,10 @@
     },
     "syntax-call": {
       "foreground": "#84428a",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#2462bc",
       "attributes": []
     }
   },
@@ -851,6 +1091,10 @@
     "syntax-call": {
       "foreground": "#aed6ad",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ffc0e2",
+      "attributes": []
     }
   },
   "vesper-light": {
@@ -864,6 +1108,10 @@
     },
     "syntax-call": {
       "foreground": "#966d4c",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#002f38",
       "attributes": []
     }
   },
@@ -879,6 +1127,10 @@
     "syntax-call": {
       "foreground": "#efbcd9",
       "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#cafdff",
+      "attributes": []
     }
   },
   "zenburn-light": {
@@ -892,6 +1144,10 @@
     },
     "syntax-call": {
       "foreground": "#266977",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#002f38",
       "attributes": []
     }
   }

@@ -4,7 +4,7 @@ The Occipital daemon owns one theme-independent SOURCE parser and one generic ST
 
 ## One classifier, local color adapters
 
-`src/appearance/semantic-regions.ts` defines the order of the 47 local binding slots.
+`src/appearance/semantic-regions.ts` defines the order of the 48 local binding slots.
 `src/syntax/semantic-rules.ts` uses them in the generic scope rules sent to Occipital.
 Context-qualified rules use the nearest matching owner/boundary while the same Rust scorer retains absolute stack-depth specificity and full-stack exclusions.
 An inactive qualified rule contributes no winner.
@@ -13,10 +13,17 @@ TypeScript object-key qualification belongs to this shared rule contract, not Ru
 The region slots stay distinct through classification even where an adapter maps several to the same color.
 `src/syntax/pi-adapter.ts` maps them to public Pi roles, including which roles supply marker colors and typography.
 Follow Pi derives diff backgrounds and optional marker foregrounds separately under `src/syntax/pi-derivation/`.
-An owned palette supplies all 47 foreground bindings from validated bundled data. Its 44 common-region colors start from OpenCode **TUI** inputs, with sparse foreground-only overrides for 11 neighboring-role cases across nine palette variants. Three static accents add receiver, member and call colors. It does not sample Pi roles or apply Follow Pi's derivation.
+An owned palette supplies all 48 foreground bindings from validated bundled data.
+Its 44 common-region colors start from OpenCode **TUI** inputs, with sparse foreground-only overrides
+for 11 neighboring-role cases across nine palette variants.
+Four static accents cover receivers, members, calls and macro names.
+The palette does not sample Pi roles or apply Follow Pi's derivation.
 Both use the terminal ink conversion in `src/appearance/terminal-ink.ts`.
 Neither adapter changes source identity, parsing or geometry.
-The [TUI correspondence table](opencode-tui-mapping.md) specifies the owned donors, fonts, alpha backdrops and intentional category collapses; [static semantic accents](opencode-tui-mapping.md#static-semantic-accents) document the three added palette-specific values, and [neighboring-role foreground overrides](opencode-tui-mapping.md#selected-neighboring-role-foreground-overrides) document the sparse exceptions. Neither claims identical parsers or capture taxonomies.
+The [TUI correspondence table](opencode-tui-mapping.md) specifies the owned donors, fonts, alpha backdrops and intentional category collapses.
+See [static semantic accents](opencode-tui-mapping.md#static-semantic-accents) for the four added regions and
+[neighboring-role foreground overrides](opencode-tui-mapping.md#selected-neighboring-role-foreground-overrides) for the sparse exceptions.
+Neither mapping assumes identical parsers or capture taxonomies.
 
 ## Bundled owned palette data
 
@@ -25,7 +32,8 @@ The package contains **64** manifest-owned JSON assets under `src/themes/palette
 The GUI-only families `amoled`, `oc-2`, `onedarkpro` and `shadesofpurple` are absent. Native `opencode` is a distinct family, **not** an alias for `oc-2`. An old removed selection remains saved and follows the ordinary missing-theme notice and whole-card Follow Pi fallback until the user chooses another family; reading never rewrites configuration.
 
 `src/themes/catalogue.ts` owns concrete IDs and labels and the derived family catalogue.
-Settings carry a family plus a separate remembered variant; `resolveTheme` resolves that pair to a concrete entry such as `github-light`, with identity `owned-palette-v4:<id>`.
+Settings carry a family plus a separate remembered variant.
+`resolveTheme` resolves that pair to a concrete entry such as `github-light`, with identity `owned-palette-v5:<id>`.
 Follow Pi remembers the variant only for a future owned selection.
 Loading checks the exact manifest entry before forming a fixed package-relative filename; settings are never arbitrary paths.
 
@@ -39,11 +47,12 @@ Night Owl Light now has a light background; choose Dark for the previous appeara
 The asset provenance identifies the OpenCode base.
 See [Light palette adaptations](opencode-tui-mapping.md#light-palette-adaptations) for additional sources, licenses and offline changes.
 
-Each asset has **revision 4**, its manifest-matching ID and label, provenance (`repository`, pinned commit, exact TUI source path and variant), exactly 47 `regions`, exactly 28 `roles` and a required `indexedBackgrounds` object.
+Each asset has **revision 5**, its manifest-matching ID and label, provenance (repository, pinned commit, exact TUI source path and variant),
+exactly 48 `regions`, exactly 28 `roles` and a required `indexedBackgrounds` object.
 The 44 common regions start from TUI-derived mappings.
 The static override table changes foregrounds to improve text and comment contrast and distinguish neighboring roles.
 The [eleven neighboring-role substitutions](opencode-tui-mapping.md#selected-neighboring-role-foreground-overrides) cover nine palette IDs.
-The receiver, member and call colors come from the [static accent table](opencode-tui-mapping.md#static-semantic-accents).
+Receiver, member, call and macro-name colors come from the [static accent table](opencode-tui-mapping.md#static-semantic-accents).
 
 The generator writes each region as `{foreground,attributes}` with a six-digit RGB foreground.
 The loader also accepts a six-digit RGB string for a region with no attributes.
@@ -138,6 +147,12 @@ The meanings and final Follow Pi bindings below are independent of TUI authoring
 | `syntax-receiver` | JavaScript/TypeScript/TSX `this` and `super`; Rust `self` before a member access. Java receivers remain `syntax-variable` because the grammar also gives `Box.class` the same scope | `syntaxType` |
 | `syntax-member` | Selected JavaScript properties, TypeScript/TSX properties including intermediate selections, Rust fields and Go member names; a Go method reference can also match | `toolOutput` |
 | `syntax-call` | Selected JavaScript/Java/TypeScript/TSX invocation names and Python dotted calls outside possible patterns; TypeScript/TSX construction counts as invocation, not declaration | `syntaxFunction` |
+| `syntax-macro-name` | Object-like macro names in C, C++, Objective-C and Objective-C++ definitions | `toolOutput` |
+
+In `#define SCALE (x)` the space makes `SCALE` an object-like macro name.
+In `#define SCALE(x)` the grammar marks a function-like name, which keeps `syntax-primitive`.
+Only the marked name changes style, not the replacement text, parameters, conditions or uses.
+The classifier neither infers macros from capitalization nor joins name fragments across escaped newlines.
 
 Reference-definition URLs remain links because the grammar does not encode their consumers. Parameter ownership comes from grammar context, not spelling. See [the rule table](follow-pi.md#semantic-rule-table) for paths/precedence.
 

@@ -49,7 +49,7 @@ export default function syntaxDriver(pi: ExtensionAPI) {
   let sessionStart: string | null = null;
   const restoreNativePreparation = process.env.TIDY_UI_TEST_NATIVE_PREPARATION === '1' ? observeDeferredNativePreparation(record) : undefined;
   const suspendProbe = process.env.TIDY_UI_TEST_SUSPEND_PROBE === '1' ? syntaxSuspendProbe(output, record) : undefined;
-  const followPiSourceMarkers = ['FOLLOW_PI_STANDALONE_LOCAL', 'FOLLOW_PI_EMBEDDED_LOCAL'];
+  const followPiSourceMarkers = ['FOLLOW_PI_STANDALONE_LOCAL', 'FOLLOW_PI_EMBEDDED_LOCAL', 'FOLLOW_PI_MACRO_SCALE'];
   const localWork = observeSyntaxLocalWork(undefined,
     process.env.TIDY_UI_TEST_FOLLOW_PI_SOURCE_MEASURE === '1' ? followPiSourceMarkers : []);
   const paletteWork = process.env.TIDY_UI_TEST_PALETTE_OBSERVE === '1' ? observePiPaletteWork() : undefined;

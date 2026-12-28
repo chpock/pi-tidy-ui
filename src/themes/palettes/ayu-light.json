@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "ayu-light",
   "label": "Ayu Light",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#ffcfb2",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#40e4ee",
       "attributes": []
     }
   },

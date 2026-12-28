@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "zenburn-light",
   "label": "Zenburn Light",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#266977",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#002f38",
       "attributes": []
     }
   },

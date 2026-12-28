@@ -81,7 +81,7 @@ These entries select a terminal index after the RGB roles have been authored. Th
 
 The 44 common regions start from the established TUI-derived mapping.
 Palette-specific foregrounds distinguish neighboring roles and improve comment contrast without replacing the donor's attributes.
-The three added receiver/member/call regions use the static accents below, not TUI donor roles.
+The receiver, member, call and macro-name regions use the static accents below, not TUI donor roles.
 This table approximates the colors and typography of TUI `getSyntaxRules`, not its parser or renderer.
 Color names below are fields in the resolved TUI theme. Any region not listed in a special row uses an empty attribute list.
 
@@ -179,9 +179,18 @@ The [palette reference](palettes.md) defines the data format, validation and run
 
 ## Static semantic accents
 
-The pinned TUI themes do not expose receiver, member and invocation categories as separate syntax colors. `scripts/themes/semantic-accents.json` therefore stores the approved foreground and empty-attribute value for each of those three semantic regions in all 64 concrete palettes. The offline generator copies these values directly; it does not search colors at runtime or infer them from a TUI role.
+`scripts/themes/semantic-accents.json` stores a foreground and an empty attribute list for each of the four accents in all 64 palettes.
+The offline generator copies these values directly; it does not search colors at runtime or infer them from a TUI role.
+The receiver, member and call accents stay near each palette's function hue while separating neighboring syntax colors
+and maintaining contrast on fixed card surfaces.
+This is a palette-specific design choice, not a universal contrast threshold.
 
-The values were selected offline to stay near each palette's authored function hue while separating the new categories from neighboring syntax colors and maintaining contrast on the fixed card surfaces. This is a palette-specific design choice, not a universal contrast threshold or a runtime transformation. These three values add only the receiver, member and call regions in revision 3; their donor mappings remain separate from the sparse foreground overrides above. The 28 card roles and pinned TUI source inputs remain unchanged.
+Revision 5 adds `syntax-macro-name` as the last region, leaving existing indices unchanged.
+It has its own entry with the same initial color as `syntax-member`.
+This separates `SCALE` from both `#define` and `3` in `#define SCALE 3` without relying on font weight.
+Using the ordinary variable color instead would merge `lower` and `Twice` in `#define lower Twice(1)`.
+Changing a member color does not implicitly recolor macros.
+The 28 card roles and pinned TUI source inputs remain unchanged.
 
 ## Third-party notices for Light palette adaptations
 

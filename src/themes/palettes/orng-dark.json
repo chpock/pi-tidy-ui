@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "orng-dark",
   "label": "Orng Dark",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#c1820c",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#ff89a4",
       "attributes": []
     }
   },

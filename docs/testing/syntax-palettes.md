@@ -38,8 +38,10 @@ each denied funding reservation. Run the relevant `settings` and `syntax` groups
 changing palette selection, lease ownership, funding, or card preparation.
 
 TUI authoring checks compare the 32-family/64-asset catalogue with pinned built-ins minus the
-explicit transparency exclusion, validate all 47 regions/28 roles in both output modes, and retain
+explicit transparency exclusion, validate all 48 regions/28 roles in both output modes, and retain
 independent upstream vectors alongside generator reproducibility.
+For `#define SCALE 3`, check the macro-name binding separately from the member binding even when the colors match.
+Compare the name with both the directive and the number, and preserve function-like definitions and header colors.
 Check curated Light inputs separately from the upstream baseline.
 Verify that changes affect only the intended variants and that pinned inputs remain unchanged.
 Compare actual neighboring token colors as well as foreground contrast on the panel and diff surfaces.
@@ -92,8 +94,10 @@ code/diff surfaces. For Follow Pi, test truecolor and 256-color independently: e
 marker must pass separation and contrast after encoding in that mode, or keep its exact parent
 binding. For bundled TUI palettes, use the same authored marker RGB without contrast repair.
 Expect literal RGB in truecolor and the selected Pi encoder’s palette index in 256-color output.
-The semantic-role physical test uses distinct public Pi inks to check receiver, member, call,
-variable and punctuation paint on standalone TSX and HTML-embedded JavaScript, in both output modes.
+The semantic-role physical test uses distinct public Pi inks in both output modes.
+It checks receivers, members, calls, variables and punctuation in standalone TSX and HTML-embedded JavaScript.
+For an object-like macro, check that the style selects `syntax-macro-name` and the cells use `toolOutput`.
+The color alone cannot distinguish a macro from a member.
 It also checks saved replay and confirms recoloring adds no SOURCE or STYLE requests.
 
 A saved Pi 1.0.0 swatch is a reference for that encoder only, not the current test minimum.

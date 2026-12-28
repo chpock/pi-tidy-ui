@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "mercury-dark",
   "label": "Mercury Dark",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#d2a8fa",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#6ddbd9",
       "attributes": []
     }
   },

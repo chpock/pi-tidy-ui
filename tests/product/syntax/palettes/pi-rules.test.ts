@@ -10,7 +10,7 @@ import { fingerprintRules } from '../../../../src/occipital/wire/style-rules.ts'
 // Compile against the selected public host graph, without importing it at runtime.
 const publicRoles: readonly ThemeColor[] = PI_DIRECT_BINDINGS;
 
-test('semantic rules: one 47-slot classifier is adapted to exact public Pi roles', () => {
+test('semantic rules: one 48-slot classifier is adapted to exact public Pi roles', () => {
   assert.deepEqual(publicRoles, [
     'syntaxComment', 'syntaxKeyword', 'syntaxString', 'syntaxNumber', 'syntaxType',
     'syntaxFunction', 'syntaxVariable', 'syntaxOperator', 'syntaxPunctuation',
@@ -21,9 +21,9 @@ test('semantic rules: one 47-slot classifier is adapted to exact public Pi roles
   assert.equal(new Set(publicRoles).size, publicRoles.length);
   assert.ok(Object.isFrozen(PI_RULE_BINDINGS));
   const definition = createSemanticRuleDefinition();
-  assert.equal(SEMANTIC_BINDING_SLOTS, 47);
+  assert.equal(SEMANTIC_BINDING_SLOTS, 48);
   assert.deepEqual(PI_RULE_BINDINGS, SEMANTIC_REGIONS);
-  assert.equal(definition.binding_slots, 47);
+  assert.equal(definition.binding_slots, 48);
   assert.equal(definition.revision, 2, 'slot additions preserve the existing style-rules contract');
   const constantSlot = SEMANTIC_REGIONS.indexOf('syntax-constant');
   assert.ok(definition.rules.some(rule => rule.path.join(' ') === 'constant.other'
@@ -62,7 +62,7 @@ test('semantic rules: one 47-slot classifier is adapted to exact public Pi roles
   assert.match(fingerprintRules(definition), /^[a-f0-9]{64}$/);
 });
 
-test('semantic rules: only the approved receiver, member and invocation selectors append after the stable slots', () => {
+test('semantic rules: only approved receiver, member, invocation and macro selectors append after the stable slots', () => {
   const originalRegions = [
     'syntax-comment', 'syntax-regexp', 'syntax-string', 'syntax-keyword', 'syntax-primitive', 'syntax-operator',
     'syntax-variable', 'syntax-property', 'syntax-type', 'syntax-constant', 'syntax-punctuation', 'syntax-warning',
@@ -74,7 +74,7 @@ test('semantic rules: only the approved receiver, member and invocation selector
     'syntax-diff-header', 'markdown-heading-marker', 'markdown-code-delimiter', 'markdown-link-delimiter',
     'markdown-code-fence', 'markdown-quote-border',
   ];
-  const appendedRegions = ['syntax-receiver', 'syntax-member', 'syntax-call'] as const;
+  const appendedRegions = ['syntax-receiver', 'syntax-member', 'syntax-call', 'syntax-macro-name'] as const;
   const expected = [
     ['syntax-receiver', 'variable.language.this.js'], ['syntax-receiver', 'variable.language.super.js'],
     ['syntax-receiver', 'variable.language.this.ts'], ['syntax-receiver', 'variable.language.super.ts'],
@@ -90,8 +90,12 @@ test('semantic rules: only the approved receiver, member and invocation selector
     ['syntax-call', 'meta.function-call.method variable.function.python'],
     ['syntax-member', 'source.rust meta.property.object'], ['syntax-receiver', 'source.rust variable.language.self'],
     ['syntax-member', 'variable.other.object.property.ts'], ['syntax-member', 'variable.other.object.property.tsx'],
+    ['syntax-macro-name', 'meta.preprocessor.macro.c entity.name.constant.preprocessor.c'],
+    ['syntax-macro-name', 'meta.preprocessor.macro.c++ entity.name.constant.preprocessor.c++'],
+    ['syntax-macro-name', 'meta.preprocessor.macro.objc entity.name.constant.preprocessor.objc'],
+    ['syntax-macro-name', 'meta.preprocessor.macro.objc++ entity.name.constant.preprocessor.objc++'],
   ] as const;
-  assert.equal(SEMANTIC_REGIONS.length, 47);
+  assert.equal(SEMANTIC_REGIONS.length, 48);
   assert.deepEqual(SEMANTIC_REGIONS.slice(0, 44), originalRegions);
   assert.deepEqual(SEMANTIC_REGIONS.slice(44), appendedRegions);
   const additions = createSemanticRuleDefinition().rules.filter(rule =>
@@ -112,8 +116,8 @@ test('semantic rules: only the approved receiver, member and invocation selector
   })).sort((a, b) => a.region.localeCompare(b.region) || a.path.localeCompare(b.path));
   assert.deepEqual(actual, expectedRules, 'exactly the approved slot targets keep the common invalid exclusions and no context, font or background');
   const roles = PI_REGION_ROLES as unknown as Record<string, ThemeColor>;
-  assert.deepEqual([roles['syntax-receiver'], roles['syntax-member'], roles['syntax-call']],
-    ['syntaxType', 'toolOutput', 'syntaxFunction']);
+  assert.deepEqual([roles['syntax-receiver'], roles['syntax-member'], roles['syntax-call'], roles['syntax-macro-name']],
+    ['syntaxType', 'toolOutput', 'syntaxFunction', 'toolOutput']);
   assert.ok((PI_DIRECT_BINDINGS as readonly string[]).includes('toolOutput'));
 });
 test('Pi rules: every nested mutable field belongs to its factory caller', () => {

@@ -25,7 +25,7 @@ const SEMANTIC_ACCENTS: Record<string, Record<string, { foreground: string; attr
   JSON.parse(readFileSync(new URL('../../../../scripts/themes/semantic-accents.json', import.meta.url), 'utf8'));
 const REGION_COLOR_OVERRIDES: Record<string, Record<string, string>> =
   JSON.parse(readFileSync(new URL('../../../../scripts/themes/syntax-region-overrides.json', import.meta.url), 'utf8'));
-const SEMANTIC_ACCENT_REGIONS = ['syntax-receiver', 'syntax-member', 'syntax-call'] as const;
+const SEMANTIC_ACCENT_REGIONS = ['syntax-receiver', 'syntax-member', 'syntax-call', 'syntax-macro-name'] as const;
 const APPROVED_REGION_OVERRIDES = {
   'aura-dark': { 'syntax-comment': '#929292', 'syntax-type': '#c5a0ff', 'syntax-primitive': '#efb1ff' },
   'aura-light': { 'syntax-comment': '#929292' },
@@ -384,7 +384,7 @@ function upstreamNamesFromIndex() {
   return [...block.matchAll(/^\s*(?:\["([^"]+)"\]\s*:|([A-Za-z][\w-]*)\s*(?::|,))/gmu)].map(match => match[1] ?? match[2] ?? '');
 }
 
-test('semantic accents exactly cover all 64 concrete palettes and only receiver, member and call', () => {
+test('semantic accents exactly cover all 64 palettes with separate receiver, member, call and macro name inputs', () => {
   const ids = THEME_CATALOGUE.map(({ id }) => id).sort();
   assert.equal(ids.length, 64);
   assert.deepEqual(Object.keys(SEMANTIC_ACCENTS).sort(), ids);
@@ -392,6 +392,7 @@ test('semantic accents exactly cover all 64 concrete palettes and only receiver,
   for (const id of ids) {
     const accents = SEMANTIC_ACCENTS[id]!;
     assert.deepEqual(Object.keys(accents).sort(), [...SEMANTIC_ACCENT_REGIONS].sort(), id);
+    assert.deepEqual(accents['syntax-macro-name'], accents['syntax-member'], `${id} approved initial macro accent`);
     for (const region of SEMANTIC_ACCENT_REGIONS) {
       const style = accents[region]!;
       assert.deepEqual(Object.keys(style).sort(), ['attributes', 'foreground'], `${id}/${region}`);
@@ -404,7 +405,10 @@ test('semantic accents exactly cover all 64 concrete palettes and only receiver,
   assert.throws(() => validateSemanticAccents(missingPalette), /exactly the 64 selected palette IDs/u);
   const extraRegion = structuredClone(SEMANTIC_ACCENTS);
   extraRegion[ids[0]!]!.unexpected = { foreground: '#ffffff', attributes: [] };
-  assert.throws(() => validateSemanticAccents(extraRegion), /exactly receiver, member and call/u);
+  assert.throws(() => validateSemanticAccents(extraRegion), /exactly receiver, member, call and macro name/u);
+  const independent = structuredClone(SEMANTIC_ACCENTS);
+  independent['github-dark']!['syntax-macro-name']!.foreground = '#123456';
+  assert.doesNotThrow(() => validateSemanticAccents(independent));
 });
 
 test('catalogue is exactly the selected 32 pinned OpenCode TUI families with separate dark/light variants', () => {
@@ -448,12 +452,12 @@ test('catalogue is exactly the selected 32 pinned OpenCode TUI families with sep
   assert.equal(themeEntry('opencode-dark')?.label, 'OpenCode Dark');
 });
 
-test('all 64 generated v4 palettes retain provenance, exact regions, roles and indexed backgrounds', () => {
+test('all 64 generated v5 palettes retain provenance, exact regions, roles and indexed backgrounds', () => {
   assert.deepEqual(REGION_COLOR_OVERRIDES, APPROVED_REGION_OVERRIDES);
   assert.deepEqual(Object.keys(REGION_DONORS).sort(),
     SEMANTIC_REGIONS.filter(region => !SEMANTIC_ACCENT_REGIONS.includes(region as typeof SEMANTIC_ACCENT_REGIONS[number])).sort());
-  assert.deepEqual(SEMANTIC_REGIONS.slice(-3), SEMANTIC_ACCENT_REGIONS);
-  assert.equal(SEMANTIC_REGIONS.length, 47);
+  assert.deepEqual(SEMANTIC_REGIONS.slice(-4), SEMANTIC_ACCENT_REGIONS);
+  assert.equal(SEMANTIC_REGIONS.length, 48);
   assert.deepEqual(Object.keys(ROLE_DONORS).sort(), [...ROLE_NAMES].sort());
   assert.equal(INDEXED_BACKGROUND_GROUPS['nord-dark']!.roles.length, 28);
   assert.equal(INDEXED_BACKGROUND_GROUPS['everforest-dark']!.roles.length, 22);
@@ -465,7 +469,7 @@ test('all 64 generated v4 palettes retain provenance, exact regions, roles and i
     const generated = generatePalette(family, palette.label.replace(/ (?:Dark|Light)$/u, ''), variant, sourceTheme(family));
     assert.deepEqual(generated, palette, `${entry.id} generator output matches its checked-in asset`);
     assert.deepEqual(Object.keys(palette).sort(), ['id', 'indexedBackgrounds', 'label', 'regions', 'revision', 'roles', 'source'].sort(), entry.id);
-    assert.equal(palette.revision, 4, entry.id);
+    assert.equal(palette.revision, 5, entry.id);
     assert.deepEqual(palette.indexedBackgrounds, expectedIndexedBackgrounds(entry.id), `${entry.id}/indexed backgrounds`);
     assert.equal(palette.id, entry.id);
     assert.equal(palette.label, entry.label);

@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "everforest-light",
   "label": "Everforest Light",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#827000",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#c9232b",
       "attributes": []
     }
   },

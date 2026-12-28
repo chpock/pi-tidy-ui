@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "github-dark",
   "label": "GitHub Dark",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#dfa3ed",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#c9d967",
       "attributes": []
     }
   },

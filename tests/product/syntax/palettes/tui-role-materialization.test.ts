@@ -14,7 +14,7 @@ const roleNames = ['panel', 'plain', 'code', 'output', 'empty', 'padding', 'serv
   'addedCode', 'addedGutter', 'addedSign', 'removedCode', 'removedGutter', 'removedSign', 'contextCode', 'contextGutter'];
 const style = (foreground: string, background: string, attributes: string[] = []) => ({ foreground, background, attributes });
 function input(): any {
-  return { revision: 4, id: 'github-dark', label: 'GitHub Dark',
+  return { revision: 5, id: 'github-dark', label: 'GitHub Dark',
     source: { repository: 'anomalyco/opencode', commit: '810c0eba1a7348036f8bdf61e6632d0c36c6876c',
       path: 'packages/tui/src/theme/assets/github.json', variant: 'dark' },
     regions: Object.fromEntries(SEMANTIC_REGIONS.map(region => [region, { foreground: '#c9d1d9', attributes: [] }])),
@@ -74,6 +74,7 @@ test('TUI role schema rejects stale revisions and malformed indexed backgrounds'
   const bad: any[] = [];
   const oldV2 = input(); oldV2.revision = 2; bad.push(oldV2);
   const oldV3 = input(); oldV3.revision = 3; bad.push(oldV3);
+  const oldV4 = input(); oldV4.revision = 4; bad.push(oldV4);
   const gui = input(); gui.source.path = 'packages/ui/src/theme/themes/github.json'; bad.push(gui);
   const variant = input(); variant.source.variant = 'light'; bad.push(variant);
   const donor = input(); donor.source.path = 'packages/tui/src/theme/assets/gruvbox.json'; bad.push(donor);

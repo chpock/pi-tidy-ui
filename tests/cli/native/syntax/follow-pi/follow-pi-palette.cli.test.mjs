@@ -400,6 +400,7 @@ test('Follow Pi CLI: file reveal times out without cancelling real SOURCE, on li
 const followPiFileWitnesses = [
   { path: 'semantic-standalone.tsx', marker: 'FOLLOW_PI_STANDALONE_LOCAL' },
   { path: 'semantic-embedded.html', marker: 'FOLLOW_PI_EMBEDDED_LOCAL' },
+  { path: 'semantic-macro.cpp', marker: 'FOLLOW_PI_MACRO_SCALE' },
 ];
 const sourceMeasurements = sample => ({ sourceSegments: sample.localWork.sourceSegments,
   sourceSegmentUnits: sample.localWork.sourceSegmentUnits, sourceSegmentsByMarker: sample.localWork.sourceSegmentsByMarker });
@@ -434,9 +435,9 @@ function assertFileSourceWitnesses(terminal, phase) {
   }
 }
 
-for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: standalone TSX and embedded HTML JavaScript use exact public Pi inks in ${output} and replay`,
+for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: TSX, embedded JavaScript and C++ macro names use exact public Pi inks in ${output} and replay`,
   { timeout: 120000 }, async () => {
-    const terminals = [], markers = ['this', 'propStandalone', 'trim', 'FOLLOW_PI_STANDALONE_LOCAL', 'super', 'declEmbedded', 'propEmbedded', 'toUpperCase', 'value', 'FOLLOW_PI_EMBEDDED_LOCAL'];
+    const terminals = [];
     const create = (name, options = {}) => {
       const terminal = new PiTerminal(`follow-pi-semantic-${output}-${name}`, { mode: 'fullscreen', tidyUi: false, extensions: [fixture],
         dimensions: { columns: 120, rows: 100 }, extraEnv: { ...descriptor, PI_TRUE_COLOR: output === 'truecolor' ? '1' : '0',
@@ -463,6 +464,7 @@ for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: 
       'const FOLLOW_PI_EMBEDDED_LOCAL = new Embedded().propEmbedded;',
       '</script></body></html>',
     ].join('\n');
+    const macroDefinition = '#define FOLLOW_PI_MACRO_SCALE 3';
     const selectedRegions = [
       { marker: 'this', region: 'syntax-receiver', role: 'syntaxType' },
       { marker: 'propStandalone', region: 'syntax-member', role: 'toolOutput' },
@@ -474,7 +476,9 @@ for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: 
       { marker: 'propEmbedded', region: 'syntax-member', role: 'toolOutput' },
       { marker: 'toUpperCase', region: 'syntax-call', role: 'syntaxFunction' },
       { marker: 'FOLLOW_PI_EMBEDDED_LOCAL', region: 'syntax-variable', role: 'syntaxVariable' },
+      { marker: 'FOLLOW_PI_MACRO_SCALE', region: 'syntax-macro-name', role: 'toolOutput' },
     ];
+    const markers = selectedRegions.map(({ marker }) => marker);
     const assertReady = async (terminal, sample, phase) => {
       assert.ok(await semanticPhaseReady(() => sample, () => terminal.events(), markers, 'pi'), `${phase}: all actual SOURCE/STYLE replies`);
     };
@@ -494,6 +498,19 @@ for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: 
         assert.ok(painted.every(({ cells }) => cells.every(cell => cell.fg === expected.fg && cell.fgMode === expected.fgMode)),
           `${marker} physical cells use the selected public Pi ${role} ink`);
       }
+      // The name shares the plain row ink. Its neighbors must prove that this very definition was painted.
+      const definitions = spans(dump, macroDefinition), neutral = inks.get('toolOutput');
+      for (const [token, role] of [['#define', 'syntaxKeyword'], ['3', 'syntaxNumber']]) {
+        const expected = publicInk(dump, role), start = macroDefinition.indexOf(token);
+        assert.equal(expected.fgMode, mode, `${role} uses ${output}`);
+        assert.notEqual(expected.fg, neutral.fg, `${role} differs from toolOutput in ${output}`);
+        for (const { cells } of definitions) {
+          const painted = cells.slice(start, start + token.length);
+          assert.equal(painted.length, token.length, `${token} has every physical cell`);
+          assert.ok(painted.every(cell => cell.fgMode === mode && cell.fg === expected.fg),
+            `${token} in ${macroDefinition} uses public Pi ${role} ink`);
+        }
+      }
       // The standalone TSX fixture supplies the punctuation witness; the embedded HTML case checks nested JavaScript names and calls.
       for (const marker of ['propStandalone']) {
         const expected = inks.get('syntaxPunctuation');
@@ -509,7 +526,8 @@ for (const output of ['truecolor', '256color']) test(`Follow Pi semantic roles: 
       const live = create('live'); await live.ready(); await syntaxReady(live);
       writeFileSync(join(live.output, 'highlighting-limits.json'), JSON.stringify({ calls: [
         { name: 'write', arguments: { path: 'semantic-standalone.tsx', content: standalone } },
-        { name: 'write', arguments: { path: 'semantic-embedded.html', content: embedded } }
+        { name: 'write', arguments: { path: 'semantic-embedded.html', content: embedded } },
+        { name: 'write', arguments: { path: 'semantic-macro.cpp', content: `${macroDefinition}\n` } }
       ] }));
       await live.run('highlighting-limits-write');
       const baseline = await captureThenRenderDiagnostics(live, 'semantic-pi-baseline');

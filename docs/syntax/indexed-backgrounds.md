@@ -77,7 +77,7 @@ In Catppuccin Dark, a green number column (22) would reduce the original number'
 Keeping the black column (16) and tinting the number instead gives 8.78:1 next to the green plus.
 
 Vercel Light illustrates when to leave the map empty. Both context and removed code convert to white (231).
-Extending the pink number column (224) across a deletion would reduce contrast for all 47 syntax regions.
+Extending the pink number column (224) across a deletion would reduce contrast for every syntax region.
 Keep the pink column and strengthen the minus sign instead.
 The [card role donors](opencode-tui-mapping.md#card-role-donors) describe the separate foreground choices for both terminal modes.
 

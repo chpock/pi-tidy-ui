@@ -106,6 +106,11 @@ export function createSemanticRuleDefinition(): RuleDefinition {
       rule(['meta.diff.range'], 'syntax-diff-header'),
       rule(['meta.diff.range', 'punctuation'], 'syntax-diff-header'),
       rule(['meta.preprocessor'], 'syntax-preprocessor'),
+      // The unqualified constant scope also matches GLSL. Keep each macro owner paired with its own name.
+      rule(['meta.preprocessor.macro.c', 'entity.name.constant.preprocessor.c'], 'syntax-macro-name'),
+      rule(['meta.preprocessor.macro.c++', 'entity.name.constant.preprocessor.c++'], 'syntax-macro-name'),
+      rule(['meta.preprocessor.macro.objc', 'entity.name.constant.preprocessor.objc'], 'syntax-macro-name'),
+      rule(['meta.preprocessor.macro.objc++', 'entity.name.constant.preprocessor.objc++'], 'syntax-macro-name'),
       rule(['meta.annotation'], 'syntax-preprocessor'),
       rule(['markup.heading'], 'markdown-heading', { attributes: 1, attribute_mask: 1 }),
       rule(['punctuation.definition.heading'], 'markdown-heading-marker'),

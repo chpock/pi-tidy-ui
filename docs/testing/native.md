@@ -192,9 +192,11 @@ removed native-theme behavior.
   equality alone can pass on fallback paint. Descriptor controls require the exact six advertised
   operations and reject the removed theme-refresh operation.
 
-  The native corpus checks selected mappings of the 47-slot classifier, including receivers and
+  The native corpus checks selected mappings of the 48-slot classifier, including receivers and
   calls in HTML-embedded JavaScript, declaration-owned parameters and grammar contexts without
   a matching variable scope.
+  Check object-like macro definitions in C, C++, bare headers, Objective-C, Objective-C++ and fenced C++.
+  Keep GLSL as a control: it also emits a preprocessor name but does not use the C-family rule.
   Require a positive measured-row count for the unique shebang fixture before asserting that
   width-only warm frames add no measurements.
 

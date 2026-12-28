@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "tokyonight-light",
   "label": "Tokyonight Light",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#4422be",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#bc0400",
       "attributes": []
     }
   },

@@ -33,17 +33,17 @@ function ink(hex: string, mode: TerminalColorMode): LiteralInk { return outputIn
 
 const ATTRIBUTE_BITS = Object.freeze({ bold: 1, italic: 2, underline: 4, faint: 8, strike: 16 });
 
-test('all 64 TUI palettes supply every authored role and exact 47 semantic bindings in both output modes', () => {
+test('all 64 TUI palettes supply every authored role and exactly 48 semantic bindings in both output modes', () => {
   assert.equal(THEME_CATALOGUE.length, 64);
-  assert.equal(SEMANTIC_REGIONS.length, 47);
-  assert.deepEqual(SEMANTIC_REGIONS.slice(-3), ['syntax-receiver', 'syntax-member', 'syntax-call']);
+  assert.equal(SEMANTIC_REGIONS.length, 48);
+  assert.deepEqual(SEMANTIC_REGIONS.slice(-4), ['syntax-receiver', 'syntax-member', 'syntax-call', 'syntax-macro-name']);
   for (const theme of THEME_CATALOGUE) for (const mode of ['truecolor', '256color'] as const) {
     const input = paletteFile(theme.id);
     const indexedBackgrounds = structuredClone(input.indexedBackgrounds);
     const data = validateOwnedPaletteData(input, theme.id), palette = sampleOwnedPalette(theme.id, mode);
     assert.ok(indexedBackgrounds && typeof indexedBackgrounds === 'object', `${theme.id} has the required indexed background map`);
     assert.deepEqual(data.indexedBackgrounds, indexedBackgrounds, `${theme.id} validation preserves the raw indexed background map`);
-    assert.equal(palette.bindings.length, 47, `${theme.id}/${mode}`);
+    assert.equal(palette.bindings.length, 48, `${theme.id}/${mode}`);
     assert.deepEqual(Object.keys(palette.roles).sort(), [...CARD_ROLES].sort(), `${theme.id}/${mode}`);
     assert.deepEqual(Object.keys(palette.compiledRoles).sort(), [...CARD_ROLES].sort(), `${theme.id}/${mode}`);
     const expectedBindings = SEMANTIC_REGIONS.map(region => {
@@ -62,17 +62,18 @@ test('all 64 TUI palettes supply every authored role and exact 47 semantic bindi
   }
 });
 
-test('owned palette revision 4 applies exact receiver/member/call inks and refuses stale or mixed assets', () => {
+test('owned palette revision 5 applies independent accent inks and refuses stale or mixed assets', () => {
   const input = paletteFile('github-dark');
-  assert.equal(input.revision, 4);
+  assert.equal(input.revision, 5);
   assert.deepEqual(input.indexedBackgrounds, { addedCode: 236 }, 'GitHub Dark has its approved added-code index');
   assert.deepEqual(paletteFile('gruvbox-dark').indexedBackgrounds, {}, 'unaffected Gruvbox Dark uses Pi conversion');
   const expected = {
     'syntax-receiver': '#7fa5ff',
     'syntax-member': '#c9d967',
     'syntax-call': '#dfa3ed',
+    'syntax-macro-name': '#c9d967',
   } as const;
-  assert.deepEqual(Object.keys(input.regions).slice(-3), Object.keys(expected));
+  assert.deepEqual(Object.keys(input.regions).slice(-4), Object.keys(expected));
   for (const [region, foreground] of Object.entries(expected))
     assert.deepEqual(input.regions[region], { foreground, attributes: [] }, region);
   const parsed = parseOwnedPaletteData(input, input.id, 'truecolor');
@@ -80,9 +81,14 @@ test('owned palette revision 4 applies exact receiver/member/call inks and refus
     const slot = SEMANTIC_REGIONS.indexOf(region as typeof SEMANTIC_REGIONS[number]);
     assert.deepEqual(parsed.bindings[slot], { ink: ink(foreground, 'truecolor'), attributes: 0, attribute_mask: 31 }, region);
   }
-  const stale = structuredClone(input); stale.revision = 3;
+  const tuned = structuredClone(input);
+  tuned.regions['syntax-macro-name'].foreground = '#123456';
+  const bindings = parseOwnedPaletteData(tuned, tuned.id, 'truecolor').bindings;
+  assert.deepEqual(bindings[47]!.ink, ink('#123456', 'truecolor'));
+  assert.deepEqual(bindings[45]!.ink, ink('#c9d967', 'truecolor'));
+  const stale = structuredClone(input); stale.revision = 4;
   assert.throws(() => validateOwnedPaletteData(stale, stale.id), /invalid owned palette data/);
-  const mixed = structuredClone(input); delete mixed.regions['syntax-member'];
+  const mixed = structuredClone(input); delete mixed.regions['syntax-macro-name'];
   assert.throws(() => validateOwnedPaletteData(mixed, mixed.id), /invalid owned palette data/);
 });
 test('owned palette inputs compile each role once, share warm owners, and release prior stores across all 64 choices', () => {

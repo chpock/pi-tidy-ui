@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "cursor-dark",
   "label": "Cursor Dark",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#b3c37d",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#cbbeff",
       "attributes": []
     }
   },

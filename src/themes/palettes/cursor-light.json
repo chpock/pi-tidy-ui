@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "cursor-light",
   "label": "Cursor Light",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#933918",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#002f35",
       "attributes": []
     }
   },

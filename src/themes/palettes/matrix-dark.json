@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "matrix-dark",
   "label": "Matrix Dark",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#8295ff",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#a2da76",
       "attributes": []
     }
   },

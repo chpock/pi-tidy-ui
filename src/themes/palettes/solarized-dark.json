@@ -1,5 +1,5 @@
 {
-  "revision": 4,
+  "revision": 5,
   "id": "solarized-dark",
   "label": "Solarized Dark",
   "source": {
@@ -225,6 +225,10 @@
     },
     "syntax-call": {
       "foreground": "#9ea1ff",
+      "attributes": []
+    },
+    "syntax-macro-name": {
+      "foreground": "#5ccac1",
       "attributes": []
     }
   },
