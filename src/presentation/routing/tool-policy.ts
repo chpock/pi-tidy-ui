@@ -63,27 +63,29 @@ export class ToolPresentationPolicy<Owner extends object> {
     return hasResult && !partial && !resultFailed && (this.overrides.compact.has(name) || !this.overrides.native.has(name)) && !this.hasImage(owner);
   }
 
-  editSummary(owner: Owner): EditResultSummary | undefined {
+  private editSummary(owner: Owner): EditResultSummary | undefined {
     const facts = this.producer.editResult(owner);
-    return facts && this.facts.active() && !this.facts.hidden(owner) && !this.overrides.compact.has('edit') && !this.overrides.native.has('edit')
-      && !this.hasImage(owner) ? 'denied' in facts ? deniedEdit : facts.summary : undefined;
+    if (facts) return 'denied' in facts ? deniedEdit : facts.summary;
+    const reader = this.producer.reader(owner);
+    return reader?.kind === 'edit' ? reader.compactResultSummary : undefined;
   }
 
   resultSummary(owner: Owner): ToolResultSummary | undefined {
-    const edit = this.editSummary(owner);
-    if (edit) return edit;
-    const call = this.producer.capture(owner);
-    if (this.kind(owner) !== 'read' || !call.hasResult || call.partial || call.resultFailed ||
-        !this.facts.active() || this.facts.hidden(owner) ||
-        !this.overrides.compact.has(call.name) && this.overrides.native.has(call.name)) return undefined;
+    const kind = this.kind(owner);
+    if (kind !== 'edit' && kind !== 'read' || !this.fileSucceeded(owner) || !this.facts.active() || this.facts.hidden(owner)) return;
+    const { name } = this.producer.capture(owner);
+    if (kind === 'edit') {
+      if (this.overrides.compact.has(name) || this.overrides.native.has(name) || this.hasImage(owner)) return;
+      return this.editSummary(owner);
+    }
+    if (!this.overrides.compact.has(name) && this.overrides.native.has(name)) return;
     const reader = this.producer.reader(owner);
     return reader?.kind === 'read' ? reader.compactResultSummary : undefined;
   }
 
   automaticFile(owner: Owner): boolean {
     if (!this.fileTool(owner) || !this.fileSucceeded(owner) || this.hasImage(owner)) return false;
-    const result = this.producer.editResult(owner);
-    return !result || 'outcome' in result && !result.summary;
+    return this.kind(owner) !== 'edit' || !this.editSummary(owner);
   }
 
   fileDiffOmitted(owner: Owner): boolean {
@@ -110,15 +112,11 @@ export class ToolPresentationPolicy<Owner extends object> {
     if (!this.facts.active() || this.facts.hidden(owner)) return false;
     if (kind === 'read' ? !this.overrides.compact.has(call.name) && this.overrides.native.has(call.name)
       : this.overrides.compact.has(call.name) || this.overrides.native.has(call.name)) return false;
-    if (kind === 'edit') {
-      const result = this.producer.editResult(owner);
-      if (result) return 'outcome' in result && !result.summary && !this.hasImage(owner);
-    }
-    if (kind === 'read' && call.hasResult && !call.partial && !call.resultFailed) {
+    if (call.hasResult && !call.partial && !call.resultFailed) {
+      if (kind === 'edit' && this.producer.editResult(owner)) return !this.editSummary(owner) && !this.hasImage(owner);
       const reader = this.producer.reader(owner);
-      if (reader?.kind === 'read' && reader.compactResultSummary) return false;
+      if (!reader?.path() || reader.kind !== 'bash' && reader.compactResultSummary) return false;
     }
-    if (call.hasResult && !call.partial && !call.resultFailed && !this.producer.reader(owner)?.path()) return false;
     return kind === 'read' || !this.hasImage(owner);
   }
 

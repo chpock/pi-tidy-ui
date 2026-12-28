@@ -45,6 +45,10 @@ The runner compares all serialized result fields, including optional-field prese
 Only `details.requested_path` and the matching Hashline header in `details.content`, `details.text` and saved text are normalized from the isolated project root to `/project`.
 Other source strings and paths are not rewritten.
 
+For AFT 0.77.0, compare the visible Default page and the longer `details.content` separately in `D-many`.
+Keep the Hashline line-limit notice in `H-many` and the empty intervals in both `scan-before-range` cases.
+The [four previous results](../../fixtures/tool-adapters/aft/read-history-0740.json) exercise saved sessions only and never participate in the producer comparison.
+
 ## Capturing or changing a contract
 
 The checked-in catalogue is immutable input to the comparison runner; it has no update mode.

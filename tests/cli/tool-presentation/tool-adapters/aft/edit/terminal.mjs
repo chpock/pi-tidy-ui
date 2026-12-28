@@ -13,7 +13,7 @@ import { stagePreparedAdapter } from './prepared-adapter.mjs';
 import { readClosedTraffic, trafficEvents } from './closed-journal.mjs';
 
 const filename = 'a.txt', initial = 'one\ntwo\nthree\n', initialTag = '2543';
-// AFT 0.74.0: low 16 bits of XXH32(seed 0) of the final LF bytes, without trailing spaces.
+// AFT: low 16 bits of XXH32(seed 0) of the final LF bytes, without trailing spaces.
 const finalTag = '3842';
 const scenario = 'highlighting-limits-edit';
 const opLine = /^op_id: op-\d+-[0-9a-f]+$/u;

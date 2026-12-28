@@ -25,8 +25,19 @@ The layout removes only a matching stock service trailer when its saved prefix a
 An oversized first line can yield no file text; show a neutral service panel only when the result confirms no returned source, without gutters, syntax work or an expansion target.
 For AFT, `truncated` alone is not evidence because it can describe an intentional read window.
 For a result with returned lines, the adapter verifies the numbered block against the saved text before adding any warning.
-The default reader requires a recognized scan gap, a matching output-size limit, or numeric bounds that prove the returned range stops short of the request before EOF.
+The Default reader checks for a recognized scan gap, a matching size limit, a verified page cut or a range that stops short of the request before EOF.
+A page cut proves that rows are missing even if the underlying read was complete.
+Without a reported cause, the card says `reason not reported`.
+When a scan stops before the requested range, require a single matching text part beginning with `shown 0 of at least `,
+a recognized scan gap, `complete === false`, `truncated === true`, no returned rows and no `hashline_tag`.
+The saved explanation of an unavailable tag is compatible with this warning-only view.
+AFT 0.77.0 uses `end_line = start_line - 1` for that empty interval. Earlier results used equal endpoints.
+Neither interval alone proves a scan gap or an empty file.
 Only the default format can use a verified `read_output_tail` byte offset to remove a matching service trailer.
+For a Hashline line limit, require `truncated === true`, `complete === false`, `read_output_frozen === true`
+and the saved notice `... (output cut at 2,000 lines, use start_line/end_line to read sections; lines <first>-<last> are not addressable)`.
+The interval must start at `end_line + 1` and end between that point and `total_lines`, inclusive.
+Preserve the producer's parameter spelling in saved notices. Pi calls use `startLine` and `endLine`.
 Hashline output-size warnings require `truncated === true`, `complete === false`, and one of two corroborated cases: the exact saved notice `... (output truncated at <n>KB, use start_line/end_line to read sections; lines <first>-<last> are not addressable)` whose named unavailable interval begins at `end_line + 1` and ends no later than `total_lines`, or the one-line case described below.
 For the one-line case, `start_line`, `end_line`, `lines_read` and `total_lines` are all 1, the sole returned row retains `... (truncated)`, and `byte_size` exceeds the UTF-8 byte length of the returned source after `1:` by more than the two-byte line-ending allowance. This uses byte evidence, not UTF-16 length or a guessed ratio; Hashline-only evidence does not alter default or stock policy.
 A scan-gap warning keeps precedence. Preserve saved notices and the page footer verbatim as neutral unnumbered rows, and keep the inline suffix inside its source row. When the reason is not reported, say so rather than guessing. Expansion, replay and resize never reread the file or change saved data.
@@ -49,10 +60,17 @@ The saved text and highlighting input are unchanged.
 Stock read and unrecognized producer results remain literal unless the recognized result metadata qualifies a stock truncation trailer. Their gutter starts at a positive safe-integer numeric `args.offset`, or 1 when that field is absent or invalid, and advances through saved text rows. Unmatched notices remain part of the returned text, including their ordinary numbered display rows. Numeric-looking source text is never stripped by itself.
 
 The AFT adapter accepts default and Hashline numbered responses from saved result metadata, not the current edit mode.
-Both formats require `details.success === true`, `details.content` matching the start of saved text at a line boundary, and safe-integer `start_line`, `end_line` and `lines_read`.
-All numbered rows must fall within that matching metadata block.
+Both formats require `details.success === true` and safe-integer `start_line`, `end_line` and `lines_read`.
+Normally `details.content` must match the start of saved text at a line boundary and contain every numbered row.
 A positive `lines_read` must describe one contiguous inclusive range with positive coordinates.
 If `total_lines` is supplied, it must be a safe integer no smaller than the last returned line.
+
+Default can retain more numbered rows in `details.content` than fit in the final text.
+In that case, verify every visible row against the metadata prefix and every omitted row against the remaining coordinates.
+Require a blank separator and the exact AFT paging footer with the same start, last visible line and total.
+For example, a 2,000-row block can yield 1,998 visible rows. Only those 1,998 rows get line numbers and highlighting.
+Do not display the hidden suffix or count the footer as source. If any check fails, show the saved text literally.
+
 Default rows strip only their validated outer `N: ` prefixes, with the existing allowance for left padding. Hashline requires a nonempty `requested_path`, a four-hex `hashline_tag` and the exact first-line header `[<requested_path>#<hashline_tag>]` followed by LF or CRLF in `details.content`. Validate that literal returned path in the header; do not infer it from call arguments or split it on punctuation. The header is metadata, never a row, source text, notice or path replacement.
 Only after validating every consecutive Hashline `N:` prefix does preparation remove that prefix. Preserve everything after the colon, including source indentation, tabs, blanks, Unicode and literal inner prefixes such as `1: text`. Returned metadata supplies gutter coordinates even when request arguments differ. The saved result and its arguments are never rewritten.
 

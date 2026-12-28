@@ -18,6 +18,16 @@ export function contract(id: string) {
   return structuredClone({ args: row.args, ...row.result });
 }
 
+let default074: Record<string, Contract['result']> | undefined;
+
+export function savedDefault074(id: string) {
+  // The isolated producer imports this module without mounting the UI replay archives.
+  default074 ??= JSON.parse(readFileSync(new URL('../edit-history-0740.json', import.meta.url), 'utf8')).results;
+  const row = contracts.get(id), result = default074?.[id];
+  assert.ok(row?.mode === 'default' && result, `${id}: missing saved AFT 0.74.0 Default response`);
+  return structuredClone({ args: row.args, ...result });
+}
+
 let replayResults: Record<string, Contract['result']> | undefined;
 
 function savedResult(id: string) {

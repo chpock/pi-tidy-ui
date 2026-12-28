@@ -17,6 +17,9 @@ It uses the same path quoting, wrapping and execution/error roles rather than sh
 
 Primary strings are unquoted unless empty or containing whitespace, double quotes, backslashes, square brackets or commas; such strings use JSON quoting. Pattern strings always use JSON quoting. Formatting operates within the budgets below, not on the complete unbounded input.
 
+A successful [Default AFT edit](edit-card-spec.md#metadata-and-scope) with a confirmed `noOp` keeps the request label and adds `[no changes]`.
+It does not list matches for a glob or use the Hashline operation list.
+
 ### Hashline result summaries
 
 Confirmed deletion-only, move-only and unchanged-only calls use a bounded result list and one muted suffix. Examples:

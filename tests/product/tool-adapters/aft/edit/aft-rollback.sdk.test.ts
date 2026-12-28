@@ -1,6 +1,6 @@
 import '../../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { contract } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
+import { contract, savedDefault074 } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
 import test from 'node:test';
 import { ToolExecutionComponent, type ToolRenderers } from '@earendil-works/pi-coding-agent';
 import { Text, visibleWidth } from '@earendil-works/pi-tui';
@@ -107,13 +107,42 @@ for (const flag of [false, 'true', 1]) test(`R01 rejects rolledBack=${JSON.strin
 });
 
 for (const id of ['DF4', 'DG15']) test(`R01 ${id} ordinary Pi failure still uses the shared error card`, () => {
-  const { args, error: message } = contract(id);
+  const { args, error: message } = id === 'DF4' ? savedDefault074(id) : contract(id);
   assert.ok(message);
   const compact = view(args, {}, message, false, true).map(plain).join('');
   assert.doesNotMatch(compact, /┃|rolled back|No change|tool call failed/);
   const expanded = view(args, {}, message, true, true).map(plain).join('\n');
   assert.ok(expanded.includes(message));
   assert.match(expanded, /\[error: tool call failed\]/);
+});
+
+test('Default no-op evidence is final, explicit and invalidated by contradictory fields on the same result', () => {
+  const { args, content, details } = contract('DF4');
+  assert.ok(details && content);
+  withEdit(args, tool => {
+    const result = { content, details, isError: false };
+    const text = () => tool.render(140).map(plain).join('').trim();
+    tool.updateResult(result, true);
+    assert.doesNotMatch(text(), /\[no changes\]/u);
+    tool.updateResult(result, false);
+    assert.equal(text(), '← edit DF4/a.txt [no changes]');
+    for (const [key, conflict] of [
+      ['noOp', 'true'], ['additions', 1], ['deletions', 1], ['diff', ''], ['patch', ''], ['files', []], ['classifications', []],
+      ['rolledBack', true], ['truncated', true], ['partial', true], ['complete', false], ['diffPreviewOmitted', true],
+      ['rolledBack', 'true'], ['truncated', 'true'], ['partial', 'true'], ['complete', 'false'], ['diffPreviewOmitted', 'true'],
+    ] as const) {
+      const original = details[key];
+      details[key] = conflict;
+      tool.updateResult(result);
+      assert.doesNotMatch(text(), /\[no changes\]/u, key);
+      if (original === undefined) delete details[key]; else details[key] = original;
+      tool.updateResult(result);
+      assert.equal(text(), '← edit DF4/a.txt [no changes]', key);
+    }
+    result.isError = true;
+    tool.updateResult(result);
+    assert.doesNotMatch(text(), /\[no changes\]/u);
+  });
 });
 
 for (const parts of [[], ['Invalid input.', 'Nothing saved.']]) {
@@ -160,6 +189,28 @@ test('R01 rollback opens only by choice and does not evict a live write', async 
     const full = await readyRows(tool);
     assert.ok(full.includes(`┃ ${notice}`));
     assert.equal(clickFile(tool, 1, 120, full.length)?.handled, true);
+    assert.deepEqual(await readyRows(tool), compact);
+  } finally { await h.stop(); }
+});
+
+test('a successful Default no-op cannot expand or displace a live write', async () => {
+  const h = fixture();
+  try {
+    await h.ready; await h.start();
+    h.events.get('turn_start')!({ type: 'turn_start' }, h.ctx);
+    const writes = Array.from({ length: 10 }, (_, i) => addWrite(h, i));
+    const { args, details, content } = contract('DG10');
+    const tool = attachEdit(h, 'noop', args);
+    tool.markExecutionStarted();
+    const result = { content: content!, isError: false, details };
+    h.events.get('tool_execution_end')!({ type: 'tool_execution_end', toolCallId: 'noop', toolName: 'edit', result, isError: false }, h.ctx);
+    tool.updateResult(result, false);
+    h.events.get('turn_end')!({ type: 'turn_end' }, h.ctx);
+    const compact = await readyRows(tool);
+    assert.deepEqual(compact.filter(Boolean), ['← edit DG10/*.txt [no changes]']);
+    assert.ok(writes.every((write, i) => write.render(80).join('').includes(`window_${i}_row_13`)));
+    assert.equal(clickFile(tool, compact.length - 1, 120, compact.length)?.handled, undefined);
+    tool.setExpanded(true);
     assert.deepEqual(await readyRows(tool), compact);
   } finally { await h.stop(); }
 });

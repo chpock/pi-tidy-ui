@@ -87,7 +87,11 @@ Conversely, a Pi error alone does not establish that the tool wrote nothing.
 
 Do not infer success from output, derive a patch from proposed edits or reread the file.
 Empty supported diff metadata gives a titled block. Missing metadata for an established ordinary edit gives an inline success heading.
-An ordinary glob with no saved body stays `← Edited <pattern>` in both views. Its zero counts do not prove that no files changed.
+A final successful Default edit with an explicit `details.noOp === true` shows `← edit <path> [no changes]` in both views.
+It has no diff to expand and takes no place in the recent-card window.
+Require a target, no `diff`, `patch` or Hashline file outcome, no rollback, partial result or omission, and zero or absent addition and deletion counts.
+If present, the status flags must be booleans. Text such as `"false"` cannot confirm a final result.
+The same rule applies to a glob. Without that flag a bodyless glob stays `← Edited <pattern>`: zero counts alone do not prove that no files changed.
 Do not expand the glob or interpret the tool's textual report as source.
 Rejected metadata on an established edit uses the owned replacement described above, whereas unrecognized full results retain native delegation.
 A construction-budget refusal stays owned, shows a bounded limitation and releases any unadopted work.
@@ -190,7 +194,7 @@ The [delivery checks](testing/file-cards.md#hashline-results-and-producer-contra
 
 ### Hashline file outcomes
 
-Interpret final file results against the AFT 0.74.0 result contract while retaining support for compatible saved results from earlier versions.
+Interpret final file results against the AFT 0.77.0 result contract while retaining support for compatible saved results from earlier versions.
 The [adapter's evidence rules](tool-adapters.md#evidence-for-a-hashline-result) establish edits, deletions, moves and attempted failures.
 The returned file list supplies the order and individual diffs.
 Associate paths with the [same normalization used for display](tool-summary-spec.md#filesystem-path-display), independently of quoting and wrapping.

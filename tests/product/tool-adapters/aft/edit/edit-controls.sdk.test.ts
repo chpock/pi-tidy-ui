@@ -5,7 +5,7 @@ import { ToolExecutionComponent } from '@earendil-works/pi-coding-agent';
 import { initTheme } from '../../../../../node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js';
 import { cardInputTheme, installTidyUi, plain, Root } from '../../../../fixtures/contracts/sdk-contract-support.ts';
 import { checkFramePaint, frame, renderers, renderResult } from '../../../../fixtures/presentation/edit-card-fixture.ts';
-import { captures, contract } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
+import { captures, contract, savedDefault074 } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
 
 initTheme('dark', false);
 
@@ -19,11 +19,12 @@ const single = `HP1 HP2 HP3 HP4 HP5 HP6 HP7 HP8 HP9 HP10 HP11 HP12 HT2 HT4 HT5 H
   HT7 HT8 HT9 HT10 HT13 HC11 HC13 HC14 HI16 HI19 HI20 HI23 HI24 HI31 HI32 HI33 HZ5 HW21 HW22 HW23 HW24 HW25 HW30 HW31
   HL1 HL2 HL13 HTX4 HTX5 HTX7 HTX14 HTX15 HT3 HC2 HR3 HS1 HS2 HW12 HW14 HW16 HW18 HW19 HW20 HW28 SAME-EE SAME-EC
   SAME-NE SAME-NC HTX1 HTX2 HTX3 HTX6 HTX9 HTX10 HTX16`.split(/\s+/u);
-const errors = `DF3 DF4 DF7 DF8 DF9 DF10 DB4 DB5 DA3 DS3 DS4 DG4 DG5 DG6 DX1 DX2 DX3 DX4 DX5 DX6 DX7 DX8 DX9 DX10 DX11 DX12
-  DR5 DR6 DG10 DG11 DG15 DS6 DS7 DS8 DC8 DI1 DI2 DI3 DI4 DI5 DI6 DI7 DI8 DI9 DI10 DI11 DI12 DI13 DI14 DI15 DI16 DI17 DI18
+const errors = `DF3 DF7 DF8 DF9 DF10 DB4 DB5 DA3 DS3 DG2 DG4 DG5 DG6 DX1 DX2 DX3 DX4 DX5 DX6 DX7 DX8 DX9 DX10 DX11 DX12
+  DR5 DG11 DG15 DS6 DS7 DS8 DC8 DI1 DI2 DI3 DI4 DI5 DI6 DI7 DI8 DI9 DI10 DI11 DI12 DI13 DI14 DI15 DI16 DI17 DI18
   DP1 DP4 DP7 DP11 DP17 DP20 DJ1 DJ2 DJ3 DJ4 DJ5 HW1 HW4 HW5 HW6 HW7 HW8 HW9 HW10`.split(/\s+/u);
-const inline = 'DG1 DG2 DG3 DG8 DG9 DG14 DP16 DP18 DP19'.split(' ');
-const controls = [...ordinary, ...errors, ...inline, 'DC6', 'DS5', 'DB7', 'DZ1', 'DZ2', 'DL1', 'DL2', 'DL4'];
+const inline = 'DG1 DG3 DG8 DG9 DG14 DP16 DP18 DP19'.split(' ');
+const unchanged = ['DF4', 'DR6', 'DS4', 'DG10'];
+const controls = [...ordinary, ...errors, ...inline, ...unchanged, 'DC6', 'DS5', 'DB7', 'DZ1', 'DZ2', 'DL1', 'DL2', 'DL4'];
 assert.equal(new Set([...controls, ...captures.cases.map(row => row.id)]).size, 470);
 
 function view(id: string, expanded: boolean, error?: string) {
@@ -69,8 +70,10 @@ for (const expanded of [false, true]) {
   });
 
   const failures = expanded ? [...errors, ...captures.cases.filter(row => row.error !== undefined).map(row => row.id)] : errors;
-  for (const id of failures) test(`R01 control ${id} failure expanded=${expanded}`, async () => {
-    const { error, args } = contract(id);
+  const failureCases = failures.map(id => ({ id, load: contract, version: 'current' }));
+  for (const id of [...unchanged, 'DB4']) failureCases.push({ id, load: savedDefault074, version: '0.74.0' });
+  for (const { id, load, version } of failureCases) test(`R01 ${version} control ${id} failure expanded=${expanded}`, async () => {
+    const { error, args } = load(id);
     assert.ok(error);
     const raw = view(id, expanded, error);
     const rows = raw.map(row => plain(row).trim());
@@ -87,8 +90,15 @@ for (const expanded of [false, true]) {
       '┃', '┃ [error: tool call failed]', '┃']);
   });
 
-  for (const id of [...inline, 'DC6']) test(`${id === 'DC6' ? 'T:NATIVE' : 'T:INLINE'} control ${id} bodyless result expanded=${expanded}`, async () => {
+  for (const id of unchanged) test(`Default ${id} confirms no net change expanded=${expanded}`, async () => {
     const { args, content, details } = contract(id);
+    assert.equal(details?.noOp, true);
+    const rows = await renderResult(id, args, details!, 120, expanded, content);
+    assert.deepEqual(rows.map(row => row.trim()), [`← edit ${args.path} [no changes]`]);
+  });
+
+  for (const id of [...inline, 'DG2', 'DC6']) test(`${id === 'DC6' ? 'T:NATIVE' : 'T:INLINE'} control ${id} bodyless result expanded=${expanded}`, async () => {
+    const { args, content, details } = id === 'DG2' ? savedDefault074(id) : contract(id);
     const rows = (await renderResult(id, args, details!, 120, expanded, content)).map(row => row.trim());
     if (id === 'DC6') assert.ok(rows.includes('NATIVE_RESULT') && !rows.join('').includes('┃'));
     else assert.deepEqual(rows, [`← Edited ${args.path}`]);

@@ -1,14 +1,22 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { cardInputTheme, installTidyUi, mouse, plain, Root, Tool } from '../../fixtures/contracts/sdk-contract-support.ts';
-import { loadCatalogue } from '../../fixtures/tool-adapters/aft/read/catalogue.ts';
+import { loadCatalogue, type ReadResult } from '../../fixtures/tool-adapters/aft/read/catalogue.ts';
 import { SourceExecution } from '../../../src/highlighting/source-execution.ts';
 import { readInputs } from '../../../scripts/test/context.mjs';
 import { stockReadLimits, stockReadLiveResult } from '../../fixtures/tool-adapters/pi/read-limits.ts';
 const readCatalogue = loadCatalogue();
-function readExample(origin: 'captured' | 'synthetic', id: string) {
+const saved074: Record<string, ReadResult> = JSON.parse(readFileSync(
+  new URL('../../fixtures/tool-adapters/aft/read-history-0740.json', import.meta.url), 'utf8')).results;
+function readExample(origin: 'captured' | 'synthetic' | '0.74.0', id: string) {
+  if (origin === '0.74.0') {
+    const args = readCatalogue.contracts.get(id)?.args, result = saved074[id];
+    assert.ok(args && result, `missing AFT 0.74.0 Read result ${id}`);
+    return { args, result };
+  }
   const catalogue = origin === 'captured' ? readCatalogue.contracts : readCatalogue.synthetic;
   const row = catalogue.get(id);
   assert.ok(row?.result, `missing ${origin} AFT Read result ${id}`);
@@ -109,6 +117,7 @@ const anyReadWarning = /\[read output truncated(?::[^\]]+)?\]/u;
 const warningCases = [
   ['H-capstart', readSizeLimit, 80], ['H-large', readSizeLimit, 1], ['H-cap', readScanLimit, 80],
   ['D-capstart', readSizeLimit, 100], ['D-large', readSizeLimit, 1], ['D-cap', readScanLimit, 99],
+  ['H-many', readLineLimit, 1898], ['D-many', readUnknownLimit, 1998],
 ] as const;
 
 function assertFundedRows(work: Work, expectedRows: number) {
@@ -133,6 +142,26 @@ test('a fully delivered AFT range is ordinary Read even with truncated true', ()
     assert.match(rows(), /2 FIRST_SAVED/);
     assert.match(rows(), /3 LAST_SAVED/);
     assert.doesNotMatch(rows(), /truncat|Showing lines/);
+  } finally { close(); }
+});
+
+test('a final Default cut can shorten a complete read; replacing only the hidden data invalidates the proof', () => {
+  const { tool, rows, close } = fixture('read', { path: 'page.txt' });
+  const prefix = '1: SOURCE\n', footer = '(Showing lines 1-1 of 2. Use startLine/endLine or offset/limit to read other sections.)';
+  const details = { success: true, complete: true, truncated: false, start_line: 1, end_line: 2,
+    total_lines: 2, lines_read: 2, read_output_tail: null, content: `${prefix}2: HIDDEN\n` };
+  const saved = result(`${prefix}\n${footer}`, details);
+  try {
+    tool.updateResult(saved);
+    assert.ok(rows().includes(readStatus));
+    tool.setExpanded(true);
+    assert.match(rows(), /1 SOURCE/u);
+    assert.ok(rows().includes(readUnknownLimit));
+    assert.doesNotMatch(rows(), /HIDDEN/u);
+    details.content = `${prefix}3: HIDDEN\n`;
+    tool.updateResult(saved);
+    assert.match(rows(), /1: SOURCE/u);
+    assert.doesNotMatch(rows(), anyReadWarning);
   } finally { close(); }
 });
 
@@ -223,7 +252,7 @@ test('AFT SDK warnings require funded returned-row verification and preserve sca
         assert.equal(occurrences(unchanged, readStatus), 1, 'unchanged compact warning');
       });
       await sub.test('expanded view keeps the returned body and one full warning', () => {
-        const body = id.endsWith('large') ? /x{12}/u : /c{12}/u;
+        const body = id.endsWith('many') ? new RegExp(`\\b${expectedRows} row\\b`, 'u') : id.endsWith('large') ? /x{12}/u : /c{12}/u;
         assert.equal(body.test(expanded), true, 'the actual saved source is visible');
         if (id === 'H-large') assert.ok(expanded.includes('... (truncated)'), 'the inline suffix remains visible');
         assert.equal(occurrences(expanded, expected), 1, 'expanded reason');
@@ -253,9 +282,9 @@ test('AFT SDK negative evidence never adds an unsupported warning', async t => {
     ['synthetic', 'H-large-padded-continuation', 'reject'], ['synthetic', 'D-scan-wrong-numbered-row', 'verify'],
     ['synthetic', 'H-scan-wrong-numbered-row', 'verify'], ['synthetic', 'H-default-output-tail', 'ordinary'],
     ['synthetic', 'H-multibyte-no-byte-evidence', 'reject'], ['synthetic', 'H-output-marker-wrong-range', 'reject'],
-    ['captured', 'H-negative-literal-truncated', 'ordinary'], ['captured', 'H-many', 'ordinary'],
+    ['captured', 'H-negative-literal-truncated', 'ordinary'], ['0.74.0', 'H-many', 'ordinary'],
     ['captured', 'H-window', 'ordinary'], ['captured', 'H-past-eof', 'ordinary'],
-    ['captured', 'D-many', 'ordinary'], ['captured', 'D-window', 'ordinary'], ['captured', 'D-past-eof', 'ordinary'],
+    ['0.74.0', 'D-many', 'ordinary'], ['captured', 'D-window', 'ordinary'], ['captured', 'D-past-eof', 'ordinary'],
   ] as const;
   for (const [origin, id, verification] of cases) await t.test(id, async sub => {
     const { tool, rows, close, observer, update } = observedAftRead(readExample(origin, id));
@@ -264,6 +293,10 @@ test('AFT SDK negative evidence never adds an unsupported warning', async t => {
       observer.setPhase('render'); const compact = rows();
       observer.setPhase('expand'); tool.setExpanded(true);
       observer.setPhase('expandRender'); const expanded = rows(); observer.setPhase(undefined);
+      if (origin === '0.74.0') {
+        assert.match(expanded, /\b2000 row\b/u);
+        assert.match(expanded, /┃\s+\(Showing lines 1-2000 of 12000\./u);
+      }
       const work = observer.counters;
       sub.diagnostic(`${id} negative receipt: ${JSON.stringify(work.receipt)}`);
       await sub.test('neither view adds a warning', () => {
@@ -282,7 +315,8 @@ test('AFT SDK negative evidence never adds an unsupported warning', async t => {
 });
 
 test('AFT warning verification withholds warnings on refusal and retries the same result', async t => {
-  const cases = [['D-cap', 'no-funding', readScanLimit, 99], ['H-capstart', 'grant-denied', readSizeLimit, 80]] as const;
+  const cases = [['D-cap', 'no-funding', readScanLimit, 99], ['H-capstart', 'grant-denied', readSizeLimit, 80],
+    ['D-many', 'grant-denied', readUnknownLimit, 1998], ['H-many', 'grant-denied', readLineLimit, 1898]] as const;
   for (const [id, refusal, expected, expectedRows] of cases) await t.test(id, async sub => {
     const { tool, rows, close, observer, update } = observedAftRead(readExample('captured', id));
     try {
@@ -379,8 +413,9 @@ test('successful file limitations without body never open an empty view', () => 
 
 test('AFT SDK captured and synthetic legacy scan-before-range results stay non-expandable warnings', async t => {
   const cases = [['captured', 'D-scan-before-range'], ['captured', 'H-scan-before-range'],
+    ['0.74.0', 'D-scan-before-range'], ['0.74.0', 'H-scan-before-range'],
     ['synthetic', 'D-scan-before-range-legacy']] as const;
-  for (const [origin, id] of cases) await t.test(id, async sub => {
+  for (const [origin, id] of cases) await t.test(`${origin} ${id}`, async sub => {
     const { tool, rows, close, observer, update } = observedAftRead(readExample(origin, id));
     try {
       observer.setPhase('receipt'); update(); observer.setPhase(undefined);
@@ -402,6 +437,42 @@ test('AFT SDK captured and synthetic legacy scan-before-range results stay non-e
       });
     } finally { observer.restore(); close(); }
   });
+});
+
+for (const version of ['captured', '0.74.0'] as const) test(`${version} zero-row scans preserve contradictory results verbatim`, () => {
+  const original = readExample(version, 'D-scan-before-range');
+  const { tool, rows, close } = fixture('read', original.args);
+  try {
+    for (const conflict of [{ end_line: 100998 }, { complete: true }, { scan_gap: null }, { hashline_tag: 'ABCD' }]) {
+      tool.updateResult({ ...original.result, details: { ...original.result.details, ...conflict } });
+      tool.setExpanded(true);
+      assert.ok(rows().includes('shown 0 of at least 51200'));
+      assert.doesNotMatch(rows(), anyReadWarning);
+    }
+  } finally { close(); }
+});
+
+test('Hashline line limits require frozen rows and the exact omitted interval, even after in-place updates', () => {
+  const { args, result: saved } = structuredClone(readExample('captured', 'H-many'));
+  const { tool, rows, close } = fixture('read', args);
+  const details = saved.details!, part = saved.content[0]!, text = part.text!, content = String(details.content);
+  try {
+    tool.updateResult(saved);
+    assert.ok(rows().includes(readStatus));
+    for (const replacement of ['1900-2000', '1899-1898', '1899-12001']) {
+      details.content = content.replace('1899-2000', replacement);
+      details.text = part.text = text.replace('1899-2000', replacement);
+      tool.updateResult(saved);
+      assert.doesNotMatch(rows(), anyReadWarning);
+    }
+    details.content = content;
+    details.text = part.text = text;
+    tool.updateResult(saved);
+    assert.ok(rows().includes(readStatus));
+    delete details.read_output_frozen;
+    tool.updateResult(saved);
+    assert.doesNotMatch(rows(), anyReadWarning);
+  } finally { close(); }
 });
 
 test('AFT SDK scan-before-range multipart text does not qualify the same warning as one part', () => {

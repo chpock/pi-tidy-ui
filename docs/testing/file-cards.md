@@ -247,6 +247,9 @@ The [AFT Edit tests](https://github.com/chpock/pi-tidy-ui/tree/main/tests/produc
 For example, `A12` identifies a failed source removal during a move; `HF3` identifies one input that exercises it.
 One input can check several rules. A label does not mean the case ran against a live producer.
 
+Default cases DF4, DS4, DR6 and DG10 cover explicit `noOp` results for text, symbol, range and glob edits.
+Check both views and the recent-card window. Keep rollback, zero counts alone and saved 0.74.0 errors distinct.
+
 | Labels | What distinguishes the cases |
 | --- | --- |
 | L01–L07, L11, P01 | [Request label](../edit-card-spec.md#hashline-request-label): names, provisional headers, grouping, moves, line context, quoting, lifecycle, recognition and pending detail. |
@@ -413,7 +416,10 @@ A compact Read summary shows only the warning label.
 The expanded card and the no-text panel show the reason inside the warning, which can wrap.
 The [saved-result SDK controls](https://github.com/chpock/pi-tidy-ui/blob/main/tests/product/summaries/file-truncation.sdk.test.ts)
 verify Default and Hashline scan and size limits, normal EOF, literal lookalikes and same-object changes.
-Select captured and synthetic AFT Read examples explicitly, without falling back from one catalogue to the other.
+Select captured, historical and synthetic AFT Read examples explicitly, without falling back between catalogues.
+Check the visible row count against the saved text, not just `lines_read`.
+Reject a Hashline line-limit notice with an inconsistent interval or missing `read_output_frozen`.
+Check both representations of a zero-row scan gap separately from an empty file.
 Pass the same result object to the work observer and the SDK, including on retries.
 For the zero-row scan warning, compare the captured single text block with a constructed two-block result.
 Joining those blocks with a newline reproduces the captured text, but only the single block qualifies for the warning.

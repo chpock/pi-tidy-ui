@@ -26,7 +26,9 @@ For byte-capped reads, oversized first lines and complete AFT ranges marked trun
   saved Markdown before classification, unnumbered notices and literal fallback for malformed or
   undercounted metadata. Results captured with AFT 0.73.3 supply the saved `content` and `details` only;
   synthetic conflicts separately prove that `structuredContent` cannot substitute for them.
-  The producer's Read catalogue was reverified unchanged under AFT 0.74.0.
+  For AFT 0.77.0, compare the numbered Default prefix and its paging footer with the longer
+  metadata block. Validate the hidden rows but keep them out of the gutter and syntax input.
+  Reject a wrong prefix, hidden row, total, footer or numbered continuation as a whole.
 
   Independent boundary controls preserve raw stock text for null metadata, reject coherent
   zero-based coordinates and equal-length mismatched metadata content, and accept a source block

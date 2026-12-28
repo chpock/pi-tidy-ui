@@ -9,6 +9,9 @@ been reconstructed.
 
 ### Changed
 
+- With AFT 0.77.0, Read cards number only the lines you received and keep paging instructions
+  out of the code. They warn when the output hits a line limit or a scan stops before your range.
+  Edit shows `[no changes]` when AFT confirms that the replacement left the text unchanged.
 - Code cards now distinguish `this` and `super` in JavaScript, TypeScript and TSX,
   selected members in TypeScript, TSX and Go, and calls in JavaScript, TypeScript, TSX and Java.
   Bundled palettes provide separate colors for these roles. Follow Pi uses the current Pi theme’s

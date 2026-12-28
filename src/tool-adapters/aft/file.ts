@@ -17,6 +17,17 @@ export function aftEditRolledBack(call: ToolCallSnapshot): boolean {
   if (data.rolledBack !== true || Object.hasOwn(data, 'files') || Object.hasOwn(data, 'classifications')) return false;
   return fileArgumentPath(call.args) !== undefined;
 }
+
+function unchangedEdit(data: Record<string, unknown>): boolean {
+  // AFT also reports zero counts for successful glob replacements, and noOp on some rollbacks.
+  // A present diff (even an empty one) or Hashline result has its own presentation.
+  return data.noOp === true && (data.complete === undefined || data.complete === true) &&
+    (data.rolledBack === undefined || data.rolledBack === false) && (data.partial === undefined || data.partial === false) &&
+    (data.truncated === undefined || data.truncated === false) && (data.diffPreviewOmitted === undefined || data.diffPreviewOmitted === false) &&
+    data.diff === undefined && data.patch === undefined && !Object.hasOwn(data, 'files') && !Object.hasOwn(data, 'classifications') &&
+    (data.additions === undefined || data.additions === 0) && (data.deletions === undefined || data.deletions === 0);
+}
+
 function visitErrors(value: unknown, accept: (line: number | undefined, message: string) => void): void {
   if (!Array.isArray(value)) return;
   for (const item of value) {
@@ -94,6 +105,8 @@ export function aftFileReader(call: ToolCallSnapshot, kind: FileKind, outcome?: 
   return {
     ...base,
     ...(diffOmitted ? { diffOmitted: true } : {}),
+    ...(kind === 'edit' && base.succeeded && !outcome && unchangedEdit(data) && base.path()
+      ? { compactResultSummary: { suffix: '[no changes]' } } : {}),
     editCounts: kind !== 'edit' ? undefined : outcome ? single?.counts : savedLineCounts(data.additions, data.deletions),
     ...(limitation ? { limitation } : {}),
     ...(outcome ? { editOutcome: outcome, path: () => single?.path,

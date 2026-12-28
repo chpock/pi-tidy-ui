@@ -58,6 +58,10 @@ The UI checks also [reproduce the previous ambiguous spelling](../../fixtures/to
 The [saved AFT 0.73.3 responses](../../fixtures/tool-adapters/aft/edit-history-0733.json) exercise UI replay only; they are not a second allowed result for any live contract.
 They preserve overwritten destinations, partial results, and representative omitted previews from moves that no longer exhaust the budget.
 
+The 0.77.0 baseline requires successful `noOp: true` replies for DF4, DS4, DR6 and DG10.
+DG2 rejects `occurrence` on a glob without modifying the files. DB4 reports the overlapping ranges in producer order.
+The [six previous Default replies](../../fixtures/tool-adapters/aft/edit-history-0740.json) are for replay only, not alternatives for live comparisons.
+
 ## Adding a case
 
 1. Look up a matching request, setup and result first. Reuse that ID across views.

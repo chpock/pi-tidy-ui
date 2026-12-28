@@ -1,0 +1,34 @@
+{
+  "producer": "@cortexkit/aft-pi@0.74.0",
+  "pi": "1.10.0",
+  "reason": "Saved responses from the previous live catalogue, for UI replay with the same arguments only.",
+  "results": {
+    "DF4": {
+      "error": "No change: the replacement is identical to the existing text."
+    },
+    "DS4": {
+      "error": "No change: the replacement is identical to the existing text."
+    },
+    "DR6": {
+      "error": "No change: the replacement is identical to the existing text."
+    },
+    "DG10": {
+      "error": "No change: the replacement is identical to the existing text."
+    },
+    "DG2": {
+      "details": {
+        "additions": 0,
+        "deletions": 0
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Edited 2 files (3 replacements)."
+        }
+      ]
+    },
+    "DB4": {
+      "error": "batch: edits overlap — edit at bytes [0..3) overlaps with edit at bytes [0..4)"
+    }
+  }
+}

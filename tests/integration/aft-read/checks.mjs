@@ -102,7 +102,7 @@ for (const id of ['D-scan-before-range', 'H-scan-before-range']) {
   assert.deepEqual([
     details.lines_read, details.start_line, details.end_line, details.complete, details.truncated,
     details.scan_bytes_examined, details.byte_size, details.scan_gap,
-  ], [0, 101000, 101000, false, true, 52428800, 104857600, scanGap], id);
+  ], [0, 101000, 100999, false, true, 52428800, 104857600, scanGap], id);
 }
 assert.equal(result('D-scan-before-range').details.content, scanText);
 const scan = result('H-scan-before-range');

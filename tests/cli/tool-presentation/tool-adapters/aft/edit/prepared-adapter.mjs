@@ -15,7 +15,7 @@ function requireDiff(entry, modules) {
   if (!dependency.startsWith(modules + '/') || !resolved.startsWith(dependency + '/')) {
     throw new AftInputError('AFT adapter diff resolved outside the prepared Pi graph');
   }
-  // The admitted AFT 0.74.0 manifest requires ^8.0.4; exclude pre-releases.
+  // Match the dependency range checked against the admitted manifest below; exclude pre-releases.
   const version = /^8\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u.exec(record.version);
   if (record.name !== 'diff' || !version || (version[1] === '0' && Number(version[2]) < 4)) {
     throw new AftInputError('Prepared Pi graph has incompatible diff; the AFT adapter requires ^8.0.4');
