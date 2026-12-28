@@ -229,6 +229,150 @@ fn markdown_keeps_each_marker_in_its_expected_language() {
     }
 }
 
+fn check_markdown(text: &str, checks: &[(&str, &str)]) {
+    let ranges = spans(&finite(text, "Markdown", 65536), text);
+    assert_eq!(ranges.first().unwrap().0, 0);
+    assert_eq!(ranges.last().unwrap().1 as usize, text.len());
+    for &(marker, expected) in checks {
+        let start = text.find(marker).unwrap();
+        let end = start + marker.len();
+        for (from, to, path) in &ranges {
+            if *to as usize <= start || *from as usize >= end {
+                continue;
+            }
+            let scopes: Vec<_> = path
+                .as_ref()
+                .unwrap()
+                .iter()
+                .map(|&id| ScopeId::from_raw(id).unwrap().name())
+                .collect();
+            assert!(
+                scopes.contains(&expected),
+                "{text:?}: {marker} at {from}: expected {expected}, got {scopes:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn markdown_yaml_fences_parse_the_body_and_release_the_next_block() {
+    for opening in ["```yaml", "~~~yml", "```YaML extra", "~~~ YML"] {
+        let fence = &opening[..3];
+        check_markdown(
+            &format!("{opening}\nstate: ready\ncount: 2\n{fence}\n\n# Done\n\n```ts\ninterface Box {{}}\n```\n"),
+            &[
+                ("state", "entity.name.tag.yaml"),
+                ("ready", "string.unquoted.plain.out.yaml"),
+                ("count", "entity.name.tag.yaml"),
+                ("2", "constant.numeric.integer.decimal.yaml"),
+                ("Done", "markup.heading.1.markdown"),
+                ("interface", "source.ts"),
+            ],
+        );
+    }
+    check_markdown(
+        "- item\n\n  ```yaml\n  count: 2\n  ```\n\n# Done\n",
+        &[
+            ("count", "markup.list.unnumbered.markdown"),
+            ("count", "entity.name.tag.yaml"),
+            ("Done", "markup.heading.1.markdown"),
+        ],
+    );
+}
+
+#[test]
+fn markdown_indented_fences_do_not_consume_the_following_heading() {
+    for (label, body, scope) in [
+        ("ts", "interface Box {}", "source.ts"),
+        ("unknown", "count: 2", "markup.raw.code-fence.markdown-gfm"),
+        ("yml", "count: 2", "source.yaml"),
+    ] {
+        for (open, indent, close) in [(" ", "", "   "), ("  ", " ", ""), ("   ", "  ", " ")] {
+            let text = format!("{open}```{label}\n{indent}{body}\n{close}```\n\n# Done\n");
+            check_markdown(
+                &text,
+                &[(body, scope), ("Done", "markup.heading.1.markdown")],
+            );
+        }
+    }
+    check_markdown(
+        "Prose\n\n   ~~~typescript\ninterface Box {}\n ~~~\n\n# Done\n",
+        &[
+            ("interface", "source.ts"),
+            ("Done", "markup.heading.1.markdown"),
+        ],
+    );
+}
+
+#[test]
+fn markdown_indented_fence_releases_adjacent_code_before_a_heading() {
+    check_markdown(
+        "  ~~~\n  x\n  ~~~\n    ~~~ts\n\n# Done\n",
+        &[
+            ("x", "markup.raw.code-fence.markdown-gfm"),
+            ("Done", "markup.heading.1.markdown"),
+            ("~~~ts", "markup.raw.block.markdown"),
+        ],
+    );
+    check_markdown(
+        "  ```yaml\n  count: 2\n  ```\n    literal\n",
+        &[
+            ("count", "entity.name.tag.yaml"),
+            ("literal", "markup.raw.block.markdown"),
+        ],
+    );
+}
+
+#[test]
+fn markdown_indented_fence_releases_an_adjacent_numbered_list() {
+    for label in ["", "yaml", "ts"] {
+        check_markdown(
+            &format!("  ~~~{label}\n  x\n  ~~~\n2. Second\n"),
+            &[("Second", "markup.list.numbered.markdown")],
+        );
+    }
+}
+
+#[test]
+fn markdown_non_fences_and_unknown_labels_keep_their_original_context() {
+    for label in ["", "yaml-extra", "{.yaml}", "YML2", "yamlish"] {
+        check_markdown(
+            &format!("```{label}\ncount: 2\n```\n\n# Done\n"),
+            &[
+                ("count: 2", "markup.raw.code-fence.markdown-gfm"),
+                ("Done", "markup.heading.1.markdown"),
+            ],
+        );
+    }
+    check_markdown(
+        "    ```yaml\n    count: 2\n    ```\n",
+        &[("count: 2", "markup.raw.block.markdown")],
+    );
+    check_markdown(
+        "Text `count: 2` here\n",
+        &[("count: 2", "markup.raw.inline.markdown")],
+    );
+    // Entering a paragraph on a non-fence would also change the next line's context.
+    for line in [
+        "  ordinary text",
+        "  ``yaml",
+        "  ~~yml",
+        "  ```yaml```",
+        "  ~~~yaml~~~",
+    ] {
+        let text = format!("{line}\n  continuation\n");
+        let chunk = finite(&text, "Markdown", 65536);
+        let root = ScopeId::from_name("text.html.markdown").unwrap().get();
+        for (_, _, path) in spans(&chunk, &text) {
+            assert_eq!(
+                path.unwrap(),
+                [root],
+                "{line:?} must not start a paragraph or fence"
+            );
+        }
+    }
+}
+
 #[test]
 fn every_scalar_prefix_append_matches_finite_modulo_reply_ids() {
     let cases = [

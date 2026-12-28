@@ -1,0 +1,14 @@
+--- syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
++++ syntaxes/01_Packages/Markdown/Markdown.sublime-syntax
+@@ -275,6 +275,11 @@
+         7: punctuation.definition.link.end.markdown
+         8: markup.underline.link.markdown
+       push: [link-ref-def, after-link-title, link-title]
++    - match: '^(?=[ ]{1,3}[`~])(?={{fenced_code_block_start}})'
++      push:
++        - include: fenced-code-block
++        - match: ''
++          pop: true
+     - match: '^(?=\S)(?![=-]{3,}\s*$)'
+       push:
+         - meta_scope: meta.paragraph.markdown

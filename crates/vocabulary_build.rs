@@ -7,7 +7,7 @@ use syntect::parsing::{Scope, SyntaxSet};
 // This identifies the FULL pinned asset revision, not just its set of scope names.
 // Bump on asset/parser revision changes even when the vocabulary stays identical.
 pub const ASSET_REVISION: &str =
-    "two-face/0.5.2+bat-0.26.1/extra_newlines/syntect-onig;asset-revision=2;syntect/5.3.0";
+    "two-face/0.5.2+bat-0.26.1/extra_newlines/syntect-onig;asset-revision=3;syntect/5.3.0";
 pub const SCHEMA: &str = "occipital-vocabulary/1";
 
 fn add(scopes: &mut BTreeSet<String>, scope: Scope) {

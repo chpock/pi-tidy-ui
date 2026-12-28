@@ -18,7 +18,9 @@
     ["compat/Markdown.sublime-syntax.patch", "syntaxes/01_Packages/Markdown/Markdown.sublime-syntax"],
     ["patches/010-javascript-access.patch", "syntaxes/02_Extra/JavaScript (Babel).sublime-syntax"],
     ["patches/020-python-dotted-calls.patch", "syntaxes/01_Packages/Python/Python.sublime-syntax"],
-    ["patches/030-rust-access.patch", "syntaxes/01_Packages/Rust/Rust.sublime-syntax"]
+    ["patches/030-rust-access.patch", "syntaxes/01_Packages/Rust/Rust.sublime-syntax"],
+    ["patches/040-markdown-yaml.patch", "syntaxes/01_Packages/Markdown/Markdown.sublime-syntax"],
+    ["patches/050-markdown-indented-fences.patch", "syntaxes/01_Packages/Markdown/Markdown.sublime-syntax"]
   ],
   "modules": [
     ["assets/syntaxes/01_Packages", "759d6eed9b4beed87e602a23303a121c3a6c2fb3"],
@@ -406,7 +408,9 @@
     ["compat/Markdown.sublime-syntax.patch", "aa7441632f1e5d3ffea7c15cfe9ef2356610dd4c", "8cd131cbb982aa2f7f35c33cbbcc34c429836a57c07d207c7c3f57cc99816812"],
     ["patches/010-javascript-access.patch", "54f2df0a3f21b6612fa47edbb2fab0db0c014735", "2de06dbe5aa78933f6673270e5f38bbf926463b198d5ba93e65cfefe3ffe8f28"],
     ["patches/020-python-dotted-calls.patch", "92c607959af9a12de6e3bf224a4d90e5277cc19f", "e1f93fe7eb77f4518887f16f5a60e01823e36ce31ef2d139410162f0647ed5a7"],
-    ["patches/030-rust-access.patch", "47372d5a25858e8c9680e040b7bd22eedad60afc", "840e471d47943c167f3dfcec9fc51ff1f696e60db5b1c183fd19ee8206e59f11"]
+    ["patches/030-rust-access.patch", "47372d5a25858e8c9680e040b7bd22eedad60afc", "840e471d47943c167f3dfcec9fc51ff1f696e60db5b1c183fd19ee8206e59f11"],
+    ["patches/040-markdown-yaml.patch", "28de3d94047848ab6c4c9914d90cf239f99ed093", "655b15c62b8a0ce16e3d5d30996ddc9b9fcbfa4ac777bb4363f37857a2e7daac"],
+    ["patches/050-markdown-indented-fences.patch", "ab84d4786a181e9ed22f417cb045e00f596dda9b", "2aa887e703d35e22f7bb20dd9ee6920d2c1de8917bd49ed6db1b7fed9e98ddce"]
   ],
   "images": [
     ["d35e4d2dcad071193575fdce5e9a043567fedbadbc03c40d5057e18892f5af6f", "878adedc4dab7c0fe95fba79f30359a591e8b1ad02e8a8d58b774a13bac898ac"],
@@ -425,8 +429,10 @@
     ["05c5bf7e98a11f1405014b41434f03ebf968c49e557988f8372946969d04669b", "52ea7077428cbf98e419af5edd4c71540c3ed6f919429788af6bb8932fd22747"],
     ["8072942a98bf6d87331f3bc9245919a2642e91d332e2c331e6964e7ca9675434", "1a1e453b09a06d2afb51efdd0f6996c3c79d8a84eaa4ee6164936344ce709d44"],
     ["47515324b8dbba382f931f9db895da199a10d7725bb11c58bb90347987bfd375", "8cbbcfb2b4cf73aecf5d80ec736f1eb32b536291628e575c8aa7508de9a15cf0"],
-    ["c69a3537e43e34433ea181b49a503d341c527e8a8f4b68dea1f8df836067c802", "a227d3a6f0eb11e0af847e1f39ef286fe248dbbeb2079fc8c0719f8fdf04430f"]
+    ["c69a3537e43e34433ea181b49a503d341c527e8a8f4b68dea1f8df836067c802", "a227d3a6f0eb11e0af847e1f39ef286fe248dbbeb2079fc8c0719f8fdf04430f"],
+    ["52ea7077428cbf98e419af5edd4c71540c3ed6f919429788af6bb8932fd22747", "ad8baab43dca626429d8e7ecced5222a49bac0fdafa274e784a138d720c061c9"],
+    ["ad8baab43dca626429d8e7ecced5222a49bac0fdafa274e784a138d720c061c9", "c1303e26718dfc26ca104f0b4d1130784a183255f3c3cbda7b4f1ce6c21dc22b"]
   ],
-  "output": {"length":984494,"sha256":"76c27c6c604686e250dcfa33cc66d271975328cf98919cebf521b345612ae264","syntaxes":220,"inventory":"1286301459dd883d232c84e1cb46b46a11db448894a72a4064b40ccc6665b16e","names":18717,"asset":"c3cd2ddc612fff36d68a46066c50b05695d96f4353d693d81de90d0c5b09066e","vocabulary":"3413d35a11c8add329ca36a250004d20f15b0b7df2fd3b7c9b5cd8c2428c9ec8"},
-  "sha256": "720fe3a7655ef26fc453a8da768e5ad3e4f1ed207cad06a6e6a89bb1e88ae95a"
+  "output": {"length":984671,"sha256":"dbc0d4e5ff3029fb0e6e369111af02de09c05874fcbbe6de47d18d2ad74d3096","syntaxes":220,"inventory":"1286301459dd883d232c84e1cb46b46a11db448894a72a4064b40ccc6665b16e","names":18723,"asset":"9cccf57a082b2e8faf8c9d5eab6fd3aaa3a56208148b08dda51c634b82f089fc","vocabulary":"7b986484dc7df24a6fa96280144feaa5bd87e7eba041a7228a92cdc388b57c2e"},
+  "sha256": "67715a6d1b0d6323066a585a8a993f27cfc1a34e5c1b59a76ed84586b1fc26ca"
 }

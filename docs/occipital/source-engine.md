@@ -103,6 +103,19 @@ The local reference does not prove where the variable was declared.
 In `push(obj.values, ...values)`, the original grammar assigned the same scopes to both names.
 No palette or selector could distinguish them until the grammar separated access from spread.
 
+The Markdown grammar recognizes top-level opening fences with up to three leading spaces
+at the start of a document or after a blank line. Four spaces introduce indented code there.
+The opening and closing markers need not have identical indentation.
+After a top-level fence opened with one to three spaces closes, the parser returns to the surrounding block context.
+This lets a numbered list or four-space indented code follow immediately, without a blank line.
+
+For backtick and tilde fences, the first word of the info string selects the embedded grammar.
+`yaml` and `yml` select the same YAML grammar as a standalone file, regardless of case.
+The label can have a whitespace-separated suffix such as `title`. A backtick in that suffix prevents YAML dispatch,
+even with tilde fences. Unknown labels such as `yaml-extra` and blocks without a label use generic code highlighting.
+The parser does not infer YAML from the body.
+YAML scopes sit inside the Markdown fence scope, so text without a matching syntax rule can inherit the block color.
+
 Check the scopes before changing a rule.
 If a distinction is missing from the grammar, test a [source patch](grammar-maintenance.md#why-patches-precede-linking)
 against both positive examples and counterexamples.

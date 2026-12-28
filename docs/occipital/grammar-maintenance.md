@@ -77,10 +77,10 @@ The command rejects links inside the grammar paths so that it cannot check a dif
 For malformed input and submodule records, the error identifies the field or row.
 Restore the reviewed recipe before retrying; `provision` is not a recipe generator.
 
-For bat 0.26.1 with the three local grammar patches, both commands finish with:
+For bat 0.26.1 with the five local grammar patches, both commands finish with:
 
 ```text
-bat 979ba22628bc9d8171f2cffca2bd5c90c9fc0a9e: 77 syntax submodules, 307 source inputs verified
+bat 979ba22628bc9d8171f2cffca2bd5c90c9fc0a9e: 77 syntax submodules, 309 source inputs verified
 ```
 
 If a submodule has not been initialized, run `provision` from the project checkout.
@@ -131,8 +131,8 @@ At this pin, the build needs **301 files from bat**:
 | 66 | Existing syntax notice texts |
 | 3 | bat's `NOTICE`, `LICENSE-MIT` and `LICENSE-APACHE` |
 
-The parent repository supplies six more inputs: the compatibility patch, its two upstream license texts
-and the three local patches for JavaScript, Python and Rust.
+The parent repository supplies eight more inputs: the compatibility patch, its two upstream license texts
+and five local patches for JavaScript, Python, Rust and Markdown.
 `compat/ORIGIN.md` records the exact source and removal condition of the patch.
 
 The [release inventory](../releases.md#notice-inventory-and-authority) also includes 12 historical theme notices.
@@ -280,9 +280,14 @@ Review the resulting grammar identity and compare standalone and embedded Markdo
 
 ## Local patch order and file format
 
-The recipe applies 13 bat patches, one compatibility patch and three local patches.
-The local patches distinguish JavaScript property access, Rust fields and receivers, and Python calls outside patterns.
+The recipe applies 13 bat patches, one compatibility patch and five local patches.
+The first three local patches distinguish JavaScript property access, Rust fields and receivers, and Python calls outside patterns.
 See [how the extension uses those scopes](../syntax/follow-pi.md#programming-languages-and-source-diff-syntax).
+
+The last two patches change [Markdown code fences](source-engine.md#grammar-and-classified-line-limits).
+`040-markdown-yaml.patch` selects the YAML grammar before the generic code fallback.
+`050-markdown-indented-fences.patch` lets indented openers reach the existing fence rules for all languages.
+Check both the body and the next heading: recognizing the language does not prove that Markdown resumes after the block.
 
 For a local change, put a single-file unified diff directly in `crates/grammars/patches/`.
 Use names such as `010-rust-field.patch` and `020-rust-follow-up.patch`.
@@ -388,7 +393,7 @@ The corresponding Git LFS pointer is only 131 bytes. Its object ID and size desc
 Neither the crate nor its generated file is a build input.
 
 Reproduction compares the compiled upstream set with that reference, then the final output with the reviewed `output` fields.
-With the three local patches, expect 220 entries, 18,717 names and 984,494 linked bytes.
+With the five local patches, expect 220 entries, 18,723 names and 984,671 linked bytes.
 The reported facts must match both the reviewed recipe and the new compilation.
 If you also supply a file, check for `Actual dump matches every reproduced byte` and a successful exit.
 The source-only `check` command does not make either of these comparisons.
@@ -466,7 +471,7 @@ The draft command reads the declared patches and the pinned Git checkout offline
 It does not initialize missing submodules, edit the reviewed recipe or replace the independent upstream reference.
 Review the changed input, target, before and after digests, final result, vocabulary and any changes to unresolved includes.
 Expect one additional input and one additional patch step, not a change to any bat source.
-The marker adds `variable.other.probe-a` and `variable.other.probe-a.rust` to the vocabulary, for a total of 18,719 names.
+The marker adds two names to the vocabulary: `variable.other.probe-a` and `variable.other.probe-a.rust`.
 
 Only after review, try the candidate in the disposable checkout:
 

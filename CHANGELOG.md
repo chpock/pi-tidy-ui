@@ -46,6 +46,12 @@ been reconstructed.
   use higher-contrast line numbers or signs. Tinted numbers help distinguish additions from
   deletions when their backgrounds look alike in 256 colors. The changes also apply in Truecolor.
 
+### Fixed
+
+- With the updated Occipital helper, Markdown cards highlight YAML inside `yaml` and `yml` fences.
+  Code fences indented by one to three spaces at the start of a document or after a blank line
+  no longer cause the following heading to appear as code.
+
 ## [0.5.2] - 2026-12-22
 
 ### Changed

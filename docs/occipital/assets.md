@@ -50,7 +50,7 @@ To verify the bytes themselves, [compare the build output with a fresh compilati
 
 The original two-face package supplied the compiled set to both the build and the runtime.
 It is now a reference for the initial migration, not a dependency.
-The attributed Markdown patch preserves the original bytes at bat 0.26.1.
+The Markdown compatibility patch preserves the original bytes at bat 0.26.1 before local patches apply.
 Changing those bytes and changing how source is interpreted are separate review questions.
 
 Other dependencies serve different boundaries: SHA-256 provides identities; Tokio and the public Subconscious crates support runtime/carrier ownership. No theme-file parser, custom-theme loader or daemon palette configuration is part of this process.
@@ -152,7 +152,9 @@ and check the linked-context assumptions against the new public API.
 
 The original parser revision identified `two-face/0.5.2+bat-0.26.1`.
 Switching to a byte-identical source build did not change that identity.
-The local JavaScript, Python and Rust patches change both parsing and vocabulary and therefore require new identities.
+The JavaScript, Python and Rust patches changed parsing and vocabulary in asset revision 2.
+Revision 3 adds Markdown scopes for YAML fences and recognizes indented opening fences across languages.
+Both changes require new asset and vocabulary fingerprints.
 They do not change how the resolver interprets selectors.
 An older client can still see different scopes, for example on the dot after a tuple index in `self.0.lock()`.
 

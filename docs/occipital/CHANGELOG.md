@@ -18,6 +18,9 @@ Release notes before the published 0.2.0 baseline have not been reconstructed.
 
 ### Fixed
 
+- Markdown now uses the YAML grammar inside fences labelled `yaml` or `yml`, regardless of case.
+  At the start of a document or after a blank line, the parser recognizes opening fences
+  indented by one to three spaces for all languages, including blocks without a language label.
 - Windows CI builds Occipital from the prepared grammar set without checking out upstream files
   whose names Windows cannot create. Git configuration isolation no longer uses the unsupported device path `\\.\nul`.
 
