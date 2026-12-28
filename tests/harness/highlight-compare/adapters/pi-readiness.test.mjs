@@ -1,6 +1,9 @@
 import '../../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { digest } from '../../../../scripts/highlight-compare/model.mjs';
 import { validatePiReadiness, waitForSelectedTheme } from '../../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs';
 
@@ -18,6 +21,117 @@ const current = () => ({
       work: { fallbackEligible: true }, display: { version: 7, complete: true, palette: 'theme:github-dark:test-palette:truecolor' }, ranges: [[0, bytes]] }] }],
 });
 const check = sample => validatePiReadiness(sample, fixture, 'github', 'dark', call);
+
+// A lost preview can leave execution unknown even after the expanded source was acknowledged.
+function expanded() {
+  const sample = current(), item = sample.views[0].sources[0];
+  sample.source = { unsettledJobs: 0 };
+  item.source.generation = 3;
+  Object.assign(item.status, { generation: 3, version: 7, acknowledgedVersion: 7, classificationVersion: 7,
+    execution: 'unknown', committedBytes: bytes });
+  Object.assign(item.display, { generation: 3, exactVersion: 7 });
+  return sample;
+}
+
+test('Pi accepts settled current paint despite unknown preview history and keeps the original evidence', () => {
+  const sample = expanded(), original = structuredClone(sample);
+  const result = check(sample);
+  assert.equal(result.status, 'ready');
+  assert.deepEqual(result.sample, original);
+  assert.equal(result.sample.views[0].sources[0].status.execution, 'unknown');
+});
+
+test('Pi acknowledged paint still accepts either display version without extra history evidence', () => {
+  for (const display of [{ version: 7, exactVersion: 6 }, { version: 6, exactVersion: 7 }]) {
+    const sample = current(); Object.assign(sample.views[0].sources[0].display, display);
+    assert.equal(check(sample).status, 'ready');
+  }
+});
+
+test('Pi refuses unknown history without every current proof, or with pending or partial paint', () => {
+  const violations = {
+    'missing acknowledgement': item => { delete item.status.acknowledgedVersion; },
+    'old acknowledgement': item => { item.status.acknowledgedVersion--; },
+    'missing classification': item => { delete item.status.classificationVersion; },
+    'late classification': item => { item.status.classificationVersion--; },
+    'different status version': item => { item.status.version--; },
+    'different snapshot': item => { item.source.version--; },
+    'display alias only': item => { item.display.version--; },
+    'no exact display': item => { delete item.display.exactVersion; },
+    'stale exact display': item => { item.display.exactVersion--; },
+    'no generation': item => { delete item.status.generation; },
+    'prior snapshot generation': item => { item.source.generation--; },
+    'prior display generation': item => { item.display.generation--; },
+    'missing protection state': item => { delete item.status.protective; },
+    'protective': item => { item.status.protective = true; },
+    'uncommitted suffix': item => { item.status.committedBytes--; },
+    'overcommit': item => { item.status.committedBytes++; },
+    'partial paint': item => { item.display.complete = false; },
+    'wrong palette': item => { item.display.palette = 'stale'; },
+    'no compiled paint': item => { item.basisAccepted = false; },
+    'borrowed wrong text': item => { item.textSha256 = digest('other'); },
+    'invalid ranges': item => { item.ranges = [[0, bytes + 1]]; },
+    'refused ranges': item => { item.rangesAccepted = false; },
+    'incomplete status': item => { item.status.complete = false; },
+    'approximate status': item => { item.status.exact = false; },
+    'unavailable status': item => { item.status.availability = 'unavailable'; },
+    'preview only': (_, sample) => { sample.views[0].preview = true; },
+    'fallback origin': (_, sample) => { sample.views[0].origin = 'pi'; },
+    'wrong effective theme': (_, sample) => { sample.client.effective.id = 'github-light'; },
+    'ineligible preparation': (_, sample) => { sample.preparations[1].sourceEligible = false; },
+    'missing job count': (_, sample) => { delete sample.source; },
+    'pending publication': (_, sample) => { sample.source.unsettledJobs = 1; },
+  };
+  for (const [label, violate] of Object.entries(violations)) {
+    const sample = expanded(); violate(sample.views[0].sources[0], sample);
+    assert.throws(() => check(sample), /Pi readiness rejected:/, label);
+  }
+  for (const version of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const sample = expanded(), item = sample.views[0].sources[0];
+    item.version = item.source.version = item.display.version = item.display.exactVersion = version;
+    item.status.version = item.status.acknowledgedVersion = item.status.classificationVersion = version;
+    assert.throws(() => check(sample), /invalid-version/, `invalid matching version ${version}`);
+  }
+  for (const generation of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    const sample = expanded(), item = sample.views[0].sources[0];
+    item.source.generation = item.display.generation = item.status.generation = generation;
+    assert.throws(() => check(sample), /source-generation/, `invalid matching generation ${generation}`);
+  }
+  for (const execution of ['started', 'not_started', 'unsettled', undefined]) {
+    const sample = expanded(); sample.views[0].sources[0].status.execution = execution;
+    assert.throws(() => check(sample), /Pi readiness rejected: execution/, `execution ${execution}`);
+  }
+});
+
+for (const index of [0, 3]) test(`Pi validator retains bounded same-sample refusal facts at index ${index}`, t => {
+  const output = mkdtempSync(join(tmpdir(), 'pi-readiness-'));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  const sample = expanded(), item = sample.views[0].sources[0];
+  const path = join(output, 'failed-readiness.json');
+  const validate = () => validatePiReadiness(sample, fixture, 'github', 'dark', call, { output, index, frame: 23 });
+  assert.equal(validatePiReadiness(current(), fixture, 'github', 'dark', call, { output, index }).status, 'ready');
+  assert.equal(existsSync(path), false);
+  sample.views[0].rows = Array(2000).fill({ text: fixture.content });
+  sample.preparations[1].outcomes = Array(5000).fill('do-not-store');
+  item.ranges = Array.from({ length: bytes }, (_, start) => [start, start + 1]);
+  item.key = 'do-not-store'.repeat(1000);
+  if (index) item.status.classificationVersion--; else sample.source.unsettledJobs++;
+  assert.throws(validate, index ? /classification-version/ : /unsettled-jobs/);
+  const text = readFileSync(path, 'utf8'), evidence = JSON.parse(text);
+  assert.ok(Buffer.byteLength(text) < 2048);
+  assert.equal(text.includes('do-not-store'), false);
+  assert.equal(text.includes('界'), false);
+  assert.equal(Object.values(evidence).some(Array.isArray), false);
+  assert.equal(evidence.index, index); assert.equal(evidence.theme, 'github'); assert.equal(evidence.frame, 23);
+  assert.equal(evidence.reason, index ? 'classification-version' : 'unsettled-jobs');
+  assert.equal(evidence.execution, 'unknown'); assert.equal(evidence.version, 7);
+  assert.equal(evidence.classificationVersion, index ? 6 : 7);
+  assert.equal(evidence.unsettledJobs, index ? 0 : 1);
+  assert.equal(evidence.committedBytes, bytes);
+  assert.equal(existsSync(join(output, 'native-readiness.json')), false);
+  assert.equal(existsSync(join(output, `native-readiness-${index}-github.json`)), false);
+  assert.equal(existsSync(join(output, 'capture.json')), false);
+});
 
 test('Pi theme selection takes fresh screenless samples until selected and effective pairs both match', async () => {
   const signal = AbortSignal.timeout(5000), target = { family: 'aura', variant: 'light' };
@@ -81,9 +195,6 @@ test('Pi capture rejects stale, partial, foreign-palette or unpainted source eve
 });
 
 test('Pi saved edit metadata preserves original context coordinates after a net line removal', async () => {
-  const { mkdtempSync, rmSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const { join } = await import('node:path');
   const { savedPiSession } = await import('../../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs');
   const { prepareFileCard } = await import('../../../../src/cards/file-input.ts');
   const directory = mkdtempSync(join(tmpdir(), 'hc-pi-diff-'));

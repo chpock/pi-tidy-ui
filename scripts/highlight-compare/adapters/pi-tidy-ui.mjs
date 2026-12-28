@@ -15,30 +15,77 @@ export function supportsThemeFamily(family) { return THEME_FAMILIES.some(entry =
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
 
-export function validatePiReadiness(sample, fixture, theme, variant, call) {
+// Execution includes earlier uncertain attempts, even when the current version has a
+// native receipt. This exception is for comparing settled paint, never for authorizing fallback.
+function unknownRejection({ version, status, source, display }, bytes, jobs) {
+  if (!Number.isSafeInteger(version) || version <= 0) return 'invalid-version';
+  if (status.version !== version) return 'status-version';
+  if (status.acknowledgedVersion !== version) return 'acknowledged-version';
+  if (status.classificationVersion !== version) return 'classification-version';
+  if (display.version !== version || display.exactVersion !== version) return 'exact-display-version';
+  if (!Number.isSafeInteger(status.generation) || status.generation <= 0 ||
+    source.generation !== status.generation || display.generation !== status.generation) return 'source-generation';
+  if (status.protective !== false) return 'protective-state';
+  if (status.committedBytes !== bytes) return 'committed-bytes';
+  if (jobs !== 0) return 'unsettled-jobs';
+}
+
+export function validatePiReadiness(sample, fixture, theme, variant, call, evidence) {
   const selected = sample?.client?.selected, effective = sample?.client?.effective;
+  const views = sample?.views?.filter(view => view.kind === 'file' && view.path === fixture.filename) ?? [];
+  const view = views.length === 1 ? views[0] : undefined;
+  const item = view?.sources?.length === 1 ? view.sources[0] : undefined;
+  const status = item?.status, jobs = sample?.source?.unsettledJobs;
+  function reject(reason) {
+    if (evidence) {
+      // Only scalar witnesses from this borrow: no terminal, source, row or range dumps.
+      const facts = { reason, index: evidence.index, theme, variant, frame: evidence.frame,
+        selected: selected?.id, selectedVariant: selected?.variant, effective: effective?.id,
+        availability: sample?.client?.provider?.availability, views: views.length,
+        origin: view?.origin, accepted: view?.accepted, preview: view?.preview, sources: view?.sources?.length,
+        basisAccepted: item?.basisAccepted, rangesAccepted: item?.rangesAccepted,
+        textMatches: item?.textSha256 === fixture.sha256, sourceMatches: item?.source?.sha256 === fixture.sha256,
+        paletteMatches: item?.display?.palette === palette,
+        execution: status?.execution, version: item?.version, statusVersion: status?.version,
+        acknowledgedVersion: status?.acknowledgedVersion, classificationVersion: status?.classificationVersion,
+        sourceVersion: item?.source?.version, displayVersion: item?.display?.version, exactVersion: item?.display?.exactVersion,
+        generation: status?.generation, sourceGeneration: item?.source?.generation, displayGeneration: item?.display?.generation,
+        exact: status?.exact, complete: status?.complete, protective: status?.protective, committedBytes: status?.committedBytes,
+        bytes: item?.source?.bytes, unsettledJobs: jobs };
+      const bounded = JSON.stringify(facts, (key, value) => {
+        if (!key) return value;
+        if (typeof value === 'string') return value.slice(0, 64);
+        return typeof value === 'boolean' || Number.isSafeInteger(value) ? value : null;
+      });
+      writeFileSync(join(evidence.output, 'failed-readiness.json'), bounded, { flag: 'wx' });
+    }
+    throw new Error(`Pi readiness rejected: ${reason}`);
+  }
+  const palette = `theme:${effective?.id}:${effective?.fingerprint}:${view?.mode}`;
   if (selected?.kind !== 'theme' || selected.id !== theme || selected.variant !== variant ||
-    effective?.kind !== 'theme' || effective.id !== `${theme}-${variant}`) throw new Error('Pi effective theme/variant mismatch');
-  if (!sample.client.enabled || sample.client.provider.availability !== 'ready') throw new Error('Pi native highlighting is unavailable');
+    effective?.kind !== 'theme' || effective.id !== `${theme}-${variant}`) reject('theme-variant');
+  if (!sample.client.enabled || sample.client.provider?.availability !== 'ready') reject('provider-unavailable');
   const preparation = sample.preparations?.findLast(item => item.call === call && item.phase === 'prepared');
-  if (!preparation?.sourceEligible || preparation.applied !== true) throw new Error('Pi full-card preparation has not completed');
-  const views = sample.views?.filter(view => view.kind === 'file' && view.path === fixture.filename) ?? [];
-  if (views.length !== 1 || !views[0].accepted || views[0].preview || views[0].omitted || views[0].error || views[0].origin !== 'owned') throw new Error('Pi full owned card paint is unavailable');
-  const view = views[0], palette = `theme:${effective.id}:${effective.fingerprint}:${view.mode}`;
+  if (!preparation?.sourceEligible || preparation.applied !== true) reject('card-preparation');
+  if (!view?.accepted || view.preview || view.omitted || view.error || view.origin !== 'owned') reject('owned-card');
   if (fixture.kind === 'source') {
-    const sources = view.sources ?? [], bytes = Buffer.byteLength(fixture.content);
-    if (sources.length !== 1 || !sources.every(source => source.complete && source.basisAccepted && source.rangesAccepted
-      && source.textSha256 === fixture.sha256 && source.source?.sha256 === fixture.sha256 && source.source.bytes === bytes
-      && source.source.complete && source.source.version === source.version && source.status?.exact && source.status.complete
-      && source.status.availability === 'ready' && !source.status.protective && source.status.execution === 'acknowledged'
-      && source.display?.complete && (source.display.version === source.version || source.display.exactVersion === source.version)
-      && source.display.palette === palette)) throw new Error('Pi current full-source native paint is incomplete or mismatched');
-    for (const source of sources) {
-      let end = 0;
-      for (const range of source.ranges ?? []) {
-        if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) || range[0] < end || range[1] <= range[0] || range[1] > bytes) throw new Error('Invalid Pi paint byte ranges');
-        end = range[1];
-      }
+    const bytes = Buffer.byteLength(fixture.content);
+    if (!item?.complete || !item.basisAccepted || !item.rangesAccepted) reject('source-borrow');
+    if (item.textSha256 !== fixture.sha256 || item.source?.sha256 !== fixture.sha256) reject('source-hash');
+    if (item.source.bytes !== bytes || !item.source.complete) reject('source-bytes');
+    if (item.source.version !== item.version) reject('source-version');
+    if (!status?.exact || !status.complete || status.availability !== 'ready' || status.protective) reject('native-status');
+    if (!item.display?.complete || (item.display.version !== item.version && item.display.exactVersion !== item.version)) reject('display-version');
+    if (item.display.palette !== palette) reject('display-palette');
+    if (status.execution === 'unknown') {
+      const reason = unknownRejection(item, bytes, jobs);
+      if (reason) reject(reason);
+    } else if (status.execution !== 'acknowledged') reject('execution');
+    let end = 0;
+    for (const range of item.ranges ?? []) {
+      if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) ||
+        range[0] < end || range[1] <= range[0] || range[1] > bytes) reject('paint-byte-ranges');
+      end = range[1];
     }
   }
   return { status: 'ready', method: 'producer-settle-frame-and-current-compiled-paint-borrow',
@@ -119,7 +166,7 @@ async function collectPiFrames({ inputs, fixture, families, variant, dimensions,
         } else await chooseTheme(terminal, `${family}-${variant}`);
       }
       const capture = await terminal.captureSettled(`sweep-${index}-${family}`, index === 0 ? { action: async () => terminal.send('\x0f') } : {});
-      let readiness = validatePiReadiness(capture.sample, fixture, family, variant, saved.call), diffMap, geometry;
+      let readiness = validatePiReadiness(capture.sample, fixture, family, variant, saved.call, { output, index, frame: capture.receipt.id }), diffMap, geometry;
       const pages = [{ screen: capture.screen, cells: capture.cells, width: dimensions.columns, rows: dimensions.rows, receipt: capture.receipt }];
       const receiptName = families.length === 1 ? 'native-readiness.json' : `native-readiness-${index}-${family}.json`;
       writeFileSync(join(output, receiptName), JSON.stringify({ sample: capture.sample, receipt: capture.receipt }, null, 2), { flag: 'wx' });
@@ -133,7 +180,7 @@ async function collectPiFrames({ inputs, fixture, families, variant, dimensions,
         assert.ok(away.cells.every(row => row.length === alternate), 'Pi did not capture the alternate cell-grid width');
         assert.equal(repeated.cells.length, dimensions.rows, 'Pi did not restore the requested screen height');
         assert.ok(repeated.cells.every(row => row.length === dimensions.columns), 'Pi did not restore the requested cell-grid width');
-        const current = validatePiReadiness(repeated.sample, fixture, family, variant, saved.call);
+        const current = validatePiReadiness(repeated.sample, fixture, family, variant, saved.call, { output, index, frame: repeated.receipt.id });
         pages.push({ screen: repeated.screen, cells: repeated.cells, width: dimensions.columns, rows: dimensions.rows, receipt: repeated.receipt });
         const repeatedMap = mapPiDiffView(fixture, [pages.at(-1)]);
         if (repeatedMap.viewIdentity !== diffMap.viewIdentity) throw new Error('Pi repeated native diff view changed');
