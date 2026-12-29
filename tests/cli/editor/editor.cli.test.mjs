@@ -207,7 +207,7 @@ test('belowEditor metadata and separate native status preserve physical half-blo
   };
   try {
     for (const mode of ['fullscreen', 'regular']) {
-      const terminal = new PiTerminal(`editor-status-${mode}`, { mode, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
+      const terminal = new PiTerminal(`editor-status-${mode}`, { mode, gates: true, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(terminal); await terminal.ready();
       let dump = await observe(terminal, 'idle'); await check(dump);
       assert.equal(dump.modelName, 'Offline terminal fixture'); assert.equal(dump.provider, 'tidy-ui-offline');
@@ -252,17 +252,17 @@ test('belowEditor metadata and separate native status preserve physical half-blo
       workY = await check(dump, true); assert.equal(dump.idle, false);
       assert.ok(!dump.screen[workY].includes('Working')); assert.ok(!dump.screen[workY].includes('Idle'));
       dump = await observe(terminal, 'busy-shown', 'working-show'); await check(dump, true);
-      writeFileSync(join(terminal.output, 'provider-go'), 'go'); await terminal.event('tool_gate');
-      writeFileSync(join(terminal.output, 'tool-go'), 'go'); await terminal.event('agent_end');
+      terminal.gates.release('provider-go'); await terminal.event('tool_gate');
+      terminal.gates.release('tool-go'); await terminal.event('agent_end');
       dump = await observe(terminal, 'complete'); await check(dump); assert.equal(dump.statusIdentity, undefined);
       const complete = await terminal.capture('status-traffic'); assert.equal(complete.tools.length, 2);
       const session = complete.session, sessionBytes = readFileSync(session);
       await terminal.command('/reload'); await terminal.event('start', 2);
       dump = await observe(terminal, 'reload'); await check(dump);
-      const native = new PiTerminal(`editor-status-native-${mode}`, { mode, workspace: terminal.work });
+      const native = new PiTerminal(`editor-status-native-${mode}`, { mode, gates: true, workspace: terminal.work });
       terminals.push(native); await native.ready(); native.send('run pending\r'); await native.event('provider_gate');
-      writeFileSync(join(native.output, 'provider-go'), 'go'); await native.event('tool_gate');
-      writeFileSync(join(native.output, 'tool-go'), 'go'); await native.event('agent_end');
+      native.gates.release('provider-go'); await native.event('tool_gate');
+      native.gates.release('tool-go'); await native.event('agent_end');
       await native.capture('native-complete'); assert.deepEqual(traffic(terminal, 2), traffic(native, 2), 'native model calls/results unchanged');
       const heightControls = [];
       for (const height of [16, 6]) {
@@ -295,7 +295,7 @@ test('belowEditor metadata and separate native status preserve physical half-blo
 });
 
 test('belowEditor clipping leaves activity in Pi separate container without changing native Working ownership', {}, async () => {
-  const terminal = new PiTerminal('editor-status-height-four', { mode: 'fullscreen', agentSettings: { editorPaddingX: 1 },
+  const terminal = new PiTerminal('editor-status-height-four', { mode: 'fullscreen', gates: true, agentSettings: { editorPaddingX: 1 },
     extraEnv: { TIDY_UI_TEST_MENU_GEOMETRY: '1' }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
   const observe = async (name, action) => {
     writeFileSync(join(terminal.output, 'editor-request.json'), JSON.stringify({ name, action })); terminal.send('\x1b\x04');
@@ -637,9 +637,9 @@ test('foreign editor extension retains native input, widgets, mouse and replay i
       const embedded = !deferred;
       const extraEnv = { TIDY_UI_TEST_DEFER_EDITOR: deferred ? '1' : '0', TIDY_UI_TEST_FOREIGN_EMBED: embedded ? '1' : '0' };
       const sharedWork = join(workspace, prefix); mkdirSync(sharedWork, { recursive: true });
-      const native = new PiTerminal(`foreign-native-${prefix}`, { mode, workspace: sharedWork, agentSettings: { editorPaddingX: 2 }, extensions: [ownerExtension], extraEnv });
+      const native = new PiTerminal(`foreign-native-${prefix}`, { mode, gates: true, workspace: sharedWork, agentSettings: { editorPaddingX: 2 }, extensions: [ownerExtension], extraEnv });
       terminals.push(native); await native.ready();
-      const live = new PiTerminal(`foreign-live-${prefix}`, { mode, agentSettings: { editorPaddingX: 2 }, workspace: native.work, extraEnv,
+      const live = new PiTerminal(`foreign-live-${prefix}`, { mode, gates: true, agentSettings: { editorPaddingX: 2 }, workspace: native.work, extraEnv,
         extensions: order === 'foreign-first' ? [ownerExtension, extension] : [extension, ownerExtension] });
       terminals.push(live); await live.ready();
       if (deferred) {
@@ -723,8 +723,8 @@ test('foreign editor extension retains native input, widgets, mouse and replay i
       }
       same(stock, styled); // Includes active physical colors, spinner attributes and hardware cursor.
       for (const terminal of [native, live]) {
-        writeFileSync(join(terminal.output, 'provider-go'), 'go'); await terminal.event('tool_gate');
-        writeFileSync(join(terminal.output, 'tool-go'), 'go'); await terminal.event('agent_end'); await terminal.settle();
+        terminal.gates.release('provider-go'); await terminal.event('tool_gate');
+        terminal.gates.release('tool-go'); await terminal.event('agent_end'); await terminal.settle();
       }
       stock = await observe(native, 'completed'); styled = await observe(live, 'completed'); same(stock, styled);
       const nativeTraffic = await native.capture('foreign-native-traffic'), liveTraffic = await live.capture('foreign-live-traffic');

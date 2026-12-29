@@ -168,6 +168,30 @@ Physical captures remain under the materialized project's `.test-artifacts/termi
 The UUID separates independent harness instances even if a worker PID is reused.
 Use scenario labels and ordinals to identify repeated observations inside that directory.
 
+### Terminal permissions
+
+Only terminals with [controlled fixture pauses](cli.md#hold-and-release-a-fixture-operation) use a fourth child descriptor.
+The PTY bridge passes it to the child and closes its own copy.
+With job control, Bash would keep a copy open and hide a disconnect in Pi.
+The bridge instead queues the descriptor on a private Unix socket before starting Bash.
+The foreground job takes it once with `SCM_RIGHTS` before it starts Pi.
+Check that closing the driver's end is visible while the PTY and interactive shell are still alive.
+
+The Pi preload opens one two-way stream on descriptor 3, separate from keyboard input, terminal output and frame receipts.
+The offline driver and the separately staged syntax driver share one reader, including after `/reload`.
+It does not keep an idle Pi process alive.
+
+`PiTerminal` holds permissions locally. Releasing an unused name sends no bytes.
+Each wait requests permission with a fresh number and a name.
+The reply carries the number, so a late grant cannot release another wait for the same name.
+Cancellation or expiry withdraws only that wait.
+The driver uses the real `awaitFixture` deadline and withdraws its own request on failure.
+Losing the stream before an expected exit or deliberate cleanup fails the terminal as well as the waiting driver.
+Verify this separately from normal exit with an unused permission and cleanup while a driver is waiting.
+For job control, check the real transport deadline independently of the permission to continue.
+After `fg`, verify the expected tool result before starting another turn.
+Pi can report `agent_end` and retain a colored command prefix even if the provider failed before calling Bash.
+
 ### Event journals and terminal receipts
 
 Live `events.jsonl` reads consume only newline-terminated records: an unfinished tail remains

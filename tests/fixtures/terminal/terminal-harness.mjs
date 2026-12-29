@@ -15,6 +15,7 @@ import { readInputs, childEnv, toolPath } from '../../../scripts/test/context.mj
 import { planTerminalObserver } from './terminal-observer-plan.mjs';
 import { planPerformanceLayout } from '../performance/performance-layout-plan.mjs';
 import { terminalCodeCache } from './terminal-code-cache.mjs';
+import { controlGates } from '../pi-drivers/driver-gates.ts';
 import { observedCacheLayouts, observedCacheActivity, observedClearResult } from '../presentation/cache/cache-menu-observation.ts';
 import { selectPreparations, completedPreparations } from '../presentation/card-preparation.mjs';
 
@@ -136,7 +137,7 @@ function startupObserver(inputs) {
 export class PiTerminal {
   // The integration-profile helper may supply additional isolated settings, environment and explicit extensions.
   constructor(name, { tidyUi = false, mode = 'fullscreen', session, flags = [],
-    agentSettings = {}, keybindings, extraEnv = {}, extensions = [], workspace, profileFactory, tidyUiSettings, jobControl = false, seedFixtures = true,
+    agentSettings = {}, keybindings, extraEnv = {}, extensions = [], workspace, profileFactory, tidyUiSettings, jobControl = false, seedFixtures = true, gates = false,
     dimensions = { columns: 100, rows: 80 }, paddingTrace } = {}) {
     const inputs = readInputs(), python = toolPath('python3');
     this.output = join(artifacts, name);
@@ -232,13 +233,24 @@ export class PiTerminal {
     }
     this.codeCache = terminalCodeCache(this.temp);
     env.NODE_COMPILE_CACHE = this.codeCache.node;
+    // Only the test harness may opt the Pi preload into the fourth descriptor.
+    if (gates) env.TIDY_UI_TEST_GATES = '1';
+    else delete env.TIDY_UI_TEST_GATES;
     const command = [inputs.node.path, ...(measuring ? ['--expose-gc'] : []), '--import', pathToFileURL(join(fixtures, 'terminal/terminal-preload.mjs')).href, inputs.pi.cli, ...args];
     this.child = spawn(python, ['-I', '-S', join(fixtures, 'terminal/pty_bridge.py'), String(columns), String(rows), this.work, ...command],
-      { env, stdio: ['pipe', 'pipe', 'pipe'] });
-    this.child.on('error', (error) => { this.error = error; this.nativeProgress.emit('progress'); });
-    this.child.stdin.on('error', (error) => {
-      if (!this.closing) { this.error = error; this.nativeProgress.emit('progress'); }
-    });
+      { env, stdio: gates ? ['pipe', 'pipe', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe'] });
+    const fail = error => { this.error = error; this.nativeProgress.emit('progress'); };
+    this.child.on('error', fail);
+    this.child.stdin.on('error', error => { if (!this.closing) fail(error); });
+    if (gates) {
+      const channel = this.child.stdio[3];
+      this.gates = controlGates(channel, error => {
+        // Pi can end a failed turn with agent_end, just as it would a successful one.
+        if (error) fail(error);
+        else if (!this.closing && this.expectedPiExit === undefined && !this.error) fail(new Error('Terminal gate channel closed'));
+      });
+      this.child.once('exit', () => channel.destroy());
+    }
     this.stderr = '';
     this.child.stderr.on('data', (data) => { this.stderr = measuring ? (this.stderr + data).slice(-16384) : this.stderr + data; });
     this.child.on('exit', (code, signal) => {

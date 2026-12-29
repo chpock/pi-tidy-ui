@@ -1,6 +1,6 @@
 import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,13 +9,13 @@ import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs'
 import { referenceCell } from '../../../fixtures/presentation/main-cli-support.mjs';
 
 for (const mode of ['regular', 'fullscreen']) test(`real CLI: capture waits for real applied edit preparation (${mode})`, { timeout: 45000 }, async () => {
-  const terminal = new PiTerminal(`edit-preparation-${mode}`, { mode,
+  const terminal = new PiTerminal(`edit-preparation-${mode}`, { mode, gates: true,
     extensions: [fileURLToPath(new URL('../../../fixtures/presentation/edit-preparation-control.ts', import.meta.url))],
     extraEnv: { TIDY_UI_TEST_EDIT_CARDS: '1' } });
   let outcome, onStage;
   try {
-    writeFileSync(join(terminal.output, 'provider-go'), 'go');
-    writeFileSync(join(terminal.output, 'edit-execution-go'), 'go');
+    terminal.gates.release('provider-go');
+    terminal.gates.release('edit-execution-go');
     await terminal.ready(); await terminal.resize(100, 160);
     terminal.send('run edit-cards\r'); await terminal.event('agent_end');
     const prepared = { tool: 'edit', count: 5 }, baseline = await terminal.capture('baseline', { prepared });

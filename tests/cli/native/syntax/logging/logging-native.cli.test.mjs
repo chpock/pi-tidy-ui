@@ -14,7 +14,7 @@ const { loggingFixture, descriptor } = await prepareSyntaxNative();
 for (const mode of ['regular', 'fullscreen']) for (const native of [true])
   test(`occipital CLI: logging ${mode} ${native ? 'native' : 'fallback'} truthful decisions, unchanged frames, reload and replay`,
     { timeout: 120000 }, async t => {
-      const terminal = new PiTerminal(`logging-${mode}-${native ? 'native' : 'fallback'}`, { mode, extensions: [loggingFixture],
+      const terminal = new PiTerminal(`logging-${mode}-${native ? 'native' : 'fallback'}`, { mode, gates: true, extensions: [loggingFixture],
         extraEnv: { ...descriptor, TIDY_UI_TEST_LOGGING_NATIVE: native ? '1' : '0', TIDY_UI_TEST_LOGGING_CANCEL: '1', TIDY_UI_TEST_SYNTAX_CARDS: '1' } });
       let replay;
       t.after(() => {

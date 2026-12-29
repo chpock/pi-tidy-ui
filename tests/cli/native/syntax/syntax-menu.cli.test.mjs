@@ -14,7 +14,7 @@ const { binary, fixture, descriptor } = await prepareSyntaxNative();
 
 test('occipital CLI: local palette picker, persisted selection and fresh default enablement',
   { timeout: 90000 }, async () => {
-    const native = new PiTerminal('syntax-theme-native', { mode: 'fullscreen', extraEnv: descriptor, extensions: [fixture] });
+    const native = new PiTerminal('syntax-theme-native', { mode: 'fullscreen', gates: true, extraEnv: descriptor, extensions: [fixture] });
     let replay;
     try {
       const initial = await scenario(native, true);
@@ -192,7 +192,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} palet
 
 test('occipital CLI: variant-only changes recolor retained sources without SOURCE, STYLE or remeasurement',
   { timeout: 120000 }, async () => {
-    const terminal = new PiTerminal('theme-variant-native', { mode: 'fullscreen',
+    const terminal = new PiTerminal('theme-variant-native', { mode: 'fullscreen', gates: true,
       extraEnv: { ...descriptor, TIDY_UI_TEST_THEME_PREVIEW: '1' }, extensions: [fixture] });
     let replay;
     const paletteId = variant => `github-${variant}`;

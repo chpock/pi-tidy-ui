@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { gate } from '../pi-drivers/driver-gates.ts';
 import type { ProviderTransport } from '../../../src/occipital/provider.ts';
 
 // Observe real pending transport deadlines; the test controls only its own helper process.
@@ -13,11 +13,7 @@ export function syntaxSuspendProbe(output: string, record: (event: Record<string
   async function beforeDispatch() {
     if (!selectedOp) return;
     record({ type: 'suspend_transport_selected', op: selectedOp });
-    const end = performance.now() + 10000;
-    while (!existsSync(join(output, 'suspend-dispatch'))) {
-      assert.ok(performance.now() < end, 'test helper stop handshake completed before actual transport dispatch');
-      await delay(5);
-    }
+    await gate('suspend-dispatch', undefined, 10000);
   }
   return {
     install(transport: ProviderTransport, kind: 'owned' | 'shared') {

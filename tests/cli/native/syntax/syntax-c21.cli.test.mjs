@@ -38,9 +38,9 @@ function commandVector(terminal, dump, palette) {
 
 for (const mode of ['fullscreen', 'regular']) test(`occipital C21: ${mode} live frozen Bash recolors via local palette and Pi changes without SOURCE thaw`,
   { timeout: 120000 }, async () => {
-    const live = new PiTerminal(`c21-frozen-${mode}`, { mode, extensions: [fixture], extraEnv: { ...descriptor,
+    const live = new PiTerminal(`c21-frozen-${mode}`, { mode, gates: true, extensions: [fixture], extraEnv: { ...descriptor,
       TIDY_UI_TEST_THEME_OBSERVE: '1' } });
-    const stock = new PiTerminal(`c21-frozen-stock-${mode}`, { mode, extraEnv: descriptor });
+    const stock = new PiTerminal(`c21-frozen-stock-${mode}`, { mode, gates: true, extraEnv: descriptor });
     const phase = name => writeFileSync(join(live.output, 'syntax-theme-phase'), name);
     let ordinal = 0;
     const ready = async palette => {

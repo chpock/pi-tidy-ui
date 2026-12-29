@@ -13,7 +13,7 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
     const scenario = shape ? 'write-shapes' : 'write-stock';
     const extraEnv = { TIDY_UI_TEST_WRITE_CARDS: '1', TIDY_UI_TEST_WRITE_CAPTURE: '1', TIDY_UI_TEST_NATIVE_PREPARATION: '1', ...(shape ? { TIDY_UI_TEST_WRITE_SHAPE: '1' } : {}) };
     const start = async (name, options = {}) => {
-      const terminal = new PiTerminal(`${scenario}-${name}`, { ...options, extraEnv }); terminals.push(terminal);
+      const terminal = new PiTerminal(`${scenario}-${name}`, { gates: !options.session, ...options, extraEnv }); terminals.push(terminal);
       await terminal.ready(); await terminal.resize(100, 240); return terminal;
     };
     const captureReady = async (terminal, name) => {
@@ -31,12 +31,12 @@ for (const shape of [false, true]) test(`real CLI: write cards ${shape ? 'repres
       const pending = await terminal.capture('pointer-write-arguments');
       assert.equal(pending.tools.length, 1); assert.equal(pending.tools[0].executionStarted, false);
       assert.equal(terminal.events().filter(event => event.type === 'call').length, 0);
-      writeFileSync(join(terminal.output, 'provider-go'), 'go'); await terminal.event('write_execution_gate');
+      terminal.gates.release('provider-go'); await terminal.event('write_execution_gate');
       const running = await terminal.capture('pointer-write-running');
       assert.equal(running.tools[0].executionStarted, true);
       assert.equal(terminal.events().filter(event => event.type === 'call').length, 1);
       assert.equal(terminal.events().filter(event => event.type === 'result').length, 0);
-      writeFileSync(join(terminal.output, 'write-execution-go'), 'go'); await terminal.event('agent_end'); await terminal.settle();
+      terminal.gates.release('write-execution-go'); await terminal.event('agent_end'); await terminal.settle();
       return { pending, running };
     };
     const events = terminal => {

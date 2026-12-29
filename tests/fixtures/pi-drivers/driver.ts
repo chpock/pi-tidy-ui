@@ -3,7 +3,8 @@ import { CustomEditor, ToolExecutionComponent, type ExtensionAPI, type Extension
 import { createAssistantMessageEventStream, type ToolCall } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
 import { Container, Text, matchesKey, type TUI, type OverlayHandle } from "@earendil-works/pi-tui";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { gate } from './driver-gates.ts';
 import { followPiText } from "../syntax/palettes/follow-pi-source.ts";
 import { createEventRecorder } from '../terminal/terminal-output.ts';
 import { join } from "node:path";
@@ -138,13 +139,6 @@ export default function terminalDriver(pi: ExtensionAPI) {
         ctx.ui.notify(`SPINNER_WORKING_${mode}`, "info");
       },
     });
-  }
-  async function gate(name: string, signal?: AbortSignal, timeout = 15000) {
-    const end = Date.now() + timeout;
-    while (!existsSync(join(output, name))) {
-      if (signal?.aborted || Date.now() > end) throw new Error(`Fixture gate expired: ${name}`);
-      await wait(25);
-    }
   }
   // Representative AFT-shaped results only; this never loads or executes installed AFT.
   // It must be enabled in a separate invocation, never in the built-in scenarios.

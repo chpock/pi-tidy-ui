@@ -23,6 +23,37 @@ Inspect physical cells, including foreground, background, attributes and cursor 
 Apply the [strict comparisons](#strict-control-comparisons) to live and replay controls.
 Register [cleanup](containment.md#safe-assertions) before startup and [reap each process](harness.md#terminal-cleanup) after its last live observation.
 
+## Hold and release a fixture operation
+
+Use `new PiTerminal(name, { gates: true })` when a test driver inside Pi must wait for the test.
+The driver records the intermediate event, then awaits `gate(name, signal)`.
+For example, in a ready terminal with an empty session:
+
+```js
+terminal.send('run pending\r');
+await terminal.event('provider_gate');
+terminal.gates.release('provider-go');
+await terminal.event('tool_gate');
+const partial = await terminal.capture('partial');
+assert.equal(partial.tools.at(-1).partial, true);
+terminal.gates.release('tool-go');
+await terminal.event('agent_end');
+const result = terminal.events().find(event => event.type === 'result' && event.name === 'tidy_ui_stream');
+assert.equal(result.isError, false);
+assert.deepEqual(result.content, [{ type: 'text', text: 'STREAM_COMPLETE' }]);
+```
+
+A release lets all current and future waits for that name proceed in this terminal.
+It works even if Pi has not reached the wait yet. It does not prove that the tool finished.
+Check the actual result, frame or work counters separately.
+For a second hold, call `terminal.gates.reset(name)` after observing the first result and before starting the next operation.
+Reset does not retract a grant already sent. Reloading Pi extensions does not reset the terminal's permissions.
+
+Pass the operation's abort signal when cancellation must end the wait.
+Omit it for a deliberately late reply that must be delivered even after rollback.
+A missing grant fails at the fixture deadline; neither a timeout nor a closed channel grants permission.
+The [private channel](harness.md#terminal-permissions) does not control external editors or shell commands.
+
 ## Helper launch failures across reload
 
 An owned Occipital spawn without a PID has a separate append-only test receipt.

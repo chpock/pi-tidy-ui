@@ -36,7 +36,7 @@ test('real CLI: OpenCode-style edit syntax, numbered unified/split format, error
   { timeout: 180000 }, async () => {
     const terminals = [];
     const start = async (name, options = {}) => {
-      const terminal = new PiTerminal(name, { extraEnv: { TIDY_UI_TEST_EDIT_CARDS: '1', TIDY_UI_TEST_NATIVE_PREPARATION: '1', TIDY_UI_TEST_SYNTAX_CARDS: '1' }, ...options });
+      const terminal = new PiTerminal(name, { gates: !options.session, extraEnv: { TIDY_UI_TEST_EDIT_CARDS: '1', TIDY_UI_TEST_NATIVE_PREPARATION: '1', TIDY_UI_TEST_SYNTAX_CARDS: '1' }, ...options });
       terminals.push(terminal);
       mkdirSync(join(terminal.agent, 'themes'), { recursive: true });
       writeFileSync(join(terminal.agent, 'themes/gruvbox-dark-hard.json'), readFileSync(new URL('../../../fixtures/syntax/palettes/gruvbox-dark-hard.json', import.meta.url)));
@@ -49,14 +49,14 @@ test('real CLI: OpenCode-style edit syntax, numbered unified/split format, error
       const pending = await terminal.capture('pending');
       assert.equal(pending.tools.length, 1);
       assert.equal(pending.tools[0].executionStarted, false);
-      writeFileSync(join(terminal.output, 'provider-go'), 'go');
+      terminal.gates.release('provider-go');
       await terminal.event('edit_execution_gate');
       const running = await terminal.capture('edit-running');
       assert.equal(running.tools[0].executionStarted, true);
       assert.equal(running.tools[0].partial, true);
       assert.equal(terminal.events().filter((event) => event.type === 'call').length, 1);
       assert.equal(terminal.events().filter((event) => event.type === 'result').length, 0);
-      writeFileSync(join(terminal.output, 'edit-execution-go'), 'go');
+      terminal.gates.release('edit-execution-go');
       await terminal.event('agent_end', turn + 1); await terminal.settle(); return { pending, running };
     };
     const traffic = (terminal) => {

@@ -34,7 +34,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       return terminal.captureScreen(name, dump);
     };
     const start = async (name, native = false, options = {}) => {
-      const terminal = new PiTerminal(`queued-${name}-${mode}`, { mode, ...options,
+      const terminal = new PiTerminal(`queued-${name}-${mode}`, { mode, gates: !options.session, ...options,
         agentSettings: { steeringMode: 'one-at-a-time', followUpMode: 'one-at-a-time' },
         tidyUiSettings: { syntaxTheme: { kind: 'pi' } },
         extraEnv: { TIDY_UI_TEST_QUEUED_CARDS: '1', ...(native ? { TIDY_UI_TEST_QUEUE_NATIVE: '1' } : {}) },
@@ -196,7 +196,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       await terminal.clearDraft(); await enqueue(terminal);
       dump = await observe(terminal, 'requeued'); assert.deepEqual(visibleBodies(dump), messages.map(value => value.split('\n')));
       assert.equal(readFileSync(terminal.session, 'utf8'), waitingBytes, 'unsent presentation and edit-all never write history');
-      writeFileSync(join(terminal.output, 'queued-release'), 'go'); await terminal.event('agent_end');
+      terminal.gates.release('queued-release'); await terminal.event('agent_end');
       dump = await observe(terminal, 'delivered', 'snapshot'); assert.equal(dump.pending, false); assert.deepEqual(dump.rows, []);
       assert.equal(dump.stats.byKind.queued.entries, 0);
       const checkSubmitted = async shot => {
@@ -217,7 +217,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: queued cards adapt
       const native = await start('native', true, { workspace: terminal.work });
       native.send('run queued-cards\r'); await native.event('queued_gate'); await enqueue(native);
       const stock = await observe(native, 'queued-native'); assert.deepEqual(stock.rows, stock.nativeRows); assert.equal(stock.raw.length, 4);
-      writeFileSync(join(native.output, 'queued-release'), 'go'); await native.event('agent_end');
+      native.gates.release('queued-release'); await native.event('agent_end');
       await observe(native, 'delivered-native', 'snapshot');
       const timed = values => values.map(event => ({ ...event, messages: event.messages.map(withoutTiming) }));
       assert.deepEqual(timed(contexts(native)), timed(traffic), 'exact provider input messages match native delivery apart from wall-clock metadata');

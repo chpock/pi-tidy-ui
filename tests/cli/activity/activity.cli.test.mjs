@@ -1,6 +1,6 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { PiTerminal, extension, artifacts, plain, lines, byName, toolLines } from '../../fixtures/terminal/terminal-harness.mjs';
@@ -11,7 +11,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: spinner shares Wor
   { timeout: 180000 }, async () => {
     const terminals = [];
     const start = async (name, options = {}) => {
-      const terminal = new PiTerminal(`${name}-${mode}`, { ...options, mode, extraEnv: { TIDY_UI_TEST_SPINNER_DIAGNOSTICS: '1' } });
+      const terminal = new PiTerminal(`${name}-${mode}`, { gates: !options.session, ...options, mode, extraEnv: { TIDY_UI_TEST_SPINNER_DIAGNOSTICS: '1' } });
       terminals.push(terminal); await terminal.ready(); await terminal.resize(100, 240); return terminal;
     };
     const busyCapture = (terminal, name) => terminal.capture(name, { sampleAnimation: true });
@@ -55,9 +55,9 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: spinner shares Wor
     try {
       const stock = await start('spinner-stock');
       stock.send('run pending\r'); await stock.event('provider_gate');
-      writeFileSync(join(stock.output, 'provider-go'), 'go'); await stock.event('tool_gate');
+      stock.gates.release('provider-go'); await stock.event('tool_gate');
       const nativePartial = await busyCapture(stock, 'partial');
-      writeFileSync(join(stock.output, 'tool-go'), 'go'); await stock.event('agent_end');
+      stock.gates.release('tool-go'); await stock.event('agent_end');
       const native = await stock.capture('complete');
       assert.equal(native.spinnerStats.starts, 0, 'observer ignores native Pi animation timers');
       const live = await start('spinner-tidyUi', { tidyUi: true, workspace: stock.work });
@@ -66,7 +66,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: spinner shares Wor
       const argumentsOnly = await busyCapture(live, 'arguments');
       assert.equal(argumentsOnly.spinnerStats.starts, 0); assert.equal(argumentsOnly.spinnerStats.ticks, 0);
       assert.equal(lines(argumentsOnly.tools[0])[0], ' → read a.txt');
-       writeFileSync(join(live.output, 'provider-go'), 'go'); await live.event('tool_gate');
+       live.gates.release('provider-go'); await live.event('tool_gate');
        const beforeClear = await live.cacheSnapshot();
        const clearStats = await live.cacheSnapshot(true);
        const prepared = await busyCapture(live, 'working-prepare'); await assertBusy(prepared);
@@ -121,7 +121,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: spinner shares Wor
       const offAgain = await busyCapture(live, 'off-again'); assert.deepEqual(offAgain.spinnerStats, off.spinnerStats, 'zero pi-tidy-ui ticks/redraws while off despite active native animation');
       await live.appearance(true);
       const on = await busyCapture(live, 'on'); await assertBusy(on); assert.ok(on.spinnerStats.starts > off.spinnerStats.starts);
-      writeFileSync(join(live.output, 'tool-go'), 'go'); await live.event('agent_end');
+      live.gates.release('tool-go'); await live.event('agent_end');
       const complete = await live.capture('complete'); assert.equal(complete.spinnerStats.active, 0);
       assert.equal(complete.spinnerStats.starts - complete.spinnerStats.cancels - complete.spinnerStats.ticks, 0);
       assert.equal(lines(byName(complete, 'tidy_ui_stream')[0])[0], ' ⚙ tidy_ui_stream [query="gated"]');
@@ -154,9 +154,9 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: spinner shares Wor
       assert.equal(replay.closed, true, 'completed spinner replay is reaped before live cancellation controls');
       assert.deepEqual(readFileSync(session), bytes, 'spinner replay preserves the original bytes before cancellation');
       for (const terminal of [stock, live]) {
-        rmSync(join(terminal.output, 'provider-go')); rmSync(join(terminal.output, 'tool-go'));
+        terminal.gates.reset('provider-go'); terminal.gates.reset('tool-go');
         terminal.send('run pending-abort\r'); await terminal.event('provider_gate', 2);
-        writeFileSync(join(terminal.output, 'provider-go'), 'go'); await terminal.event('tool_gate', 2);
+        terminal.gates.release('provider-go'); await terminal.event('tool_gate', 2);
         await terminal.observeAnimation();
         terminal.send('\x1b'); await terminal.event('agent_end', 2);
       }
@@ -187,21 +187,21 @@ test('real CLI: gated pending/streaming, owned read images, hidden fallback and 
       const terminal = new PiTerminal(name, options); terminals.push(terminal); await terminal.ready(); return terminal;
     };
     try {
-      const live = await start('pending', { tidyUi: true });
+      const live = await start('pending', { tidyUi: true, gates: true });
       live.send('run pending\r'); await live.event('provider_gate');
       const pending = await live.capture('arguments-pending');
       assert.equal(lines(byName(pending, 'read')[0]).length, 1);
       assert.equal(lines(byName(pending, 'read')[0])[0], ' → read a.txt');
       assert.equal(byName(pending, 'read')[0].executionStarted, false);
       assert.ok(pending.screen.some((line) => line === ' → read a.txt'), 'argument streaming retains the static glyph and has no trailing ellipsis');
-      writeFileSync(join(live.output, 'provider-go'), 'go'); await live.event('tool_gate');
+      live.gates.release('provider-go'); await live.event('tool_gate');
       const streaming = await live.capture('tool-pending');
       assert.equal(lines(byName(streaming, 'tidy_ui_stream')[0]).length, 1);
       assert.match(lines(byName(streaming, 'tidy_ui_stream')[0])[0], /^ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] tidy_ui_stream \[query="gated"\]$/u);
       assert.equal(byName(streaming, 'tidy_ui_stream')[0].executionStarted, true);
       assert.ok(streaming.screen.some((line) => /^ [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] tidy_ui_stream \[query="gated"\]$/u.test(line)), 'actual screen shows a spinner in column one and no trailing marker');
       assert.ok(!streaming.screen.some((line) => line.includes('STREAM_PARTIAL')));
-      writeFileSync(join(live.output, 'tool-go'), 'go'); await live.event('agent_end');
+      live.gates.release('tool-go'); await live.event('agent_end');
       const complete = await live.capture('complete');
       assert.equal(lines(byName(complete, 'tidy_ui_stream')[0])[0], ' ⚙ tidy_ui_stream [query="gated"]');
       await live.run('future');

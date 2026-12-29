@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createEventRecorder } from '../terminal/terminal-output.ts';
 import { copyFile, mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as pause } from 'node:timers/promises';
+import { gate } from '../pi-drivers/driver-gates.ts';
 import tidyUi from '../../../src/index.ts';
 import { createSyntaxOptions } from '../../../src/application/syntax-options.ts';
 import { PiFallbackCoordinator } from '../../../src/highlighting/pi-fallback.ts';
@@ -215,7 +215,7 @@ export default function syntaxDriver(pi: ExtensionAPI) {
         ownedStartup = startup;
         if (process.env.TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE === '1') {
           record({ type: 'syntax_acquire_gate' });
-          while (!existsSync(join(output, 'syntax-acquire-go'))) await pause(20, undefined, { signal });
+          await gate('syntax-acquire-go', signal);
         }
         // Only test-controlled bytes are seeded; the real bootstrap then verifies them.
         const cache = join(getAgentDir(), 'extensions', 'pi-tidy-ui', 'occipital', release.version, artifact.target);
@@ -272,14 +272,14 @@ export default function syntaxDriver(pi: ExtensionAPI) {
             // A fulfilled native result is deliberately delivered after rollback,
             // even if its former controller authority was cancelled meanwhile.
             try {
-              while (!existsSync(join(output, 'syntax-preview-go'))) await pause(20);
+              await gate('syntax-preview-go');
               counts.deliveredStyleReplies++;
             } finally { pendingHeldReplies--; }
           }
           if (ordinal) {
             pendingHeldReplies++; record({ type: 'syntax_order_reply_held', ordinal });
             try {
-              while (!existsSync(join(output, `syntax-order-go-${ordinal}`))) await pause(20, undefined, { signal: opts?.signal });
+              await gate(`syntax-order-go-${ordinal}`, opts?.signal);
             } finally { pendingHeldReplies--; }
           }
           if (payload.op === 'describe') {
@@ -292,14 +292,14 @@ export default function syntaxDriver(pi: ExtensionAPI) {
             const ordinal = ++counts.heldBashReplies; pendingHeldReplies++;
             record({ type: 'bash_contract_reply_held', ordinal, payload, reply });
             try {
-              while (!existsSync(join(output, `bash-reply-go-${ordinal}`))) await pause(20, undefined, { signal: opts?.signal });
+              await gate(`bash-reply-go-${ordinal}`, opts?.signal);
             } finally { pendingHeldReplies--; }
           }
           if (payload.op === 'highlight' && process.env.TIDY_UI_TEST_SYNTAX_REPLY_GATE === '1') {
             counts.heldReplies++; pendingHeldReplies++;
             record({ type: 'syntax_reply_held', payload, reply });
             try {
-              while (!existsSync(join(output, 'syntax-reply-go'))) await pause(20, undefined, { signal: opts?.signal });
+              await gate('syntax-reply-go', opts?.signal);
               counts.deliveredReplies++;
             } finally { pendingHeldReplies--; }
           }

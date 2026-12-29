@@ -37,7 +37,7 @@ export async function runSuspendCase({ kind, mode, operation }, { binary, fixtur
       return event;
     };
     try {
-      t = new PiTerminal(`pending-${kind}-${mode}-${operation}`, { mode, jobControl: true, tidyUi: false, extensions: [fixture],
+      t = new PiTerminal(`pending-${kind}-${mode}-${operation}`, { mode, jobControl: true, gates: operation !== 'SOURCE', tidyUi: false, extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_SUSPEND_PROBE: '1', TIDY_UI_TEST_SUSPEND_DEADLINE_MS: String(deadlineMs),
          ...(operation !== 'SOURCE' ? { TIDY_UI_TEST_SUSPEND_OP: operation === 'STYLE' ? 'styles.resolve' : 'stream.append' } : {}),
         TIDY_UI_TEST_CARD_OBSERVE: '1', TIDY_UI_TEST_PALETTE_OBSERVE: '1',
@@ -54,11 +54,11 @@ export async function runSuspendCase({ kind, mode, operation }, { binary, fixtur
         if (operation === 'APPEND') {
           t.send('run bash-prefix-contract\r'); await t.event('bash_contract_prefix');
           await settledStats(t, 'first-tail', nativeReady); bashProof(await captureThenRenderDiagnostics(t, 'first-tail'));
-          writeFileSync(join(t.output, 'bash-contract-go-0'), 'go'); await t.event('bash_contract_prefix', 2);
+          t.gates.release('bash-contract-go-0'); await t.event('bash_contract_prefix', 2);
         } else t.send('run follow-pi-palette\r');
         if (operation !== 'SOURCE') {
          await t.event('suspend_transport_selected'); await stopHelper();
-         writeFileSync(join(t.output, 'suspend-dispatch'), 'go');
+         t.gates.release('suspend-dispatch');
        }
        await t.event('suspend_transport_pending');
        const pending = await stats(t, 'actual-pending');
@@ -92,14 +92,23 @@ export async function runSuspendCase({ kind, mode, operation }, { binary, fixtur
          assert.equal(opens.length, 2, 'interrupted incremental work reopens exactly once');
          assert.equal(opens[1].payload.sources[0].text, ": 'STABLE_text é界");
          assert.notEqual(opens[0].payload.sources[0].key, opens[1].payload.sources[0].key);
-         writeFileSync(join(t.output, 'bash-contract-go-1'), 'go'); await t.event('bash_contract_prefix', 3);
-         writeFileSync(join(t.output, 'bash-contract-go-2'), 'go');
+         t.gates.release('bash-contract-go-1'); await t.event('bash_contract_prefix', 3);
+         t.gates.release('bash-contract-go-2');
        }
        await t.event('agent_end');
-        const restored = await captureThenRenderDiagnostics(t, 'restored-colors'), after = restored.sample;
-        if (operation === 'APPEND') assert.ok(nativeReady(after), 'current append work recovered');
-        else assert.ok(await semanticPhaseReady(() => after, () => t.events(), followPiMarkers, 'pi'), 'current cards recover SOURCE/STYLE automatically');
-        await t.observeAnimation();
+       if (operation === 'APPEND') {
+         // The prefix can stay colored after a failed turn. Check execution before the next turn runs its own Bash command.
+         const turn = t.events();
+         assert.equal(turn.some(event => event.type === 'provider_error'), false, 'resumed APPEND provider failed');
+         const bash = turn.filter(event => event.name === 'bash' && (event.type === 'call' || event.type === 'result'));
+         assert.deepEqual(bash.map(event => event.type), ['call', 'result']);
+         assert.equal(bash[0].input.command, ": 'STABLE_text é界 tail'");
+         assert.equal(bash[1].isError, false);
+       }
+       const restored = await captureThenRenderDiagnostics(t, 'restored-colors'), after = restored.sample;
+       if (operation === 'APPEND') assert.ok(nativeReady(after), 'current append work recovered');
+       else assert.ok(await semanticPhaseReady(() => after, () => t.events(), followPiMarkers, 'pi'), 'current cards recover SOURCE/STYLE automatically');
+       await t.observeAnimation();
        assert.equal(after.suspend.outcome, 'rejected'); assert.equal(after.suspend.expirations, 0, 'deliberate close clears the old request timer');
        assert.equal(after.client.provider.availability, 'ready');
        assert.notEqual(after.client.provider.generation, startup.client.provider.generation);

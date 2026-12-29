@@ -89,7 +89,7 @@ function exactBash(dump, text) {
   assert.deepEqual(dump.screen.slice(y, y + cursor - start), rows.slice(start, cursor), 'complete Bash source is physically painted');
 }
 async function start(name, native, plan, terminals) {
-  const terminal = new PiTerminal(name, { mode: 'fullscreen', extensions: native ? [fixture] : [], extraEnv: { ...descriptor,
+  const terminal = new PiTerminal(name, { mode: 'fullscreen', gates: !!plan.prefixes, extensions: native ? [fixture] : [], extraEnv: { ...descriptor,
     TIDY_UI_TEST_HIGHLIGHTING_LIMITS: '1', TIDY_UI_TEST_THEME_PREVIEW: '1', TIDY_UI_TEST_CARD_OBSERVE: '1' } });
   terminals.push(terminal);
   writeFileSync(join(terminal.output, 'highlighting-limits.json'), JSON.stringify(plan));
@@ -159,7 +159,7 @@ test('highlighting volume CLI: saturated live Bash finalizes its real lease befo
         assert.equal(s.source.preparedBytes - saturatedWork.preparedBytes, nativeBytes, 'only the actual corrected prefix is newly encoded');
         nativeCells(live, shown, '# VOLUME_CORRECT', '# VOLUME_NATIVE_SUFFIX', 'title');
       }
-      for (const terminal of [live, stock]) writeFileSync(join(terminal.output, `highlighting-limits-go-${phase}`), 'go');
+      for (const terminal of [live, stock]) terminal.gates.release(`highlighting-limits-go-${phase}`);
     }
     for (const terminal of [live, stock]) { await terminal.event('agent_end'); await terminal.settle(); }
     const final = await captureThenRenderDiagnostics(live, 'bash-final'), reference = await stock.capture('bash-stock-final'); exactTraffic(live, stock, final, reference);

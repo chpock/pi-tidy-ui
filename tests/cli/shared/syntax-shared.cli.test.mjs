@@ -65,7 +65,7 @@ test('occipital CLI: shared shebang source hints retain side-specific split pain
 test('occipital CLI: shared discovery, local palette selection, provider loss and shared return preserve peer and traffic',
   { timeout: 120000 }, async () => {
     const host = await sharedSyntaxHost(requiredSharedHost(), binary);
-    const terminal = new PiTerminal('syntax-shared-transitions', { mode: 'fullscreen', extensions: [fixture],
+    const terminal = new PiTerminal('syntax-shared-transitions', { mode: 'fullscreen', gates: true, extensions: [fixture],
       extraEnv: { ...descriptor, SUBC_CONNECTION_FILE: host.alias, TIDY_UI_TEST_SYNTAX_SHARED: '1', TIDY_UI_TEST_PALETTE_OBSERVE: '1',
         TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1' } });
     let returnedPeer;
@@ -123,7 +123,7 @@ test('occipital CLI: shared discovery, local palette selection, provider loss an
       terminal.send('run bash-prefix-contract\r');
       for (let phase = 0; phase < 3; phase++) {
         await terminal.event('bash_contract_prefix', phase + 1);
-        writeFileSync(`${terminal.output}/bash-contract-go-${phase}`, 'go');
+        terminal.gates.release(`bash-contract-go-${phase}`);
       }
       await terminal.event('agent_end', ends + 1); await terminal.settle();
       await terminal.event('syntax_acquire_gate');
@@ -135,7 +135,7 @@ test('occipital CLI: shared discovery, local palette selection, provider loss an
       assert.deepEqual(heldNative, lostNative); assert.ok(heldLocal.sourceSegments > lostLocal.sourceSegments);
       assert.equal(held.source.sourceRecords, lost.source.sourceRecords + 1);
       assert.equal(held.counts.piCaptures, 0); assert.equal(held.counts.piBridges, 0);
-      writeFileSync(`${terminal.output}/syntax-acquire-go`, 'go'); await terminal.event('syntax_acquired');
+      terminal.gates.release('syntax-acquire-go'); await terminal.event('syntax_acquired');
       const owned = await settledStats(terminal, 'owned-after-loss', s => nativeReady(s) && s.client.provider.kind === 'owned' && s.client.effective.id === paletteId);
       assert.equal(owned.broker.reconnectAttempts, 2); assert.equal(owned.counts.acquisitions, 1);
       assert.equal(owned.client.provider.initialShared, true); assert.equal(owned.broker.recoveryTimers, 1);
@@ -205,7 +205,7 @@ test('occipital CLI: shared discovery, local palette selection, provider loss an
 test('occipital CLI: owned palette renders both diff sides, mapped semantic ink and warm frames',
   { timeout: 120000 }, async () => {
     const host = await sharedSyntaxHost(requiredSharedHost(), binary);
-    const terminal = new PiTerminal('syntax-physical-styles', { mode: 'fullscreen', extensions: [fixture],
+    const terminal = new PiTerminal('syntax-physical-styles', { mode: 'fullscreen', gates: true, extensions: [fixture],
       extraEnv: { ...descriptor, SUBC_CONNECTION_FILE: host.alias, TIDY_UI_TEST_SYNTAX_SHARED: '1', TIDY_UI_TEST_PALETTE_OBSERVE: '1' } });
     const vectors = dump => {
       const found = [];

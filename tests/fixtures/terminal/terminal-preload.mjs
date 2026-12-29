@@ -6,6 +6,12 @@ import { validateObserverPlan } from '../../../scripts/test/context.mjs';
 const plan = JSON.parse(readFileSync(process.env.TIDY_UI_TEST_OBSERVER_PLAN, 'utf8'));
 const measuring = process.env.TIDY_UI_TEST_PERFORMANCE === '1';
 validateObserverPlan(plan, measuring);
+if (process.env.TIDY_UI_TEST_GATES === '1') {
+  delete process.env.TIDY_UI_TEST_GATES;
+  const { Socket } = await import('node:net');
+  const { installGateReader } = await import('../pi-drivers/driver-gates.ts');
+  installGateReader(new Socket({ fd: 3, readable: true, writable: true }).unref());
+}
 const preconditionOnly = process.env.TIDY_UI_TEST_PERFORMANCE_PRECONDITION === '1';
 if (process.env.TIDY_UI_TEST_PERFORMANCE_PRECONDITION !== undefined && !preconditionOnly) throw new Error('Invalid performance precondition mode');
 if (preconditionOnly && !measuring) throw new Error('Performance precondition requires the real-Pi observer');

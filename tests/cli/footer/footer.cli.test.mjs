@@ -58,7 +58,7 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
       mkdirSync(workspace, { recursive: true });
       const git = (...args) => { const result = spawnSync(toolPath('git'), ['-C', repo, ...args], { encoding: 'utf8', env: childEnv(base) }); assert.equal(result.status, 0, result.stderr); };
       let branch = 'feature/input-status'; git('init', '-b', branch);
-      const terminal = new PiTerminal(`cwd-${mode}`, { mode, workspace, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
+      const terminal = new PiTerminal(`cwd-${mode}`, { mode, gates: true, workspace, agentSettings: { editorPaddingX: 1 }, extensions: [join(fixtures, 'pi-drivers/editor-driver.ts')] });
       terminals.push(terminal); await terminal.ready(); await terminal.resize(220);
       await branchPublished(terminal, branch);
       let dump = await observe(terminal, 'full'); await check(dump, { full: true, branch, name });
@@ -85,8 +85,8 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
         assert.equal(dump.git.queries, busy.queries); assert.equal(dump.git.spawned, busy.spawned);
         assert.ok(!dump.screen.some(row => row.includes(' • Idle'))); assert.ok(dump.screen.some(row => row.includes('Working')));
       }
-      writeFileSync(join(terminal.output, 'provider-go'), 'go'); await terminal.event('tool_gate');
-      writeFileSync(join(terminal.output, 'tool-go'), 'go'); await terminal.event('agent_end');
+      terminal.gates.release('provider-go'); await terminal.event('tool_gate');
+      terminal.gates.release('tool-go'); await terminal.event('agent_end');
       const complete = await terminal.capture('directory-traffic'); assert.equal(complete.tools.length, 2);
       const session = complete.session, sessionBytes = readFileSync(session), originalTraffic = traffic(terminal, 2);
       dump = await observe(terminal, 'idle-after-operations'); await check(dump, { full: true, branch, name });
@@ -95,9 +95,9 @@ test('right-aligned cwd and live Git branch preserve colors padding and zero hot
       assert.equal(off.git.watchers, 0); assert.equal(off.git.activeJobs, 0);
       dump = await observe(terminal, 'on', 'on'); await branchPublished(terminal, branch); dump = await observe(terminal, 'on-ready'); await check(dump, { full: true, branch, name });
       await terminal.command('/reload'); await terminal.event('start', 2); await branchPublished(terminal, branch); dump = await observe(terminal, 'reload'); await check(dump, { full: true, branch, name });
-      const native = new PiTerminal(`cwd-native-${mode}`, { mode, workspace }); terminals.push(native); await native.ready();
-      native.send('run pending\r'); await native.event('provider_gate'); writeFileSync(join(native.output, 'provider-go'), 'go'); await native.event('tool_gate');
-      writeFileSync(join(native.output, 'tool-go'), 'go'); await native.event('agent_end');
+      const native = new PiTerminal(`cwd-native-${mode}`, { mode, gates: true, workspace }); terminals.push(native); await native.ready();
+      native.send('run pending\r'); await native.event('provider_gate'); native.gates.release('provider-go'); await native.event('tool_gate');
+      native.gates.release('tool-go'); await native.event('agent_end');
       assert.deepEqual(traffic(terminal, 2), traffic(native, 2), 'cwd/status presentation leaves model traffic unchanged');
       await native.close();
       const replay = new PiTerminal(`cwd-replay-${mode}`, { mode, workspace, session,
@@ -480,7 +480,7 @@ test('footer animated Working and short-height clipping do not rescan session or
   const terminals = [];
   try {
     for (const mode of ['regular', 'fullscreen']) {
-      const terminal = new PiTerminal(`footer-working-${mode}`, { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1', TIDY_UI_TEST_FOOTER_PRESENTATION: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] });
+      const terminal = new PiTerminal(`footer-working-${mode}`, { mode, gates: true, extraEnv: { TIDY_UI_TEST_FOOTER: '1', TIDY_UI_TEST_FOOTER_PRESENTATION: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] });
       terminals.push(terminal); await terminal.ready(); terminal.send('run pending\r'); await terminal.event('provider_gate');
       const baseline = await footerObserve(terminal, 'busy', 'statuses', true); footerPhysical(baseline);
       assert.ok(baseline.screen.some(row => row.includes('Working')));
@@ -490,7 +490,7 @@ test('footer animated Working and short-height clipping do not rescan session or
         assert.equal(clipped.owner, 'FooterView'); assert.ok(clipped.rows.length > 0);
         assert.equal(clipped.statusIdentity, baseline.statusIdentity, 'height clipping cannot replace or stop the native indicator');
         assert.ok(clipped.nativeStatusRows.some(row => plain(row).includes('Working')), 'native container still renders its active object despite dock clipping');
-        const control = new PiTerminal('footer-height-native-separate', { mode, extraEnv: { TIDY_UI_TEST_FOOTER: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] });
+        const control = new PiTerminal('footer-height-native-separate', { mode, gates: true, extraEnv: { TIDY_UI_TEST_FOOTER: '1' }, extensions: [join(fixtures, 'pi-drivers/footer-driver.ts')] });
         terminals.push(control); await control.ready(); control.send('run pending\r'); await control.event('provider_gate');
         const before = await footerObserve(control, 'native-busy', 'snapshot', true);
         const separated = await footerObserve(control, 'native-separate', 'native-separate', true);
@@ -502,8 +502,8 @@ test('footer animated Working and short-height clipping do not rescan session or
         await terminal.resize(100, 80, true); const restored = await footerObserve(terminal, 'height-restored', 'snapshot', true); footerPhysical(restored);
         assert.equal(restored.statusIdentity, baseline.statusIdentity); assert.ok(restored.screen.some(row => row.includes('Working')));
       }
-      writeFileSync(join(terminal.output, 'provider-go'), 'go'); await terminal.event('tool_gate');
-      writeFileSync(join(terminal.output, 'tool-go'), 'go'); await terminal.event('agent_end'); await terminal.settle();
+      terminal.gates.release('provider-go'); await terminal.event('tool_gate');
+      terminal.gates.release('tool-go'); await terminal.event('agent_end'); await terminal.settle();
       const done = await footerObserve(terminal, 'done', 'accounting'); assert.equal(done.idle, true); footerPhysical(done);
       assert.ok(done.rows.map(plain).join('\n').includes('CH86.4%')); assert.ok(done.counters.aggregations > baseline.counters.aggregations);
       await terminal.close();

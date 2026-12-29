@@ -1,7 +1,5 @@
 import '../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import test from 'node:test';
 import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
 import { runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
@@ -13,7 +11,7 @@ const rgb = (dump, role) => {
   return +color[1] * 65536 + +color[2] * 256 + +color[3];
 };
 for (const mode of ['regular', 'fullscreen']) test(`empty Bash CLI: ${mode} delayed empty paint grows into valid colored parser data`, { timeout: 45000 }, async () => {
-  const terminal = new PiTerminal(`empty-bash-${mode}`, { mode, extensions: [fixture], extraEnv: { ...descriptor, TIDY_UI_TEST_EMPTY_BASH: '1' } });
+  const terminal = new PiTerminal(`empty-bash-${mode}`, { mode, gates: true, extensions: [fixture], extraEnv: { ...descriptor, TIDY_UI_TEST_EMPTY_BASH: '1' } });
   try {
     await terminal.ready(); terminal.send('run bash-empty-stream\r');
     await terminal.event('bash_empty_prefix', 1);
@@ -23,7 +21,7 @@ for (const mode of ['regular', 'fullscreen']) test(`empty Bash CLI: ${mode} dela
     for (const phase of [0, 1, 2]) {
       if (phase > 0) await settledStats(terminal, `prefix-${phase}`, value => value.broker?.successfulClassifications >= phase
         && value.source.globalUnsettledJobs === 0);
-      writeFileSync(join(terminal.output, `bash-empty-go-${phase}`), 'go');
+      terminal.gates.release(`bash-empty-go-${phase}`);
       if (phase < 2) await terminal.event('bash_empty_prefix', phase + 2);
     }
     await terminal.event('agent_end');

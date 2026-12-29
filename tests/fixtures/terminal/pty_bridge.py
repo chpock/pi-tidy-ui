@@ -8,6 +8,7 @@ import pty
 import select
 import signal
 import shlex
+import socket
 import struct
 import sys
 import termios
@@ -18,6 +19,27 @@ def emit(message):
     print(json.dumps(message), flush=True)
 
 
+def queue_job_gate():
+    # Bash stays alive while its foreground job runs. If it inherited the gate itself,
+    # the test would not see EOF when the job closed it. Pass it once, not via the TTY.
+    sender, receiver = socket.socketpair()
+    with sender, receiver:
+        sender.sendmsg([b'G'], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, struct.pack('i', 3))])
+        os.dup2(receiver.fileno(), 3)
+
+
+def take_job_gate():
+    # Only the job receives the descriptor. The shell keeps an empty, disconnected socket.
+    with socket.socket(fileno=3) as receiver:
+        marker, records, flags, _ = receiver.recvmsg(1, socket.CMSG_SPACE(struct.calcsize('i')))
+    if (marker != b'G' or flags & socket.MSG_CTRUNC or len(records) != 1
+            or records[0][:2] != (socket.SOL_SOCKET, socket.SCM_RIGHTS)):
+        raise RuntimeError('Missing or invalid terminal gate descriptor')
+    fd, = struct.unpack('i', records[0][2])
+    os.dup2(fd, 3)
+    os.close(fd)
+
+
 def main():
     cols, rows = int(sys.argv[1]), int(sys.argv[2])
     cwd, command = sys.argv[3], sys.argv[4:]
@@ -25,6 +47,9 @@ def main():
     job_shell = os.environ.get("TIDY_UI_TEST_JOB_SHELL")
     job_file = os.environ["TIDY_UI_TEST_JOB_FILE"] if job_shell else ""
     launch = [sys.executable, "-I", "-S", __file__, "--job-child", job_file, *command]
+    gated = os.environ.get('TIDY_UI_TEST_GATES') == '1'
+    if gated and job_shell:
+        queue_job_gate()
     pid, master = pty.fork()
     if pid == 0:
         os.chdir(cwd)
@@ -35,6 +60,9 @@ def main():
                 file.write("PS1='JOB_CONTROL> '\n")
             os.execvpe(job_shell, [job_shell, "--noprofile", "--rcfile", rc, "-i"], os.environ)
         os.execvpe(command[0], command, os.environ)
+    if gated:
+        # The bridge must not keep the child stream or its handoff alive.
+        os.close(3)
     alive = True
     status = None
     master_open = True
@@ -218,6 +246,8 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--job-child":
         with open(sys.argv[2], "w") as file:
             file.write(str(os.getpgrp()) + "\n")
+        if os.environ.get('TIDY_UI_TEST_GATES') == '1':
+            take_job_gate()
         os.execvpe(sys.argv[3], sys.argv[3:], os.environ)
     else:
         main()

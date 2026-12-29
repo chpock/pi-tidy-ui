@@ -1,6 +1,7 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -65,6 +66,34 @@ test('real CLI: delayed PTY resize confirms Pi geometry before width height and 
     }
   });
 
+test('real CLI: an unused early permission does not interfere with normal Pi exit', { timeout: 30000 }, async () => {
+  const terminal = new PiTerminal('unused-permission', { gates: true });
+  try {
+    terminal.gates.release('provider-go');
+    await terminal.ready();
+    await terminal.quit();
+    assert.equal(terminal.shutdown.escalations, 0);
+    assert.equal(terminal.child.stdio[3].destroyed, true);
+  } finally { await closeTerminals([terminal]); }
+});
+
+test('real CLI: losing the permission channel fails a held turn even if Pi reports agent_end', { timeout: 30000 }, async () => {
+  const terminal = new PiTerminal('lost-permission', { gates: true });
+  try {
+    await terminal.ready();
+    terminal.send('run pending\r');
+    await terminal.event('provider_gate');
+    const stream = terminal.child.stdio[3];
+    const lost = once(stream, 'close');
+    const result = assert.rejects(terminal.event('agent_end'), /Terminal gate channel closed/);
+    stream.destroy();
+    await Promise.all([lost, result]);
+    assert.throws(() => terminal.gates.release('provider-go'), /Terminal gate channel closed/);
+    await assert.rejects(terminal.close(), /Terminal gate channel closed/);
+    assert.equal(terminal.closed, true);
+  } finally { await closeTerminals([terminal]); }
+});
+
 test('terminal harness uses the prepared CLI despite an ambient CLI override and ignores Python site customizers', { timeout: 45000 }, t => {
   const inputs = readInputs(), root = mkdtempSync(join(tmpdir(), 'tidy-selected-cli-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -77,15 +106,16 @@ test('terminal harness uses the prepared CLI despite an ambient CLI override and
   const result = spawnSync(inputs.node.path, ['--input-type=module', '-e', `
     const { PiTerminal } = await import(${JSON.stringify(new URL('../../fixtures/terminal/terminal-harness.mjs', import.meta.url).href)});
     const { closeTerminals } = await import(${JSON.stringify(new URL('../../fixtures/terminal/terminal-cleanup.mjs', import.meta.url).href)});
-    const terminal = new PiTerminal('harness-selected-cli', { extraEnv: { PYTHONPATH: ${JSON.stringify(root)} } });
+    const terminal = new PiTerminal('harness-selected-cli', { extraEnv: { PYTHONPATH: ${JSON.stringify(root)}, TIDY_UI_TEST_GATES: '1' } });
     try {
       await terminal.ready();
       const dump = await terminal.capture('selected-cli');
-      console.log(JSON.stringify({ starts: terminal.events().filter(event => event.type === 'start').length, tools: dump.tools.length }));
+      console.log(JSON.stringify({ starts: terminal.events().filter(event => event.type === 'start').length,
+        tools: dump.tools.length, descriptors: terminal.child.stdio.length }));
     } finally { await closeTerminals([terminal]); }
   `], { cwd: inputs.pi.root, env: childEnv(root, { ...observerEnv, PI_TEST_CLI: '/must-not-be-executed/ambient-pi' }),
     encoding: 'utf8', timeout: 25000 });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), { starts: 1, tools: 0 });
+  assert.deepEqual(JSON.parse(result.stdout), { starts: 1, tools: 0, descriptors: 3 });
   assert.equal(existsSync(marker), false, 'PTY must not load Python startup customization');
 });

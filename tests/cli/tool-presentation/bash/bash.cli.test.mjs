@@ -172,7 +172,7 @@ test('real CLI: built-in bash full commands, preview, resize, theme and same-ses
 
 test('real CLI: gated actual built-in bash streaming and argument pending',
   { timeout: 60000 }, async () => {
-    const live = new PiTerminal('bash-stream', { tidyUi: true });
+    const live = new PiTerminal('bash-stream', { tidyUi: true, gates: true });
     try {
       await live.ready(); await live.resize(100, 120);
       live.send('run bash-stream\r'); await live.event('provider_gate');
@@ -182,7 +182,7 @@ test('real CLI: gated actual built-in bash streaming and argument pending',
       assert.ok(!pending.tools[0].lines.some((row) => plain(row).includes('… (Click')));
       assert.ok(!pending.tools[0].lines.some((row) => plain(row).includes('[error:')));
       await bashScreenStyle(pending, '$ ', 'dim', 'toolPendingBg');
-      writeFileSync(join(live.output, 'provider-go'), 'go');
+      live.gates.release('provider-go');
       await until(() => existsSync(join(live.output, 'shell-ready')), 'actual shell emitted 12 rows and reached gate');
       await live.waitForProgress(() => live.events().some((event) => event.type === 'execution_update' && JSON.stringify(event.partialResult).includes('LIVE_ROW_12')), 'real built-in partial update');
       let streaming = await live.capture('partial'); allBashCards(streaming, { partial: true });
@@ -215,7 +215,7 @@ test('real CLI: an expanded Bash card publishes output produced in the external 
   { timeout: 45000 }, async () => {
     const editor = 'bash-resume-editor.mjs';
     // Pi splits this setting on spaces; use the prepared node and a workspace-relative script.
-    const live = new PiTerminal('bash-external-editor', { tidyUi: true,
+    const live = new PiTerminal('bash-external-editor', { tidyUi: true, gates: true,
       agentSettings: { externalEditor: `node ./${editor}` },
       tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false }, dimensions: { columns: 110, rows: 80 } });
     const writeGate = name => writeFileSync(join(live.output, name), 'go');
@@ -224,7 +224,7 @@ test('real CLI: an expanded Bash card publishes output produced in the external 
       copyFileSync(join(fixtures, 'pi-drivers', editor), join(live.work, editor));
       await live.ready();
       live.send('\x0f'); await live.settle();
-      live.send('run bash-stream\r'); await live.event('provider_gate'); writeGate('provider-go');
+      live.send('run bash-stream\r'); await live.event('provider_gate'); live.gates.release('provider-go');
       await live.waitForProgress(() => live.events().some(event => event.type === 'execution_update' &&
         JSON.stringify(event.partialResult).includes('LIVE_ROW_12')), 'real Bash partial result before the editor');
       const before = await live.capture('before-external-editor');
@@ -290,7 +290,7 @@ for (const mode of ['fullscreen', 'regular']) test(`real CLI: Bash formation sta
     };
     const raw = ({ id, args, content, details, isError }) => ({ id, args, content, details, isError });
     try {
-      const live = await start('live');
+      const live = await start('live', { gates: true });
       live.send('run bash-compact-transition\r'); await live.event('bash_compact_formation_gate');
       const forming = await live.capture('description-only');
       assert.equal(forming.bashShape, false, 'the scenario uses Pi built-in Bash, not a synthetic Bash renderer');
@@ -300,13 +300,13 @@ for (const mode of ['fullscreen', 'regular']) test(`real CLI: Bash formation sta
       const toggled = await live.capture('ctrl-o-while-forming');
       compactSummary(toggled, { description }); assertNoExecution(live);
 
-      writeFileSync(join(live.output, 'bash-compact-formation-go'), 'go');
+      live.gates.release('bash-compact-formation-go');
       await live.event('provider_gate');
       const commandFormed = await live.capture('command-formed');
       assert.equal(commandFormed.bashShape, false);
       assertFormingRender(commandFormed); assertNoExecution(live);
 
-      writeFileSync(join(live.output, 'provider-go'), 'go'); await live.event('agent_end');
+      live.gates.release('provider-go'); await live.event('agent_end');
       const final = await live.capture('executed'); allBashCards(final);
       assert.equal(final.tools.length, 1); assert.deepEqual(final.tools.map(raw)[0].args, args);
       assert.deepEqual(final.tools[0].content, resultContent, 'the real built-in Bash result is complete and exact');
@@ -415,7 +415,7 @@ test('real CLI: isolated opt-in representative bash metadata, comments and outpu
       await replay.close();
       assert.ok(readFileSync(session).equals(sessionBytes), 'Bash shape replay preserves the original session bytes');
       // Independent invocation for partial/final replacement, never an installed AFT execution.
-      const stream = await start('bash-shape-stream'); stream.send('run bash-shape-stream\r'); await stream.event('shape_gate');
+      const stream = await start('bash-shape-stream', { gates: true }); stream.send('run bash-shape-stream\r'); await stream.event('shape_gate');
       let partial = await stream.capture('partial-one'); allBashCards(partial, { partial: true });
       assert.ok(!partial.tools[0].lines.some((row) => row.includes('[exit code:') || row.includes('[error:')));
       await bashScreenStyle(partial, 'OLD_PARTIAL', 'toolOutput', 'toolPendingBg');
@@ -425,11 +425,11 @@ test('real CLI: isolated opt-in representative bash metadata, comments and outpu
        partial = await stream.capture('stream-comment-gap-collapse'); assert.equal(partial.tools[0].expanded, false);
        await mouseAt(stream, partial, '… (Click to expand)');
       partial = await stream.capture('partial-expanded'); allBashCards(partial, { partial: true }); assert.equal(partial.tools[0].expanded, true);
-      writeFileSync(join(stream.output, 'shape-next'), 'go'); await stream.event('shape_gate', 2);
+      stream.gates.release('shape-next'); await stream.event('shape_gate', 2);
       const replacement = await stream.capture('partial-two'); allBashCards(replacement, { partial: true });
       assert.ok(!replacement.tools[0].lines.some((row) => row.includes('OLD_PARTIAL') || row.includes('SHAPE_ROW_')));
       assert.ok(replacement.tools[0].lines.some((row) => row.includes('REPLACEMENT_PARTIAL')));
-      writeFileSync(join(stream.output, 'shape-final'), 'go'); await stream.event('agent_end');
+      stream.gates.release('shape-final'); await stream.event('agent_end');
       const final = await stream.capture('final'); allBashCards(final);
       assert.deepEqual(final.tools[0].content, [{ type: 'text', text: 'FINAL_ONLY' }]);
       assert.ok(!final.tools[0].lines.some((row) => row.includes('PARTIAL')));
@@ -623,7 +623,7 @@ test('real CLI: isolated bash presentation exceptions partial-to-final gate',
     const rawIdentity = (dump) => assert.deepEqual(dump.tools.map(({ content, details, isError }) => ({ content, details, isError })), [original]);
     const visibleCount = (dump) => dump.tools[0].lines.filter((line) => stripVTControlCharacters(line).slice(3, -2).trimEnd() === '[exit code: 7]').length;
     try {
-      const live = await start('bash-shape-exception-stream'); live.send('run bash-shape-exception-stream\r');
+      const live = await start('bash-shape-exception-stream', { gates: true }); live.send('run bash-shape-exception-stream\r');
       await live.event('shape_exception_gate');
       const partial = await live.capture('partial'); allBashCards(partial, { partial: true }); rawIdentity(partial);
       assert.equal(partial.tools[0].partial, true); assert.equal(partial.tools[0].expanded, false);
@@ -639,7 +639,7 @@ test('real CLI: isolated bash presentation exceptions partial-to-final gate',
       await live.resize(24, 120); const narrow = await live.capture('partial-narrow');
       allBashCards(narrow, { partial: true }); rawIdentity(narrow); assert.equal(narrow.tools[0].expanded, true);
       await live.resize(100, 120);
-      writeFileSync(join(live.output, 'shape-exception-final'), 'go'); await live.event('agent_end');
+      live.gates.release('shape-exception-final'); await live.event('agent_end');
       const final = await live.capture('final'); allBashCards(final); rawIdentity(final);
       assert.equal(final.tools[0].partial, false); assert.equal(final.tools[0].expanded, true);
       assert.equal(visibleCount(final), 1, 'final matching status appears exactly once, as metadata footer');
@@ -885,7 +885,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: isolated bash time
       await replay.close();
       assert.ok(readFileSync(session).equals(bytes), 'timeout replays preserve the original session bytes before the new stream');
 
-      const stream = await start('stream'); stream.send('run bash-shape-timeout-stream\r'); await stream.event('shape_timeout_gate');
+      const stream = await start('stream', { gates: true }); stream.send('run bash-shape-timeout-stream\r'); await stream.event('shape_timeout_gate');
       const raw = row(9).join('\n') + '\n\n[command timed out]\n[exit code: 124]';
       const original = { content: [{ type: 'text', text: raw }], details: { exit_code: 124 }, isError: false };
       const streamIdentity = (dump) => assert.deepEqual(dump.tools.map(({ content, details, isError }) => ({ content, details, isError })), [original]);
@@ -897,7 +897,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: isolated bash time
       assert.deepEqual(body(partialExpanded.tools[0]), ['$ shape timeout-stream', '', ...row(9), '', '[command timed out]', '[exit code: 124]']);
       await bashScreenStyle(partialExpanded, '[command timed out]', 'toolOutput', 'toolPendingBg');
       await bashScreenStyle(partialExpanded, '[exit code: 124]', 'toolOutput', 'toolPendingBg');
-      writeFileSync(join(stream.output, 'shape-timeout-final'), 'go'); await stream.event('agent_end');
+      stream.gates.release('shape-timeout-final'); await stream.event('agent_end');
       const final = await stream.capture('final'); allBashCards(final); streamIdentity(final);
       assert.equal(final.tools[0].partial, false); assert.deepEqual(body(final.tools[0]), ['$ shape timeout-stream', '', ...row(9), '', footer]);
       await bashScreenStyle(final, footer, 'error', 'toolPendingBg');

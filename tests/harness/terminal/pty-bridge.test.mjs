@@ -6,9 +6,11 @@ import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { text } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { childEnv, readInputs, toolPath } from '../../../scripts/test/context.mjs';
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
 import { parseJobGroup } from '../../fixtures/terminal/job-control.mjs';
 
 const posixOnly = process.platform === 'win32' ? 'POSIX PTY prerequisite; unavailable on Windows' : false;
@@ -32,6 +34,9 @@ def terminate(*_):
         os._exit(37)
 # Queue shutdown before readiness; pause can miss a deferred Python handler.
 signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGTERM})
+if mode == 'gated':
+    os.write(3, b'gate-only')
+    os.close(3)
 write(b'READY\\n')
 assert os.read(0, 1) == b'G'
 if mode == 'natural':
@@ -54,15 +59,15 @@ function assertBytes(actual, expected, frames = []) {
   assert.equal(sha256(actual), sha256(expected), 'forwarded PTY bytes must be unchanged');
 }
 
-async function startBridge(t, mode, extraEnv = {}) {
+async function startBridge(t, mode, extraEnv = {}, jobControl = mode === 'stopped') {
   const inputs = readInputs(), python = toolPath('python3', inputs);
   const directory = mkdtempSync(join(tmpdir(), 'tidy-pty-bridge-'));
-  const jobControl = mode === 'stopped';
   const jobFile = join(directory, 'job-group');
   const child = spawn(python, ['-I', '-S', bridgePath, '80', '24', directory,
     python, '-I', '-S', '-c', childSource, mode], {
     cwd: directory, env: childEnv(directory, { ...extraEnv,
-      ...(jobControl && { TIDY_UI_TEST_JOB_SHELL: toolPath('bash', inputs), TIDY_UI_TEST_JOB_FILE: jobFile }) }, inputs), stdio: ['pipe', 'pipe', 'pipe'],
+      ...(jobControl && { TIDY_UI_TEST_JOB_SHELL: toolPath('bash', inputs), TIDY_UI_TEST_JOB_FILE: jobFile }) }, inputs),
+    stdio: mode === 'gated' ? ['pipe', 'pipe', 'pipe', 'pipe'] : ['pipe', 'pipe', 'pipe'],
   });
   const frames = [], bytes = [];
   let stderr = '', failure, closed = false, resolveChange;
@@ -133,6 +138,20 @@ async function startBridge(t, mode, extraEnv = {}) {
   };
 }
 
+for (const jobControl of [false, true]) test(`PTY bridge: the private gate stream closes with the driver (job control: ${jobControl})`,
+  { skip: posixOnly, timeout: 12000 }, async t => {
+    const bridge = await startBridge(t, 'gated', { TIDY_UI_TEST_GATES: '1' }, jobControl);
+    const data = await awaitFixture(text(bridge.child.stdio[3]), 3000, 'Gate still open after the driver closed its end');
+    assert.equal(data, 'gate-only');
+    assert.equal(bridge.child.exitCode, null);
+    bridge.send({ stop: true });
+    await bridge.finish();
+    const output = bridge.output(), start = output.indexOf('READY\nARMED\n');
+    assert.ok(jobControl ? start > 0 : start === 0);
+    const expected = Buffer.concat([Buffer.from('READY\nARMED\n'), payload]);
+    // The job-control shell also prints its prompt and the launch command.
+    assertBytes(jobControl ? output.subarray(start, start + expected.length) : output, expected, bridge.frames);
+  });
 for (const trigger of ['stop message', 'stdin EOF', 'bridge SIGTERM']) {
   test(`PTY bridge drains a large graceful shutdown on ${trigger}`, { skip: posixOnly, timeout: 12000 }, async t => {
     const bridge = await startBridge(t, 'graceful');

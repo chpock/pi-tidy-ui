@@ -1,6 +1,6 @@
 import "../../../fixtures/test-guard.mjs";
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -20,7 +20,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: actual ${mode
   { timeout: 120000 }, async () => {
     const terminals = [], create = (name, options) => { const t = new PiTerminal(`syntax-${mode}-${name}`, { mode, ...options }); terminals.push(t); return t; };
     try {
-      const native = create('native', { tidyUi: false, extraEnv: descriptor, extensions: [fixture] });
+      const native = create('native', { tidyUi: false, gates: true, extraEnv: descriptor, extensions: [fixture] });
       const shown = await scenario(native, true), nativeTraffic = traffic(native), nativeData = persisted(shown), baseline = shown.sample;
       const session = shown.session, originalBytes = readFileSync(session);
       assert.deepEqual(work(await settledStats(native, 'warm-before')), work(baseline), 'explicit component diagnostics cannot complete additional cold adoption work');
@@ -137,7 +137,7 @@ test('occipital CLI: edit shebang language selection colors split context by sid
 
 test('occipital CLI: provider readiness waits for the actual acquired/publication state, not terminal silence',
   { timeout: 30000 }, async () => {
-    const terminal = new PiTerminal('syntax-acquisition-gated', { mode: 'fullscreen', extensions: [fixture],
+    const terminal = new PiTerminal('syntax-acquisition-gated', { mode: 'fullscreen', gates: true, extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1' } });
     try {
       await terminal.ready(); await terminal.event('syntax_acquire_gate');
@@ -147,7 +147,7 @@ test('occipital CLI: provider readiness waits for the actual acquired/publicatio
       await hostTurn(); await terminal.settle();
       assert.equal(completed, false, 'a later ordinary receipt cannot finish the held provider observation');
       assert.equal([...terminal.nativeRequests.values()].filter(request => request.type === 'capture').length, 1, 'the pending capture remains correlated');
-      writeFileSync(`${terminal.output}/syntax-acquire-go`, 'go');
+      terminal.gates.release('syntax-acquire-go');
       const failure = await waiting; if (failure) throw failure;
       const current = await stats(terminal, 'gated-early');
       assert.equal(current.counts.describeReplies, 1, 'reusing a diagnostic label observes the newly admitted helper');
@@ -157,7 +157,7 @@ test('occipital CLI: provider readiness waits for the actual acquired/publicatio
 
 for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} input and tool progress with held real file replies and no duplicate Pi classification`,
   { timeout: 120000 }, async () => {
-    const terminal = new PiTerminal(`syntax-held-${mode}`, { mode, tidyUi: false, extensions: [fixture],
+    const terminal = new PiTerminal(`syntax-held-${mode}`, { mode, gates: true, tidyUi: false, extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_REPLY_GATE: '1' } });
     let run;
     try {
@@ -186,7 +186,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} input
       const warm = await stats(terminal, 'held-warm');
       assert.deepEqual(work(warm), work(before)); assert.equal(warm.counts.piCaptures, 0); assert.equal(warm.counts.piBridges, 0);
       assert.equal(warm.pendingHeldReplies, 1); assert.equal(warm.counts.deliveredReplies, 0);
-      writeFileSync(`${terminal.output}/syntax-reply-tool-go`, 'go');
+      terminal.gates.release('syntax-reply-tool-go');
       const result = await run; run = undefined;
       if (result.error) throw result.error;
       const held = result.value;
@@ -201,7 +201,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} input
       const stillHeld = await stats(terminal, 'held-after-warm');
       assert.deepEqual(work(stillHeld), work(after)); assert.equal(stillHeld.counts.piCaptures, 0); assert.equal(stillHeld.counts.piBridges, 0);
       assert.equal(stillHeld.counts.deliveredReplies, 0);
-      writeFileSync(`${terminal.output}/syntax-reply-go`, 'go');
+      terminal.gates.release('syntax-reply-go');
       const done = await settledStats(terminal, 'delivered', nativeReady);
       assert.equal(done.pendingHeldReplies, 0); assert.equal(done.counts.deliveredReplies, done.counts.heldReplies);
       assert.equal(done.counts.piCaptures, 0); assert.equal(done.counts.piBridges, 0);
@@ -216,8 +216,8 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} input
       await finish(terminal);
     } finally {
       await runCleanupSteps(
-        () => writeFileSync(`${terminal.output}/syntax-reply-tool-go`, 'go'),
-        () => writeFileSync(`${terminal.output}/syntax-reply-go`, 'go'),
+        () => { if (!terminal.closing) terminal.gates.release('syntax-reply-tool-go'); },
+        () => { if (!terminal.closing) terminal.gates.release('syntax-reply-go'); },
         () => run,
         () => closeTerminals([terminal]),
       );
@@ -227,7 +227,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} input
 for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} gradual argument abort preserves prefix, stock traffic and warm work`,
   { timeout: 60000 }, async () => {
     const terminals = [], create = (name, options) => {
-      const terminal = new PiTerminal(name, { mode, extraEnv: descriptor, ...options });
+      const terminal = new PiTerminal(name, { mode, gates: true, extraEnv: descriptor, ...options });
       terminals.push(terminal); return terminal;
     };
     try {
@@ -237,7 +237,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} gradu
         terminal.send('run syntax-cards\r');
         await terminal.event('syntax_prefix');
         await terminal.capture('abort-first-prefix');
-        writeFileSync(`${terminal.output}/syntax-prefix-go-0`, 'go');
+        terminal.gates.release('syntax-prefix-go-0');
         await terminal.event('syntax_prefix', 2);
         const pending = await terminal.capture('abort-completed-line');
         assert.equal(pending.tools[0].argsComplete, false); assert.equal(pending.tools[0].executionStarted, false);
@@ -298,8 +298,8 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} gradu
 
 for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} historical Bash tail stays colored across held append, new grapheme and abort`,
   { timeout: 90000 }, async () => {
-    const live = new PiTerminal(`bash-prefix-${mode}`, { mode, extensions: [fixture], extraEnv: { ...descriptor, TIDY_UI_TEST_BASH_REPLY_GATE: '1' } });
-    const stock = new PiTerminal(`bash-prefix-stock-${mode}`, { mode, tidyUi: false, extraEnv: descriptor });
+    const live = new PiTerminal(`bash-prefix-${mode}`, { mode, gates: true, extensions: [fixture], extraEnv: { ...descriptor, TIDY_UI_TEST_BASH_REPLY_GATE: '1' } });
+    const stock = new PiTerminal(`bash-prefix-stock-${mode}`, { mode, gates: true, tidyUi: false, extraEnv: descriptor });
     let replay, prefixNativeWork;
     const fg = (dump, role) => { const match = dump.summaryStyles[role].match(/38;2;(\d+);(\d+);(\d+)m/); assert.ok(match); return Number(match[1]) * 65536 + Number(match[2]) * 256 + Number(match[3]); };
     const cells = dump => {
@@ -320,7 +320,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} histo
           const shown = await live.capture('pointer-prefix-colored');
           assert.equal(cells(shown).prefix.fg, fg(shown, 'syntaxString'));
         }
-        writeFileSync(join(terminal.output, 'bash-contract-go-0'), 'go'); await terminal.event('bash_contract_prefix', 2);
+        terminal.gates.release('bash-contract-go-0'); await terminal.event('bash_contract_prefix', 2);
         if (terminal === live) await live.event('bash_contract_reply_held');
         const appended = await terminal.capture('pointer-prefix-held');
         assert.equal(appended.tools[0].args.command, ": 'STABLE_text é界");
@@ -341,7 +341,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} histo
           }
           const after = await stats(live, 'prefix-held-after'); assert.deepEqual(work(after), work(before)); assert.equal(after.counts.piBridges, 0);
         }
-        writeFileSync(join(terminal.output, 'bash-contract-go-1'), 'go'); await terminal.event('bash_contract_prefix', 3);
+        terminal.gates.release('bash-contract-go-1'); await terminal.event('bash_contract_prefix', 3);
         await terminal.capture('pointer-prefix-coalesced');
         terminal.send('\x1b'); await terminal.event('agent_end'); await terminal.settle();
       }
@@ -407,7 +407,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} onlin
     manager.appendMessage(assistant('saved-second', savedSecond, 'toolUse'));
     manager.appendMessage({ role: 'toolResult', toolCallId: 'saved-second', toolName: 'bash', content: [{ type: 'text', text: 'saved second result' }], details: { exit_code: 0 }, isError: false, timestamp: ++timestamp });
     const session = manager.getSessionFile(), original = readFileSync(session);
-    const terminal = new PiTerminal(`online-wait-${mode}`, { mode, session, extensions: [fixture],
+    const terminal = new PiTerminal(`online-wait-${mode}`, { mode, session, gates: true, extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1' } });
     const stock = new PiTerminal(`online-wait-stock-${mode}`, { mode, session, extraEnv: descriptor });
     const raw = dump => dump.tools.map(({ name, args, content, details, isError, argsComplete, executionStarted, partial }) =>
@@ -425,7 +425,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} onlin
       color(early, 'ONLINE_WAIT_FIRST', 'toolTitle'); color(early, 'ONLINE_WAIT_SECOND', 'toolTitle');
       const before = await stats(terminal, 'online-wait-start-deferred');
       assert.notEqual(before.client.provider.availability, 'ready'); assert.equal(before.counts.describeReplies, 0); assert.equal(before.source.dispatches, 0);
-      writeFileSync(join(terminal.output, 'syntax-acquire-go'), 'go');
+      terminal.gates.release('syntax-acquire-go');
       const started = await settledStats(terminal, 'online-wait-start-colored', s => nativeReady(s) && s.counts.sourceRequests === 2 && s.source.decodedBytes > 0
         && ['ONLINE_WAIT_FIRST', 'ONLINE_WAIT_SECOND'].every(marker => semanticStyle(terminal.events(), marker, 'pi')));
       const colored = await captureThenRenderDiagnostics(terminal, 'online-wait-start-colored');
@@ -436,7 +436,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} onlin
       assert.equal(started.source.preparedBytes, Buffer.byteLength(savedFirst) + Buffer.byteLength(savedSecond));
       assert.equal(started.counts.piBridges, 0); assert.equal(started.source.remoteLeases, 0);
       const oldPid = started.transports[0].pid, lossStart = terminal.events().length;
-      rmSync(join(terminal.output, 'syntax-acquire-go')); process.kill(oldPid, 'SIGKILL');
+      terminal.gates.reset('syntax-acquire-go'); process.kill(oldPid, 'SIGKILL');
       await reaped(oldPid);
       await waitForProviderLoss(terminal, started, lossStart);
       const lost = await stats(terminal, 'online-wait-recovery-idle');
@@ -462,7 +462,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} onlin
       assert.deepEqual(pausedNative, originalNative, 'new local commands admit no native work while the provider is unavailable');
       assert.ok(demandedLocal.sourceSegments > originalLocal.sourceSegments, 'new commands and output legitimately prepare their own measurements');
       assert.equal(demandedLocal.prefixScalarReads, originalLocal.prefixScalarReads, 'saved historical prefix proof is not repeated by new demands');
-      writeFileSync(join(terminal.output, 'syntax-acquire-go'), 'go');
+      terminal.gates.release('syntax-acquire-go');
       const recovered = await settledStats(terminal, 'online-wait-recovered', s => nativeReady(s) && s.counts.sourceRequests === 4 && s.source.sourceRecords === 4
         && semanticStyle(terminal.events(), 'USER_BASH_OUTPUT', 'pi'));
       const restored = await captureThenRenderDiagnostics(terminal, 'online-wait-recovered');
@@ -505,7 +505,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} resto
         details: { exit_code: 0 }, isError: false, timestamp: ++timestamp });
     }
     const session = manager.getSessionFile(), bytes = readFileSync(session);
-    const terminal = new PiTerminal(`backlog-order-${mode}`, { mode, session, extensions: [fixture],
+    const terminal = new PiTerminal(`backlog-order-${mode}`, { mode, session, gates: true, extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1', TIDY_UI_TEST_SYNTAX_ORDER_GATE: '1' } });
     const stock = new PiTerminal(`backlog-order-stock-${mode}`, { mode, session, extraEnv: descriptor });
     const raw = dump => dump.tools.map(({ name, args, content, details, isError, argsComplete, executionStarted, partial }) =>
@@ -522,14 +522,14 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} resto
       const early = await terminal.capture('backlog-order-pending'), baseline = await stock.capture('backlog-order-stock');
       assert.equal(early.tools.length, commands.length); assert.deepEqual(raw(early), raw(baseline));
       await stock.close();
-      writeFileSync(join(terminal.output, 'syntax-acquire-go'), 'go');
+      terminal.gates.release('syntax-acquire-go');
       await terminal.event('syntax_order_reply_held', 2);
       assert.deepEqual(terminal.events().filter(e => e.type === 'syntax_order_dispatch').map(e => e.payload.sources[0].text), commands.slice(-2).reverse());
       for (let batch = 0; batch < commands.length / 2; batch++) {
         const from = batch * 2;
         const held = await stats(terminal, `backlog-order-held-${batch}`);
         assert.equal(held.source.globalUnsettledJobs, 2); assert.equal(held.counts.orderDispatches, from + 2);
-        for (const ordinal of [from + 1, from + 2]) writeFileSync(join(terminal.output, `syntax-order-go-${ordinal}`), 'go');
+        for (const ordinal of [from + 1, from + 2]) terminal.gates.release(`syntax-order-go-${ordinal}`);
         // Two slots are available. Holding the next pair proves the previous pair
         // has released both slots; waiting for all work here would deadlock.
         const last = from + 2 === commands.length;
@@ -634,7 +634,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} local
 
 for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} live edit cards repaint from retained generic results when the local palette changes`,
   { timeout: 120000 }, async () => {
-    const terminal = new PiTerminal(`local-palette-live-edit-${mode}`, { mode, extensions: [fixture],
+    const terminal = new PiTerminal(`local-palette-live-edit-${mode}`, { mode, gates: true, extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_THEME_OBSERVE: '1' } });
     try {
       const baseline = await scenario(terminal, true);

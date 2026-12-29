@@ -208,7 +208,7 @@ async function checkMode(mode) {
     mkdirSync(config);
     writeFileSync(join(config, 'aft.jsonc'), JSON.stringify({ edit_mode: mode, disabled_tools: [],
       indexes: { semantic: false, callgraph: false, trigram: false }, file_access: { outside_project: 'refuse' } }));
-    const terminal = new PiTerminal(`aft-edit-${mode}-${name}`, { tidyUi, session, workspace, seedFixtures: false,
+    const terminal = new PiTerminal(`aft-edit-${mode}-${name}`, { tidyUi, session, workspace, seedFixtures: false, gates: !session,
       extensions: [admitted.staged.entry], mode: 'fullscreen', dimensions: { columns: 120, rows: 95 },
       tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false, syntaxTheme: { kind: 'pi' } },
       extraEnv: { AFT_BINARY_PATH: admitted.executable, XDG_CONFIG_HOME: xdg },
@@ -239,7 +239,7 @@ async function checkMode(mode) {
     const read = traffic(terminal).find(event => event.type === 'result');
     check(read, { type: 'result', ...readResult(read, mode, expected) }, 'live.Read');
     disk(workspace, initial);
-    writeFileSync(join(terminal.output, 'highlighting-limits-after-read'), 'go');
+    terminal.gates.release('highlighting-limits-after-read');
     phase = `${name}/edit`;
     await terminal.event('agent_end');
     await terminal.settle();

@@ -1,7 +1,7 @@
 import '../../../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { visibleWidth } from '@earendil-works/pi-tui';
 import { PiTerminal } from '../../../../fixtures/terminal/terminal-harness.mjs';
@@ -97,11 +97,11 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     const final = await settledStats(terminal, 'final');
     assert.equal(final.counts.sourceRequests, cold.counts.sourceRequests); assert.equal(final.counts.styleRequests, cold.counts.styleRequests);
     await finish(terminal);
-    const replay = create('replay', { session, workspace, extraEnv: { TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1' } }); await replay.ready();
+    const replay = create('replay', { session, workspace, gates: true, extraEnv: { TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1' } }); await replay.ready();
     await replay.event('syntax_acquire_gate');
     await waitForFallback(replay, 0);
     await replay.capture('follow-pi-replay-initial-fallback');
-    writeFileSync(join(replay.output, 'syntax-acquire-go'), 'go');
+    replay.gates.release('syntax-acquire-go');
     const restored = await captureThenRenderDiagnostics(replay, 'follow-pi-replay'), replayCold = restored.sample;
     assert.equal(replayCold.counts.piCaptures, 3);
     assert.ok(await semanticPhaseReady(() => replayCold, () => replay.events(), markers, 'pi'), 'replay actual source/style publication');
@@ -163,10 +163,10 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     assert.ok(readFileSync(session).equals(originalBytes), 'fresh replay preserves the original session bytes');
 
     const reloadBoundary = replay.events().length;
-    unlinkSync(join(replay.output, 'syntax-acquire-go'));
+    replay.gates.reset('syntax-acquire-go');
     await replay.command('/reload'); await replay.event('syntax_acquire_gate', 2);
     await waitForFallback(replay, reloadBoundary);
-    writeFileSync(join(replay.output, 'syntax-acquire-go'), 'go');
+    replay.gates.release('syntax-acquire-go');
     const reloaded = await captureThenRenderDiagnostics(replay, 'follow-pi-reloaded');
     const reloadCold = reloaded.sample;
     assert.equal(reloadCold.counts.piCaptures, 3);
@@ -348,12 +348,12 @@ test('Follow Pi CLI: clicks on identical restored Edit and Write views do no car
 test('Follow Pi CLI: file reveal times out without cancelling real SOURCE, on live Write and a replay click', { timeout: 90000 }, async () => {
   const terminals = [], path = 'reveal.ts', tail = 'REVEAL_TAIL_23';
   const start = (name, options = {}) => {
-    const terminal = new PiTerminal(`file-reveal-${name}`, { mode: 'fullscreen', tidyUi: false, extensions: [fixture],
+    const terminal = new PiTerminal(`file-reveal-${name}`, { mode: 'fullscreen', tidyUi: false, gates: true, extensions: [fixture],
       dimensions: { columns: 100, rows: 80 }, extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ORDER_GATE: '1',
         TIDY_UI_TEST_SYNTAX_CONFIG: JSON.stringify({ syntaxTheme: { kind: 'pi' } }) }, ...options });
     terminals.push(terminal); return terminal;
   };
-  const release = (terminal, ordinal) => writeFileSync(join(terminal.output, `syntax-order-go-${ordinal}`), 'go');
+  const release = (terminal, ordinal) => terminal.gates.release(`syntax-order-go-${ordinal}`);
   const waitForTail = (terminal, action) => {
     action();
     return terminal.waitForFrame(() => {

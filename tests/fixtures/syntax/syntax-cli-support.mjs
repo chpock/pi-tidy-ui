@@ -37,6 +37,7 @@ async function prepareSyntaxPackage() {
   const fixture = 'tests/fixtures/syntax/syntax-driver.ts', loggingFixture = 'tests/fixtures/pi-drivers/logging-driver.ts';
   for (const file of [fixture, loggingFixture, 'tests/fixtures/syntax/syntax-local-work.ts',
     'tests/fixtures/syntax/syntax-suspend-probe.ts', 'tests/fixtures/syntax/owned-launch-probe.ts', 'tests/fixtures/pi-drivers/presentation-driver.ts',
+    'tests/fixtures/pi-drivers/driver-gates.ts', 'tests/fixtures/contracts/await-fixture.ts',
     'tests/fixtures/terminal/terminal-capture.mjs', 'tests/fixtures/terminal/terminal-output.ts']) {
     const target = join(source, file);
     await mkdir(dirname(target), { recursive: true });
@@ -211,7 +212,7 @@ async function scenario(terminal, native, awaitClassification = true, { ownedFal
         'wire source bytes are append-only except the explicitly counted nonappend resynchronization');
       prefixes.push(work(snapshot));
     }
-    writeFileSync(`${terminal.output}/syntax-prefix-go-${phase}`, 'go');
+    terminal.gates.release(`syntax-prefix-go-${phase}`);
   }
   if (native) {
     assert.equal(prefixes[1].committedLineCalls, 1); assert.equal(prefixes[2].committedLineCalls, prefixes[1].committedLineCalls);
@@ -224,7 +225,7 @@ async function scenario(terminal, native, awaitClassification = true, { ownedFal
   const pending = await terminal.capture('syntax-pending');
   const bash = pending.tools.find(t => t.name === 'bash'); assert.ok(bash); assert.equal(bash.argsComplete, false); assert.equal(bash.executionStarted, false);
   if (native) { const s = await settledStats(terminal, 'pending'); assert.equal(s.counts.piBridges, 0); assert.ok(s.source.dispatches >= 1); }
-  writeFileSync(`${terminal.output}/provider-go`, 'go');
+  terminal.gates.release('provider-go');
   await until(() => existsSync(`${terminal.output}/syntax-shell-ready`), 'real Bash is running');
   const running = await terminal.capture('syntax-running');
   const active = running.tools.find(t => t.name === 'bash'); assert.equal(active.argsComplete, true); assert.equal(active.executionStarted, true);
@@ -267,7 +268,7 @@ function shebangStringColors(dump) {
 }
 
 const stockReference = createSyntaxStockReferences(async mode => {
-  const terminal = new PiTerminal(`syntax-stock-reference-${mode}`, { mode, tidyUi: false,
+  const terminal = new PiTerminal(`syntax-stock-reference-${mode}`, { mode, tidyUi: false, gates: true,
     extraEnv: { TIDY_UI_TEST_SYNTAX_CARDS: '1' } });
   try {
     const shown = await scenario(terminal, false);

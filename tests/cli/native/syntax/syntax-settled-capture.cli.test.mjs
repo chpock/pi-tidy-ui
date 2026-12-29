@@ -90,7 +90,7 @@ for (const mode of ['fullscreen', 'regular']) test(`settled capture CLI: ${mode}
 
 for (const fault of ['mkdir', 'copy', 'acquire', 'spawn', 'invalid', 'reject']) {
   test(`settled capture CLI: first owned ${fault} failure retains evidence`, { timeout: 30000 }, async () => {
-    const terminal = new PiTerminal(`settled-startup-${fault}`, { mode: 'fullscreen', extensions: [fixture],
+    const terminal = new PiTerminal(`settled-startup-${fault}`, { mode: 'fullscreen', gates: true, extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1', TIDY_UI_TEST_SYNTAX_BUSY_LAUNCH: '1',
         ...(fault === 'acquire' && { TIDY_UI_TEST_OCCIPITAL_SHA: '0'.repeat(64) }),
         ...(fault === 'spawn' && { TIDY_UI_TEST_SYNTAX_LAUNCH_PROBE: '1' }),
@@ -114,7 +114,7 @@ for (const fault of ['mkdir', 'copy', 'acquire', 'spawn', 'invalid', 'reject']) 
         mkdirSync(dirname(version), { recursive: true }); writeFileSync(version, 'obstruct directory creation');
       } else if (fault === 'copy') mkdirSync(join(cache, 'occipital'), {recursive:true});
       else if (fault === 'spawn') writeFileSync(join(terminal.output, 'syntax-busy-next-launch'), 'go');
-      writeFileSync(join(terminal.output, 'syntax-acquire-go'), 'go');
+      terminal.gates.release('syntax-acquire-go');
       await syntaxReady(terminal, report);
     }, report), { code: 'ERR_ASSERTION', message: 'startup: completed syntax result' });
 

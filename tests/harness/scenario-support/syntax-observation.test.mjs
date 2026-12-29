@@ -223,6 +223,7 @@ function scenarioFixture(t) {
   ];
   const terminal = {
     output, async ready() {}, async event() {}, async settle() {}, health() {}, events: () => events,
+    gates: { release() {} },
     send(command) { assert.equal(command, 'run syntax-cards\r'); },
     async capture(name) {
       order.push(name);
@@ -285,6 +286,8 @@ test('syntax scenario: a prefix snapshot waits for actual producer delivery, not
     f.current.source.globalUnsettledJobs = 1;
   };
   f.terminal.events = () => [{ type: 'syntax_prefix', phase: 0, bytes: 1 }];
+  const released = [];
+  f.terminal.gates = { release: name => released.push(name) };
   f.terminal.capture = async () => ({ tools: [{ name: 'bash', argsComplete: false }] });
   f.terminal.captureSettled = async () => {
     if (f.current.source.globalUnsettledJobs) { entered = true; enter(); await delivery; }
@@ -296,6 +299,7 @@ test('syntax scenario: a prefix snapshot waits for actual producer delivery, not
     await Promise.race([waiting, outcome]);
     assert.equal(entered, true, 'a raw diagnostic snapshot cannot satisfy the scenario counter boundary');
     assert.equal(completed, false, 'the actual source producer still owes delivery');
+    assert.equal(released.length, 0, 'do not release the next prefix while the producer is pending');
     assert.equal(f.commands(), 0, 'observation must not issue a stats command while work is held');
   } finally {
     f.current.source.globalUnsettledJobs = 0;
@@ -303,4 +307,5 @@ test('syntax scenario: a prefix snapshot waits for actual producer delivery, not
     await outcome;
   }
   assert.equal((await outcome).error?.code, 'PREFIX_COMPLETE', 'released delivery permits the original prefix assertions and next phase');
+  assert.deepEqual(released, ['syntax-prefix-go-0']);
 });
