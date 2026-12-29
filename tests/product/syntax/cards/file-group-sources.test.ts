@@ -89,6 +89,27 @@ function nativeFileWork(binding?: number) {
   return { f, drain, paths };
 }
 
+test('a pause during group expansion preserves both admitted sides of the unchanged first section', async () => {
+  const owner: Owner = {}, operations = [prose, script('after')];
+  let seen = 0;
+  const f = fixture(false, {}, undefined, (_level, _area, message) => {
+    if (f.env.ready && message === 'Syntax work evaluated outside render' && ++seen === 2) f.cards.pause(owner);
+  });
+  f.theme();
+  f.use(owner, group(operations, 1, 'preview')); await settle();
+  assert.equal(f.calls.length, 0);
+  f.env.ready = true;
+  f.cards.metadataChanged();
+  f.use(owner, group(operations, 2)); await settle();
+  assert.equal(seen, 2);
+  const sources = f.calls.map(c => c.request.sources[0]);
+  assert.deepEqual(sources.map(s => s.text), ['# Old heading', '# New heading']);
+  assert.deepEqual(sources.map(s => s.source_version), [1, 1]);
+  for (const [i, source] of sources.entries()) f.answerSource(i, source.text);
+  await settle();
+  assert.equal(f.sources.stats().globalUnsettledJobs, 0);
+});
+
 test('view changes submit only newly visible fragments and keep an unchanged first diff', async () => {
   const { f, drain, paths } = nativeFileWork(), owner: Owner = {}, operations = [prose, script('after')];
   f.use(owner, group(operations, 1, 'preview')); await drain();

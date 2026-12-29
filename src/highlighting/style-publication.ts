@@ -681,6 +681,11 @@ export class StylePublication implements PublicationRead {
     return (state.frozen ? state.previous : state.generation) === member.generation ? state : undefined;
   }
 
+  private dispatchableStyleMember(member: StyleMember, preparation: SourcePreparation | undefined): PresentationRecord | undefined {
+    const state = this.currentStyleMember(member);
+    if (state && preparation?.sourceCurrent?.(member.key, state.version) !== false) return state;
+  }
+
   private qualifyStyleMembers(subject: StyleSubject, refuse: () => void, pending: StyleJobView | undefined): false | 'ordinary' | 'pending' {
     for (let i = 0; i < subject.members.length; i++) {
       const member = subject.members[i]!;
@@ -775,7 +780,12 @@ export class StylePublication implements PublicationRead {
         else if (result === 'published') { this.clearStyleRefusal(node); node.attempt = undefined; }
         return;
       }
+      // An overlapping job still owns its shared outcome, even if this view no longer
+      // needs a new request. A later view can reuse the very same fragment.
       if (this.deferStyleRequest(node, subject, full, missing, description) || !this.canDispatchStyles(description, vocabulary)) return;
+      const group = 'preparation' in node.value ? node.value : undefined;
+      const preparation = group?.preparation.deref();
+      if (preparation?.sourceCurrent && !members.every(member => this.dispatchableStyleMember(member, preparation))) return;
       const estimate = estimateStyleRepresentation(this.contexts, this.pool, vocabulary, missing, captureSelections, HIGHLIGHT_LIMITS.contextWords);
       const { encodedPeak, capturePeak } = estimate;
       if (!estimate.fits) { refuse(); this.counters.styleRejections++; return; }
@@ -792,11 +802,11 @@ export class StylePublication implements PublicationRead {
       const contexts = this.contexts.encode(vocabulary, missing, peak => this.styleReserve(members[0]?.generation, peak), HIGHLIGHT_LIMITS.contextWords);
       if (!contexts) { captures?.release(); refuse(); return; }
       this.counters.styleEncodes++;
-      const group = 'preparation' in node.value ? node.value : undefined, groupRevision = node.seal?.revision;
+      const groupRevision = node.seal?.revision;
       let pendingProof = !!group && !node.ready && node.seal?.members.length === members.length
         && captures?.captures.length === members.length && this.contexts.styleInvalidationRevision === lossRevision;
       if (!this.currentStyleVisit(node, subject) || !members.every((member, i) => {
-        const state = this.currentStyleMember(member);
+        const state = this.dispatchableStyleMember(member, preparation);
         if (pendingProof && (typeof captureSelections[i] !== 'number' || state?.frozen)) pendingProof = false;
         return !!state;
       })) return;

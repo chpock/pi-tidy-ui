@@ -60,6 +60,13 @@ Section demands still use the existing ticket and shared publication. No section
 
 `CardSources` assigns visible rows their old/next positions inside the admitted syntax fragments. A preview can add proven preceding context without measuring or displaying it. Unavailable context stays neutral. Occipital receives each admitted file fragment as a finite SOURCE request, even if a preview ends inside a line. Finite coverage means coverage of that exact submitted excerpt, not of the unshown file. Saved history, reload, collapse and resize do not leave parser continuations open. Expansion submits only the changed excerpts within the ordinary source limits. Unchanged fragments can reuse exact coverage, including after a geometry change.
 
+Selecting the expanded view can precede the render that queues its preparation.
+From selection onward, the controller starts no new SOURCE or STYLE request for the superseded preview.
+For example, if only one side of an Edit has started, the other side waits for the current view's fragments.
+Selection alone does not start a full-file parse.
+Requests already sent still follow the ordinary reply and publication checks.
+For example, a short file can reuse the preview colors when expansion shows the same text.
+
 For an Edit/Write diff, row preparation selects the syntax range on each side from the same projection used for display. Keep the available continuous prefix through the last selected text, including hidden preceding context and omitted intervening text. Skip ranges with no visible row and omit the hidden tail of each used range. Keep a proven LF at the cut: ending a line is different from submitting a partial line to the parser. Do not infer a newline across a gap or add one inside a clipped row. Offsets and excerpts share the same range, and only useful preparation joins its text. This does not reread the saved diff to discover a tail or prepare a second card body to compare the views.
 
 Both native and local classification start from this excerpt; no Pi-specific projection tries to recover the old colors from a hidden suffix. Because Pi can classify earlier text based on a later line, removing the suffix may change its fallback colors. The existing classifier-specific workload limits still apply to the common excerpt. This rule covers source excerpts for diff bodies; plain file text, Read, Bash and service text retain their existing policies.

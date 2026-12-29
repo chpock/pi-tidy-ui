@@ -104,6 +104,123 @@ function assertDiagnosticStatus(events: SlotDiagnostic[]) {
       status: { version, execution, fallbackEligible } })), 'each observer captured the real post-request work status');
 }
 
+test('a completed preview parse must not start STYLE after the file has expanded', async () => {
+  const accepted: { version: number; bytes: number }[] = [];
+  const f = fixture(true, { diagnostic(_level, _area, message, fields) {
+    if (message === 'Validated native result accepted' && typeof fields?.version === 'number' && typeof fields.sourceBytes === 'number')
+      accepted.push({ version: fields.version, bytes: fields.sourceBytes });
+  } }), owner = {};
+  f.theme();
+  const preview = Array.from({ length: 10 }, (_, i) => `const x${i} = ${i};`).join('\n');
+  const full = `${preview}\nconst tail = 10;`;
+  f.use(owner, { ...written(full), viewMode: 'preview' });
+  await settle();
+  assert.deepEqual(f.calls.map(c => c.request.op), ['highlight']);
+  const request = f.calls[0]!.request.sources[0];
+  assert.equal(request.text, preview);
+
+  // Resolve first so the controller accepts the preview reply, but queue the expanded
+  // view before the next work turn can request styles for that preview.
+  f.answerSource(0, preview);
+  f.use(owner, { ...written(full, 2), viewMode: 'full' });
+  await settle();
+  assert.deepEqual(accepted, [{ version: request.source_version, bytes: Buffer.byteLength(preview) }]);
+  assert.equal(f.sources.stats().staleReplies, 0);
+  assert.deepEqual(f.calls.map(c => c.request.op), ['highlight', 'highlight']);
+  assert.equal(f.calls[1]!.request.sources[0].text, full);
+  f.answerSource(1, full);
+  await settle();
+  assert.deepEqual(f.calls.map(c => c.request.op), ['highlight', 'highlight', 'styles.resolve']);
+  f.answerStyle(2);
+  await settle();
+  const [slot] = f.cards.identities(owner);
+  assert.ok(slot);
+  assert.equal(f.sources.status(slot.key)?.acknowledgedVersion, slot.version);
+  inspect(f, owner, (_display, paint) => {
+    assert.equal(paint.basis(slot.key, text => assert.equal(text, full)), true);
+  });
+  assert.equal(f.sources.stats().globalUnsettledJobs, 0);
+});
+
+test('an in-flight preview STYLE reply still paints an identical expanded file under occupied credit', async () => {
+  const f = fixture(true), owner = {}, first = {}, second = {}, text = 'const n = 1;';
+  f.theme();
+  f.use(owner, { ...written(text), viewMode: 'preview' });
+  await settle();
+  f.answerSource(0, text);
+  await settle();
+  assert.deepEqual(f.calls.map(c => c.request.op), ['highlight', 'styles.resolve']);
+  f.use(first, written('first'));
+  f.use(second, written('second'));
+  await settle();
+  assert.equal(f.calls.length, 3);
+  // Expansion selects the same text. The pending peer takes the last slot when
+  // the STYLE reply arrives, before the full view becomes useful.
+  assert.equal(f.update(owner, { ...written(text, 2), viewMode: 'full' }), true);
+  f.answerStyle(1);
+  await settle();
+  assert.deepEqual(f.calls.map(c => c.request.op), ['highlight', 'styles.resolve', 'highlight', 'highlight']);
+  assert.equal(f.sources.stats().globalUnsettledJobs, 2);
+  f.cards.useful(owner, 2);
+  await settle();
+  assert.equal(f.calls.length, 4);
+  const [slot] = f.cards.identities(owner);
+  assert.ok(slot);
+  assert.equal(f.sources.status(slot.key)?.exact, true);
+  assert.equal(f.cards.fileRevealStatus(owner, 2), 'ready');
+  inspect(f, owner, (_display, paint) => assert.equal(paint.basis(slot.key, source => assert.equal(source, text)), true));
+  assert.equal(f.sources.stats().globalUnsettledJobs, 2);
+  await rejectPendingSourceCalls(f);
+});
+
+for (const code of ['busy', 'data_limit'] as const) test(`file expansion retains a shared STYLE ${code} outcome for identical text`, async () => {
+  const f = fixture(true), owner = {}, peer = {}, text = 'const n = 1;';
+  f.theme();
+  f.use(owner, { ...written(text), viewMode: 'preview' });
+  f.use(peer, written('const m = 2;'));
+  await settle();
+  assert.deepEqual(f.calls.map(c => c.request.op), ['highlight', 'highlight']);
+  assert.equal(f.update(owner, { ...written(text, 2), viewMode: 'full' }), true);
+  // Both replies supply the same context. The newer peer requests its styles
+  // while the expanded view has been selected but not yet rendered.
+  for (const [i, call] of f.calls.entries()) f.answerSource(i, call.request.sources[0].text);
+  await settle();
+  assert.deepEqual(f.calls.map(c => c.request.op), ['highlight', 'highlight', 'styles.resolve']);
+  const shared = f.calls[2]!;
+  shared.done = true;
+  shared.resolve({ v: 4, ticket: shared.request.ticket, instance: 'daemon', assets: 'assets', status: 'error',
+    error: { code, execution: 'not_started' } });
+  await settle();
+  f.cards.useful(owner, 2); await settle();
+  assert.equal(f.calls.length, 3, 'an unchanged source must not bypass the shared refusal or retry deadline');
+  assert.equal(f.sources.stats().globalUnsettledJobs, 0);
+});
+
+test('file expansion: a denied Follow Pi input borrow cannot make the old preview eligible for STYLE', async () => {
+  const f = fixture(true), owner = {};
+  const preview = Array.from({ length: 10 }, (_, i) => `line ${i}`).join('\n');
+  const full = `${preview}\n${'x'.repeat(16384)}`;
+  f.use(owner, { ...written(full), viewMode: 'preview' }); await settle();
+  const [slot] = f.cards.identities(owner);
+  assert.ok(slot);
+  assert.equal(f.update(owner, { ...written(full, 2), viewMode: 'full' }), true);
+  f.answerSource(0, preview); await settle();
+  assert.equal(f.calls.length, 1);
+  const { budget } = f.sources.geometryFunding()!;
+  const { limit, retainedBytes, outstandingPeakBytes } = budget.stats();
+  // Fund the batch but leave no credit for the nested palette borrow.
+  const batch = full.split('\n').reduce((n, line) => n + 2 * line.length + 128, 1024);
+  const held = budget.reserve(limit - retainedBytes - outstandingPeakBytes - batch);
+  assert.ok(held);
+  try {
+    f.cards.useful(owner, 2); await settle();
+    assert.equal(f.cards.identities(owner)[0]?.version, 2);
+    assert.equal(f.sources.status(slot.key)?.version, slot.version);
+    assert.equal(f.sources.borrowSource(slot.key)?.text, preview);
+    assert.deepEqual(f.calls.map(call => call.request.op), ['highlight']);
+  } finally { held.close(); }
+});
+
 test('cards Off releases cached Pi payloads without duplicating unresolved native work; cleanup permits fallback', async () => {
   const f = fixture(true), a = {}, b = {}; f.use(a, written('x')); f.use(b, written('y')); await settle();
   const sourceCalls = f.calls.map((c, i) => ({ c, i })).filter(x => x.c.request.op === 'highlight'); assert.equal(sourceCalls.length, 2);

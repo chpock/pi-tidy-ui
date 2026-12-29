@@ -609,7 +609,9 @@ export class SourceExecution implements WorkContinuation, CardSourcePort, Source
     if (!this.work.current(node, pass) || this.suspended || this.disposed) return 'continue';
     this.publication.prepare(node, description, full());
     for (const key of entry.keys) {
-      if (!this.dispatchSource(this.states.get(key), description)) continue;
+      const state = this.states.get(key);
+      if (!state || preparation.sourceCurrent?.(key, state.version) === false) continue;
+      if (!this.dispatchSource(state, description)) continue;
       return this.deferForCredit(node, pass);
     }
     return 'continue';

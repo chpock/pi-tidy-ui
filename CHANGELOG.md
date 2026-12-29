@@ -9,6 +9,8 @@ been reconstructed.
 
 ### Changed
 
+- Expanding a file card skips highlighting requests that have not yet started
+  and would only color the old preview.
 - In C, C++, Objective-C and Objective-C++ definitions such as `#define SCALE 3`,
   the highlighter now colors `SCALE` separately from `#define` and the number.
 - HTML tags and YAML keys stand out more in Nord Dark, Solarized Dark and Dracula Light.

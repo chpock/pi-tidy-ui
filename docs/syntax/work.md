@@ -52,6 +52,18 @@ The syntax identity includes the selected explicit `language` (when present), `p
 
 A card registers a `SourcePreparation` before expensive demand construction. Its registration contains a weak preparation reference and the existing set of source keys. A standalone source registers on first admission. Both occupy the same linked chronological registry.
 
+`SourcePreparation.sourceCurrent` lets a card veto new native requests for a superseded fragment.
+The controller passes the fragment key and admitted version.
+A fragment of the selected version stays eligible even if a pause interrupted preparation before the card committed its slots.
+For an older version, the same slot must still associate that fragment with the selected view.
+Completing a traversal alone does not prove that the controller received every replacement.
+
+STYLE first checks for cached expressions and shared requests so owners keep the same refusal or retry deadline.
+Before encoding a new request for missing expressions, it checks each participating fragment.
+It repeats the check after capture, before submission.
+It does not affect cached publication, replies in flight or fallback permission.
+Frozen cards can still recolor retained ranges, and Bash still follows its stream rules.
+
 The newest registration is visited first: **last registered, first considered**. Updates, retries and palette changes rewind the scan but do not move an older owner to the front. There is no sorted palette queue and no list of strong card/text subscribers.
 
 Two different limits apply during a pass:

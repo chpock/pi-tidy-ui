@@ -760,6 +760,58 @@ function assertReturnedPreview(before: string[], full: string[], after: string[]
   assert.deepEqual(after, before, message);
 }
 
+test('file expansion: a preview parse finishing before the next render cannot start STYLE', async () => {
+  const f = fixture(true);
+  const preview = Array.from({ length: 10 }, (_, i) => `const x${i} = ${i};`).join('\n');
+  const full = `${preview}\nconst end = 11;`;
+  const tool = written(f, full);
+  f.render(tool); await settled();
+  const inputs = () => f.calls.map(call => (call.request.sources as { text: string }[])[0]!.text);
+  assert.deepEqual(inputs(), [preview]);
+
+  tool.setExpanded(true);
+  answer(f, 0, preview); await settled();
+  assert.equal(f.env.styleRequests.length, 0);
+  assert.deepEqual(inputs(), [preview], 'selection alone must not parse the full file');
+
+  f.render(tool); await settled();
+  assert.deepEqual(inputs(), [preview, full]);
+  answer(f, 1, full); await settled();
+  assert.equal(f.env.styleRequests.length, 1);
+  assert.match(plain(f.render(tool)).join('\n'), /const end = 11;/);
+});
+
+test('file expansion: freed credit before the next render cannot dispatch the queued Edit preview side', async () => {
+  const f = fixture(true);
+  // Leave one slot for Edit. Its preview includes the last deletion but not the last addition.
+  const held = written(f, '// already running');
+  f.render(held); await settled();
+  const lines = Array.from({ length: 18 }, (_, i) => `const x${i} = ${i};`);
+  const oldText = lines.join('\n'), middle = lines.slice(1, -1);
+  const first = 'const y = 0;', last = 'const z = 17;';
+  const newText = [first, ...middle, last].join('\n');
+  const diff = [`-1 ${lines[0]}`, `+1 ${first}`, ...middle.map((line, i) => ` ${i + 2} ${line}`),
+    `-18 ${lines[17]}`, `+18 ${last}`].join('\n');
+  const tool = f.tool('edit', { path: 'b.ts', oldText, newText });
+  tool.updateResult({ content: [{ type: 'text', text: 'saved' }], details: { diff }, isError: false }, false);
+  f.render(tool); await settled();
+  const inputs = () => f.calls.slice(1).map(call => (call.request.sources as { text: string }[])[0]!.text);
+  assert.equal(f.env.observes, 3, 'the neighbor and both Edit sides were admitted');
+  assert.deepEqual(inputs(), [oldText]);
+
+  tool.setExpanded(true);
+  answer(f, 1, oldText); await settled();
+  assert.deepEqual(inputs(), [oldText], 'the new side of the old preview is no longer useful');
+
+  f.render(tool); await settled();
+  assert.deepEqual(inputs(), [oldText, newText], 'reuse the unchanged side and parse only the complete new side');
+  answer(f, 2, newText); await settled();
+  assert.equal(f.env.styleRequests.length, 1);
+  assert.match(plain(f.render(tool)).join('\n'), /const z = 17;/);
+  answer(f, 0, '// already running'); await settled();
+  assert.equal(f.sources.stats().globalUnsettledJobs, 0);
+});
+
 for (const kind of ['write', 'edit'] as const) test(`theme burst: ${kind} preview→full→preview preserves cached Pi colors`, async t => {
   const f = fixture();
   const tool = kind === 'write' ? written(f, 'const n = 1') : f.tool('edit', { path: 'a.ts', oldText: 'const n = 1', newText: 'const n = 2' });

@@ -62,6 +62,7 @@ type State = { input?: CardDisplayInput; revision: number; sourceRevision: numbe
   useful?: boolean; processed?: string; preparedTheme?: number; preparedPalette?: string; mutation: number; geometry: number; bashPrefix?: number };
 type RecordTicket = { id: number; owner: WeakRef<object>; state: WeakRef<State>; keys: Set<string>; bytes: number;
   consumer: WeakRef<CardSources<object>>; prepare(): void; acceptsSelection(palette: string, rules: string): boolean;
+  sourceCurrent(key: string, version: number): boolean;
   carriedStyleVersion(key: string): number | undefined;
   needsRefresh(newest: boolean): boolean; requiresCredit(): boolean; work?: SourceWorkGroup;
   measured: Set<DataCleanupReceipt>; textCharges: Set<DataCharge>; descriptorCharge?: DataCharge; paletteCleanup?: DataCleanupReceipt; compiledCharge?: DataCharge; coverage?: readonly DataCharge[] };
@@ -86,6 +87,16 @@ function releaseCardResources(ticket: RecordTicket): void {
   for (const charge of textCharges) charge.release();
 }
 function prepareTicket(this: RecordTicket) { this.consumer.deref()?.prepare(this); }
+function ticketSourceCurrent(this: RecordTicket, key: string, version: number): boolean {
+  const state = this.state.deref();
+  if (!state?.input) return false;
+  if (state.input.kind === 'bash' || state.frozen) return true;
+  // An admitted fragment can precede commitSlots. An older version is useful only
+  // when the card proved that this particular fragment survived the view change.
+  if (version === state.version) return true;
+  const slot = state.slots.get(key);
+  return slot?.version === version && slot.paintVersion === state.version;
+}
 function acceptsTicket(this: RecordTicket, palette: string, rules: string) { return this.consumer.deref()?.acceptsSelection(this, palette, rules) ?? false; }
 function carriedTicket(this: RecordTicket, key: string) {
   const state = this.state.deref(), slot = state?.slots.get(key);
@@ -140,7 +151,8 @@ export class CardSources<Owner extends object> {
     if (state.ticket) return state.ticket;
     if (this.bytes + RETENTION_LIMITS.entryAllowance > this.maxBytes) return undefined;
     const ticket: RecordTicket = { id: ++sequence, owner: new WeakRef(owner), state: new WeakRef(state), keys: new Set(), bytes: RETENTION_LIMITS.entryAllowance,
-      consumer: this.owner, prepare: prepareTicket, acceptsSelection: acceptsTicket, carriedStyleVersion: carriedTicket,
+      consumer: this.owner, prepare: prepareTicket, sourceCurrent: ticketSourceCurrent,
+      acceptsSelection: acceptsTicket, carriedStyleVersion: carriedTicket,
       needsRefresh: refreshTicket, requiresCredit: creditTicket, measured: new Set(), textCharges: new Set() };
     ticket.work = this.client.cardSource.registerPreparation(ticket); if (!ticket.work) return undefined;
     state.ticket = ticket; this.records.set(ticket.id, ticket); this.groups.set(ticket.work.id, ticket); this.bytes += ticket.bytes;

@@ -2,6 +2,8 @@
 export interface SourcePreparation {
   readonly keys: ReadonlySet<string>;
   prepare(): void;
+  /** Read-only veto on new SOURCE and STYLE requests for this fragment, not on local paint or in-flight replies. */
+  sourceCurrent?(key: string, version: number): boolean;
   /** Exact finite input already painted by the card. Never grants source-work authority. */
   carriedStyleVersion?(key: string): number | undefined;
   acceptsSelection?(palette: string, rules: string): boolean;

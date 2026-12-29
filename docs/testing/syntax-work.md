@@ -211,6 +211,22 @@
 previews, row geometry, palettes and paint.
 `tests/product/syntax/cards/syntax-cards.test.ts` checks when a card can prepare, submit and settle
 highlighting work, and which owner can still accept the result.
+Its file expansion control resolves the preview SOURCE request and queues the full view in the same turn.
+The controller must accept the preview reply without sending a STYLE request for it,
+then request the full source and its styles and publish the complete text.
+A second control expands a short file while its preview STYLE request is in flight.
+The reply must still color the identical full text while two unrelated requests occupy both native slots.
+An identical expanded view must also honor a shared STYLE refusal or retry deadline.
+If the Follow Pi palette borrow fails during preparation, finishing the traversal must not authorize
+new STYLE work for a preview fragment the controller could not replace.
+
+`tests/product/syntax/cards/file-group-sources.test.ts` pauses expansion after admitting both sides of
+an unchanged section. Their older source versions remain valid for the selected view.
+
+`tests/product/syntax/host/syntax-host-presentation.test.ts` separates `setExpanded(true)` from the next render.
+A Write preview reply in that interval must not start STYLE.
+With one native slot occupied, the first Edit reply must not send the queued second side of the preview.
+Rendering the full view must reuse the unchanged side and request the complete replacement.
 
 Selecting `syntax-cards.test.ts` alone does not run the display checks.
 Select both files for the coverage previously in that file:
