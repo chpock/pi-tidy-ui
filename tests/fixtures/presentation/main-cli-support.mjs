@@ -6,7 +6,7 @@ import { stripVTControlCharacters } from 'node:util';
 import xterm from '@xterm/headless';
 import { editorPaint } from './editor-paint.ts';
 import { visibleWidth } from '@earendil-works/pi-tui';
-import { PiTerminal, root, fixtures, sleep, plain, lines, byName, until } from '../terminal/terminal-harness.mjs';
+import { PiTerminal, root, fixtures, sleep, plain, lines, byName } from '../terminal/terminal-harness.mjs';
 
 const { Terminal } = xterm;
 
@@ -711,7 +711,7 @@ function colorTerminal(name, mode, { native = false, project = false, automatic 
     if (action === 'on' || action === 'off') await terminal.appearance(action === 'on', { alreadyOpen: true });
     else if (action === 'colors on' || action === 'colors off') await terminal.terminalColors(action === 'colors on', { alreadyOpen: true });
     else if (action === 'colors status') {
-      await until(() => terminal.tidyHeading('Tidy UI'), 'shortcut opened color status');
+      await terminal.waitForFrame(() => terminal.tidyHeading('Tidy UI'), 'shortcut opened color status');
       await terminal.selectTidyItem('Status & troubleshooting'); await terminal.closeTidyMenu();
     }
     const data = await terminal.waitForProgress(() => {

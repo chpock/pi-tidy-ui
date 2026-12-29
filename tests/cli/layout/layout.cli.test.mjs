@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, artifacts, plain, byName, assertFits, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { PiTerminal, artifacts, plain, byName, assertFits } from '../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
 import { persisted, traffic, allBashCards, compactContent, panelCells, bashScreenStyle, moveAt, panelAt, sgrAt } from '../../fixtures/presentation/main-cli-support.mjs';
 
@@ -199,7 +199,7 @@ test('real CLI: component-owned layout work counters and released retained memor
       // Compare reconstructed native bodies with reconstructed native control; neither has unpersisted live durations.
       const beforeReload = live.events().filter(event => event.type === 'start').length;
       await live.command('/reload'); await live.event('start', beforeReload + 1);
-      await until(() => live.screen().some(row => row.includes('Reloaded keybindings, extensions,')), 'cache test native reload completion');
+      await live.waitForFrame(() => live.screen().some(row => row.includes('Reloaded keybindings, extensions,')), 'cache test native reload completion');
       await live.appearance(false);
       const reloadedNative = await live.capture('pointer-cache-reloaded-native');
       assert.deepEqual(reloadedNative.tools.map((tool) => tool.lines), control.tools.map((tool) => tool.lines),

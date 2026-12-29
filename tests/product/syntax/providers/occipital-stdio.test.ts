@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { syncBuiltinESMExports } from 'node:module';
 import { PassThrough } from 'node:stream';
 import { createHash } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
+import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { RequestFailure } from '../../../../src/occipital/request-failure.ts';
@@ -26,13 +26,6 @@ function data(ticket: string, text = ''): SemanticDataRequest {
 }
 function control(ticket: string) { return { v: 4 as const, ticket, op: 'describe' as const }; }
 function body(reply: unknown): Record<string, unknown> { return (reply as { body: Record<string, unknown> }).body; }
-async function eventually(predicate: () => boolean) {
-  for (let i = 0; i < 400; i++) {
-    if (predicate()) return;
-    await delay(5);
-  }
-  assert.fail('observable state did not arrive');
-}
 function gone(pid: number) { assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }); }
 function empty(transport: StdioTransport) {
   const s = transport.stats();
@@ -83,7 +76,7 @@ test('held SOURCE and STYLE share DATA capacity while metadata has its own lane'
 });
 
 test('abort sends transport cancel, keeps settlement/credit, and leaves another call alive', async t => {
-  const p = peer('late'); t.after(() => p.close());
+  const p = peer('hold'); t.after(() => p.close());
   const abort = new AbortController();
   let settled = false;
   const a = p.request(data('first'), { signal: abort.signal });
@@ -97,10 +90,12 @@ test('abort sends transport cancel, keeps settlement/credit, and leaves another 
   const report = await p.request(control('inspection'));
   assert.deepEqual(body(report).cancelled, ['first']);
   assert.equal(settled, false);
+  await p.request(control('release-first'));
   await rejected;
   assert.equal(p.stats().unsettledData, 1);
   const afterSettlement = p.request(data('third', 'slot reused after actual reply'));
   assert.equal(p.stats().unsettledData, 2);
+  await p.request(control('release'));
   assert.equal(body(await b).text, 'unaffected');
   assert.equal(body(await afterSettlement).text, 'slot reused after actual reply');
   assert.equal(p.stats().retainedBytes, 0);
@@ -123,7 +118,7 @@ test('real slow reader/backpressure bounds outbound frames and preserves content
   const a = p.request(data('a', text)); const b = p.request(data('b', text));
   await assert.rejects(p.request(data('overflow')), /capacity/);
   assert.ok(p.stats().retainedBytes <= fixtureRetainedBytes);
-  await eventually(() => p.stats().backpressureEvents > 0);
+  assert.ok(p.stats().backpressureEvents > 0, 'the large writes already encountered backpressure');
   const c = p.request(control('metadata'));
   assert.ok(p.stats().queuedFrames <= 3);
   const expected = createHash('sha256').update(text).digest('hex');
@@ -165,7 +160,8 @@ test('deadline retires whole helper, waits for ignored SIGTERM kill/reap, settle
   const a = p.request(data('a'), { deadlineMs: 30 });
   const b = p.request(data('b'));
   const outcomes = [a, b].map(r => assert.rejects(r, /deadline/).then(() => { settled++; }));
-  await eventually(() => p.stats().childState === 'retiring');
+  await awaitFixture(p.ended, 2000);
+  assert.equal(p.stats().childState, 'retiring');
   assert.equal(settled, 0); assert.equal(p.stats().unsettledData, 2);
   assert.equal(p.stats().liveTimers, 1);
   assert.equal(p.stats().abortListeners, 0);
@@ -223,8 +219,8 @@ test('broken input pipe retires and stderr is drained without exposing its priva
   });
   t.after(() => stderr.close());
   await stderr.request(control('ready'));
-  await eventually(() => stderr.stats().stderrBytes > 0);
   await stderr.close(); empty(stderr);
+  assert.equal(stderr.stats().stderrBytes, Buffer.byteLength('private source ') * 100000);
   assert.equal(sawPrivateStderr, false, 'private child stderr reached the diagnostic sink');
 });
 
@@ -289,7 +285,8 @@ test('mixed data and metadata applies the smaller correlated reply cap after bou
 test('delayed unmatched duplicate retires an otherwise live helper with no historical ticket set', async t => {
   const p = peer('delayed-duplicate'); t.after(() => p.close());
   assert.equal(body(await p.request(data('unique'))).bytes, 0);
-  await eventually(() => p.stats().childState !== 'running');
+  await awaitFixture(p.ended, 2000);
+  assert.equal(p.stats().retirementTrigger, 'reply-protocol');
   await p.close(); empty(p);
   assert.equal(p.stats().spawnCount, 1);
 });
@@ -348,13 +345,12 @@ test('premature queued replies cannot release slots or leave uncredited frames b
     error => { settled++; return (error as Error).message; });
   const samples = [];
   for (let i = 0; i < 9; i++) {
-    let queuedSettled = false;
     const queued = p.request(data(`b${i}`, text)).then(
-      () => { queuedSettled = true; settled++; fulfilled++; return 'resolved'; },
-      error => { queuedSettled = true; settled++; return (error as Error).message; });
+      () => { settled++; fulfilled++; return 'resolved'; },
+      error => { settled++; return (error as Error).message; });
     const reserved = p.stats().retainedBytes;
     await assert.rejects(p.request(data(`overflow${i}`)), /capacity/);
-    await eventually(() => p.stats().childState === 'retiring' || queuedSettled);
+    await awaitFixture(Promise.race([p.ended, queued]), 2000);
     if (p.stats().childState === 'retiring') {
       const retiring = p.stats();
       t.diagnostic(JSON.stringify({ phase: 'premature reply retirement', ready, settled, fulfilled, ...retiring }));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, plain, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { PiTerminal, plain } from '../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
 import { persisted, traffic } from '../../fixtures/presentation/main-cli-support.mjs';
 
@@ -23,11 +23,11 @@ for (const mode of ['regular', 'fullscreen']) test(`notifications: real prefixed
       assert.equal(missing()[0].message, '[pi-tidy-ui] Syntax theme "unavailable-notification-family" is unavailable; using Pi palette temporarily.');
       assert.ok(initial.screen.map(plain).join('\n').includes('[pi-tidy-ui] Syntax theme'), 'the source prefix is physically rendered by Pi');
       await live.command('/tidy-ui on');
-      await until(() => notices().some(event => event.level === 'warning' && event.message.startsWith('[pi-tidy-ui] Usage: /tidy-ui')), 'the real command warning is attributed');
+      await live.waitForProgress(() => notices().some(event => event.level === 'warning' && event.message.startsWith('[pi-tidy-ui] Usage: /tidy-ui')), 'the real command warning is attributed');
       const warning = await live.capture('notification-warning');
       assert.ok(warning.screen.map(plain).join('\n').includes('[pi-tidy-ui] Usage: /tidy-ui'));
       await live.command('/tidy-ui-theme dark');
-      await until(() => notices().some(event => event.message === 'TERMINAL_THEME dark' && event.level === 'info'), 'another extension’s notification is not prefixed');
+      await live.waitForProgress(() => notices().some(event => event.message === 'TERMINAL_THEME dark' && event.level === 'info'), 'another extension’s notification is not prefixed');
       await live.command('/reload'); await live.capture('notification-reload');
       assert.equal(missing().length, 2, 'each runtime delivers one missing-theme episode, without stacked observers');
       assert.ok(missing().every(event => event.message.startsWith('[pi-tidy-ui] Syntax theme')));

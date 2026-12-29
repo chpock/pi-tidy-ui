@@ -9,7 +9,9 @@ import { SessionLogging } from '../../../../src/diagnostics/session-logging.ts';
 import { RuntimeHealth } from '../../../../src/diagnostics/runtime-health.ts';
 import { diagnose, reportRuntime, type DiagnosticSink } from '../../../../src/diagnostics/diagnostics.ts';
 import { ApplicationPreferences } from '../../../../src/application/preferences.ts';
-import { setImmediate as turn, setTimeout as sleep } from 'node:timers/promises';
+import { setImmediate as turn } from 'node:timers/promises';
+import { renderProgress } from '../../../fixtures/contracts/render-progress.ts';
+import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';
 import { Container, Text, TuiMainScreen, getCapabilities, setCapabilities, type Terminal } from '@earendil-works/pi-tui';
 import { createReadToolDefinition, ToolExecutionComponent, type ExtensionAPI } from '@earendil-works/pi-coding-agent';
 import tidyUi, { type TidyUiRuntimeOptions } from '../../../../src/index.ts';
@@ -132,11 +134,23 @@ test('entry root/status while master-off never construct syntax; theme page neve
   assert.equal(h.counts.constructed, 1); assert.equal(h.counts.load, 1); assert.equal(h.counts.shared, 0); assert.equal(h.counts.owned, 0);
 });
 
+// The command can open immediately while this run's journal is still starting.
+// Use the status accessor to select exactly its writer, then await the writer itself.
+async function activeJournal() {
+  const status = SessionLogging.prototype.status;
+  let writer: SessionLogging | undefined;
+  SessionLogging.prototype.status = function () { writer = this; return status.call(this); };
+  try { debugLoggingDiagnostics(); } finally { SessionLogging.prototype.status = status; }
+  assert.ok(writer);
+  await awaitFixture(writer.ready());
+  assert.equal(writer.status().state, 'active');
+}
+
 test('entry journal records public session metadata and capture changes with appearance off', async () => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'tidy-entry-log-'));
   const h = fixture('tui', { root: directory });
   try {
-    await h.start(); await settled();
+    await h.start(); await activeJournal();
     h.sessionName = 'Readable session';
     await h.events.get('session_info_changed')!({ name: 'Readable session' }, h.ctx);
     await h.page('Status & troubleshooting', 'Diagnostic logs');
@@ -208,7 +222,8 @@ test('Diagnostic logs samples the Pi name only on page entry and name notificati
 test('entry logging escapes UI session metadata and separates switch/resume/reload runs', async () => {
   const root = await fs.mkdtemp(join(tmpdir(), 'tidy-log-session-events-')), h = fixture('tui', { root });
   try {
-    await h.start(); await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); const first = debugLoggingDiagnostics()!;
+    await h.start(); await activeJournal();
+    await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); const first = debugLoggingDiagnostics()!;
     assert.equal(first.session, 'entry-fixture'); assert.equal(first.state, 'active');
     h.sessionName = 'name\nforged\x1b[31m';
     await h.events.get('session_info_changed')!({ name: 'name\nforged\x1b[31m' }, h.ctx);
@@ -217,11 +232,13 @@ test('entry logging escapes UI session metadata and separates switch/resume/relo
     await h.start(); await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); assert.equal(debugLoggingDiagnostics()!.run, first.run);
     await h.events.get('session_shutdown')!({ type: 'session_shutdown', reason: 'resume' }, h.ctx);
     Object.assign(h.ctx.sessionManager, { getSessionId: () => 'other-session' });
-    await h.start({ type: 'session_start', reason: 'resume' }); await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); const second = debugLoggingDiagnostics()!;
+    await h.start({ type: 'session_start', reason: 'resume' }); await activeJournal();
+    await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); const second = debugLoggingDiagnostics()!;
     assert.equal(second.session, 'other-session'); assert.notEqual(second.run, first.run);
     await h.events.get('session_shutdown')!({ type: 'session_shutdown', reason: 'reload' }, h.ctx);
     Object.assign(h.ctx.sessionManager, { getSessionId: () => 'entry-fixture' });
-    await h.start({ type: 'session_start', reason: 'resume' }); await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); const resumed = debugLoggingDiagnostics()!;
+    await h.start({ type: 'session_start', reason: 'resume' }); await activeJournal();
+    await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); const resumed = debugLoggingDiagnostics()!;
     assert.equal(resumed.session, first.session); assert.notEqual(resumed.run, first.run);
     await h.events.get('session_shutdown')!({ type: 'session_shutdown', reason: 'quit' }, h.ctx);
     const common = await fs.readFile(join(root, 'sessions.log'), 'utf8');
@@ -315,7 +332,8 @@ test('entry logging failure and disabled snapshot are truthful, isolate presenta
   } };
   const h = fixture('tui', { root, io });
   try {
-    await h.start(); await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); await settled(); const before = { ...h.counts }, initial = debugLoggingDiagnostics()!;
+    await h.start(); await activeJournal();
+    await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); const before = { ...h.counts }, initial = debugLoggingDiagnostics()!;
     await h.recording(false); const disabled = debugLoggingDiagnostics()!;
     await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot'); assert.match(h.view, /Snapshot not written.*off/i);
     assert.equal(debugLoggingDiagnostics()!.records, disabled.records); assert.equal(debugLoggingDiagnostics()!.writes, disabled.writes);
@@ -350,7 +368,7 @@ test('logging review H3: explicit snapshot includes existing Git and owned fallb
     assert.match(h.view, /Snapshot not written.*unavailable/u);
     assert.equal(debugLoggingDiagnostics()!.state, 'starting');
     release();
-    await t.waitFor(() => assert.equal(debugLoggingDiagnostics()!.state, 'active'));
+    await activeJournal();
     await h.page('Status & troubleshooting', 'Diagnostic logs', 'Write state snapshot');
     assert.match(h.view, /Done\./u);
     const status = debugLoggingDiagnostics()!;
@@ -987,7 +1005,7 @@ test('entry selects the native failure sink before synchronous journal clock cal
   RuntimeHealth.prototype.sink = function (journal) { health = this; return healthSink.call(this, journal); };
   const h = fixture('tui', { root: directory, now() {
     if (probe) { const report = probe; probe = undefined; reports++; report(); }
-    return Date.now();
+    return Date.UTC(2026, 11, 1);
   } }, undefined, { appearanceEnabled: false, loggingEnabled: true });
   try {
     await h.ready;
@@ -1218,7 +1236,13 @@ test('entry terminal stop defers streamed Bash input and output preparation unti
 });
 
 for (const update of ['partial', 'final', 'unchanged', 'cloned-args', 'description'] as const) {
-  test(`entry SDK resume restores ${update} Bash rows without a test-driven second frame`, async () => {
+  test(`entry SDK resume restores ${update} Bash rows without a test-driven second frame`, async t => {
+    const attach = SyntaxRuntime.prototype.attach;
+    let runtime: SyntaxRuntime | undefined;
+    t.mock.method(SyntaxRuntime.prototype, 'attach', function (this: SyntaxRuntime, ...args: Parameters<typeof attach>) {
+      runtime = this;
+      return attach.apply(this, args);
+    });
     const noop = () => {};
     const old = 'BASH_OUTPUT_BEFORE_PAUSE', latest = 'BASH_OUTPUT_DURING_PAUSE';
     const writes: string[] = [];
@@ -1227,6 +1251,7 @@ for (const update of ['partial', 'final', 'unchanged', 'cloned-args', 'descripti
       hideCursor: noop, showCursor: noop, clearLine: noop, clearFromCursor: noop, clearScreen: noop,
       setTitle: noop, setProgress: noop, ...{ setProgramStatus: noop } };
     const frames: { rows: string; output: string }[] = [];
+    const progress = renderProgress();
     let drawing = false;
     const root = new class extends TuiMainScreen {
       protected override doRender() {
@@ -1235,6 +1260,7 @@ for (const update of ['partial', 'final', 'unchanged', 'cloned-args', 'descripti
         try {
           super.doRender();
           frames.push({ rows: plainRows(this.captureRenderState().previousLines), output: writes.slice(start).join('') });
+          progress.notify();
         } finally { drawing = false; }
       }
     }(terminal, false);
@@ -1244,12 +1270,15 @@ for (const update of ['partial', 'final', 'unchanged', 'cloned-args', 'descripti
     const h = fixture('tui', false, {
       async load() { return { ok: true, nativeHighlightingEnabled: false, terminalColorsEnabled: false, themePreference }; },
       async update() { throw Error('unexpected settings write'); },
-    }, undefined, event => preparations.push({ phase: event.phase, drawing }), themePreference, root);
-    const drain = async () => {
-      // Wait for Pi's own scheduler only; rendering here would hide a missing request.
-      await settled();
-      for (let n = 0; n < 5 && Reflect.get(root, 'renderRequested'); n++) await sleep(20);
-      assert.equal(Reflect.get(root, 'renderRequested'), false, 'Pi completed all requested frames');
+    }, undefined, event => { preparations.push({ phase: event.phase, drawing }); progress.notify(); }, themePreference, root);
+    const drain = async (expected: number) => {
+      await progress.until(() => frames.length >= expected);
+      assert.ok(runtime);
+      // A frame ends before the host processes setImmediate work queued by drawing.
+      // Cross that boundary, then join the actual preparation and any requested frame.
+      await turn();
+      assert.equal(await awaitFixture(runtime.sourceLifecycle.whenSettled()), true);
+      await progress.until(() => !Reflect.get(root, 'renderRequested'));
     };
     try {
       await h.ready; await h.start(); root.start();
@@ -1259,7 +1288,7 @@ for (const update of ['partial', 'final', 'unchanged', 'cloned-args', 'descripti
       const result = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: false });
       root.addChild(bash); bash.setArgsComplete(); bash.setExpanded(true);
       bash.updateResult(result(old), true);
-      root.requestRender(true); await drain();
+      root.requestRender(true); await drain(1);
       assert.match(frames.at(-1)!.rows, new RegExp(`┃ ${old}`, 'u'));
       if (update === 'description') assert.ok(frames.at(-1)!.rows.includes(previousDescription));
       assert.ok(preparations.some(event => event.phase === 'prepared'), 'the initial frame is prepared');
@@ -1276,7 +1305,8 @@ for (const update of ['partial', 'final', 'unchanged', 'cloned-args', 'descripti
       assert.equal(frames.length, resumeIndex);
       assert.equal(preparations.length, before, 'stopped SDK updates start no preparation');
 
-      root.start(); root.requestRender(true); await drain();
+      root.start(); root.requestRender(true);
+      await drain(resumeIndex + (update === 'unchanged' || update === 'cloned-args' ? 1 : 2));
       const resumed = frames.slice(resumeIndex);
       assert.ok(resumed.length > 0);
       if (update === 'unchanged' || update === 'cloned-args') {

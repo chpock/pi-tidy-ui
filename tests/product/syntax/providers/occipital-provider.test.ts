@@ -8,19 +8,13 @@ import { semanticDescriptor } from '../../../fixtures/native/semantic-provider.t
 import type { TransportEnd } from '../../../../src/occipital/transport-end.ts';
 import { StdioTransport } from '../../../../src/occipital/stdio.ts';
 import { SharedTransport, type SharedClient } from '../../../../src/occipital/shared.ts';
-import { ProviderBroker, PROVIDER_LIMITS, DEFAULT_PROVIDER_CLOCK, type ProviderClock, type ProviderTransport, type ProviderOptions, type SharedNegotiator } from '../../../../src/occipital/provider.ts';
+import { ProviderBroker, PROVIDER_LIMITS, DEFAULT_PROVIDER_CLOCK, type ProviderTransport, type ProviderOptions, type SharedNegotiator } from '../../../../src/occipital/provider.ts';
+import { Clock } from '../../../fixtures/native/provider-clock.ts';
+import { awaitFixture } from '../../../fixtures/contracts/await-fixture.ts';
 import { ExpectedOwnedUnavailable } from '../../../../src/occipital/owned-startup.ts';
 
 function deferred<T>() { let resolve!: (value:T)=>void; let reject!: (error:Error)=>void; const promise=new Promise<T>((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject}; }
 async function flush() { for(let i=0;i<50;i++) await Promise.resolve(); }
-class Clock implements ProviderClock {
-  time=0; serial=0; unrefs=0;
-  timers=new Map<number,{at:number;callback:()=>void}>();
-  now() { return this.time; }
-  setTimeout(callback:()=>void,ms:number) { const id=++this.serial;this.timers.set(id,{at:this.time+ms,callback});return {cancel:()=>{this.timers.delete(id);},unref:()=>{this.unrefs++;}}; }
-  async advance(ms:number) { const end=this.time+ms;for(;;) { const next=[...this.timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;this.time=next[1].at;this.timers.delete(next[0]);next[1].callback();await flush(); }this.time=end;await flush(); }
-  async sleep(ms:number) { this.time+=ms;const due=[...this.timers].filter(([,t])=>t.at<=this.time);for(const [id,t] of due){this.timers.delete(id);t.callback();}await flush(); }
-}
 function descriptor(ticket: unknown, instance = 'instance') { return semanticDescriptor(ticket, instance); }
 function dataRequest(ticket: string): SemanticDataRequest {
   return { v: 4, op: 'highlight', ticket, instance: 'instance', admission: 'try_now', sources: [] };
@@ -144,10 +138,10 @@ test('failed readiness leaves owned serving; ten probes do not extend window',as
   assert.equal(s.broker.stats().probesStarted,10);assert.equal(s.broker.stats().probesCompleted,10);assert.equal(s.broker.stats().handoffsSucceeded,0);await s.clock.advance(600000);assert.equal(s.broker.stats().probesStarted,10);assert.equal(s.broker.stats().recoveryTimers,0);await s.broker.dispose();released(s.broker,s.clock);
 });
 test('sleep misses slots without catch-up or extending beyond minute10',async()=>{
-  const s=await failover(new Transport(),new Transport());await s.clock.sleep(250000);assert.equal(s.broker.stats().probesStarted,1);await s.clock.advance(50000);assert.equal(s.broker.stats().probesStarted,2);await s.clock.sleep(400000);assert.equal(s.broker.stats().probesStarted,2);assert.equal(s.broker.stats().recoveryTimers,0);await s.broker.dispose();released(s.broker,s.clock);
+  const s=await failover(new Transport(),new Transport());await s.clock.jump(250000);assert.equal(s.broker.stats().probesStarted,1);await s.clock.advance(50000);assert.equal(s.broker.stats().probesStarted,2);await s.clock.jump(400000);assert.equal(s.broker.stats().probesStarted,2);assert.equal(s.broker.stats().recoveryTimers,0);await s.broker.dispose();released(s.broker,s.clock);
 });
 test('one pending probe has finite deadline and cannot overlap or catch up',async()=>{
-  const held=deferred<ProviderTransport|undefined>();let n=0;const s=await failover(new Transport(),new Transport(),async()=>++n<=2?undefined:held.promise);await s.clock.advance(60000);assert.equal(s.broker.stats().activeProbes,1);await s.clock.sleep(130000);assert.equal(s.broker.stats().activeProbes,0);assert.equal(s.broker.stats().probesStarted,1);await s.clock.advance(50000);assert.equal(s.broker.stats().probesStarted,2);await s.broker.dispose();const late=new Transport();held.resolve(late);await flush();assert.equal(late.closes,1);released(s.broker,s.clock);
+  const held=deferred<ProviderTransport|undefined>();let n=0;const s=await failover(new Transport(),new Transport(),async()=>++n<=2?undefined:held.promise);await s.clock.advance(60000);assert.equal(s.broker.stats().activeProbes,1);await s.clock.jump(130000);assert.equal(s.broker.stats().activeProbes,0);assert.equal(s.broker.stats().probesStarted,1);await s.clock.advance(50000);assert.equal(s.broker.stats().probesStarted,2);await s.broker.dispose();const late=new Transport();held.resolve(late);await flush();assert.equal(late.closes,1);released(s.broker,s.clock);
 });
 test('tenth in-time probe may complete after window within deadline',async()=>{
   const held=deferred<ProviderTransport|undefined>();let n=0;const returned=new Transport();const s=await failover(new Transport(),new Transport(),async()=>++n<=11?undefined:held.promise);await s.clock.advance(600000);assert.equal(s.broker.stats().probesStarted,10);await s.clock.advance(PROVIDER_LIMITS.factoryMs-1);held.resolve(returned);await flush();assert.equal(s.broker.snapshot().kind,'shared');assert.equal(s.broker.stats().handoffsSucceeded,1);assert.equal(s.broker.stats().recoveryTimers,0);await s.broker.dispose();released(s.broker,s.clock);
@@ -204,7 +198,8 @@ test('public StdioTransport fixture reap precedes returned source dispatch, with
   const generation=broker.snapshot().generation;const held=assert.rejects(broker.request(generation,dataRequest('source:held')),/retired/);
   returned.reply=async r=>{if(r.op!=='describe'){assert.equal(owned.stats().childState,'exited');assert.throws(()=>process.kill(pid!,0),{code:'ESRCH'});}return r.op==='describe'?descriptor(r.ticket):{answer:true};};
   await clock.advance(60000);
-  for(let i=0;i<400&&broker.snapshot().availability!=='ready';i++)await delay(5);
+  assert.equal(await awaitFixture(broker.whenSettled(), 2000), true);
+  assert.equal(broker.snapshot().availability, 'ready');
   assert.equal(broker.snapshot().kind,'shared');await held;await broker.request(broker.snapshot().generation,dataRequest('source:new'));
   assert.equal(owned.stats().spawnCount,1);assert.equal(owned.stats().retainedBytes,0);assert.equal(owned.stats().liveTimers,0);assert.equal(owned.stats().abortListeners,0);assert.equal(owned.stats().ownedListeners,0);assert.equal(owned.stats().unsettledData,0);
   await broker.dispose();released(broker,clock);
@@ -502,7 +497,7 @@ test('accepted broker negotiation abandoned by factory is closed on deadline; la
 test('broker negotiation checks absolute time before transfer even when timer dispatch is delayed', async () => {
   const shared = new Transport(); let clock!: Clock;
   const s = setup(async (_signal, negotiate) => {
-    await negotiate(shared); clock.time += PROVIDER_LIMITS.factoryMs + 1; return shared;
+    await negotiate(shared); clock.elapse(PROVIDER_LIMITS.factoryMs + 1); return shared;
   }); clock = s.clock;
   try {
     await s.broker.start(); assert.equal(s.broker.snapshot().kind, 'owned'); assert.equal(shared.closes, 1); assert.equal(s.acquisitions(), 1);
@@ -511,7 +506,7 @@ test('broker negotiation checks absolute time before transfer even when timer di
 
 test('review: legacy negotiation cannot transfer after describe passes the absolute budget with delayed timers', async () => {
   const shared = new Transport(), s = setup(async () => shared);
-  shared.reply = async request => { s.clock.time += PROVIDER_LIMITS.factoryMs + 1; return descriptor(request.ticket); };
+  shared.reply = async request => { s.clock.elapse(PROVIDER_LIMITS.factoryMs + 1); return descriptor(request.ticket); };
   try {
     await s.broker.start(); assert.equal(s.broker.snapshot().kind, 'owned'); assert.equal(s.acquisitions(), 1);
     assert.equal(shared.requests.length, 1); assert.equal(shared.closes, 1);
@@ -969,7 +964,7 @@ for (const kind of ['owned', 'shared'] as const) test(`intentional suspend: ${ki
   const rejected = assert.rejects(broker.request(generation, dataRequest('source:pending')), /retired/);
   broker.suspend(); broker.suspend();
   assert.equal(first.closes, 1); assert.equal(broker.snapshot().reason, 'suspended');
-  await clock.sleep(300001); assert.equal(acquired, 1);
+  await clock.jump(300001); assert.equal(acquired, 1);
   held.resolve({ old: true }); await rejected;
   const resumed = broker.resume(); await flush();
   if (kind === 'owned') { assert.equal(acquired, 1); exit.resolve(); }
@@ -1023,7 +1018,7 @@ test('intentional suspend cancels initialization and rejects a late old candidat
   const pending = deferred<ProviderTransport | undefined>(), late = new Transport(), fresh = new Transport(); let calls = 0;
   const s = setup(async () => ++calls === 1 ? pending.promise : fresh);
   const initial = s.broker.start(); await flush(); s.broker.suspend(); await initial;
-  await s.clock.sleep(PROVIDER_LIMITS.controlMs + 1); assert.equal(calls, 1);
+  await s.clock.jump(PROVIDER_LIMITS.controlMs + 1); assert.equal(calls, 1);
   await s.broker.resume(); pending.resolve(late); await flush();
   assert.equal(calls, 2); assert.equal(late.closes, 1); assert.equal(s.broker.snapshot().availability, 'ready');
   await s.broker.dispose(); released(s.broker, s.clock);
@@ -1033,7 +1028,7 @@ test('intentional suspend keeps the existing crash budget and shared-return dead
   const s = await failover(new Transport(), new Transport());
   await s.broker.provenLoss(s.broker.snapshot().generation);
   const budget = s.broker.stats().ownedRestarts;
-  s.broker.suspend(); await s.clock.sleep(700000); await s.broker.resume();
+  s.broker.suspend(); await s.clock.jump(700000); await s.broker.resume();
   assert.equal(s.broker.stats().ownedRestarts, budget);
   assert.equal(s.broker.stats().recoveryEpisodes, 1); assert.equal(s.broker.stats().recoveryTimers, 0);
   await s.broker.dispose(); released(s.broker, s.clock);
@@ -1062,7 +1057,7 @@ test('intentional suspend within owned-loss cleanup retains the original shared-
   await s.clock.advance(10000);
   const exit = deferred<void>(); owned.exit = exit.promise;
   const loss = s.broker.provenLoss(s.broker.snapshot().generation); await flush();
-  s.broker.suspend(); await s.clock.sleep(10000); const resumed = s.broker.resume(); exit.resolve(); await loss; await resumed;
+  s.broker.suspend(); await s.clock.jump(10000); const resumed = s.broker.resume(); exit.resolve(); await loss; await resumed;
   assert.equal(s.broker.stats().ownedRestarts, 0); assert.equal(s.broker.stats().recoveryEpisodes, 1);
   assert.equal(s.broker.snapshot().recoveryAt, PROVIDER_LIMITS.recoveryIntervalMs);
   await s.clock.advance(40000); await s.broker.recover();
@@ -1088,7 +1083,7 @@ test('intentional suspend during a shared handoff preserves the remaining return
   const s = await failover(new Transport(), owned, async () => ++probes === 3 ? returned : undefined);
   owned.exit = exit.promise; await s.clock.advance(60000);
   assert.equal(s.broker.snapshot().reason, 'handoff');
-  s.broker.suspend(); await s.clock.sleep(10000); const resumed = s.broker.resume(); exit.resolve(); await resumed; await flush();
+  s.broker.suspend(); await s.clock.jump(10000); const resumed = s.broker.resume(); exit.resolve(); await resumed; await flush();
   await s.broker.recover();
   assert.equal(returned.closes, 1); assert.equal(s.broker.snapshot().kind, 'owned');
   assert.equal(s.broker.stats().ownedRestarts, 0); assert.equal(s.broker.stats().recoveryEpisodes, 1);
@@ -1104,8 +1099,8 @@ test('intentional suspend during an already-charged crash acquisition does not c
     acquireOwned: async () => ++attempts === 2 ? pending.promise : new Transport() });
   await broker.start(); await broker.provenLoss(broker.snapshot().generation);
   const cycle = broker.recover(); await flush(); assert.equal(broker.stats().ownedRestarts, 1);
-  await clock.sleep(5000); broker.suspend(); await cycle;
-  await clock.sleep(3000); await broker.resume(); pending.resolve(late); await flush();
+  await clock.jump(5000); broker.suspend(); await cycle;
+  await clock.jump(3000); await broker.resume(); pending.resolve(late); await flush();
   assert.equal(broker.snapshot().availability, 'unavailable'); assert.equal(broker.stats().ownedRestarts, 1);
   assert.equal(late.closes, 1); assert.equal(attempts, 2);
   assert.equal(broker.snapshot().recoveryAt, PROVIDER_LIMITS.recoveryIntervalMs);
@@ -1184,7 +1179,7 @@ test('completion boundary: provider observation starts nothing and waits through
     assert.equal(broker.snapshot().availability, 'ready'); assert.equal(notices, 0);
     assert.equal(completed, false, 'published availability is not delivered availability');
     assert.ok(release); release(); assert.equal(await completion, true); assert.equal(notices, 1);
-    assert.equal(attempts, 1); assert.equal(clock.time, 0);
+    assert.equal(attempts, 1); assert.equal(clock.now(), 0);
   } finally { candidate.resolve(shared); release?.(); await broker.dispose(); released(broker, clock); }
 });
 
@@ -1195,7 +1190,7 @@ test('completion boundary: active shared-return probe is awaited but its future 
     const scheduled = s.broker.stats().probesScheduled;
     assert.equal(await s.broker.whenSettled(), true);
     assert.equal(s.broker.stats().probesStarted, 0); assert.equal(s.broker.stats().recoveryTimers, 1);
-    assert.equal(s.broker.stats().probesScheduled, scheduled); assert.equal(s.clock.time, 0);
+    assert.equal(s.broker.stats().probesScheduled, scheduled); assert.equal(s.clock.now(), 0);
     await s.clock.advance(PROVIDER_LIMITS.recoveryIntervalMs);
     assert.equal(s.broker.stats().activeProbes, 1);
     let completed = false; const completion = s.broker.whenSettled();
@@ -1204,7 +1199,7 @@ test('completion boundary: active shared-return probe is awaited but its future 
     held.resolve(undefined); await flush();
     assert.equal(await completion, true); assert.equal(s.broker.stats().probesCompleted, 1);
     assert.equal(s.broker.stats().recoveryTimers, 1, 'a later scheduled probe cannot prevent current completion');
-    assert.equal(s.clock.time, PROVIDER_LIMITS.recoveryIntervalMs);
+    assert.equal(s.clock.now(), PROVIDER_LIMITS.recoveryIntervalMs);
   } finally { held.resolve(undefined); await s.broker.dispose(); released(s.broker, s.clock); }
 });
 

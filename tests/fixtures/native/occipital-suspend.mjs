@@ -6,7 +6,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PiTerminal } from '../terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../terminal/terminal-cleanup.mjs';
 import { sharedSyntaxHost } from './shared-syntax-host.mjs';
-import { prepareSyntaxNative, requiredSharedHost, until, syntaxReady, settledStats, intermediateStats, captureThenRenderDiagnostics, traffic, persisted, work, peerSource } from '../syntax/syntax-cli-support.mjs';
+import { prepareSyntaxNative, requiredSharedHost, until, syntaxReady, settledStats, stats, captureThenRenderDiagnostics, traffic, persisted, work, peerSource } from '../syntax/syntax-cli-support.mjs';
 import { semanticPhaseReady, nativeReady } from '../syntax/syntax-observation.mjs';
 import { followPiMarkers, paintProof } from '../syntax/palettes/follow-pi-physical.mjs';
 
@@ -61,7 +61,8 @@ export async function runSuspendCase({ kind, mode, operation }, { binary, fixtur
          writeFileSync(join(t.output, 'suspend-dispatch'), 'go');
        }
        await t.event('suspend_transport_pending');
-      const pending = await intermediateStats(t, 'actual-pending', s => s.suspend?.outcome === 'pending' && s.source.globalUnsettledJobs > 0);
+       const pending = await stats(t, 'actual-pending');
+       assert.equal(pending.suspend?.outcome, 'pending');
        assert.ok(pending.source.globalUnsettledJobs > 0);
        if (operation === 'STYLE') assert.ok(pending.source.styleCaptures > 0);
       const transport = kind === 'owned' ? pending.transports.at(-1) : pending.sharedTransports.at(-1);

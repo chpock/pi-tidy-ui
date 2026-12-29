@@ -56,23 +56,23 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: separate theme fam
       await live.openTidyMenu();
       await assertDisabled(live, dim, 'variant-disabled-dark', 'Dark');
       assert.match(selected(live), /Code color theme/u);
-      live.send('\x1b[B'); await until(() => selected(live).includes('Set terminal colors'), 'Down skips the disabled variant');
-      live.send('\x1b[A'); await until(() => selected(live).includes('Code color theme'), 'Up skips the disabled variant');
+      live.send('\x1b[B'); await live.waitForFrame(() => selected(live).includes('Set terminal colors'), 'Down skips the disabled variant');
+      live.send('\x1b[A'); await live.waitForFrame(() => selected(live).includes('Code color theme'), 'Up skips the disabled variant');
       if (mode === 'fullscreen') {
         const bounds = live.tidyFrame(), themeY = live.tidyRows().findIndex(row => row.includes('Code color theme'));
         live.send(`\x1b[<65;${bounds.left + 5};${themeY + 1}M`);
-        await until(() => selected(live).includes('Set terminal colors'), 'wheel skips the disabled variant');
+        await live.waitForFrame(() => selected(live).includes('Set terminal colors'), 'wheel skips the disabled variant');
         live.send(`\x1b[<64;${bounds.left + 5};${themeY + 1}M`);
-        await until(() => selected(live).includes('Code color theme'), 'reverse wheel skips the disabled variant');
+        await live.waitForFrame(() => selected(live).includes('Code color theme'), 'reverse wheel skips the disabled variant');
         const y = live.tidyRows().findIndex(row => row.includes(variantLabel));
         live.send(`\x1b[<0;${bounds.left + 5};${y + 1}M\x1b[<0;${bounds.left + 5};${y + 1}m\x1b[B`);
-        await until(() => selected(live).includes('Set terminal colors'), 'disabled click does not change the current selection');
+        await live.waitForFrame(() => selected(live).includes('Set terminal colors'), 'disabled click does not change the current selection');
         assert.deepEqual(readFileSync(config), originalConfig, 'disabled pointer input saves nothing');
         await live.selectTidyItem('Code color theme', false);
       }
-      live.send('\r'); await until(() => live.tidyHeading('Code color theme') && live.tidyRows().some(row => row.includes('Follow Pi theme')), 'family picker');
+      live.send('\r'); await live.waitForFrame(() => live.tidyHeading('Code color theme') && live.tidyRows().some(row => row.includes('Follow Pi theme')), 'family picker');
       assert.ok(live.tidyRows().some(row => row.includes('(1/34)')), 'picker has 32 TUI families, Follow Pi and Back, not 64 palette variants');
-      live.send('GitHub'); await until(() => selected(live).includes('GitHub'), 'one GitHub family is highlighted');
+      live.send('GitHub'); await live.waitForFrame(() => selected(live).includes('GitHub'), 'one GitHub family is highlighted');
       assert.ok(!live.tidyRows().some(row => /GitHub (?:Dark|Light)/u.test(row)), 'variants are not separate family choices');
       assert.deepEqual(readFileSync(config), originalConfig, 'family preview and invalid-variant normalization do not rewrite configuration');
       await live.selectTidyItem('GitHub');
@@ -90,11 +90,11 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: separate theme fam
       await live.openTidyMenu(); await assertDisabled(live, dim, 'variant-disabled-remembered-light', 'Light');
       const piDark = { ...readConfig(), syntaxThemeVariant: 'dark' }, externalPi = JSON.stringify(piDark);
       writeFileSync(config, externalPi);
-      await until(() => currentVariant('Dark'), 'variant-only external change refreshes Follow Pi memory');
+      await live.waitForFrame(() => currentVariant('Dark'), 'variant-only external change refreshes Follow Pi memory');
       await assertDisabled(live, dim, 'variant-disabled-external-dark', 'Dark');
       assert.equal(readFileSync(config, 'utf8'), externalPi, 'watching applies defaults without writing back');
       await live.selectTidyItem('Code color theme'); live.send('GitHub');
-      await until(() => selected(live).includes('GitHub'), 'remembered-dark family');
+      await live.waitForFrame(() => selected(live).includes('GitHub'), 'remembered-dark family');
       await live.selectTidyItem('GitHub'); await live.closeTidyMenu();
       await assertOutputPalette(await live.capture('variant-dark'), 'dark');
 
@@ -102,7 +102,7 @@ for (const mode of ['regular', 'fullscreen']) test(`real CLI: separate theme fam
       await until(() => readConfig().syntaxThemeVariant === 'light' && currentVariant('Light'), 'Light is live before the external legacy/default change');
       const externalAlias = JSON.stringify({ ...readConfig(), syntaxTheme: { kind: 'theme', id: 'github-light' }, syntaxThemeVariant: null });
       writeFileSync(config, externalAlias);
-      await until(() => currentVariant('Dark') && live.tidyRows().some(row => row.includes('Code color theme') && row.includes('GitHub')), 'legacy family and unsupported variant');
+      await live.waitForFrame(() => currentVariant('Dark') && live.tidyRows().some(row => row.includes('Code color theme') && row.includes('GitHub')), 'legacy family and unsupported variant');
       await live.closeTidyMenu(); await assertOutputPalette(await live.capture('variant-legacy-default-dark'), 'dark');
       assert.equal(readFileSync(config, 'utf8'), externalAlias, 'known legacy light never overrides default dark or triggers a migration write');
       await live.openTidyMenu(); await live.selectTidyItem(variantLabel, false); live.send('\r');
@@ -136,7 +136,7 @@ test('real CLI: an accepted enabled press survives a short-popup recenter onto t
     assert.ok(y >= 0, 'the enabled terminal-color row is physically visible');
     const x = live.tidyFrame().left + 5;
     live.send(`\x1b[<0;${x};${y + 1}M`);
-    await until(() => live.tidyRows()[y]?.includes(variantLabel), 'the accepted press recenters the disabled variant under its original coordinates');
+    await live.waitForFrame(() => live.tidyRows()[y]?.includes(variantLabel), 'the accepted press recenters the disabled variant under its original coordinates');
     live.send(`\x1b[<0;${x};${y + 1}m`);
     await until(() => JSON.parse(readFileSync(config, 'utf8')).terminalColorsEnabled === true, 'release confirms the originally pressed enabled row');
     assert.deepEqual(JSON.parse(readFileSync(config, 'utf8')), { syntaxTheme: { kind: 'pi' }, terminalColorsEnabled: true, nativeHighlightingEnabled: false });
@@ -157,7 +157,7 @@ test('real CLI: a disabled-origin press stays inert across an external family co
     live.send(`\x1b[<0;${x};${y + 1}M`); await live.settle();
     const external = JSON.stringify({ syntaxTheme: { kind: 'theme', id: 'github' }, syntaxThemeVariant: 'dark', terminalColorsEnabled: false, nativeHighlightingEnabled: false });
     writeFileSync(config, external);
-    await until(() => live.tidyRows().some(row => row.includes('Code color theme') && row.includes('GitHub')), 'external confirmation enables the variant while the pointer is held');
+    await live.waitForFrame(() => live.tidyRows().some(row => row.includes('Code color theme') && row.includes('GitHub')), 'external confirmation enables the variant while the pointer is held');
     live.send(`\x1b[<0;${x};${y + 1}m`); await live.settle();
     assert.match(variantRow(live), /Code color variant\s+Dark/u, 'release cannot confirm a row that was disabled when pressed');
     assert.equal(readFileSync(config, 'utf8'), external, 'the rejected gesture does not rewrite the external confirmation');

@@ -216,7 +216,7 @@ mod tests {
         // Invoke the actual SDK lifecycle hook, without Goodbye, connection-end,
         // losing handler clones or assuming that a response has been transferred.
         handler
-            .on_draining(RouteCloseReason::Restart, SystemTime::now())
+            .on_draining(RouteCloseReason::Restart, SystemTime::UNIX_EPOCH)
             .await;
         assert!(!handler.authority.is_alive());
         assert!(handler.routes.lock().unwrap().is_empty());
@@ -230,7 +230,7 @@ mod tests {
         drop(held);
         drop(pending);
         handler
-            .on_draining(RouteCloseReason::Restart, SystemTime::now())
+            .on_draining(RouteCloseReason::Restart, SystemTime::UNIX_EPOCH)
             .await;
         pool.barrier().await.unwrap();
         assert_eq!(pool.stats().credits.jobs, 0);

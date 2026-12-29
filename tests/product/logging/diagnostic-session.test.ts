@@ -205,7 +205,7 @@ test('snapshot flushes its captured writer even if synchronous recording changes
   let switchOnRecord = false, captured: SessionLogging | undefined;
   const binding = new SessionDiagnostics({ root, now() {
     if (switchOnRecord) { switchOnRecord = false; binding.begin(next.ctx, 'switch', true); }
-    return Date.now();
+    return Date.UTC(2026, 11, 1);
   } });
   try {
     binding.begin(first.ctx, 'startup', true);

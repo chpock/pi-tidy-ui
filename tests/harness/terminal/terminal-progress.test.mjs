@@ -79,6 +79,36 @@ test('unchanged dimensions still require a new PTY receipt but no invented Pi re
   noPolling();
 });
 
+test('a passive screen observation requires matching complete output without asking Pi for a frame', async t => {
+  const h = receiver(), noPolling = countPollingTimers(t);
+  h.settle = h.send = () => assert.fail('the observer must not cause the repaint');
+  let painted = false, finished = false;
+  const pending = h.waitForFrame(() => painted && 'matching screen', 'passive repaint').then(result => {
+    finished = true; return result;
+  });
+  h.nativeProgress.emit('rendered');
+  h.rendering = true; painted = true; h.nativeProgress.emit('progress');
+  await turn(); assert.equal(finished, false);
+  h.rendering = false; h.nativeProgress.emit('rendered');
+  assert.equal(await pending, 'matching screen');
+  assert.equal(await h.waitForFrame(() => painted, 'already painted'), true);
+  assert.equal(h.nativeProgress.listenerCount('rendered') + h.nativeProgress.listenerCount('progress'), 0);
+  noPolling();
+});
+
+test('a passive screen observation keeps its local failure bound and releases both listeners on abort', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = receiver(), controller = new AbortController();
+  const observe = () => h.waitForFrame(() => false, 'retry paint', { signal: controller.signal, timeout: 75000 });
+  const timed = assert.rejects(observe(), /Timed out: retry paint/);
+  t.mock.timers.tick(74999);
+  assert.equal(h.nativeProgress.listenerCount('rendered'), 1);
+  t.mock.timers.tick(1); await timed;
+  const cancelled = assert.rejects(observe(), { name: 'AbortError' });
+  controller.abort(); await cancelled;
+  assert.equal(h.nativeProgress.listenerCount('rendered') + h.nativeProgress.listenerCount('progress'), 0);
+});
+
 test('journal wait fails on transport error and removes its progress listener', async () => {
   const h = receiver(), error = new Error('transport failed');
   h.events = () => { h.health(); return []; };

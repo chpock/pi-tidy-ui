@@ -74,8 +74,8 @@ test('restart_required preserves independently valid semantics and spaces later 
   assert.equal(c.workStatus('source').fallbackEligible, false, 'native repair keeps its existing priority');
   for (let v = 3; v < 10; v++) { c.observe(demand('a\ntx'.padEnd(v + 3, 'x'), v)); c.flush(); }
   assert.equal(host.calls.length, 4); assert.equal(c.stats().restarts, 1);
-  await clock.advance(59999); c.flush(); assert.equal(host.calls.length, 4);
-  await clock.advance(1); assert.equal(host.calls.length, 5);
+  await clock.jump(59999); c.flush(); assert.equal(host.calls.length, 4);
+  await clock.jump(1); assert.equal(host.calls.length, 5);
   assert.equal(host.calls[4]!.request.op, 'stream.open');
   assert.equal(host.calls[4]!.request.sources[0].text, 'a\ntx'.padEnd(12, 'x'));
   assert.equal(host.calls[4]!.request.sources[0].source_version, 9);
@@ -1374,12 +1374,7 @@ test('physical settlement: disposed root drains queued lease cleanup without new
 
 for (const change of ['growth before loss', 'growth after loss', 'final before loss', 'final after loss', 'rewrite', 'syntax', 'growth after loss with credit'] as const) {
   test(`parser continuation: ${change} preserves its own formation and reconstruction scope`, async () => {
-    let now = 0, serial = 0;
-    const timers = new Map<number, { at: number; callback(): void }>();
-    const clock = { now: () => now, setTimeout(callback: () => void, ms: number) {
-      const id = ++serial; timers.set(id, { at: now + ms, callback });
-      return { cancel() { timers.delete(id); }, unref() {} };
-    } };
+    const clock = new Clock();
     const withCredit = change.endsWith('with credit');
     const smallReservation = sourceReservation({ captureUnits: 3, replacementUnits: 3, inputUnits: 3, replacementBytes: 3,
       frameBytes: Math.min(OCCIPITAL_LIMITS.dataWireBytes, Math.max(description.limits.request_bytes, description.limits.reply_bytes)),
@@ -1394,11 +1389,6 @@ for (const change of ['growth before loss', 'growth after loss', 'final before l
       }
       await settle();
     }
-    async function advance(ms: number) {
-      now += ms;
-      for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.callback(); }
-      await settle();
-    }
     function answerLatest() { host.answer(host.calls.indexOf(data().at(-1)!)); }
     c.observe(demand('a\nt')); c.flush(); answerLatest(); await settle();
     c.observe(demand('a\ntx', 2)); c.flush(); host.fault(host.calls.indexOf(data().at(-1)!), 'restart_required'); await settle();
@@ -1406,7 +1396,11 @@ for (const change of ['growth before loss', 'growth after loss', 'final before l
     assert.equal(data().length, 3); assert.equal(data().at(-1)!.request.op, 'stream.open');
     answerLatest(); await settle();
     assert.equal(c.status('source')?.acknowledgedVersion, 2); assert.equal(c.stats().restarts, 1);
-    await advance(1000);
+    if (change === 'growth before loss') {
+      clock.setTimeout(() => cancelled.cancel(), 1000);
+      const cancelled = clock.setTimeout(() => assert.fail('A cancelled deadline ran during a controller wake'), 1000);
+    }
+    await clock.jump(1000);
     c.observe(demand('a\ntxy', 3)); c.flush();
     const failed = host.calls.indexOf(data().at(-1)!); assert.equal(host.calls[failed]!.request.op, 'stream.append');
     const genuine = change === 'rewrite' || change === 'syntax';
@@ -1435,8 +1429,8 @@ for (const change of ['growth before loss', 'growth after loss', 'final before l
     }
     const expected = (genuine ? 6 : 4) + (peer ? 1 : 0);
     assert.equal(data().length, expected, 'compatible input cannot append to a lost continuation or bypass the pending interval');
-    await advance(58999); assert.equal(data().length, expected);
-    await advance(1); await closePending();
+    await clock.jump(58999); assert.equal(data().length, expected);
+    await clock.jump(1); await closePending();
     if (peer) {
       assert.equal(data().length, expected, 'held peer bytes prevent the full reconstruction after its new generation was allocated');
       assert.equal(c.stats().unsettledJobs, 1); assert.equal(c.stats().restarts, 1, 'allocation or credit wait is not a reconstruction start');
@@ -1449,15 +1443,15 @@ for (const change of ['growth before loss', 'growth after loss', 'final before l
     answerLatest(); assert.equal(await c.whenSettled(), true);
     assert.equal(c.status('source')?.acknowledgedVersion, target.version); assert.equal(c.status('source')?.exact, true);
     if (withCredit) {
-      await advance(1000); assert.equal(c.observe({ ...target, text: target.text + '!', version: target.version + 1 }), true); c.flush();
+      await clock.jump(1000); assert.equal(c.observe({ ...target, text: target.text + '!', version: target.version + 1 }), true); c.flush();
       const nextLoss = host.calls.indexOf(data().at(-1)!); host.fault(nextLoss, 'restart_required'); await settle(); await closePending();
       const attempts = data().length;
-      await advance(58999); assert.equal(data().length, attempts, 'credit-delayed reconstruction establishes its actual start deadline');
-      await advance(1); await closePending(); assert.equal(data().length, attempts + 1); assert.equal(c.stats().restarts, 3);
+      await clock.jump(58999); assert.equal(data().length, attempts, 'credit-delayed reconstruction establishes its actual start deadline');
+      await clock.jump(1); await closePending(); assert.equal(data().length, attempts + 1); assert.equal(c.stats().restarts, 3);
       answerLatest(); assert.equal(await c.whenSettled(), true);
     }
     const calls = host.calls.length; c.flush(); await settle(); assert.equal(host.calls.length, calls);
-    assert.equal(timers.size, 0);
+    assert.equal(clock.timers.size, 0);
   });
 }
 

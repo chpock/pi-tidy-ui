@@ -233,11 +233,15 @@ test('nightly diagnostics: the draft clear captures its actual fence and send ti
 });
 
 test('nightly diagnostics: absent opt-ins do not wrap handlers or record a shortcut history', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1500 });
   assert.equal(createPaddingRecorder('shortcut'), undefined);
-  const { mode, prototype, original, tui } = editor(t, undefined);
+  const { mode, prototype, original, tui, exit } = editor(t, undefined);
   assert.equal(prototype.shutdown === original, true);
   assert.equal(tui.listener('\x1b\x04'), undefined);
   assert.equal(mode.handleCtrlC(), 'cleared');
+  assert.equal(mode.lastSigintTime, 1500);
+  t.mock.timers.setTime(1999);
+  assert.equal(mode.handleCtrlC() === exit, true);
 });
 
 test('nightly diagnostics: failure output keeps both cleanup failures secondary and bounds the final records', async t => {

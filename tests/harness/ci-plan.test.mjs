@@ -103,7 +103,8 @@ test('minimum Pi rejects older stable and its own prereleases without rejecting 
 });
 
 test('latest is acquired once with bounded no-redirect fetch and shared exact SDK/CLI pins', async t => {
-  const before = Date.now();
+  const resolved = '2026-10-19T12:03:04.567Z';
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(resolved) - 1000 });
   let calls = 0, deadlines = 0;
   t.mock.method(AbortSignal,'timeout',milliseconds => {
     deadlines++;
@@ -117,15 +118,14 @@ test('latest is acquired once with bounded no-redirect fetch and shared exact SD
     assert.ok(settings.signal instanceof AbortSignal);
     assert.equal(settings.signal.aborted,false);
     assert.deepEqual(Object.keys(settings).sort(),['redirect','signal']);
+    t.mock.timers.setTime(Date.parse(resolved));
     return response('1.7.3');
   }});
   assert.equal(calls,1);
   assert.equal(deadlines,1);
   assert.equal(result.piSelection.minimum,MINIMUM_PI);
   assert.equal(result.piSelection.latest,'1.7.3');
-  const timestamp = Date.parse(result.piSelection.resolvedAt);
-  assert.ok(timestamp >= before && timestamp <= Date.now());
-  assert.equal(new Date(timestamp).toISOString(),result.piSelection.resolvedAt);
+  assert.equal(result.piSelection.resolvedAt, resolved, 'timestamp records resolution, not the start of the request');
   assert.deepEqual(new Set(result.cliProfiles.map(({node,pi}) => `${node}/${pi}`)),new Set(result.profiles.map(({node,pi}) => `${node}/${pi}`)));
 });
 

@@ -161,13 +161,13 @@ test('ordinary off/on preserves initialShared and does not restart an old return
   assert.equal(await f.c.whenSettled(), true);
   assert.equal(f.c.snapshot().provider.kind, 'owned');
   const episodes = f.c.broker.stats().recoveryEpisodes;
-  await clock.advance(60000);
+  await clock.jump(60000);
   const probes = f.c.broker.stats().probesStarted;
   assert.equal(probes, 1, 'the existing return-window tick occurs during the service-spacing interval');
   await f.c.setEnabled(false); await f.c.setEnabled(true); assert.equal(f.c.snapshot().provider.initialShared, true);
   assert.equal(f.c.snapshot().provider.availability, 'ready');
   assert.equal(f.c.broker.stats().recoveryTimers, 0); assert.equal(f.c.broker.stats().recoveryEpisodes, episodes);
-  await clock.advance(600000); assert.equal(f.c.broker.stats().probesStarted, probes, 'Off/On creates no new return-window probe');
+  await clock.jump(600000); assert.equal(f.c.broker.stats().probesStarted, probes, 'Off/On creates no new return-window probe');
   assert.equal(f.store.writes.length, 0);
 });
 
@@ -790,7 +790,7 @@ for (const initial of ['empty', 'first metadata refusal', 'unavailable metadata 
         if (display.kind === 'file') assert.ok(display.rows.some(row => row.region?.text === 'const refused = 1;'));
       }), true);
       const before = attempts;
-      await clock.advance(120000);
+      await clock.jump(120000);
       assert.equal(attempts, before, 'unfunded native input does not sustain recovery');
       assert.equal(clock.timers.size, 0); assert.equal(first.calls.length, 0); assert.equal(next.calls.length, 0);
       const bookkeeping = f.c.sourceStatistics.stats().bookkeepingBytes;
@@ -821,7 +821,7 @@ for (const initial of ['empty', 'first metadata refusal', 'unavailable metadata 
       assert.equal(f.c.snapshot().provider.availability, initial === 'first metadata refusal' ? 'ready' : 'unavailable');
       assert.equal(first.calls.filter(call => call.request.op !== 'describe').length, 0);
       const before = attempts;
-      await clock.advance(120000);
+      await clock.jump(120000);
       assert.equal(attempts, before); assert.equal(first.closes, 0);
       const changedReader = fileToolReaderFixture({ name: 'write', args: { path: sourcePath, content: 'const stillRefused = 2;' }, result: {} });
       const changed = { ...common, kind: 'file' as const, reader: changedReader, diagnostics: changedReader.diagnostics('full'),
@@ -844,7 +844,7 @@ for (const initial of ['empty', 'first metadata refusal', 'unavailable metadata 
     assert.equal(f.c.snapshot().provider.availability, 'unavailable');
     const before = attempts; available = true;
     assert.equal(clock.timers.size, 0, 'neither known refusal nor empty input sustains service recovery');
-    await clock.advance(120000);
+    await clock.jump(120000);
     assert.equal(attempts, before); assert.equal(next.calls.length, 0);
     const latest = 'const newlyDeferred = 2;';
     const changedReader = fileToolReaderFixture({ name: 'write', args: { path: 'interest.ts', content: latest }, result: {} });
@@ -860,7 +860,7 @@ for (const initial of ['empty', 'first metadata refusal', 'unavailable metadata 
     for (let index = 0; index < next.calls.length; index++) if (next.calls[index]!.request.op === 'styles.resolve') next.answerStyle(index);
     assert.equal(await f.c.whenSettled(), true);
     const stable = attempts, calls = next.calls.length;
-    await clock.advance(120000); cards.useful(owner, changed.revision); await settle();
+    await clock.jump(120000); cards.useful(owner, changed.revision); await settle();
     assert.equal(attempts, stable); assert.equal(next.calls.length, calls);
   } finally { cards?.dispose(); palettes.dispose(); f.c.sourceWork.observe = observe; }
 });
@@ -889,7 +889,7 @@ test('terminal inactive: idle provider closes and later useful input uses ordina
   next.answerSource(source); assert.equal(await f.c.whenSettled(), true);
   assert.equal(f.c.sourceWork.status(input.key)?.exact, true);
   const calls = next.calls.length;
-  await clock.advance(120000); f.c.sourcePump.flush(); await settle();
+  await clock.jump(120000); f.c.sourcePump.flush(); await settle();
   assert.equal(next.calls.length, calls);
 });
 
@@ -914,7 +914,7 @@ test('execution wake funding: exhausted bookkeeping still permits one live wake 
   peer.fault(peer.calls.indexOf(attempts(a.text)[0]!), 'busy'); await settle();
   assert.equal(clock.timers.size, 1, 'the complete control is already paid before the first failure');
   assert.equal(f.c.sourceStatistics.stats().bookkeepingBytes, limit);
-  await clock.advance(1000);
+  await clock.jump(1000);
   peer.fault(peer.calls.indexOf(attempts(b.text)[0]!), 'busy');
   assert.equal(await f.c.whenSettled(), true, 'future execution opportunities are not current work');
   assert.equal(clock.timers.size, 1, 'multiple useful sources share one execution wake');
@@ -922,11 +922,11 @@ test('execution wake funding: exhausted bookkeeping still permits one live wake 
   f.c.cardSource.remove(a.key);
   assert.equal(f.c.sourceStatistics.stats().bookkeepingBytes, 128 + sourceBytes);
   assert.equal(clock.timers.size <= 1, true);
-  await clock.advance(59000);
+  await clock.jump(59000);
   assert.equal(attempts(a.text).length, 1); assert.equal(attempts(b.text).length, 1,
     'a possibly stale early wake cannot run the remaining source before its own deadline');
   assert.equal(clock.timers.size, 1);
-  await clock.advance(1000);
+  await clock.jump(1000);
   assert.equal(attempts(a.text).length, 1); assert.equal(attempts(b.text).length, 2);
   assert.equal(clock.timers.size, 0, 'a fired wake is no longer live');
   assert.equal(f.c.sourceStatistics.stats().bookkeepingBytes, 128 + sourceBytes);
@@ -1028,7 +1028,7 @@ for (const consumer of ['direct', 'prepared file'] as const) for (const smaller 
         assert.equal(f.c.sourceWork.status(key)?.acknowledgedVersion, undefined);
         assert.equal(f.c.sourceWork.workStatus(key).fallbackEligible, true);
         if (cards) assert.equal(cards.visit(owner, (_prepared, paint) => { assert.equal(paint.origin, 'pi'); }), true);
-        await clock.advance(120000); f.c.sourcePump.flush(); await settle();
+        await clock.jump(120000); f.c.sourcePump.flush(); await settle();
         assert.equal(sources().length, 0); assert.equal(peer.closes, 0);
       } else {
         assert.equal(sources().length, 1, 'readiness reconciles admitted input without a new caller observation');
@@ -1047,7 +1047,7 @@ for (const consumer of ['direct', 'prepared file'] as const) for (const smaller 
           if (prepared.kind === 'file') assert.ok(prepared.rows.some(row => row.region?.text === text));
         }), true);
         const requests = peer.calls.length;
-        await clock.advance(120000); f.c.sourcePump.flush(); await settle();
+        await clock.jump(120000); f.c.sourcePump.flush(); await settle();
         assert.equal(peer.calls.length, requests);
       }
       if (cards) cards.remove(owner); else f.c.cardSource.remove(key);
@@ -1074,7 +1074,7 @@ test('execution wake lifetime: a cancelled callback cannot clear a successor wak
   assert.equal(await f.c.whenSettled(), true);
   assert.equal(clock.timers.size, 1);
   const stale = [...clock.timers.values()][0]!.callback;
-  await clock.advance(1000); await f.c.setEnabled(false);
+  await clock.jump(1000); await f.c.setEnabled(false);
   assert.equal(clock.timers.size, 0);
   await f.c.setEnabled(true);
   f.c.sourceWork.observe(input); f.c.sourcePump.flush();
@@ -1088,8 +1088,8 @@ test('execution wake lifetime: a cancelled callback cannot clear a successor wak
   stale(); await settle();
   assert.equal(clock.timers.size, 1); assert.equal(clock.timers.has(id), true);
   assert.equal(sources().length, 1);
-  await clock.advance(59999); assert.equal(sources().length, 1);
-  await clock.advance(1); assert.equal(sources().length, 2);
+  await clock.jump(59999); assert.equal(sources().length, 1);
+  await clock.jump(1); assert.equal(sources().length, 2);
   assert.equal(clock.timers.size, 0);
   next.answerSource(next.calls.indexOf(sources()[1]!));
   assert.equal(await f.c.whenSettled(), true);
@@ -1128,7 +1128,7 @@ test('execution wake lifetime: a live delayed callback does not retain its first
     assert.equal(live.c.sourceStatistics.stats().globalBookkeepingBytes, first.globalBytes - first.charged);
     assert.equal(live.c.snapshot().provider.availability, 'ready');
     const calls = peer.calls.length;
-    await clock.advance(120000);
+    await clock.jump(120000);
     assert.equal(peer.calls.length, calls);
   } finally {
     await first.client.deref()?.dispose();
@@ -1165,7 +1165,7 @@ test('execution wake pass minimum: partial quota visits preserve the older deadl
     assert.equal(clock.timers.size, 1, 'an incomplete pass cannot prove that the unseen older deadline disappeared');
     execution.flush(); await Promise.resolve(); execution.flush();
     assert.deepEqual(visits, [2, 1]); assert.equal(clock.timers.size, 1);
-    await clock.advance(60000);
+    await clock.jump(60000);
     assert.deepEqual(visits, [2, 1]); assert.equal(sources().length, 1, 'timer delivery never resets the host-turn budget');
     assert.ok(release); const next = release; release = undefined; next();
     await settle();
@@ -1211,7 +1211,7 @@ test('SOURCE delay qualification: retired payload before deferred abort cannot s
     f.peer.answerSource(f.peer.calls.indexOf(sources()[1]!));
     assert.equal(await f.c.whenSettled(), true);
     assert.equal(execution.status(input.key)?.exact, true);
-    await clock.advance(120000); execution.flush(); await settle();
+    await clock.jump(120000); execution.flush(); await settle();
     assert.equal(sources().length, 2); assert.equal(clock.timers.size, 0); assert.equal(f.peer.closes, 0);
   } finally { held?.release(); gate.mock.restore(); execution.continueWork(); }
 });
@@ -1304,14 +1304,14 @@ for (const delivery of ['timer-first', 'continuation-first'] as const) {
       assert.deepEqual(visits, [2, 1], 'older local work consumes the host-turn quota before pass exhaustion');
       assert.equal(clock.timers.size, 1, 'the visited useful SOURCE arms its first wake without waiting for the older cursor');
       if (delivery === 'timer-first') {
-        await clock.advance(60000);
+        await clock.jump(60000);
         assert.deepEqual(visits, [2, 1]); assert.equal(sources().length, 1, 'wake delivery cannot reset the held host-turn quota');
-      } else clock.time += 60000;
+      } else clock.elapse(60000);
       assert.ok(release); const next = release; release = undefined; next();
       await settle();
       if (delivery === 'continuation-first') {
         assert.equal(clock.timers.size, 1, 'a resumed older cursor cannot cancel the already-due positive wake');
-        await clock.advance(0);
+        await clock.jump(0);
       }
       await settle();
       assert.deepEqual(visits, [2, 1, 0]); assert.equal(sources().length, 2);

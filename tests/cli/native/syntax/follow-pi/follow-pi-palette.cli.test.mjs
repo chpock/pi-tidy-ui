@@ -10,7 +10,7 @@ import { createSyntaxStockReferences, assertSyntaxStockReference } from '../../.
 import { fileSourceEvents, semanticPhaseReady, semanticStyle } from '../../../../fixtures/syntax/syntax-observation.mjs';
 import { paintPreviewProof, paintProof, publications, publicInk, spans } from '../../../../fixtures/syntax/palettes/follow-pi-physical.mjs';
 import { followPiEditExcerpts } from '../../../../fixtures/syntax/palettes/follow-pi-source.ts';
-import { prepareSyntaxNative, stats, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, until, syntaxReady, expressionForeground } from '../../../../fixtures/syntax/syntax-cli-support.mjs';
+import { prepareSyntaxNative, settledStats, captureThenRenderDiagnostics, work, traffic, persisted, body, finish, syntaxReady, expressionForeground } from '../../../../fixtures/syntax/syntax-cli-support.mjs';
 import { SEMANTIC_REGIONS } from '../../../../../src/appearance/semantic-regions.ts';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
@@ -19,6 +19,16 @@ async function trailingBash(terminal) {
   // Reuse the existing explicit built-in call feed without a streaming gate.
   writeFileSync(join(terminal.output, 'highlighting-limits.json'), JSON.stringify({ calls: [{ name: 'bash', arguments: { command: "printf '%s\\n' FOLLOW_PI_TAIL" } }] }));
   terminal.send('run highlighting-limits-bash\r'); await terminal.event('agent_end', 2);
+}
+async function waitForFallback(terminal, start) {
+  // Acquisition is deliberately held. A settled capture would wait for the very gate we need to release.
+  const captures = await terminal.waitForProgress(() => {
+    const events = terminal.events().slice(start).filter(event => event.type === 'follow_pi_capture');
+    return events.length >= 3 && events;
+  }, 'current Write and both Edit fragments captured before helper admission');
+  assert.equal(captures.length, 3);
+  assert.ok(captures.every(event => event.accepted));
+  assert.equal(new Set(captures.map(event => event.key)).size, 3);
 }
 const rgb = (dump, role) => {
   const match = dump.summaryStyles[role].match(/38;2;(\d+);(\d+);(\d+)m/);
@@ -89,10 +99,11 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     await finish(terminal);
     const replay = create('replay', { session, workspace, extraEnv: { TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1' } }); await replay.ready();
     await replay.event('syntax_acquire_gate');
-    await until(async () => (await stats(replay, 'replay-before-provider')).counts.piCaptures === 3, 'three finite file fallback captures before helper admission');
+    await waitForFallback(replay, 0);
     await replay.capture('follow-pi-replay-initial-fallback');
     writeFileSync(join(replay.output, 'syntax-acquire-go'), 'go');
     const restored = await captureThenRenderDiagnostics(replay, 'follow-pi-replay'), replayCold = restored.sample;
+    assert.equal(replayCold.counts.piCaptures, 3);
     assert.ok(await semanticPhaseReady(() => replayCold, () => replay.events(), markers, 'pi'), 'replay actual source/style publication');
     assert.equal(restored.tools.at(-1).name, 'bash', 'the newest registry entry is not a file');
     assertFollowPiPreview(restored); paintPreviewProof(restored);
@@ -154,10 +165,11 @@ for (const mode of ['fullscreen', 'regular']) test(`Follow Pi CLI: ${mode} real 
     const reloadBoundary = replay.events().length;
     unlinkSync(join(replay.output, 'syntax-acquire-go'));
     await replay.command('/reload'); await replay.event('syntax_acquire_gate', 2);
-    await until(async () => (await stats(replay, 'reload-before-provider')).counts.piCaptures === 3, 'reload establishes finite fallback before helper admission');
+    await waitForFallback(replay, reloadBoundary);
     writeFileSync(join(replay.output, 'syntax-acquire-go'), 'go');
     const reloaded = await captureThenRenderDiagnostics(replay, 'follow-pi-reloaded');
     const reloadCold = reloaded.sample;
+    assert.equal(reloadCold.counts.piCaptures, 3);
     assert.ok(await semanticPhaseReady(() => reloadCold, () => replay.events().slice(reloadBoundary), markers, 'pi'), 'new reload SOURCE and STYLE replies, not prior-run evidence');
     assertFollowPiPreview(reloaded); paintPreviewProof(reloaded);
     assert.deepEqual(body(reloaded), body(restored), 'reload restores the same bounded preview including its validated headings');
@@ -342,21 +354,14 @@ test('Follow Pi CLI: file reveal times out without cancelling real SOURCE, on li
     terminals.push(terminal); return terminal;
   };
   const release = (terminal, ordinal) => writeFileSync(join(terminal.output, `syntax-order-go-${ordinal}`), 'go');
-  const waitForTail = async (terminal, action) => {
-    // Observe actual synchronized PTY frames without requesting an extra render.
-    const frame = terminal.term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, params => {
-      if (params.includes(2026)) terminal.nativeProgress.emit('progress');
-      return false;
-    });
-    try {
-      action();
-      return await terminal.waitForProgress(() => {
-        const rows = terminal.screen(), y = rows.findIndex(row => row.includes(tail));
-        if (y < 0) return undefined;
-        const buffer = terminal.term.buffer.active, cell = buffer.getLine(buffer.viewportY + y)?.getCell(rows[y].indexOf(tail) - 6);
-        return cell && { mode: cell.getFgColorMode(), fg: cell.getFgColor() };
-      }, 'visible unblocked file body while its real Occipital reply is held');
-    } finally { frame.dispose(); }
+  const waitForTail = (terminal, action) => {
+    action();
+    return terminal.waitForFrame(() => {
+      const rows = terminal.screen(), y = rows.findIndex(row => row.includes(tail));
+      if (y < 0) return undefined;
+      const buffer = terminal.term.buffer.active, cell = buffer.getLine(buffer.viewportY + y)?.getCell(rows[y].indexOf(tail) - 6);
+      return cell && { mode: cell.getFgColorMode(), fg: cell.getFgColor() };
+    }, 'visible unblocked file body while its real Occipital reply is held');
   };
   const assertColored = (capture, neutral) => {
     const y = capture.screen.findIndex(row => row.includes(tail)); assert.ok(y >= 0);

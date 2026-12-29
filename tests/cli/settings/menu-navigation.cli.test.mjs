@@ -457,7 +457,7 @@ for (const mode of ['regular', 'fullscreen']) test(`troubleshooting repaints a h
       const config = join(live.agent, 'extensions/pi-tidy-ui/config.json'), previous = readFileSync(config);
       writeFileSync(join(live.output, 'status-recover'), 'go');
       await live.event('status_recovered');
-      await until(() => !live.rendering && live.tidyRows().includes('Runtime errors: 1; active: 0'), 'status table updates without a frame fence');
+      await live.waitForFrame(() => live.tidyRows().includes('Runtime errors: 1; active: 0'), 'status table updates without a frame fence');
       assert.ok(live.tidyRows().includes('Runtime status: No active runtime errors'));
       assert.ok(live.tidyRows().some(row => /^Last runtime error: settings_read; .*; recovered$/u.test(row)));
       assert.ok(live.tidyRows().includes('→ Reapply terminal colors'));
@@ -486,7 +486,7 @@ for (const mode of ['regular', 'fullscreen']) test(`Diagnostic logs repaints jou
       assert.equal(before?.state, 'active');
       assert.equal(before.pendingBytes + before.inFlightBytes, 0, 'the controlled record starts from a drained journal');
       const row = `Records: ${before.records + 1}; writes: ${before.writes + 1}`;
-      await until(() => !live.rendering && live.tidyRows().includes(row), 'journal counters update without a frame fence');
+      await live.waitForFrame(() => live.tidyRows().includes(row), 'journal counters update without a frame fence');
       const matchingRecords = () => readFileSync(before.path, 'utf8').split('[test] Controlled live journal record').length - 1;
       await until(() => matchingRecords() > 0, 'the controlled record reaches the actual journal');
       assert.equal(matchingRecords(), 1);

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { setImmediate as turn, setTimeout as pause } from 'node:timers/promises';
+import { awaitFixture } from '../fixtures/contracts/await-fixture.ts';
+import { renderProgress } from '../fixtures/contracts/render-progress.ts';
 import { stripVTControlCharacters } from 'node:util';
 import type { Component, OverlayOptions } from '@earendil-works/pi-tui';
 import type { ExtensionContext } from '@earendil-works/pi-coding-agent';
@@ -17,38 +18,37 @@ export async function withMenu(handler: (args: string, ctx: ExtensionContext) =>
   const descriptor = Object.getOwnPropertyDescriptor(ctx.ui, 'custom');
   let component: Component | undefined, finish: (() => void) | undefined;
   let overlayOptions: OverlayOptions | undefined;
+  const progress = renderProgress();
+  let closed = false, mounted!: () => void;
+  const popup = new Promise<void>(resolve => { mounted = resolve; });
   const theme = { fg: ctx.ui.theme.fg.bind(ctx.ui.theme), bold: ctx.ui.theme.bold?.bind(ctx.ui.theme) ?? ((text: string) => text) };
   Object.defineProperty(ctx.ui, 'custom', { configurable: true, value: (factory: Function, options: { overlay?: boolean; overlayOptions?: OverlayOptions | (() => OverlayOptions) }) => {
     assert.equal(options.overlay, true);
     return new Promise<void>(resolve => {
-      finish = resolve;
-      component = factory({ terminal: { rows: 400 }, requestRender() {} }, theme, {}, resolve);
+      // Closing the popup ends observation, even when its former action remains held.
+      finish = () => { closed = true; resolve(); progress.notify(); };
+      component = factory({ terminal: { rows: 400 }, requestRender: progress.notify }, theme, {}, finish);
       overlayOptions = typeof options.overlayOptions === 'function' ? options.overlayOptions() : options.overlayOptions;
+      mounted();
     });
   } });
-  const opened = handler('', ctx);
+  let opened: Promise<void> | undefined;
   const text = () => {
     assert.ok(component, 'the public command must open one custom popup');
     return component.render(1000).map(stripVTControlCharacters)
       .map(row => row.startsWith('│') ? row.slice(1, -1).trimEnd() : row).join('\n');
   };
-  const settle = async () => {
-    // A pending filesystem action is not bounded by a count of event-loop turns.
-    const deadline = Date.now() + 5000;
-    do {
-      await turn(); const rendered = text();
-      if (!rendered) return;
-      // Wait for completion even if navigation or a tiny window hides the result.
-      const busy = Reflect.get(component!, 'busy');
-      assert.equal(typeof busy, 'boolean', 'SDK probe must observe the real pending-action flag');
-      if (!busy && !/Loading saved code theme…/u.test(rendered)) return;
-      await pause(5);
-    } while (Date.now() < deadline);
-    assert.fail('Popup action did not settle');
-  };
+  const settle = () => progress.until(() => {
+    if (closed) return true;
+    // A hidden outcome does not mean the filesystem action finished.
+    const rendered = text(), busy = Reflect.get(component!, 'busy');
+    assert.equal(typeof busy, 'boolean', 'SDK probe must observe the real pending-action flag');
+    return !busy && !/Loading saved code theme…/u.test(rendered);
+  });
   const key = async (data: string) => { text(); component!.handleInput?.(data); await settle(); text(); };
   try {
-    for (let i = 0; i < 100 && !component; i++) await turn();
+    opened = handler('', ctx);
+    await awaitFixture(Promise.race([popup, opened]), 5000);
     await settle();
     await drive({ text, key, width() {
       assert.equal(typeof overlayOptions?.width, 'number');
@@ -64,8 +64,14 @@ export async function withMenu(handler: (args: string, ctx: ExtensionContext) =>
     } });
     return text();
   } finally {
-    component?.handleInput?.('\x03'); finish?.(); await opened;
-    if (descriptor) Object.defineProperty(ctx.ui, 'custom', descriptor); else Reflect.deleteProperty(ctx.ui, 'custom');
+    try { component?.handleInput?.('\x03'); }
+    finally {
+      finish?.();
+      try { if (finish && opened) await awaitFixture(opened, 5000); }
+      finally {
+        if (descriptor) Object.defineProperty(ctx.ui, 'custom', descriptor); else Reflect.deleteProperty(ctx.ui, 'custom');
+      }
+    }
   }
 }
 

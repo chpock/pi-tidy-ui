@@ -8,7 +8,7 @@ import { semanticSourceContext, semanticStyle, semanticPhaseReady, nativeReady }
 import { SEMANTIC_REGIONS } from '../../../src/appearance/semantic-regions.ts';
 import { sampleOwnedPalette } from '../../../src/themes/owned-palette.ts';
 import { sharedSyntaxHost, reaped } from '../../fixtures/native/shared-syntax-host.mjs';
-import { prepareSyntaxNative, requiredSharedHost, scenario, traffic, persisted, menuAction, chooseTheme, stats, intermediateStats, settledStats, captureThenRenderDiagnostics, work, peerSource, finish, body, shebangScenario, shebangContextColors, shebangStringColors, expressionForeground, expressionAttributes, sourceColors } from '../../fixtures/syntax/syntax-cli-support.mjs';
+import { prepareSyntaxNative, requiredSharedHost, scenario, traffic, persisted, menuAction, chooseTheme, stats, waitForProviderLoss, settledStats, captureThenRenderDiagnostics, work, peerSource, finish, body, shebangScenario, shebangContextColors, shebangStringColors, expressionForeground, expressionAttributes, sourceColors } from '../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { binary, fixture, descriptor } = await prepareSyntaxNative();
 
@@ -98,8 +98,9 @@ test('occipital CLI: shared discovery, local palette selection, provider loss an
       const selectedPaint = await captureThenRenderDiagnostics(terminal, 'shared-owned-palette'), selectedColors = colors(selectedPaint, paletteId);
       assert.notDeepEqual(selectedColors, initialColors, 'the selected owned palette changes physical source ink');
 
+      const lossStart = terminal.events().length;
       rmSync(host.alias); process.kill(oldPid, 'SIGKILL'); await reaped(oldPid);
-      await intermediateStats(terminal, 'shared-loss-observed', s => s.client.provider.availability === 'unavailable');
+      await waitForProviderLoss(terminal, selectedPaint.sample, lossStart);
       const lost = await settledStats(terminal, 'shared-loss-idle');
       assert.equal(lost.client.provider.availability, 'unavailable'); assert.equal(lost.counts.acquisitions, 0);
       assert.equal(terminal.events().filter(event => event.type === 'syntax_acquire_gate').length, 0);

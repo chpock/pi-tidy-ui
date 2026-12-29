@@ -4,6 +4,11 @@
 
 ## Preference ownership
 
+The SDK menu driver listens to the popup's render requests and checks its current state.
+Wait for the popup to mount and for the action to leave its busy state; a missing status line is not completion.
+Closing the popup ends this observation. Tests that hold an outgoing session's action must still release
+and check the action separately.
+
 Syntax composition has a static choice/provider dependency boundary and a compile-only consumer
 that rejects settings publication capabilities in client and runtime options. The GC cache-probe's
 native-option callback has an explicit return type, exposing extra literal properties that

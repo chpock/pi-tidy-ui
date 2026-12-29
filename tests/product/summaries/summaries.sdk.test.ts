@@ -1,4 +1,5 @@
 import "../../fixtures/test-guard.mjs";
+import { mockAnimationClock } from '../../fixtures/contracts/animation-clock.ts';
 import assert from "node:assert/strict";
 import test from "node:test";
 import xterm from "@xterm/headless";
@@ -743,8 +744,7 @@ const summarySegments = new Intl.Segmenter(undefined, { granularity: "grapheme" 
 const summaryLength = (text: string) => [...summarySegments.segment(text)].length;
 
 test("bounded edit preview bypasses every other compact argument and preserves lifecycle behavior", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const args = { path: "src/my file.ts", pattern: "not the title", get edits(): never { return assert.fail("path-only edit must not inspect payloads"); },
     get query(): never { return assert.fail("path-only edit must not inspect ordinary fields"); } };
   assert.equal(describeArgs("edit", args), '"src/my file.ts"');

@@ -1,4 +1,5 @@
 import '../../../fixtures/test-guard.mjs';
+import { mockAnimationClock } from '../../../fixtures/contracts/animation-clock.ts';
 import { hostCells, hasHostInk } from '../../../fixtures/terminal/host-cells.ts';
 import type { ToolDefinition } from '@earendil-works/pi-coding-agent';
 import assert from 'node:assert/strict';
@@ -1612,8 +1613,7 @@ test('bash transition: refused geometry uses compact spacing and recovers withou
 });
 
 for (const expanded of [false, true]) test(`bash transition: executing compact refusal shares the spinner and retires on frame takeover (${expanded})`, t => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
-  t.mock.method(performance, 'now', () => Date.now());
+  mockAnimationClock(t);
   const f = fixture(false), tool = f.tool('bash', { command: 'echo SPINNER_TRANSITION' }, createBashToolDefinition('/tmp'));
   tool.markExecutionStarted(); tool.setExpanded(expanded);
   const funding = f.sources.geometryFunding;

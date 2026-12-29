@@ -11,6 +11,8 @@ so Pi 1.9.1 sends the first fullscreen input to the editor.
 Workspace/session sharing is explicit for same-data execution and replay controls.
 The offline driver exercises actual built-in tools, not replacements presented as native execution.
 Representative metadata fixtures are separate explicit opt-ins.
+Constructed histories use message ordinals as timestamps. The scripted response uses its history position.
+These values are test data, not elapsed times. Pi still owns its session entries and real timers.
 
 Native, pi-tidy-ui, off/on, reload and replay controls use the same supplied data and owned
 workspaces. Child processes use isolated settings and do not inherit model credentials. The
@@ -50,6 +52,15 @@ Receipts neither request extra frames nor accelerate native timers.
 An ordinary fence completes only after xterm
 parses its nonprinting receipt after the native frame; detached operations such as the native
 session picker have their own loaded-screen condition.
+`waitForScreen` checks the screen as xterm parses the matching input receipt.
+If loading continues, it observes natural progress, ignores incomplete synchronized output and confirms the loaded state
+once at the next requested frame receipt. Later bytes in the same write cannot change either result.
+Use `waitForFrame` instead when the observation must not send input, request a redraw or insert a fence.
+Its synchronous predicate checks the current complete screen and runs again on parsed progress or a natural frame end.
+When the test needs the cells that satisfied the predicate, use `captureFrame`.
+It copies those cells before xterm can parse a later update in the same write.
+Use `waitForProgress` for journals and command receipts, which do not need a screen update.
+Neither a notification nor the failure deadline is evidence that the requested condition holds.
 
 Ordinary `settle()` waits for a physical frame, not a quiet interval or elapsed animation time.
 Explicit `observeAnimation()` retains the full 220ms observation window and final physical fence
@@ -92,11 +103,18 @@ Component diagnostic/render tests and deliberately held-work frames retain the s
 capture paths.
 
 Syntax CLI `settledStats` awaits that shared boundary once with `screen: false`, then asserts its
-expected outcome once; it does not retry correctness predicates. `intermediateStats` is the
-separate legacy progress observation for deliberately held work, not whole-owner completion. When
-a test also requires component rows, branch or palette metadata, `captureThenRenderDiagnostics`
+expected outcome once; it does not retry correctness predicates.
+For a held operation, first observe the matching event and then sample the intermediate result.
+Each explicit syntax counter request uses a new sequence number even when its label repeats.
+The command or draft shortcut writes synchronously. After its receipt, a missing or malformed reply fails the test;
+neither a previous file nor an unrelated notification can satisfy the request.
+
+When a test also requires component rows, branch or palette metadata, `captureThenRenderDiagnostics`
 takes the natural-frame counter/cell capture first and only then executes the explicitly rendered
 component dump.
+Each component dump must have its own name within that terminal's output directory.
+For repeated captures, include the observation ordinal, not the current time.
+The harness rejects an existing result before it sends the command.
 
 The component dump describes that separate action, not another passive snapshot. Keep the
 natural sample as the cold work baseline and assert subsequent diagnostic/warm work against it;
@@ -111,9 +129,11 @@ Its primitive logger snapshot is only a sample, not journal-drain proof; `loggin
 explicit journal-drain/render tests remain separate.
 
 Recovery results observe the actual acquisition, released fixture gate or clock action before
-awaiting current work; settlement does not predict a future process-loss notification. Frozen
-retained paint is not itself held work: completed SOURCE/STYLE and local rebinding use the same
-final boundary.
+awaiting current work; settlement does not predict a future process-loss notification.
+For helper loss, mark the journal position before the action and wait for the attached client's
+unavailability event with the same controller and a newer provider generation.
+Process reaping remains a separate observation.
+Frozen retained paint is not itself held work: completed SOURCE/STYLE and local rebinding use the same final boundary.
 
 Truly held replies and SIGSTOP-pending operations keep event/frame observations until release.
 Resource diagnostics after appearance Off follow the completed UI teardown action rather than

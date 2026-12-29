@@ -146,8 +146,15 @@ test('cache detail reader keeps all visible rows when the last short viewport ov
   const terminal = Object.create(PiTerminal.prototype);
   const details = ['Type', 'Compact tool summaries', '  Layouts: 7', '  Rows: 8', '  Est. size: 900 B', 'Whole Pi JS heap: 4,800 B (not the display cache).'];
   let offset = 0;
-  terminal.completeTidyRows = async () => ['Display cache', '', ...details.slice(offset, offset + 4), '', '  Clear saved layouts', '→ Back'];
-  terminal.send = data => { assert.equal(data, '\x1b[6~'); offset = Math.min(details.length - 4, offset + 4); };
+  terminal.nativeProgress = new EventEmitter();
+  terminal.tidyRows = () => ['Display cache', '', ...details.slice(offset, offset + 4), '', '  Clear saved layouts', '→ Back'];
+  terminal.send = data => {
+    assert.equal(data, '\x1b[6~');
+    queueMicrotask(() => {
+      offset = Math.min(details.length - 4, offset + 4);
+      terminal.nativeProgress.emit('rendered');
+    });
+  };
   assert.deepEqual(await terminal.readCacheDetailRows('Display cache', /not the display cache/u), details);
   assert.equal(offset, 2);
 });
@@ -178,6 +185,7 @@ test('cache detail reader waits for a complete synchronized terminal frame befor
   const terminal = Object.create(PiTerminal.prototype);
   terminal.term = new Terminal({ cols: 58, rows: 12, allowProposedApi: true });
   observeRenderFrames(terminal.term, terminal);
+  terminal.nativeProgress = new EventEmitter();
   terminal.queue = Promise.resolve();
   const write = text => terminal.queue = new Promise(done => terminal.term.write(text, done));
   const body = text => '│' + text.padEnd(56) + '│';
@@ -207,29 +215,33 @@ test('cache detail reader waits for a complete synchronized terminal frame befor
 });
 
 
-test('CLI scenario completion waits for the final complete frame after agent_end and output silence', async () => {
+test('CLI scenario completion waits for the final complete frame after agent_end and output silence', { timeout: 2000 }, async () => {
   const terminal = Object.create(PiTerminal.prototype);
   terminal.term = new Terminal({ cols: 60, rows: 4, allowProposedApi: true });
   observeRenderFrames(terminal.term, terminal);
+  terminal.nativeProgress = new EventEmitter();
   terminal.queue = Promise.resolve();
   const write = text => terminal.queue = new Promise(done => terminal.term.write(text, done));
   terminal.events = () => [];
   terminal.send = data => { assert.equal(data, 'run delayed-frame\r'); };
   terminal.event = async (name, count) => { assert.equal(name, 'agent_end'); assert.equal(count, 1); };
-  let checks = 0, observeProvisional;
-  const provisionalCheck = new Promise(resolve => { observeProvisional = resolve; });
-  terminal.health = () => { checks++; if (terminal.rendering) observeProvisional(); };
-  terminal.settle = async () => { await write('Working'); };
+  const observing = Promise.withResolvers();
+  let checks = 0;
+  terminal.health = () => { checks++; observing.resolve(); };
+  terminal.settle = async sample => { if (!checks) await write('Working'); sample(); };
   let unsafeReads = 0, outcome;
   terminal.screen = () => { if (terminal.rendering) unsafeReads++; return PiTerminal.prototype.screen.call(terminal); };
   const pending = terminal.run('delayed-frame').then(() => { outcome = { passed: true }; }, error => { outcome = { error }; });
   try {
-    await new Promise(setImmediate);
+    // Do not start the provisional redraw before the input receipt and first state check.
+    await Promise.race([observing.promise, pending]);
+    if (outcome?.error) throw outcome.error;
     assert.equal(outcome, undefined, 'agent_end and a quiet terminal do not prove that final output has rendered');
     const initialChecks = checks;
     await write('\x1b[?2026h\x1b[HTERMINAL_DONE_delayed-frame');
-    await provisionalCheck; await new Promise(setImmediate);
-    assert.ok(checks > initialChecks, 'a readiness iteration has observed the provisional marker frame');
+    // An unrelated notification can arrive while the marker is still provisional.
+    terminal.nativeProgress.emit('progress'); await new Promise(setImmediate);
+    assert.ok(checks > initialChecks, 'a progress notification has observed the provisional marker frame');
     assert.equal(outcome, undefined, 'even the marker is provisional until its synchronized frame ends');
     await write('\x1b[?2026l');
     await pending;

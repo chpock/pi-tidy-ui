@@ -127,12 +127,8 @@ function onRequest(request) {
     if (request.op === 'describe') {
       send(request);
       if (request.ticket === 'release') held.splice(0).forEach(send);
+      if (request.ticket === 'release-first') send(held.shift());
     } else held.push(request);
-    return;
-  }
-  if (mode === 'late') {
-    if (request.op === 'describe') send(request);
-    else setTimeout(() => send(request), request.ticket === 'first' ? 180 : 350);
     return;
   }
   if (mode === 'pipe-error') {
@@ -143,8 +139,7 @@ function onRequest(request) {
   }
   if (mode === 'stderr') {
     // Drain must not retain or publish this intentionally large private payload.
-    process.stderr.write('private source '.repeat(100000));
-    send(request);
+    process.stderr.write('private source '.repeat(100000), () => send(request));
     return;
   }
   const valid = reply(request);

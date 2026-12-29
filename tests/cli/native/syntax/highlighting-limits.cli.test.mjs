@@ -10,7 +10,7 @@ import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs'
 import { reaped } from '../../../fixtures/native/shared-syntax-host.mjs';
 import { syntaxToolData as raw } from '../../../fixtures/syntax/syntax-tool-data.mjs';
 import { nativeReady, semanticStyle } from '../../../fixtures/syntax/syntax-observation.mjs';
-import { prepareSyntaxNative, inputs, syntaxReady, intermediateStats, settledStats, captureThenRenderDiagnostics, traffic, persisted, finish, chooseTheme, expressionForeground, expressionAttributes, work } from '../../../fixtures/syntax/syntax-cli-support.mjs';
+import { prepareSyntaxNative, inputs, syntaxReady, waitForProviderLoss, settledStats, captureThenRenderDiagnostics, traffic, persisted, finish, chooseTheme, expressionForeground, expressionAttributes, work } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
 const nativeBytes = 65536, piBytes = 8192;
@@ -220,10 +220,10 @@ for (const kind of ['write', 'edit']) for (const policy of ['native', 'pi']) tes
     const saved = readFileSync(shown.session), originalTraffic = traffic(live), before = shown.sample;
     await live.observeAnimation(); let after = await settledStats(live, 'file-warm-after'); assert.deepEqual(work(after), work(before));
     if (kind === 'write' && policy === 'native') {
-      const pid = after.transports.at(-1).pid; process.kill(pid, 'SIGKILL');
+      const pid = after.transports.at(-1).pid, lossStart = live.events().length;
+      process.kill(pid, 'SIGKILL');
       await reaped(pid);
-      await intermediateStats(live, 'bounded-owned-exit-observed', s => s.client.provider.availability === 'unavailable'
-        && s.transports.at(-1).childState === 'exited');
+      await waitForProviderLoss(live, after, lossStart);
       after = await settledStats(live, 'bounded-owned-idle');
       writeFileSync(join(live.output, 'bounded-owned-idle.json'), JSON.stringify(after, null, 2));
       assert.equal(after.client.provider.availability, 'unavailable');

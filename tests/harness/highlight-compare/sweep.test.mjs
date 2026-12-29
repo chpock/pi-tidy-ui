@@ -1,6 +1,7 @@
 import '../../fixtures/test-guard.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setImmediate as turn } from 'node:timers/promises';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -233,8 +234,10 @@ test('diff sweep geometry guard detects width, page, structural-surface, and tab
     assert.throws(() => assertSweepGeometryUnchanged(report(geometry), 'diff', 'test adapter', 'A→B'), message);
   }
 });
-test('OpenCode waits for delayed theme KV after the closed frame without another render', async () => {
+test('OpenCode waits for delayed theme KV after the closed frame without another render', { timeout: 2000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   const directory = mkdtempSync(join(tmpdir(), 'pi-tidy-ui-theme-kv-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
   const configPath = join(directory, 'tui.json'), kvPath = join(directory, 'kv.json');
   writeFileSync(configPath, JSON.stringify({ theme: 'aura', mouse: false, diff_style: 'stacked' }));
   const writeKv = theme => writeFileSync(kvPath, JSON.stringify({ theme, theme_mode_lock: 'dark',
@@ -245,17 +248,18 @@ test('OpenCode waits for delayed theme KV after the closed frame without another
     snapshots.push({ frame: frame.frame, theme: JSON.parse(readFileSync(kvPath, 'utf8')).theme });
     return frame;
   } };
-  const update = setTimeout(() => writeKv('catppuccin-macchiato'), 40);
-  try {
-    const result = await waitForOpenCodeTheme(pty, 'catppuccin-macchiato', 'dark', { configPath, kvPath },
-      'stacked', 'aura', 36);
-    assert.equal(result.page.frame, 37);
-    assert.equal(result.effectiveTheme.family, 'catppuccin-macchiato');
-    assert.equal(result.effectiveTheme.variant, 'dark');
-    assert.equal(pty.state.completedRenders, 37);
-    assert.deepEqual(snapshots.at(-1), { frame: 37, theme: 'catppuccin-macchiato' });
-  } finally {
-    clearTimeout(update);
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const pending = waitForOpenCodeTheme(pty, 'catppuccin-macchiato', 'dark', { configPath, kvPath },
+    'stacked', 'aura', 36);
+  assert.equal(await Promise.race([pending, turn('pending')]), 'pending');
+  assert.deepEqual(snapshots.at(-1), { frame: 37, theme: 'github' });
+  t.mock.timers.runAll();
+  assert.equal(await Promise.race([pending, turn('pending')]), 'pending', 'time alone cannot publish the new preference');
+  writeKv('catppuccin-macchiato');
+  t.mock.timers.runAll();
+  const result = await pending;
+  assert.equal(result.page.frame, 37);
+  assert.equal(result.effectiveTheme.family, 'catppuccin-macchiato');
+  assert.equal(result.effectiveTheme.variant, 'dark');
+  assert.equal(pty.state.completedRenders, 37);
+  assert.deepEqual(snapshots.at(-1), { frame: 37, theme: 'catppuccin-macchiato' });
 });

@@ -147,10 +147,11 @@ test('PTY chunks use the native parser queue and retain split UTF-8, styles, fra
       const pending = terminal.event('agent_end');
       for (const chunk of chunks.slice(0, -1)) child.stdout.write(JSON.stringify({ data: chunk.toString('base64') }) + '\n');
       await terminal.queue;
-      assert.equal(reads, 1, 'raw data chunks do not repeatedly parse the journal');
+      const readsBeforeNotice = reads;
       published = true;
       child.stdout.write(JSON.stringify({ data: chunks.at(-1).toString('base64') }) + '\n');
       await terminal.queue; await pending;
+      assert.equal(readsBeforeNotice, 1, 'raw data chunks and frame ends must not reparse the journal');
       assert.equal(reads, 2, 'a parsed notice rechecks actual published records');
       assert.equal(observed.callbacks, chunks.length);
       assert.ok(observed.maximum > 1, 'PTY delivery must not serialize native parser scheduling per transport chunk');

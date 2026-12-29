@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { foregroundAnsi, parseColor } from '@earendil-works/pi-tui';
-import { PiTerminal, plain, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { PiTerminal, plain } from '../../fixtures/terminal/terminal-harness.mjs';
 import { referenceCell } from '../../fixtures/presentation/main-cli-support.mjs';
 
 const open = '<system-reminder>', close = '</system-reminder>';
@@ -31,12 +31,13 @@ for (const [form, palette, withBash] of [
   const work = mkdtempSync(resolve('.test-artifacts/user-reminder-'));
   const manager = SessionManager.create(work, join(work, 'sessions'));
   manager.appendModelChange('tidy-ui-offline', 'scripted'); manager.appendThinkingLevelChange('off');
-  manager.appendMessage({ role: 'user', content: [{ type: 'text', text: userText }], timestamp: Date.now() });
+  let timestamp = 0;
+  manager.appendMessage({ role: 'user', content: [{ type: 'text', text: userText }], timestamp: ++timestamp });
   manager.appendMessage({ role: 'assistant', content: withBash ? [{ type: 'toolCall', id: 'saved-bash', name: 'bash', arguments: { command: 'echo done' } }] : [{ type: 'text', text: 'Done.' }],
-    api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', stopReason: withBash ? 'toolUse' : 'stop', timestamp: Date.now(),
+    api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', stopReason: withBash ? 'toolUse' : 'stop', timestamp: ++timestamp,
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } });
   if (withBash) manager.appendMessage({ role: 'toolResult', toolCallId: 'saved-bash', toolName: 'bash', content: [
-    { type: 'text', text: `done\n\n${open}\nBASH REMINDER REFERENCE\n${close}` }], details: { exit_code: 0 }, isError: false, timestamp: Date.now() });
+    { type: 'text', text: `done\n\n${open}\nBASH REMINDER REFERENCE\n${close}` }], details: { exit_code: 0 }, isError: false, timestamp: ++timestamp });
   const session = manager.getSessionFile(), bytes = readFileSync(session);
   const terminal = new PiTerminal(`user-reminder-${form}-${palette}-${withBash}`, { tidyUi: true, session, workspace: work, mode: withBash ? 'fullscreen' : 'regular', dimensions: { columns: 88, rows: 70 },
     extraEnv: { TIDY_UI_TEST_USER_CARDS: '1' }, tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false,
@@ -86,7 +87,7 @@ for (const [form, palette, withBash] of [
       const config = join(terminal.agent, 'extensions/pi-tidy-ui/config.json');
       writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, 'utf8')), syntaxTheme: { kind: 'pi' } }));
       // No menu, capture, frame fence or terminal input may supply the repaint.
-      await until(() => {
+      await terminal.waitForFrame(() => {
         const label = '[BACKGROUND BASH COMPLETED]', rows = terminal.screen(), y = rows.findIndex(line => line.includes(label));
         const buffer = terminal.term.buffer.active, cell = y >= 0 && buffer.getLine(buffer.viewportY + y)?.getCell(rows[y].indexOf(label));
         return cell && cell.getFgColor() === muted.fg && cell.getFgColorMode() === muted.fgMode;

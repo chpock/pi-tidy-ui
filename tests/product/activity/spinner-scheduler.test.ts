@@ -1,5 +1,6 @@
 // Actual-SDK components; a deterministic host models completed document visits, not terminal presentation.
 import '../../fixtures/test-guard.mjs';
+import { mockAnimationClock } from '../../fixtures/contracts/animation-clock.ts';
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { stripVTControlCharacters as plain } from "node:util";
@@ -12,8 +13,7 @@ initTheme("dark", false);
 const frames = Array.from("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏");
 class Root extends Container { requests = 0; requestRender() { this.requests++; } }
 function fixture(t: TestContext, count = 1) {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const deadlines = t.mock.method(globalThis, "setTimeout"), intervals = t.mock.method(globalThis, "setInterval");
   const root = new Root(), document = new Container(); root.addChild(document);
   const tools = Array.from({ length: count }, (_, i) => {
@@ -38,7 +38,7 @@ test("host document visits drive time-based spinner frames without any fallback 
   const seen = new Set<string>();
   for (let i = 0; i < 12; i++) {
     t.mock.timers.tick(80); const rows = f.render(); seen.add(rows[0]![1]!);
-    assert.equal(rows[0]![1], frames[Math.floor(Date.now() / 100) % frames.length]);
+    assert.equal(rows[0]![1], frames[Math.floor((i + 1) * 80 / 100) % frames.length]);
     assert.equal(f.glyph(f.tools[1]), rows[0]![1], "parallel prefixes have the same phase");
     assert.deepEqual(rows.map(row => row.slice(3)), initial.map(row => row.slice(3)));
     assert.equal(f.root.requests, requests, "80ms host visits suppress every extra request");
@@ -57,7 +57,7 @@ test("a fallback waits for the requested document visit and rearms relative to i
     t.mock.timers.tick(1); assert.equal(f.root.requests, requests + i + 1, "one request, not one per tool");
     t.mock.timers.tick(25); assert.equal(f.root.requests, requests + i + 1, "no repeated request while the host is pending");
     const rows = f.render();
-    assert.equal(rows[0]![1], frames[Math.floor(Date.now() / 100) % frames.length]);
+    assert.equal(rows[0]![1], frames[Math.floor((i + 1) * 125 / 100) % frames.length]);
     assert.equal(f.controller.cacheStats().builds, builds);
   }
   t.mock.timers.tick(100); const pending = f.root.requests;
@@ -103,7 +103,7 @@ test("requests, direct tool visits and unrelated containers do not acknowledge t
 
 test("a document pass samples one spinner phase even when its children take over 100ms", t => {
   const f = fixture(t, 2); f.tools.forEach(node => node.markExecutionStarted());
-  const slow: Component = { render() { t.mock.timers.setTime(Date.now() + 150); return []; }, invalidate() {} };
+  const slow: Component = { render() { t.mock.timers.setTime(150); return []; }, invalidate() {} };
   f.document.children.splice(1, 0, slow);
   const rows = f.render();
   assert.equal(rows[0]![1], frames[0]); assert.equal(rows[1]![1], frames[0], "one normal pass cannot split animation phases");
@@ -111,7 +111,7 @@ test("a document pass samples one spinner phase even when its children take over
   const requests = f.root.requests;
   t.mock.timers.tick(99); assert.equal(f.root.requests, requests);
   t.mock.timers.tick(1); assert.equal(f.root.requests, requests + 1, "deadline starts after, not before, slow layout");
-  assert.equal(f.glyph(), frames[Math.floor(Date.now() / 100) % frames.length], "direct rendering uses live time, not a leaked call-local phase");
+  assert.equal(f.glyph(), frames[2], "at 250 ms direct rendering no longer uses the document's initial phase");
   assert.notEqual(f.glyph(), frames[0], "the document's initial phase is no longer active");
 });
 

@@ -34,9 +34,9 @@ test('unclassified SOURCE rejection keeps truthful uncertainty without inventing
   assert.equal(f.c.sourceWork.status(healthy.key)!.exact, true);
   assert.equal(f.c.sourceStatistics.stats().globalTransientBytes, 0); assert.equal(peer.closes, 0);
   for (let version = 2; version <= 4; version++) { f.c.sourceWork.observe({ ...input, version }); f.c.sourcePump.flush(); }
-  await clock.advance(59999); assert.equal(data().length, 2);
-  await clock.advance(1); assert.equal(data().length, 2, 'unclassified rejection cannot mint a minute-based retry');
-  await clock.advance(120000); f.c.sourcePump.flush(); assert.equal(data().length, 2);
+  await clock.jump(59999); assert.equal(data().length, 2);
+  await clock.jump(1); assert.equal(data().length, 2, 'unclassified rejection cannot mint a minute-based retry');
+  await clock.jump(120000); f.c.sourcePump.flush(); assert.equal(data().length, 2);
   assert.equal(clock.timers.size, 0); assert.equal(sharedAttempts, 1); assert.equal(ownedStarts, 0); assert.equal(peer.closes, 0);
   assert.equal(f.c.sourceWork.workStatus(input.key).fallbackEligible, false);
   assert.equal(f.c.sourceWork.status(healthy.key)!.exact, true);
@@ -59,7 +59,7 @@ test('local palette and UI changes neither create recovery demand nor reset serv
   peers[0]!.end('lost'); await settle();
   for (let frame = 0; frame < 3; frame++) {
     await f.preferences.confirmTheme(f.themeScope, piPreference); f.c.snapshot();
-    await clock.advance(60000);
+    await clock.jump(60000);
     assert.equal(peers.length, 1, 'local presentation and inspection do not create native interest');
   }
   const input = demand(f.c, 'ui-recovery');
@@ -74,8 +74,8 @@ test('local palette and UI changes neither create recovery demand nor reset serv
   await f.c.setEnabled(false); await f.c.setEnabled(true);
   assert.equal(f.c.snapshot().provider.reason, 'activation_deferred'); assert.equal(peers.length, 2);
   assert.equal(f.c.sourceWork.observe(input), true); f.c.sourcePump.flush(); await settle();
-  await clock.advance(59999); assert.equal(peers.length, 2);
-  await clock.advance(1); await settle(); assert.equal(peers.length, 3);
+  await clock.jump(59999); assert.equal(peers.length, 2);
+  await clock.jump(1); await settle(); assert.equal(peers.length, 3);
   assert.equal(f.c.snapshot().provider.availability, 'ready'); assert.equal(f.c.snapshot().provider.initialShared, false);
   assert.equal(f.c.broker.stats().ownedRestarts, 1, 'due explicit activation is not another automatic failure cycle');
   const resumed = peers[2]!.calls.findIndex(call => call.request.op === 'highlight'); assert.ok(resumed >= 0);
@@ -116,7 +116,7 @@ for (const disruption of ['uncertain connection end', 'failed initial acquisitio
       assert.equal(clock.timers.size > 0, true, 'useful native work must have an automatic recovery opportunity');
       const at = Math.min(...[...clock.timers.values()].map(timer => timer.at));
       assert.equal(Number.isFinite(at), true);
-      await clock.advance(Math.max(0, at - clock.now()));
+      await clock.jump(Math.max(0, at - clock.now()));
       await settle();
     }
     const index = next.calls.findIndex(call => call.request.op === 'highlight');
@@ -174,14 +174,14 @@ test('general native recovery: parser resynchronization remains available after 
   assert.equal(f.c.sourceWork.status('repeat-resync')!.acknowledgedVersion, 2);
   assert.equal(f.c.sourceWork.status('repeat-resync')!.exact, true, 'the first recovery must actually succeed before testing another loss');
 
-  await clock.advance(1000);
+  await clock.jump(1000);
   assert.equal(f.c.sourceWork.observe(input('a\ntxy', 3)), true); f.c.sourcePump.flush();
   assert.equal(peer.calls[5]!.request.op, 'stream.append'); peer.fault(5, 'restart_required'); await settle();
   answerClose(6); await settle();
   assert.equal(opens().length, 2, 'useful success does not reset the per-card recovery interval');
-  await clock.advance(58999);
+  await clock.jump(58999);
   assert.equal(opens().length, 2, 'the second recovery cannot start before sixty seconds from the first');
-  await clock.advance(1);
+  await clock.jump(1);
   assert.equal(opens().length, 3, 'a second independent loss must not exhaust automatic parser recovery permanently');
   answerOpen(7, 'a\ntxy');
   assert.equal(await f.c.whenSettled(), true);
@@ -233,7 +233,7 @@ for (const [failure, code, execution] of [
         peer.calls[index]!.resolve(reply);
       } else peer.fault(index, code!, execution);
     };
-    await clock.advance(5000);
+    await clock.jump(5000);
     answerFailure(affectedIndex); peer.answerSource(siblingIndex);
     assert.equal(await f.c.whenSettled(), true, 'future retry opportunities are not current work');
     assert.equal(f.c.sourceWork.status(sibling.key)!.exact, true);
@@ -247,9 +247,9 @@ for (const [failure, code, execution] of [
       f.c.sourceWork.status(affected.key); f.c.sourceWork.workStatus(affected.key); f.c.sourcePump.flush();
       await settle();
     }
-    await clock.advance(59999);
+    await clock.jump(59999);
     assert.equal(attempts(affected.text).length, 1, 'warm visits and elapsed time below the bound cannot resend');
-    await clock.advance(1);
+    await clock.jump(1);
     assert.equal(attempts(affected.text).length, 2, 'useful recovery must run automatically when its minute is due');
     assert.equal(attempts(sibling.text).length, 1, 'a successful sibling must not be resent');
     assert.equal(f.c.snapshot().provider.generation, generation);
@@ -259,9 +259,9 @@ for (const [failure, code, execution] of [
       answerFailure(peer.calls.indexOf(attempts(affected.text)[attempt - 1]!));
       assert.equal(await f.c.whenSettled(), true);
       assert.equal(f.c.sourceStatistics.stats().globalUnsettledJobs, 0);
-      await clock.advance(59999);
+      await clock.jump(59999);
       assert.equal(attempts(affected.text).length, attempt, 'each new failure establishes its own full remaining interval');
-      await clock.advance(1);
+      await clock.jump(1);
       assert.equal(attempts(affected.text).length, attempt + 1, 'repeated failures cannot exhaust a small lifetime retry allowance');
     }
     assert.equal(peer.closes, 0); assert.equal(acquisitions, 1);
@@ -270,7 +270,7 @@ for (const [failure, code, execution] of [
     assert.equal(f.c.sourceWork.status(affected.key)!.exact, true);
     if (unproven) assert.equal(f.c.sourceWork.workStatus(affected.key).fallbackEligible, false,
       'later native success cannot erase earlier shared execution history');
-    await clock.advance(60000);
+    await clock.jump(60000);
     f.c.sourcePump.flush(); await settle();
     assert.equal(attempts(affected.text).length, 4, 'successful unchanged work must stop retrying');
     assert.equal(attempts(sibling.text).length, 1);
@@ -290,7 +290,7 @@ test('general native recovery: loss without useful work closes the route and wai
   first.end('lost'); await settle();
   assert.equal(first.closes, 1, 'absence of card interest must not postpone connection cleanup');
   assert.equal(acquisitions, 1, 'an enabled but idle client has no useful card work to recover');
-  await clock.advance(120000);
+  await clock.jump(120000);
   assert.equal(acquisitions, 1, 'elapsed time without useful demand cannot start failure recovery');
   const input = { key: 'first-useful-after-loss', version: 1, text: 'const useful = 1;', complete: true };
   assert.equal(f.c.sourceWork.observe(input), true);
@@ -319,7 +319,7 @@ for (const observation of ['equal alias', 'changed input'] as const) {
     assert.equal(f.c.sourceWork.observe(input), true); f.c.sourcePump.flush();
     peer.fault(1, 'busy');
     assert.equal(await f.c.whenSettled(), true);
-    await clock.advance(1000);
+    await clock.jump(1000);
     const funding = execution.geometryFunding()!;
     const pressure = funding.grant(funding.budget.limit);
     assert.equal(pressure !== undefined, true, 'bounded public funding must actually evict the unpinned input');
@@ -332,9 +332,9 @@ for (const observation of ['equal alias', 'changed input'] as const) {
     f.c.sourcePump.flush(); await settle();
     const sources = () => peer.calls.filter(call => call.request.op === 'highlight');
     assert.equal(sources().length, 1, 'eviction or readmission cannot erase the unexpired failure cooldown');
-    await clock.advance(58999);
+    await clock.jump(58999);
     assert.equal(sources().length, 1);
-    await clock.advance(1);
+    await clock.jump(1);
     assert.equal(sources().length, 2, 'readmission must preserve the original deadline, not start another whole minute');
     const retry = sources()[1]!;
     assert.equal(retry.request.sources[0].text, latest.text);
@@ -377,14 +377,14 @@ for (const missing of [false, true]) {
       if (!next.calls.some(call => call.request.op === 'styles.resolve')) {
         assert.equal(clock.timers.size > 0, true, 'actual missing styles over retained scopes need an automatic useful recovery opportunity');
         const at = Math.min(...[...clock.timers.values()].map(timer => timer.at));
-        await clock.advance(Math.max(0, at - clock.now())); await settle();
+        await clock.jump(Math.max(0, at - clock.now())); await settle();
       }
       const resolve = next.calls.findIndex(call => call.request.op === 'styles.resolve');
       assert.equal(resolve >= 0, true, 'STYLE-only demand reconnects without another observation, terminal callback or presenter');
       next.answerStyle(resolve);
     } else {
       assert.equal(f.c.sourceWork.displayBasis(input.key)!.palette, selection.palette, 'cached expressions publish the changed local bindings while disconnected');
-      await clock.advance(180000);
+      await clock.jump(180000);
       assert.equal(acquisitions, 1, 'lack of a ready provider alone cannot manufacture missing work');
       assert.equal(next.calls.length, 0);
     }
@@ -446,23 +446,23 @@ for (const [failure, code, execution] of [
       if (failure === 'invalid STYLE body') call.resolve({ v: 4, ticket: call.request.ticket, instance: 'instance', assets: 'assets', status: 'ok', body: { kind: 'invalid' } });
       else peer.fault(index, code!, execution);
     };
-    await clock.advance(5000);
+    await clock.jump(5000);
     answerFailure(styles()[0]!.index); await settle();
     assert.equal(await f.c.whenSettled(), true, 'a future retry opportunity is not held physical work');
     for (const input of inputs) {
       assert.equal(f.c.sourceWork.status(input.key)!.exact, true);
       assert.equal(f.c.sourceWork.workStatus(input.key).execution, 'acknowledged', 'STYLE failure does not corrupt SOURCE acknowledgement');
     }
-    await clock.advance(30000);
+    await clock.jump(30000);
     const rebound = compactSelection(2, 'coalesced-retry', 'same-rules');
     assert.equal(f.c.cardSource.setStyleSelection(rebound), true);
     f.c.cardSource.queuePreparation(groups[0]!, true); f.c.sourcePump.flush(); await settle();
     assert.equal(styles().length, 1, 'late coalescer observation and local bindings cannot bypass the shared generic deadline');
-    await clock.advance(29999); f.c.sourcePump.flush(); await settle();
+    await clock.jump(29999); f.c.sourcePump.flush(); await settle();
     assert.equal(styles().length, 1);
     assert.equal(peer.closes, 0); assert.equal(acquisitions, 1);
     if (!retryable) {
-      await clock.advance(180001); f.c.sourcePump.flush(); await settle();
+      await clock.jump(180001); f.c.sourcePump.flush(); await settle();
       assert.equal(styles().length, 1, 'a fixed preflight refusal does not become a periodic resource-pressure retry');
       assert.equal(peer.closes, 0); assert.equal(acquisitions, 1);
       assert.equal(f.c.cardSource.setStyleSelection(compactSelection(3, 'coalesced-retry', 'changed-rules')), true);
@@ -474,16 +474,16 @@ for (const [failure, code, execution] of [
       assert.equal(preparations.every(preparation => preparation.keys.size === 1), true);
       return;
     }
-    await clock.advance(1); await settle();
+    await clock.jump(1); await settle();
     assert.equal(styles().length, 2, 'all owners share sixty seconds from the actual failure, not from their later visit');
     assert.equal(peer.calls.filter(call => call.request.op === 'highlight').length, 2, 'STYLE retry never reparses either source');
     assert.equal(peer.closes, 0); assert.equal(acquisitions, 1);
     for (let attempt = 2; attempt <= 3; attempt++) {
       answerFailure(styles()[attempt - 1]!.index);
       assert.equal(await f.c.whenSettled(), true);
-      await clock.advance(59999);
+      await clock.jump(59999);
       assert.equal(styles().length, attempt, 'a repeated shared failure cannot resend early');
-      await clock.advance(1);
+      await clock.jump(1);
       assert.equal(styles().length, attempt + 1, 'useful shared STYLE retries remain available after repeated failure');
     }
     assert.equal(peer.closes, 0); assert.equal(acquisitions, 1);
@@ -494,7 +494,7 @@ for (const [failure, code, execution] of [
       assert.equal(f.c.sourceWork.borrowSource(inputs[index]!.key)!.generation, generations[index]);
     }
     const calls = peer.calls.length;
-    await clock.advance(180000);
+    await clock.jump(180000);
     for (let frame = 0; frame < 8; frame++) { f.c.sourcePump.flush(); assert.equal(await f.c.whenSettled(), true); }
     assert.equal(peer.calls.length, calls, 'successful shared resolution ends the repeating opportunity');
     assert.equal(preparations.every(preparation => preparation.keys.size === 1), true, 'weak preparations stay strongly owned through recovered publication');
@@ -542,13 +542,13 @@ for (const stranded of [false, true]) {
     assert.equal(f.c.sourceStatistics.stats().remoteLeases, 1);
     assert.equal(f.c.sourceStatistics.stats().unsettledJobs, 1, 'finite peer is still physically held');
     if (!stranded) { assert.equal(f.c.sourceWork.observe(waiting), true); f.c.sourcePump.flush(); }
-    await clock.advance(60000);
+    await clock.jump(60000);
     assert.equal(first.closes, 0, 'no cleanup escalation may abort an in-flight finite SOURCE peer');
     assert.equal(acquisitions, 1); assert.equal(first.calls[held]!.options?.signal?.aborted, false);
     first.answerSource(held); await settle(); await settle();
     assert.equal(f.c.sourceWork.status(finite.key)!.exact, true, 'the unrelated finite reply must remain usable');
     if (!stranded) {
-      await clock.advance(180000); f.c.sourcePump.flush(); await settle();
+      await clock.jump(180000); f.c.sourcePump.flush(); await settle();
       assert.equal(first.closes, 0, 'known stream holders are normal finite-capacity contention, not all-unaddressable debt');
       assert.equal(acquisitions, 1);
       f.c.cardSource.remove(initial.key); f.c.sourcePump.flush(); await settle();
@@ -561,7 +561,7 @@ for (const stranded of [false, true]) {
     } else {
       if (!next.calls.some(call => call.request.op === 'stream.open') && clock.timers.size > 0) {
         const at = Math.min(...[...clock.timers.values()].map(timer => timer.at));
-        await clock.advance(Math.max(0, at - clock.now())); await settle();
+        await clock.jump(Math.max(0, at - clock.now())); await settle();
       }
       const admitted = next.calls.findIndex(call => call.request.op === 'stream.open');
       assert.equal(admitted >= 0, true, 'fully unaddressable exhausted quota must get ordinary useful recovery, not a credit wait with no producer');
@@ -597,7 +597,7 @@ for (const execution of ['not_started', 'started'] as const) {
     assert.equal(reported.includes(execution), true, 'preserve the actual typed error and execution diagnostic');
     assert.equal(otherPeer.closes, 0); assert.equal(otherPeer.calls[otherIndex]!.options?.signal?.aborted, false);
     assert.equal(peer.closes, 1, 'validated worker unavailability retires our route even without a transport-end notice');
-    await clock.advance(60000);
+    await clock.jump(60000);
     assert.equal(acquisitions, 2);
     const retried = replacement.calls.findIndex(call => call.request.op === 'highlight'); assert.equal(retried >= 0, true);
     assert.equal(otherPeer.closes, 0); assert.equal(otherPeer.calls[otherIndex]!.options?.signal?.aborted, false);
@@ -606,7 +606,7 @@ for (const execution of ['not_started', 'started'] as const) {
     assert.equal(f.c.sourceWork.status(input.key)!.exact, true);
     if (execution === 'started') assert.equal(f.c.sourceLifecycle.workStatus(input.key).execution, 'unknown', 'native recovery cannot erase prior shared execution uncertainty');
     const calls = replacement.calls.length;
-    await clock.advance(120000); f.c.sourcePump.flush(); assert.equal(await f.c.whenSettled(), true);
+    await clock.jump(120000); f.c.sourcePump.flush(); assert.equal(await f.c.whenSettled(), true);
     assert.equal(replacement.calls.length, calls); assert.equal(acquisitions, 2); assert.equal(otherPeer.closes, 0);
   });
 
@@ -625,7 +625,7 @@ for (const execution of ['not_started', 'started'] as const) {
     const style = peer.calls.findIndex(call => call.request.op === 'styles.resolve'); assert.equal(style >= 0, true);
     peer.fault(style, 'worker_gone', execution); await settle();
     assert.equal(peer.closes, 1, 'STYLE worker failure has provider availability authority but no SOURCE outcome authority');
-    await clock.advance(60000); assert.equal(acquisitions, 2);
+    await clock.jump(60000); assert.equal(acquisitions, 2);
     assert.equal(replacement.calls.filter(call => call.request.op === 'highlight' || call.request.op.startsWith('stream.')).length, 0);
     const retry = replacement.calls.findIndex(call => call.request.op === 'styles.resolve'); assert.equal(retry >= 0, true);
     replacement.answerStyle(retry); assert.equal(await f.c.whenSettled(), true);
@@ -633,7 +633,7 @@ for (const execution of ['not_started', 'started'] as const) {
     assert.equal(f.c.sourceWork.borrowSource(input.key)!.generation, generation);
     assert.equal(f.c.sourceWork.status(input.key)!.exact, true);
     const calls = replacement.calls.length;
-    await clock.advance(120000); f.c.sourcePump.flush(); assert.equal(await f.c.whenSettled(), true);
+    await clock.jump(120000); f.c.sourcePump.flush(); assert.equal(await f.c.whenSettled(), true);
     assert.equal(replacement.calls.length, calls); assert.equal(acquisitions, 2);
     assert.equal(preparation.keys.has(input.key), true);
   });
@@ -657,7 +657,7 @@ for (const execution of ['not_started', 'started'] as const) {
     peer.fault(close, 'worker_gone', execution); await settle();
     assert.equal(peer.closes, 1, 'connection cleanup does not require surviving card demand');
     assert.equal(await f.c.whenSettled(), true);
-    await clock.advance(120000); assert.equal(await f.c.whenSettled(), true);
+    await clock.jump(120000); assert.equal(await f.c.whenSettled(), true);
     assert.equal(acquisitions, 1, 'no removed card can cause automatic replacement acquisition');
     assert.equal(f.c.sourceWork.status(input.key), undefined);
     assert.equal(f.c.sourceStatistics.stats().globalUnsettledJobs, 0);
@@ -754,7 +754,7 @@ test('a real prepared Pi card retains native acquisition interest after startup 
     available = true;
     assert.ok(clock.timers.size > 0, 'admitted native demand survives the real Pi preparation without an executed SOURCE');
     const at = Math.min(...[...clock.timers.values()].map(timer => timer.at));
-    assert.equal(Number.isFinite(at), true); await clock.advance(Math.max(0, at - clock.now())); await settle();
+    assert.equal(Number.isFinite(at), true); await clock.jump(Math.max(0, at - clock.now())); await settle();
     assert.ok(sharedAttempts > before);
     const sources = f.peer.calls.filter(call => call.request.op === 'highlight');
     assert.equal(sources.length, 1, 'the same actual card, without terminal callbacks or text changes, reacquires SOURCE');
@@ -793,15 +793,15 @@ for (const withdrawn of [false, true]) test(`general native recovery: late exit 
   try {
     const startup = f.c.start(); await settle();
     assert.equal(acquisitions, 1); assert.equal(rejected.calls[0]?.request.op, 'describe');
-    await clock.advance(PROVIDER_LIMITS.controlMs);
+    await clock.jump(PROVIDER_LIMITS.controlMs);
     assert.equal(rejected.closes, 1, 'failed negotiation must begin actual cleanup');
-    await clock.advance(PROVIDER_LIMITS.closeMs); await startup;
+    await clock.jump(PROVIDER_LIMITS.closeMs); await startup;
     assert.equal(f.c.snapshot().provider.availability, 'unavailable');
     assert.equal(f.c.snapshot().provider.reason, 'unproved_exit');
     assert.equal(f.c.snapshot().provider.description, undefined, 'the old candidate was never published');
     const input = { key: 'after-unpublished-exit', version: 1, text: 'const useful = 1;', complete: true };
     assert.equal(f.c.sourceWork.observe(input), true); f.c.sourcePump.flush(); await settle();
-    await clock.advance(60000);
+    await clock.jump(60000);
     assert.equal(acquisitions, 1, 'a bounded close timeout and elapsed recovery time are not actual exit');
     assert.equal(replacement.calls.length, 0);
     assert.equal(clock.timers.size, 0, 'cleanup-blocked work waits for actual completion, not a timer chain');
@@ -811,7 +811,7 @@ for (const withdrawn of [false, true]) test(`general native recovery: late exit 
       'actual unpublished cleanup must wake useful reconciliation, not blindly start an acquisition');
     if (withdrawn) {
       assert.equal(await f.c.whenSettled(), true);
-      await clock.advance(120000);
+      await clock.jump(120000);
       assert.equal(acquisitions, 1); assert.equal(replacement.calls.length, 0);
     } else {
       const source = replacement.calls.findIndex(call => call.request.op === 'highlight');
@@ -821,7 +821,7 @@ for (const withdrawn of [false, true]) test(`general native recovery: late exit 
       assert.equal(await f.c.whenSettled(), true);
       assert.equal(f.c.sourceWork.status(input.key)?.exact, true);
       const requests = replacement.calls.length;
-      await clock.advance(120000); f.c.sourcePump.flush(); await settle();
+      await clock.jump(120000); f.c.sourcePump.flush(); await settle();
       assert.equal(replacement.calls.length, requests, 'ready unchanged work stops recovery');
     }
   } finally { exit.resolve(); }
@@ -849,22 +849,22 @@ test('service recovery preserves its start interval across useful success and sk
   assert.equal(await f.c.whenSettled(), true);
   assert.equal(f.c.sourceWork.status('successful-replacement')?.exact, true, 'actual SOURCE succeeds before another loss');
   f.c.cardSource.remove('successful-replacement');
-  await clock.advance(1000);
+  await clock.jump(1000);
   f.c.sourceWork.observe(demand(f.c, 'next-independent-loss')); f.c.sourcePump.flush();
   assert.equal(peers[1]!.calls.at(-1)!.request.op, 'highlight');
   peers[1]!.end('lost'); await settle(); await settle();
   assert.deepEqual(sharedAt, [0, 0], 'useful success and a fresh key cannot reset the failure-cycle start interval');
-  await clock.advance(58999);
+  await clock.jump(58999);
   assert.deepEqual(sharedAt, [0, 0]);
-  await clock.advance(1); await settle();
+  await clock.jump(1); await settle();
   assert.deepEqual(sharedAt, [0, 0, 60000]);
   assert.equal(peers[2]!.calls.at(-1)!.request.op, 'highlight');
-  await clock.advance(1);
+  await clock.jump(1);
   peers[2]!.end('lost'); await settle(); await settle();
   assert.deepEqual(sharedAt, [0, 0, 60000]);
-  await clock.advance(300000); await settle();
+  await clock.jump(300000); await settle();
   assert.deepEqual(sharedAt, [0, 0, 60000, 360001], 'late timer delivery admits one cycle at actual time, not missed slots');
-  await clock.advance(0);
+  await clock.jump(0);
   assert.equal(sharedAt.length, 4, 'there is no immediate catch-up cycle');
   const current = peers[3]!;
   assert.equal(current.calls.filter(call => call.request.op === 'highlight').length, 1);
@@ -872,7 +872,7 @@ test('service recovery preserves its start interval across useful success and sk
   assert.equal(await f.c.whenSettled(), true);
   assert.equal(f.c.sourceWork.status('next-independent-loss')?.exact, true);
   assert.equal(clock.timers.size, 0, 'no delayed useful work remains');
-  await clock.advance(120000);
+  await clock.jump(120000);
   assert.equal(sharedAt.length, 4);
 });
 
@@ -888,11 +888,11 @@ test('service recovery retains its failure interval across ordinary terminal act
   f.c.cardSource.remove('before-stop-loss');
   f.c.sourceWork.observe(demand(f.c, 'during-stop')); f.c.sourcePump.flush();
   assert.equal(peers[1]!.calls.at(-1)!.request.op, 'highlight');
-  await clock.advance(1000);
+  await clock.jump(1000);
   const waiting = f.c.whenSettled();
   f.c.suspend();
   assert.equal(await waiting, false);
-  await clock.advance(1000);
+  await clock.jump(1000);
   await f.c.resume(); await settle();
   assert.deepEqual(sharedAt, [0, 0, 2000], 'normal lifecycle activation is allowed independently of failure-cycle pacing');
   f.c.cardSource.remove('during-stop');
@@ -900,9 +900,9 @@ test('service recovery retains its failure interval across ordinary terminal act
   assert.equal(peers[2]!.calls.at(-1)!.request.op, 'highlight');
   peers[2]!.end('lost'); await settle(); await settle();
   assert.deepEqual(sharedAt, [0, 0, 2000], 'successful ordinary activation must not erase the earlier failure deadline');
-  await clock.advance(57999);
+  await clock.jump(57999);
   assert.deepEqual(sharedAt, [0, 0, 2000]);
-  await clock.advance(1); await settle();
+  await clock.jump(1); await settle();
   assert.deepEqual(sharedAt, [0, 0, 2000, 60000]);
   const current = peers[3]!;
   assert.equal(current.calls.filter(call => call.request.op === 'highlight').length, 1);
@@ -922,7 +922,7 @@ test('service recovery outlives the former owned restart cap without useful succ
   assert.equal(shared, 1);
   assert.deepEqual(ownedAt, [0]);
   for (let loss = 0; loss < 4; loss++) {
-    if (loss) await clock.advance(60000);
+    if (loss) await clock.jump(60000);
     const peer = peers[loss]!;
     assert.equal(f.c.sourceWork.observe({ key: 'persistent-owned-loss', version: loss + 1, text: `const wanted = ${loss};`, complete: true }), true);
     f.c.sourcePump.flush();
@@ -959,7 +959,7 @@ for (const failure of ['busy', 'invalid SOURCE body'] as const) {
     }
     assert.equal(await f.c.whenSettled(), true);
     assert.equal(f.c.sourceWork.workStatus(input.key).fallbackEligible, failure === 'busy');
-    await clock.advance(1000);
+    await clock.jump(1000);
     await f.c.setEnabled(false);
     assert.equal(first.closes, 1);
     assert.equal(clock.timers.size, 0, 'Off retains no delayed execution wake');
@@ -983,7 +983,7 @@ for (const failure of ['busy', 'invalid SOURCE body'] as const) {
     assert.equal(f.c.sourceWork.workStatus(input.key).fallbackEligible, failure === 'busy',
       'the delay reset and later success cannot erase shared uncertainty');
     const calls = next.calls.length;
-    await clock.advance(120000); f.c.sourcePump.flush(); await settle();
+    await clock.jump(120000); f.c.sourcePump.flush(); await settle();
     assert.equal(next.calls.length, calls); assert.equal(next.closes, 0);
   });
 }
@@ -998,10 +998,10 @@ for (const [code, execution] of [['busy', 'not_started'], ['data_limit', 'starte
     assert.equal(f.c.snapshot().provider.kind, 'owned');
     assert.equal(f.c.sourceWork.observe(input), true); f.c.sourcePump.flush();
     const failed = first.calls.findIndex(call => call.request.op === 'highlight'); assert.ok(failed >= 0);
-    await clock.advance(5000); first.fault(failed, code, execution);
+    await clock.jump(5000); first.fault(failed, code, execution);
     assert.equal(await f.c.whenSettled(), true);
     assert.equal(f.c.sourceWork.workStatus(input.key).execution, execution);
-    await clock.advance(1000);
+    await clock.jump(1000);
     first.end('lost'); await settle(); await settle();
     assert.equal(first.closes, 1); assert.equal(acquisitions, 2);
     assert.equal(f.c.snapshot().provider.availability, 'ready');
@@ -1010,16 +1010,16 @@ for (const [code, execution] of [['busy', 'not_started'], ['data_limit', 'starte
     assert.equal(f.c.sourceWork.observe(input), true); f.c.sourcePump.flush(); await settle();
     const sources = () => next.calls.filter(call => call.request.op === 'highlight');
     assert.equal(sources().length, 0, 'equal reobservation and a truthful stopped receipt cannot reset the existing delay');
-    await clock.advance(58999);
+    await clock.jump(58999);
     assert.equal(sources().length, 0);
-    await clock.advance(1);
+    await clock.jump(1);
     assert.equal(clock.now(), 65000); assert.equal(sources().length, 1,
       'retry uses the original failure deadline, not the new connection time');
     assert.equal(sources()[0]!.request.sources[0].text, input.text);
     next.answerSource(next.calls.indexOf(sources()[0]!));
     assert.equal(await f.c.whenSettled(), true);
     assert.equal(f.c.sourceWork.status(input.key)?.exact, true);
-    await clock.advance(120000); f.c.sourcePump.flush(); await settle();
+    await clock.jump(120000); f.c.sourcePump.flush(); await settle();
     assert.equal(sources().length, 1); assert.equal(next.closes, 0); assert.equal(acquisitions, 2);
   });
 }
@@ -1034,11 +1034,11 @@ test('service recovery scope: known optional absence keeps useful minute retries
   assert.equal(owned, 2, 'known optional absence is not a permanent stop for useful native demand');
   assert.equal(await f.c.whenSettled(), true, 'a future opportunity is not current joined work');
   for (let round = 0; round < 3; round++) {
-    await clock.advance(59999); assert.equal(owned, round + 2);
-    await clock.advance(1); assert.equal(owned, round + 3);
+    await clock.jump(59999); assert.equal(owned, round + 2);
+    await clock.jump(1); assert.equal(owned, round + 3);
     assert.equal(f.c.sourceStatistics.stats().dispatches, 0);
   }
-  f.c.cardSource.remove('absent-native'); await clock.advance(120000);
+  f.c.cardSource.remove('absent-native'); await clock.jump(120000);
   assert.equal(owned, 5, 'withdrawn native interest cannot keep attempting acquisition');
 });
 
@@ -1057,13 +1057,13 @@ test('service recovery scope: explicit native Off/On preserves a charged service
   for (const [index, call] of peers[1]!.calls.entries()) if (call.request.op === 'highlight') peers[1]!.answerSource(index);
   assert.equal(await f.c.whenSettled(), true);
   assert.equal(f.c.sourceWork.workStatus('useful-success').execution, 'acknowledged');
-  await clock.advance(10000); await f.c.setEnabled(false); await f.c.setEnabled(true);
+  await clock.jump(10000); await f.c.setEnabled(false); await f.c.setEnabled(true);
   assert.equal(f.c.sourceWork.observe({ key: 'after-on', version: 1, text: 'z', complete: true }), true);
   f.c.sourcePump.flush(); await settle(); await settle();
   assert.equal(owned, 2, 'explicit On waits the remaining service interval instead of erasing its deadline');
   assert.equal(await f.c.whenSettled(), true, 'rate-deferred On does not join a minute-long pending operation');
-  await clock.advance(49999); assert.equal(owned, 2);
-  await clock.advance(1); assert.equal(owned, 3, 'the existing useful opportunity admits ordinary acquisition exactly when due');
+  await clock.jump(49999); assert.equal(owned, 2);
+  await clock.jump(1); assert.equal(owned, 3, 'the existing useful opportunity admits ordinary acquisition exactly when due');
   assert.equal(peers[0]!.closes, 1); assert.equal(peers[1]!.closes, 1);
 });
 
@@ -1085,7 +1085,7 @@ for (const lossAfterReturn of [1000, 45000]) test(`normal terminal return: immed
   f.c.sourcePump.flush(); await settle(); answerSources(peers[1]!);
   assert.equal(await f.c.whenSettled(), true);
   assert.equal(f.c.sourceWork.workStatus('before-stop').execution, 'acknowledged');
-  await clock.advance(15000);
+  await clock.jump(15000);
   assert.equal(f.c.sourceWork.observe({ key: 'held-at-stop', version: 1, text: 'z', complete: true }), true);
   f.c.sourcePump.flush(); await settle();
   assert.ok(peers[1]!.calls.some(call => call.request.op === 'highlight' && call.request.sources[0].text === 'z'));
@@ -1097,15 +1097,15 @@ for (const lossAfterReturn of [1000, 45000]) test(`normal terminal return: immed
   assert.equal(owned, 3, 'ordinary terminal return does not wait for the prior service deadline');
   f.c.sourcePump.flush(); await settle(); answerSources(peers[2]!);
   assert.equal(await f.c.whenSettled(), true);
-  await clock.advance(lossAfterReturn);
+  await clock.jump(lossAfterReturn);
   assert.equal(f.c.sourceWork.observe({ key: 'later-failure', version: 1, text: 'later', complete: true }), true);
   f.c.sourcePump.flush(); await settle();
   assert.ok(peers[2]!.calls.some(call => call.request.op === 'highlight' && call.request.sources[0].text === 'later'));
   peers[2]!.end('lost'); await settle(); await settle(); f.c.sourcePump.flush(); await settle();
   if (lossAfterReturn === 1000) {
     assert.equal(owned, 3, 'normal return cannot erase the old automatic-recovery deadline');
-    await clock.advance(43999); assert.equal(owned, 3);
-    await clock.advance(1);
+    await clock.jump(43999); assert.equal(owned, 3);
+    await clock.jump(1);
   }
   assert.equal(clock.now(), 60000);
   assert.equal(owned, 4, 'the next failure cycle is due at the original deadline, not a minute after terminal return');
@@ -1131,29 +1131,29 @@ test('interrupted failure acquisition: terminal return waits the charged deadlin
   first.end('lost'); await settle(); await settle();
   assert.equal(owned, 2, 'the first automatic cycle has actually entered its held factory at t0');
   assert.equal(clock.now(), 0);
-  await clock.advance(5000);
+  await clock.jump(5000);
   f.c.suspend(); assert.equal(await f.c.whenSettled(), false);
   acquiring.resolve(late); await settle(); await settle();
   assert.equal(late.closes, 1, 'the interrupted unpublished candidate is really closed, not adopted');
-  await clock.advance(3000);
+  await clock.jump(3000);
   await f.c.resume(); await settle(); await settle();
   assert.equal(clock.now(), 8000);
   assert.equal(owned, 2, 'a cancelled failure cycle cannot become uncharged healthy-route activation');
-  await clock.advance(51999); assert.equal(owned, 2);
-  await clock.advance(1); await settle(); await settle();
+  await clock.jump(51999); assert.equal(owned, 2);
+  await clock.jump(1); await settle(); await settle();
   assert.equal(clock.now(), 60000); assert.equal(owned, 3);
   assert.equal(f.c.sourceWork.observe({ key: 'due-proof', version: 1, text: 'ready', complete: true }), true);
   f.c.sourcePump.flush(); await settle(); answerSources(next);
   assert.equal(await f.c.whenSettled(), true);
   assert.equal(f.c.sourceWork.status('due-proof')?.exact, true);
-  await clock.advance(1);
+  await clock.jump(1);
   assert.equal(f.c.sourceWork.observe({ key: 'subsequent-loss', version: 1, text: 'later', complete: true }), true);
   f.c.sourcePump.flush(); await settle();
   assert.ok(next.calls.some(call => call.request.op === 'highlight' && call.request.sources[0].text === 'later'));
   next.end('lost'); await settle(); await settle();
   assert.equal(owned, 3, 'the cycle at60000 charged its own next deadline; this is not a free old-cycle continuation');
-  await clock.advance(59998); assert.equal(owned, 3);
-  await clock.advance(1); await settle(); await settle();
+  await clock.jump(59998); assert.equal(owned, 3);
+  await clock.jump(1); await settle(); await settle();
   assert.equal(clock.now(), 120000); assert.equal(owned, 4);
   f.c.sourcePump.flush(); await settle(); answerSources(final);
   assert.equal(await f.c.whenSettled(), true);

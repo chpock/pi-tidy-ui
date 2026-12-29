@@ -42,6 +42,21 @@ Keep common invariants in shared tests unless an input changes the behavior.
 When similar cases need different setups, explain the distinct observation in the test name,
 fixture description or applicable guide.
 
+### Time and completion
+
+Wait for the operation that owns the result, then check its outcome once.
+For a deliberately held operation, observe the required intermediate event before releasing it.
+A notification is a reason to check the current state, not proof that the expected result exists.
+Check already-published state too, and remove the observer on success, error or cancellation.
+Keep a real deadline to fail a missing response. Never treat expiry as success.
+
+When the rule depends on time, control the clock that drives it.
+Use the [injected scheduler](testing/syntax-recovery.md#recovery-and-readiness-fixtures) for provider work.
+For SDK animation, `mockAnimationClock` ties the timeout and the sampled phase to the same test-local Node clock.
+If only the SDK interval drives the behavior, mock just that interval and check both sides of its first tick.
+Use fixed dates or message ordinals for example data.
+Keep real clocks for duration measurements, physical observation windows and process shutdown.
+
 ### Choose the input and the observation
 
 - **What does the tool return?** Run the selected tool with known arguments and inputs.

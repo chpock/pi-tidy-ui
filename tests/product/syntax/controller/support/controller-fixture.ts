@@ -4,6 +4,7 @@ import { SourceExecution } from '../../../../../src/highlighting/source-executio
 import type { SourceDemand } from '../../../../../src/highlighting/source-ports.ts';
 import { decodeSemanticDescription, SEMANTIC_PROTOCOL_VERSION as PROTOCOL_VERSION } from '../../../../../src/occipital/wire/semantic-protocol.ts';
 import { semanticDescriptor } from '../../../../fixtures/native/semantic-provider.ts';
+import { Clock } from '../../../../fixtures/native/provider-clock.ts';
 import { SemanticRetentionPool } from '../../../../../src/highlighting/storage/semantic-retention.ts';
 import { fingerprintRules } from '../../../../../src/occipital/wire/style-rules.ts';
 import type { ProviderSnapshot } from '../../../../../src/occipital/provider.ts';
@@ -89,20 +90,6 @@ function ranges(controller: SourceExecution, key = 'source') {
   return rows;
 }
 async function settle() { await turn(); }
-class Clock {
-  time = 0; next = 0;
-  timers = new Map<number, { at: number; callback(): void }>();
-  now() { return this.time; }
-  setTimeout(callback: () => void, ms: number) {
-    const id = ++this.next; this.timers.set(id, { at: this.time + ms, callback });
-    return { cancel: () => { this.timers.delete(id); }, unref() {} };
-  }
-  async advance(ms: number) {
-    this.time += ms;
-    for (const [id, timer] of [...this.timers]) if (timer.at <= this.time) { this.timers.delete(id); timer.callback(); }
-    await settle();
-  }
-}
 export async function disposeControllerFixtures() {
   for (const controller of fixtureControllers) controller.dispose();
   // Synthetic hosts deliberately hold promises; every terminal fixture outcome

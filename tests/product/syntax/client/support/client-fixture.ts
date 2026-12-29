@@ -4,7 +4,8 @@ import { SyntaxClient, type SyntaxClientOptions } from '../../../../../src/appli
 import { ApplicationPreferences, type PreferenceStore } from '../../../../../src/application/preferences.ts';
 import { type SettingsLoadResult, type SettingsPatch, type SettingsSaveResult, type SyntaxTheme } from '../../../../../src/application/settings.ts';
 import type { ThemePreference, ThemeVariant } from '../../../../../src/appearance/theme-preference.ts';
-import { type ProviderClock, type ProviderTransport } from '../../../../../src/occipital/provider.ts';
+import type { ProviderTransport } from '../../../../../src/occipital/provider.ts';
+import { Clock } from '../../../../fixtures/native/provider-clock.ts';
 import type { TransportEnd } from '../../../../../src/occipital/transport-end.ts';
 import { semanticDescriptor } from '../../../../fixtures/native/semantic-provider.ts';
 import { fingerprintRules } from '../../../../../src/occipital/wire/style-rules.ts';
@@ -57,19 +58,6 @@ class Peer implements ProviderTransport {
     } });
   }
   close() { this.closes++; this.end('closed'); for (const call of this.calls) call.reject(new Error('SECRET')); return this.exit; }
-}
-class Clock implements ProviderClock {
-  time = 0; serial = 0; timers = new Map<number, { at: number; callback(): void }>();
-  now() { return this.time; }
-  setTimeout(callback: () => void, ms: number) {
-    const id = ++this.serial; this.timers.set(id, { at: this.time + ms, callback });
-    return { cancel: () => { this.timers.delete(id); }, unref() {} };
-  }
-  async advance(ms: number) {
-    this.time += ms;
-    for (const [id, timer] of [...this.timers]) if (timer.at <= this.time) { this.timers.delete(id); timer.callback(); }
-    await settle();
-  }
 }
 class Store {
   loads = 0; writes: { choice: SyntaxTheme; variant: ThemeVariant; signal?: AbortSignal }[] = [];

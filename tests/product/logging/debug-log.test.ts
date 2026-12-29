@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { TextJournal, cleanupJournals } from "../../../src/diagnostics/debug-log.ts";
+import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
 
 async function fixture(t: test.TestContext) {
   const root = await fs.mkdtemp(join(tmpdir(), "tidy-ui-log-test-"));
@@ -193,8 +194,11 @@ async function retainedPair(root: string, id: number, pid: number, closed: boole
   return path;
 }
 
+// Deliberately distinct from the dates encoded in retainedPair's file names.
+const journalEpoch = Date.UTC(2026, 11, 1);
+
 test("debug log: retention uses last write, newest pair member and count, not filename time", async t => {
-  const { root } = await fixture(t), now = Date.now();
+  const { root } = await fixture(t), now = journalEpoch;
   const old = await retainedPair(root, 1, process.pid, true, now - 8 * 86400_000);
   const recent = await retainedPair(root, 2, process.pid, true, now - 1_000);
   const predecessorFresh = await retainedPair(root, 3, process.pid, true, now - 8 * 86400_000);
@@ -208,7 +212,7 @@ test("debug log: retention uses last write, newest pair member and count, not fi
 });
 
 test("debug log: cleanup preserves active/unknown PIDs, foreign files and links", async t => {
-  const { root } = await fixture(t), now = Date.now();
+  const { root } = await fixture(t), now = journalEpoch;
   const active = await retainedPair(root, 1, process.pid, false, 1);
   const dead = await retainedPair(root, 2, 999999, false, 1);
   const unknown = await retainedPair(root, 3, 999998, false, 1);
@@ -233,7 +237,7 @@ test("debug log: cleanup preserves active/unknown PIDs, foreign files and links"
 
 test("debug log: maintenance has no idle timer and runs only after six hours of existing work", async t => {
   const { root, identity } = await fixture(t), { io, counts } = observedIO();
-  let now = Date.now();
+  let now = journalEpoch;
   const journal = new TextJournal(identity, { root, io, now: () => now });
   await journal.ready;
   const scans = counts.scans;
@@ -321,27 +325,22 @@ test("debug log: close wait is bounded while an existing write is delayed; no la
   } } as typeof fs;
   const journal = new TextJournal(identity, { root, io, limits: { closeWaitMs: 5 } });
   await journal.ready;
+  // Public close resolves on the grace deadline. Observe its underlying operation
+  // without starting a second close or racing the final rename and common journal.
+  const finish = t.mock.method(journal as unknown as { finishClose(reason: string): Promise<void> }, 'finishClose');
   hold = true; journal.record("INFO", "runtime", "Pending operation");
   const draining = journal.flush(); await writing;
-  await journal.close("reload");
+  await awaitFixture(journal.close("reload"), 2000);
   assert.ok(journal.status().inFlightBytes > 0, "bounded close did not wait for the delayed write");
   const before = journal.status().records;
   journal.record("INFO", "runtime", "Late completion must not enter a new session");
   assert.equal(journal.status().records, before);
   assert.equal(journal.status().timer, false);
   release(); await draining;
-  // finishClose follows the fulfilled drain; wait on its real I/O, not a duration.
-  const completed = new Promise<void>((resolve, reject) => {
-    const deadline = Date.now() + 2000;
-    const check = () => {
-      if (Date.now() > deadline) { reject(new Error("close did not complete after releasing the real write")); return; }
-      if (journal.status().state === "closed") resolve();
-      else if (journal.status().state === "failed") reject(new Error(journal.status().failure));
-      else setImmediate(check);
-    };
-    check();
-  });
-  await completed;
+  const completion = finish.mock.calls[0]?.result;
+  assert.ok(completion);
+  await awaitFixture(completion, 2000);
+  assert.equal(journal.status().state, "closed");
   assert.equal(journal.status().pendingBytes, 0);
   assert.equal(journal.status().inFlightBytes, 0);
 });

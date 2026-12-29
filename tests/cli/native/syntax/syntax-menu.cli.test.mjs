@@ -109,7 +109,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} palet
       assert.equal(warm.counts.themeSaves, 0); assert.equal(warm.counts.piBridges, initial.counts.piBridges);
       const beforeCancel = await observe('before-cached-cancel');
       phase('cancel-pi'); terminal.send('\x1b');
-      await until(() => terminal.tidyHeading('Tidy UI'), 'Escape restores the root page');
+      await terminal.waitForFrame(() => terminal.tidyHeading('Tidy UI'), 'Escape restores the root page');
       const cancelled = await ready('cancel-pi', 'pi');
       assert.equal(cancelled.counts.themeSaves, 0); assert.equal(readFileSync(config, 'utf8'), originalConfig);
       await colors('preview-cancelled', () => themeForegrounds(baseline));

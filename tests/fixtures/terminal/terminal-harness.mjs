@@ -1,6 +1,7 @@
 // Reusable physical terminal support. Importing this module registers no tests.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync, openSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +22,9 @@ const { Terminal } = xterm;
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 export const extension = join(root, 'tests/fixtures/pi-drivers/presentation-driver.ts');
 export const fixtures = join(root, 'tests/fixtures');
-export const artifacts = join(root, '.test-artifacts', `terminal-${Date.now()}-${process.pid}`);
+// Keep the namespace unique across workers and PID reuse without writing on import.
+// Capture names inside it are stable within the scenario.
+export const artifacts = join(root, '.test-artifacts', `terminal-${process.pid}-${randomUUID()}`);
 export const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 export const plain = (line) => stripVTControlCharacters(line).trimEnd();
 export const lines = (tool) => tool.lines.map(plain).filter((line) => line.trim());
@@ -50,7 +53,14 @@ export async function until(check, label, timeout = 12000) {
 export function observeRenderFrames(term, state) {
   state.rendering = false; state.completedRenders = 0;
   for (const [final, rendering] of [['h', true], ['l', false]]) term.parser.registerCsiHandler({ prefix: '?', final }, params => {
-    if (params.includes(2026)) { state.rendering = rendering; if (!rendering) state.completedRenders++; }
+    if (params.includes(2026)) {
+      state.rendering = rendering;
+      if (!rendering) {
+        state.completedRenders++;
+        // A frame is not a journal notice. Only observers of the screen should wake.
+        state.nativeProgress?.emit('rendered');
+      }
+    }
     return false;
   });
 }
@@ -100,6 +110,16 @@ export function createPtyOutputWriter(term) {
     const text = decoder.decode(bytes, { stream: true });
     return new Promise(done => term.write(text, done));
   };
+}
+
+/** The dump command writes synchronously. Each named observation owns its evidence;
+ * a previous dump cannot prove that this command published anything. */
+export async function componentDump(terminal, name, signal) {
+  assert.match(name, /^[a-z0-9-]+$/u);
+  const file = join(terminal.output, `${name}.json`);
+  assert.ok(!existsSync(file), `Duplicate component capture: ${name}`);
+  await terminal.command(`/tidy-ui-dump ${name}`, signal);
+  return JSON.parse(readFileSync(file, 'utf8'));
 }
 
 function startupObserver(inputs) {
@@ -188,7 +208,6 @@ export class PiTerminal {
     this.raw = [];
     this.pointerInputs = [];
     this.queue = Promise.resolve();
-    this.lastOutput = Date.now();
     this.resizeSequence = 0;
     const args = ['-ns', '-np', '-nc', '-na', '--offline', '-e', join(fixtures, 'pi-drivers/driver.ts')];
     if (!this.profile) args.unshift('-ne', '--no-themes');
@@ -238,7 +257,6 @@ export class PiTerminal {
           const data = Buffer.from(frame.data, 'base64');
           if (measuring) this.raw[0] = data.subarray(Math.max(0, data.length - 65536));
           else this.raw.push(data);
-          this.lastOutput = Date.now();
           // Native parsing is FIFO: the newest callback also drains all earlier chunks.
           this.queue = writePtyOutput(data);
           forwardedData = true;
@@ -263,7 +281,6 @@ export class PiTerminal {
   }
   send(data) {
     if (!this.closing && this.child.stdin.writable) {
-      this.lastOutput = Date.now();
       if (/\x1b\[<|\x1b\[[IO]/u.test(data)) this.pointerInputs.push(data);
       this.child.stdin.write(JSON.stringify({ input: Buffer.from(data).toString('base64') }) + '\n');
     }
@@ -287,11 +304,16 @@ export class PiTerminal {
     await this.nativeReceipt('ready');
     await this.settle();
   }
-  waitForProgress(predicate, label, signal) {
+  waitForProgress(predicate, label, signal, { frames = false, timeout = signal ? undefined : 12000 } = {}) {
     return new Promise((resolve, reject) => {
       let deadline;
       const abort = () => { cleanup(); reject(signal.reason); };
-      const cleanup = () => { clearTimeout(deadline); this.nativeProgress.off('progress', check); signal?.removeEventListener('abort', abort); };
+      const cleanup = () => {
+        clearTimeout(deadline);
+        this.nativeProgress.off('progress', check);
+        if (frames) this.nativeProgress.off('rendered', check);
+        signal?.removeEventListener('abort', abort);
+      };
       const check = () => {
         try {
           signal?.throwIfAborted();
@@ -301,14 +323,15 @@ export class PiTerminal {
         } catch (error) { cleanup(); reject(error); }
       };
       if (signal) signal.addEventListener('abort', abort, { once: true });
-      else deadline = setTimeout(() => {
+      if (timeout !== undefined) deadline = setTimeout(() => {
         cleanup(); reject(new Error(`Timed out: ${label}; artifacts: ${this.output}`));
-      }, 12000);
+      }, timeout);
       this.nativeProgress.on('progress', check);
+      if (frames) this.nativeProgress.on('rendered', check);
       check();
     });
   }
-  async nativeReceipt(type, id = 0, signal, screen = true) {
+  async nativeReceipt(type, id = 0, signal, { screen = true, onReceipt } = {}) {
     signal?.throwIfAborted();
     const key = `${type}:${id}`, request = { type, screen };
     this.nativeRequests.set(id, request);
@@ -323,13 +346,17 @@ export class PiTerminal {
         this.health();
         const cancelled = this.nativeReceipts.get(`cancelled:${id}`);
         if (type !== 'cancelled' && cancelled) throw Object.assign(new Error(cancelled.message), { code: 'CAPTURE_CANCELLED' });
-        return this.nativeReceipts.get(key);
+        const receipt = this.nativeReceipts.get(key);
+        // This check runs inside xterm's receipt handler. After an await, the
+        // same PTY write may already have replaced the entire screen.
+        if (receipt) onReceipt?.();
+        return receipt;
       }, `native ${key}`, signal);
     } finally { signal?.removeEventListener('abort', retire); retire(); }
   }
-  async nativeFence(id = ++this.nativeSequence, kind = 0, signal, screen = true) {
+  async nativeFence(id = ++this.nativeSequence, kind = 0, signal, options) {
     signal?.throwIfAborted();
-    const pending = this.nativeReceipt(kind === 3 || kind === 4 ? 'capture' : 'frame', id, signal, screen);
+    const pending = this.nativeReceipt(kind === 3 || kind === 4 ? 'capture' : 'frame', id, signal, options);
     this.send(`\x1b[?997;${id};${kind}n`);
     const receipt = await pending;
     signal?.throwIfAborted();
@@ -337,7 +364,7 @@ export class PiTerminal {
     this.nativeGeneration = receipt.generation;
     return receipt;
   }
-  async settle() { await this.nativeFence(); }
+  async settle(onReceipt) { await this.nativeFence(undefined, 0, undefined, { onReceipt }); }
   async observeAnimation() {
     await sleep(220); this.health();
     await this.nativeFence();
@@ -353,8 +380,31 @@ export class PiTerminal {
     // unchanged completion-status cells need not produce fresh terminal bytes.
     await this.nativeFence(id, 2, signal);
   }
+  // Passive: test the current screen and naturally completed frames. Sending a
+  // fence here could cause the very redraw an idle or held-work test requires.
+  waitForFrame(predicate, label, { signal, timeout = 12000 } = {}) {
+    return this.waitForProgress(() => {
+      this.health();
+      return !this.rendering && predicate();
+    }, label, signal, { frames: true, timeout });
+  }
+  async captureFrame(name, predicate, label) {
+    // xterm can start the next frame in the same write, before this await resumes.
+    const snapshot = await this.waitForFrame(() => predicate() && detachTerminalScreen(this.term), label);
+    return this.captureScreen(name, {}, snapshot);
+  }
   async waitForScreen(predicate, label) {
-    return until(async () => { await this.settle(); return predicate(this.screen()); }, label);
+    const check = () => predicate(this.screen());
+    let result;
+    const sample = () => { result = check(); };
+    await this.settle(sample);
+    if (result) return result;
+    // A detached load can outlive the input. Observe natural progress, then
+    // confirm exactly once. A later redraw cannot repair a failed confirmation.
+    await this.waitForFrame(check, label);
+    await this.settle(sample);
+    assert.ok(result, `${label}: the loaded screen must survive the frame barrier`);
+    return result;
   }
   async clearDraft() {
     const receipt = await this.nativeFence();
@@ -401,10 +451,8 @@ export class PiTerminal {
   }
   tidyHeading(title) { return this.tidyRows().some(row => row === title || row.length >= 4 && row.endsWith('…') && title.startsWith(row.slice(0, -1))); }
   async completeTidyRows() {
-    return until(async () => {
-      await this.queue;
-      return !this.rendering && this.tidyRows();
-    }, 'complete synchronized popup frame');
+    await this.queue;
+    return this.waitForFrame(() => this.tidyRows(), 'complete synchronized popup frame');
   }
   async openTidyMenu() {
     this.send('/tidy-ui\r');
@@ -511,7 +559,7 @@ export class PiTerminal {
     } finally { if (!leaveOpen) await this.closeTidyMenu(); }
   }
   async terminalColors(enabled, { alreadyOpen = false } = {}) {
-    if (alreadyOpen) await until(() => this.tidyHeading('Tidy UI'), 'shortcut opened terminal-color settings');
+    if (alreadyOpen) await this.waitForFrame(() => this.tidyHeading('Tidy UI'), 'shortcut opened terminal-color settings');
     else await this.openTidyMenu();
     try {
       const row = await this.selectTidyItem('Set terminal colors from Pi theme', false);
@@ -528,7 +576,7 @@ export class PiTerminal {
     } finally { await this.closeTidyMenu(); }
   }
   async cacheSnapshot(clear = false, { alreadyOpen = false, beforeClose } = {}) {
-    if (alreadyOpen) await until(() => this.tidyHeading('Tidy UI'), 'shortcut opened cache popup');
+    if (alreadyOpen) await this.waitForFrame(() => this.tidyHeading('Tidy UI'), 'shortcut opened cache popup');
     else await this.openTidyMenu();
     try {
       await this.selectTidyItem('Status & troubleshooting'); await this.selectTidyItem('Display cache');
@@ -541,10 +589,7 @@ export class PiTerminal {
       }
       const backToStatus = async () => {
         this.send('\x1b');
-        await until(async () => {
-          await this.completeTidyRows();
-          return this.tidyHeading('Status & troubleshooting');
-        }, 'return to troubleshooting from the cache details');
+        await this.waitForFrame(() => this.tidyHeading('Status & troubleshooting'), 'return to troubleshooting from the cache details');
       };
       if (clear) { await backToStatus(); await this.selectTidyItem('Display cache'); }
       const layouts = observedCacheLayouts(await this.readCacheDetailRows('Display cache', /cache\)\.$/u));
@@ -571,8 +616,8 @@ export class PiTerminal {
       if (page.some(row => lastLine.test(row))) return collected;
       const previous = page;
       this.send('\x1b[6~');
-      page = await until(async () => {
-        const next = visibleDetails(await this.completeTidyRows());
+      page = await this.waitForFrame(() => {
+        const next = visibleDetails(this.tidyRows());
         return JSON.stringify(next) !== JSON.stringify(previous) && next;
       }, `page through ${title}`);
       // Only the last page can overlap the previous page: the scroll offset clamps at the end.
@@ -598,7 +643,7 @@ export class PiTerminal {
       await Promise.race([action?.(controller.signal), lifecycle]);
       controller.signal.throwIfAborted();
       id = ++this.nativeSequence;
-      const receipt = await Promise.race([this.nativeFence(id, 4, controller.signal, screen), lifecycle]);
+      const receipt = await Promise.race([this.nativeFence(id, 4, controller.signal, { screen }), lifecycle]);
       controller.signal.throwIfAborted();
       received = true;
       const result = { sample: receipt.sample, receipt: {
@@ -636,8 +681,7 @@ export class PiTerminal {
       stage('preparation-event');
       await this.waitForProgress(() => completedPreparations(this.events(), selection), 'selected card preparation', controller.signal);
       stage('component-dump');
-      await this.command(`/tidy-ui-dump ${name}`, controller.signal);
-      const dump = JSON.parse(readFileSync(join(this.output, `${name}.json`), 'utf8'));
+      const dump = await componentDump(this, name, controller.signal);
       stage('physical-capture');
       const receipt = await this.nativeFence(++this.nativeSequence, 3, controller.signal);
       assert.equal(receipt.generation, initial.generation, 'renderer changed during capture');
@@ -670,12 +714,7 @@ export class PiTerminal {
       assert.equal(sampleAnimation, false, 'prepared-source capture does not use the legacy animation window');
       return this.capturePrepared(name, prepared);
     }
-    await this.command(`/tidy-ui-dump ${name}`);
-    const dump = await until(() => {
-      this.health();
-      try { return JSON.parse(readFileSync(join(this.output, `${name}.json`), 'utf8')); }
-      catch (error) { if (error.code === 'ENOENT' || error instanceof SyntaxError) return false; throw error; }
-    }, `live capture ${name}`);
+    const dump = await componentDump(this, name);
     this.session = dump.session;
     return this.captureCompleteScreen(name, dump, sampleAnimation);
   }
@@ -703,11 +742,7 @@ export class PiTerminal {
     const count = this.events().filter((e) => e.type === 'agent_end').length;
     this.send(`run ${scenario}\r`);
     await this.event('agent_end', count + 1);
-    await this.settle();
-    await until(async () => {
-      this.health(); await this.queue;
-      return !this.rendering && this.screen().some(line => line.includes(`TERMINAL_DONE_${scenario}`));
-    }, `completed scenario frame: ${scenario}`);
+    await this.waitForScreen(rows => rows.some(line => line.includes(`TERMINAL_DONE_${scenario}`)), `completed scenario frame: ${scenario}`);
   }
   async resize(cols, rows = 80, sampleAnimation = false) {
     const id = ++this.resizeSequence;

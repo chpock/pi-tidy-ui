@@ -1,4 +1,5 @@
 import "../../fixtures/test-guard.mjs";
+import { mockAnimationClock } from '../../fixtures/contracts/animation-clock.ts';
 import assert from "node:assert/strict";
 import test from "node:test";
 import { TuiAltScreen, TuiMainScreen, type Terminal } from "@earendil-works/pi-tui";
@@ -6,8 +7,7 @@ import { setAppearance } from "../../helpers/menu-driver.ts";
 import { Container, Root, Tool, color, extensionHarness, installTidyUi, plain, setup, type TuiMouseEvent } from "../../fixtures/contracts/sdk-contract-support.ts";
 
 test("one execution-only spinner clock changes prefixes without rebuilding cached summaries and stops immediately", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const intervals = t.mock.method(globalThis, "setTimeout"), clears = t.mock.method(globalThis, "clearTimeout");
   const first = new Tool("read", { path: "a.txt", query: "x".repeat(90) }), second = new Tool("custom", { drop: "1,2,3,4" });
   first.result = second.result = undefined; first.executionStarted = second.executionStarted = false;
@@ -57,8 +57,7 @@ test("one execution-only spinner clock changes prefixes without rebuilding cache
 });
 
 test("spinner clock ignores native/hidden/image/expanded/zero-width tools and drops detached subtrees", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const intervals = t.mock.method(globalThis, "setTimeout"), clears = t.mock.method(globalThis, "clearTimeout");
   const tool = new Tool("custom"), branch = new Container(); branch.addChild(tool);
   tool.result = undefined;
@@ -92,8 +91,7 @@ test("spinner clock ignores native/hidden/image/expanded/zero-width tools and dr
 });
 
 test("spinner clock stops on native zero-row visibility and render failure", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const intervals = t.mock.method(globalThis, "setTimeout"), clears = t.mock.method(globalThis, "clearTimeout");
   class SelfTool extends Tool {
     visible = true;
@@ -165,8 +163,7 @@ test("spinner attachment follows stable TUI renderer replacement without probes,
 });
 
 test("extension off and shutdown cancel active clocks; non-TUI loading starts none", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const intervals = t.mock.method(globalThis, "setTimeout"), clears = t.mock.method(globalThis, "clearTimeout");
   // Broker startup deadlines share global timers, but are not the 100ms animation clock.
   const animations = () => intervals.mock.calls.filter(call => call.arguments[1] === 100);

@@ -12,7 +12,7 @@ import { closeTerminals, runCleanupSteps } from "../../../fixtures/terminal/term
 import { reaped } from "../../../fixtures/native/shared-syntax-host.mjs";
 import { assertSyntaxStockReference } from "../../../fixtures/syntax/syntax-stock-reference.mjs";
 import { nativeReady, semanticStyle, semanticPhaseReady, semanticSourceContext } from "../../../fixtures/syntax/syntax-observation.mjs";
-import { prepareSyntaxNative, inputs, scenario, traffic, persisted, stats, sourceColors, body, assertRestoredFilePreview, work, until, finish, settledStats, intermediateStats, captureThenRenderDiagnostics, stockReference, syntaxReady, savedThemeSession, themeForegrounds, expectedThemeColors, expressionForeground, expressionAttributes, initialThemeStats, retainedNativeThemeStats, themeMarkers, chooseTheme, shebangScenario, shebangContextColors, shebangStringColors } from "../../../fixtures/syntax/syntax-cli-support.mjs";
+import { prepareSyntaxNative, inputs, scenario, traffic, persisted, stats, sourceColors, body, assertRestoredFilePreview, work, finish, settledStats, waitForProviderLoss, captureThenRenderDiagnostics, stockReference, syntaxReady, savedThemeSession, themeForegrounds, expectedThemeColors, expressionForeground, expressionAttributes, initialThemeStats, retainedNativeThemeStats, themeMarkers, chooseTheme, shebangScenario, shebangContextColors, shebangStringColors } from "../../../fixtures/syntax/syntax-cli-support.mjs";
 
 const { binary, fixture, descriptor } = await prepareSyntaxNative();
 
@@ -39,12 +39,9 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: actual ${mode
       await native.openTidyMenu(); await native.selectTidyItem('Status & troubleshooting');
       await native.selectTidyItem('Use Occipital highlighting');
       // Configuration can be written before the synchronized terminal frame ends.
-      const disabledRows = await until(async () => {
-        const rows = await native.completeTidyRows();
-        return rows.some(row => /Use Occipital highlighting\s+Off/u.test(row)) ? rows : false;
-      }, 'complete same overlay after native disable');
-      native.captureScreen('syntax-menu-off', {});
-      assert.ok(disabledRows.some(row => /Use Occipital highlighting\s+Off/u.test(row)), 'same real overlay survives native disable: ' + native.output);
+      const disabledMenu = await native.captureFrame('syntax-menu-off',
+        () => native.tidyRows().some(row => /Use Occipital highlighting\s+Off/u.test(row)), 'complete same overlay after native disable');
+      assert.ok(disabledMenu.screen.some(row => /Use Occipital highlighting\s+Off/u.test(row)), 'same real overlay survives native disable: ' + native.output);
       await native.closeTidyMenu();
       const disabled = await settledStats(native, 'native-off'); assert.ok(disabled.transports.every(t => t.childState === 'exited'));
       await native.appearance(false); const off = await stats(native, 'master-off');
@@ -152,6 +149,8 @@ test('occipital CLI: provider readiness waits for the actual acquired/publicatio
       assert.equal([...terminal.nativeRequests.values()].filter(request => request.type === 'capture').length, 1, 'the pending capture remains correlated');
       writeFileSync(`${terminal.output}/syntax-acquire-go`, 'go');
       const failure = await waiting; if (failure) throw failure;
+      const current = await stats(terminal, 'gated-early');
+      assert.equal(current.counts.describeReplies, 1, 'reusing a diagnostic label observes the newly admitted helper');
       await finish(terminal);
     } finally { await closeTerminals([terminal]); }
   });
@@ -176,8 +175,8 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} input
       assert.equal(before.counts.piCaptures, 0); assert.equal(before.counts.piBridges, 0);
       assert.deepEqual(terminal.events().filter(e => e.type === 'result').map(e => e.name), ['bash', 'write']);
       terminal.send('HELD_REPLY_DRAFT');
-      await until(() => terminal.screen().some(row => row.includes('HELD_REPLY_DRAFT')), 'physical editable input while the native reply is unsettled');
-      terminal.captureScreen('held-input', {});
+      await terminal.captureFrame('held-input', () => terminal.screen().some(row => row.includes('HELD_REPLY_DRAFT')),
+        'physical editable input while the native reply is unsettled');
       terminal.send('\x15'); await terminal.settle();
       for (const width of [60, 100]) {
         await terminal.resize(width, 80);
@@ -191,7 +190,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} input
       const result = await run; run = undefined;
       if (result.error) throw result.error;
       const held = result.value;
-      await until(() => terminal.screen().some(row => row.includes('const x=2;')),
+      await terminal.waitForFrame(() => terminal.screen().some(row => row.includes('const x=2;')),
         'full source becomes physically visible while the native reply is still held');
       const after = await stats(terminal, 'held-after-tool');
       assert.deepEqual(terminal.events().filter(e => e.type === 'call').map(e => e.name), ['bash', 'write', 'edit']);
@@ -398,14 +397,15 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} onlin
     manager.appendModelChange('tidy-ui-offline', 'scripted'); manager.appendThinkingLevelChange('off');
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
     const savedFirst = ": 'ONLINE_WAIT_FIRST", savedSecond = "printf 'ONLINE_WAIT_SECOND\\n'";
+    let timestamp = 0;
     const assistant = (id, command, stopReason) => ({ role: 'assistant', content: [{ type: 'toolCall', id, name: 'bash', arguments: { command } }],
-      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason, timestamp: Date.now(),
+      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason, timestamp: ++timestamp,
       ...(stopReason === 'error' ? { errorMessage: 'WebSocket closed 1000' } : {}) });
-    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'saved interrupted call' }], timestamp: Date.now() });
+    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'saved interrupted call' }], timestamp: ++timestamp });
     manager.appendMessage(assistant('saved-first', savedFirst, 'error'));
-    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'saved successful call' }], timestamp: Date.now() });
+    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'saved successful call' }], timestamp: ++timestamp });
     manager.appendMessage(assistant('saved-second', savedSecond, 'toolUse'));
-    manager.appendMessage({ role: 'toolResult', toolCallId: 'saved-second', toolName: 'bash', content: [{ type: 'text', text: 'saved second result' }], details: { exit_code: 0 }, isError: false, timestamp: Date.now() });
+    manager.appendMessage({ role: 'toolResult', toolCallId: 'saved-second', toolName: 'bash', content: [{ type: 'text', text: 'saved second result' }], details: { exit_code: 0 }, isError: false, timestamp: ++timestamp });
     const session = manager.getSessionFile(), original = readFileSync(session);
     const terminal = new PiTerminal(`online-wait-${mode}`, { mode, session, extensions: [fixture],
       extraEnv: { ...descriptor, TIDY_UI_TEST_SYNTAX_ACQUIRE_GATE: '1' } });
@@ -435,11 +435,10 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} onlin
       assert.equal(stock.events().filter(e => ['call', 'result', 'model_context', 'provider_error'].includes(e.type)).length, 0, 'stock restore adds no traffic before live turns');
       assert.equal(started.source.preparedBytes, Buffer.byteLength(savedFirst) + Buffer.byteLength(savedSecond));
       assert.equal(started.counts.piBridges, 0); assert.equal(started.source.remoteLeases, 0);
-      const oldPid = started.transports[0].pid;
+      const oldPid = started.transports[0].pid, lossStart = terminal.events().length;
       rmSync(join(terminal.output, 'syntax-acquire-go')); process.kill(oldPid, 'SIGKILL');
       await reaped(oldPid);
-      await intermediateStats(terminal, 'online-wait-loss-observed', s => s.client.provider.availability === 'unavailable'
-        && s.transports[0].childState === 'exited');
+      await waitForProviderLoss(terminal, started, lossStart);
       const lost = await stats(terminal, 'online-wait-recovery-idle');
       assert.equal(lost.client.provider.availability, 'unavailable'); assert.equal(lost.counts.acquisitions, 1);
       assert.equal(lost.transports[0].pid, oldPid); assert.equal(lost.transports[0].childState, 'exited');
@@ -476,7 +475,9 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} onlin
       assert.equal(recovered.counts.acquisitions, 2); assert.equal(recovered.source.remoteLeases, 0);
       const persistedBytes = readFileSync(session);
       const warm = restored.sample;
-      for (const width of [60, 100, 100]) { await terminal.resize(width); await terminal.capture(`online-wait-warm-${width}-${Date.now()}`); }
+      for (const [index, width] of [60, 100, 100].entries()) {
+        await terminal.resize(width); await terminal.capture(`online-wait-warm-${width}-${index}`);
+      }
       const after = await settledStats(terminal, 'online-wait-warm-final'); assert.deepEqual(work(after), work(warm));
       assert.equal(after.counts.piCaptures, 0); assert.equal(after.counts.piBridges, 0);
       assert.deepEqual(readFileSync(session), persistedBytes); assert.deepEqual(raw(restored), raw(pending)); assert.deepEqual(traffic(terminal), stockTraffic);
@@ -494,13 +495,14 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} resto
     manager.appendModelChange('tidy-ui-offline', 'scripted'); manager.appendThinkingLevelChange('off');
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
     const commands = Array.from({ length: 8 }, (_, i) => `printf 'ORDER_CARD_${i}\\n'`);
+    let timestamp = 0;
     for (let i = 0; i < commands.length; i++) {
-      manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved card ${i}` }], timestamp: Date.now() });
+      manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved card ${i}` }], timestamp: ++timestamp });
       manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id: `saved-order-${i}`, name: 'bash', arguments: { command: commands[i] } }],
-        api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: i === 0 ? 'error' : 'toolUse', timestamp: Date.now(),
+        api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: i === 0 ? 'error' : 'toolUse', timestamp: ++timestamp,
         ...(i === 0 ? { errorMessage: 'WebSocket closed 1000' } : {}) });
       if (i) manager.appendMessage({ role: 'toolResult', toolCallId: `saved-order-${i}`, toolName: 'bash', content: [{ type: 'text', text: `saved result ${i}` }],
-        details: { exit_code: 0 }, isError: false, timestamp: Date.now() });
+        details: { exit_code: 0 }, isError: false, timestamp: ++timestamp });
     }
     const session = manager.getSessionFile(), bytes = readFileSync(session);
     const terminal = new PiTerminal(`backlog-order-${mode}`, { mode, session, extensions: [fixture],
@@ -525,12 +527,15 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} resto
       assert.deepEqual(terminal.events().filter(e => e.type === 'syntax_order_dispatch').map(e => e.payload.sources[0].text), commands.slice(-2).reverse());
       for (let batch = 0; batch < commands.length / 2; batch++) {
         const from = batch * 2;
-        await terminal.event('syntax_order_reply_held', from + 2);
         const held = await stats(terminal, `backlog-order-held-${batch}`);
         assert.equal(held.source.globalUnsettledJobs, 2); assert.equal(held.counts.orderDispatches, from + 2);
         for (const ordinal of [from + 1, from + 2]) writeFileSync(join(terminal.output, `syntax-order-go-${ordinal}`), 'go');
-        const observe = batch === commands.length / 2 - 1 ? settledStats : intermediateStats;
-        const accepted = await observe(terminal, `backlog-order-accepted-${batch}`, s => s.source.decodedBytes ===
+        // Two slots are available. Holding the next pair proves the previous pair
+        // has released both slots; waiting for all work here would deadlock.
+        const last = from + 2 === commands.length;
+        if (!last) await terminal.event('syntax_order_reply_held', from + 4);
+        const accepted = await (last ? settledStats : stats)(terminal, `backlog-order-accepted-${batch}`);
+        assert.equal(accepted.source.decodedBytes,
           commands.slice(commands.length - from - 2).reduce((sum, text) => sum + Buffer.byteLength(text), 0));
         if (!batch) {
           const first = await terminal.capture('backlog-order-newest-first');
@@ -538,7 +543,7 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} resto
           for (let i = 0; i < 6; i++) color(first, i, 'toolTitle');
           assert.deepEqual(raw(first), raw(early)); assert.deepEqual(readFileSync(session), bytes);
         }
-        if (batch === commands.length / 2 - 1) assert.equal(accepted.source.globalUnsettledJobs, 0);
+        if (last) assert.equal(accepted.source.globalUnsettledJobs, 0);
       }
       const colored = await captureThenRenderDiagnostics(terminal, 'backlog-order-complete'), final = colored.sample;
       const dispatches = terminal.events().filter(e => e.type === 'syntax_order_dispatch');
@@ -611,8 +616,8 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} local
         });
         assert.deepEqual(raw(painted), raw(baseline)); assert.deepEqual(body(painted), body(baseline));
         const materialized = painted.sample;
-        for (const width of [100, 90, 100]) {
-          await terminal.resize(width, 160); await terminal.capture(`physical-theme-warm-${phase}-${width}`);
+        for (const [visit, width] of [100, 90, 100].entries()) {
+          await terminal.resize(width, 160); await terminal.capture(`physical-theme-warm-${phase}-${width}-${visit}`);
         }
         const warm = await settledStats(terminal, `all-theme-warm-${phase}`);
         assert.deepEqual(work(warm), work(materialized)); assert.equal(warm.counts.piBridges, before.counts.piBridges);
@@ -671,10 +676,11 @@ for (const mode of ['fullscreen', 'regular']) test(`occipital CLI: ${mode} Markd
     const content = `# HEADER_SCOPE\n\n**BOLD_SCOPE and *NESTED_ITALIC_SCOPE***\n\n[LINK_SCOPE](https://example.invalid/markdown)\n`;
     const markers = ['HEADER_SCOPE', 'BOLD_SCOPE', 'NESTED_ITALIC_SCOPE', 'LINK_SCOPE'];
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'saved Markdown source' }], timestamp: Date.now() });
+    let timestamp = 0;
+    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'saved Markdown source' }], timestamp: ++timestamp });
     manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id: 'markdown-saved', name: 'write', arguments: { path: 'scopes.md', content } }],
-      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: Date.now() });
-    manager.appendMessage({ role: 'toolResult', toolCallId: 'markdown-saved', toolName: 'write', content: [{ type: 'text', text: 'saved Markdown result' }], isError: false, timestamp: Date.now() });
+      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: ++timestamp });
+    manager.appendMessage({ role: 'toolResult', toolCallId: 'markdown-saved', toolName: 'write', content: [{ type: 'text', text: 'saved Markdown result' }], isError: false, timestamp: ++timestamp });
     const session = manager.getSessionFile(), bytes = readFileSync(session);
     const terminal = new PiTerminal(`markdown-v4-${mode}`, { mode, session, extensions: [fixture], extraEnv: descriptor });
     const raw = dump => dump.tools.map(({ name, args, content, details, isError, argsComplete, executionStarted, partial }) =>

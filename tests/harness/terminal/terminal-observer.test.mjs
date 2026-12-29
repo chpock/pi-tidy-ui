@@ -269,17 +269,98 @@ for (const unfinished of [false, true]) test(`physical receipt ${unfinished ? 'r
 for (const [label, loading, loaded] of [
   ['populated resume picker', 'Loading sessions…', '› run future'],
   ['published Git branch', '~/work', '~/work:home-main'],
-]) test(`loaded-screen readiness waits for ${label}, not merely the first completed frame`, async () => {
+]) test(`loaded-screen readiness waits for ${label}, not merely the first completed frame`, async t => {
   const h = Object.create(PiTerminal.prototype);
-  let rows = [loading], finished = false, barriers = 0;
-  h.screen = () => rows;
-  h.settle = async () => { barriers++; };
+  h.term = new xterm.Terminal({ cols: 40, rows: 3, allowProposedApi: true });
+  t.after(() => h.term.dispose());
+  observeRenderFrames(h.term, h);
+  observeNativeReceipts(h.term, h);
+  const write = text => new Promise(done => h.term.write(text, done));
+  let finished = false, barriers = 0;
+  h.settle = async sample => { barriers++; sample(); };
+  await write(loading);
   const ready = h.waitForScreen(screen => screen.includes(loaded), label).then(() => { finished = true; });
   await turn();
+  await write(`\x1b[?2026h\x1b[2J\x1b[H${loaded}`);
   assert.equal(finished, false);
-  rows = [loaded];
+  assert.equal(h.nativeProgress.listenerCount('progress'), 1, 'await parsed output, not a periodic frame request');
+  await write('\x1b[?2026l');
   await ready;
-  assert.ok(barriers >= 2, 'the predicate must be checked after the later physical barrier');
+  assert.equal(barriers, 2, 'check the loaded result after the later physical barrier');
+  assert.equal(h.nativeProgress.listenerCount('progress'), 0);
+  assert.equal(h.nativeProgress.listenerCount('rendered'), 0);
+});
+
+for (const fail of [false, true]) test(`loaded screen: first receipt precedes a later redraw (predicate throws=${fail})`, { timeout: 2000 }, async t => {
+  const h = Object.create(PiTerminal.prototype);
+  h.term = new xterm.Terminal({ cols: 16, rows: 2, allowProposedApi: true });
+  t.after(() => h.term.dispose());
+  observeRenderFrames(h.term, h); observeNativeReceipts(h.term, h);
+  const receipt = id => `\x1b]777;tidy-test;${Buffer.from(JSON.stringify({ type: 'frame', id, generation: 1 })).toString('base64')}\x07`;
+  let written;
+  h.send = () => {
+    const bytes = `Earlier${receipt(81)}\r\x1b[2KReady${receipt(1)}\x1b[?2026h\r\x1b[2KLater\x1b[?2026l`;
+    written = new Promise(done => h.term.write(bytes, done));
+  };
+  const seen = [], error = new Error('failed screen check');
+  const result = h.waitForScreen(rows => {
+    seen.push(rows[0]);
+    if (fail) throw error;
+    return rows[0];
+  }, 'initial result');
+  if (fail) await assert.rejects(result, cause => cause === error);
+  else assert.equal(await result, 'Ready');
+  await written;
+  assert.deepEqual(seen, ['Ready']);
+  assert.equal(h.screen()[0], 'Later');
+  assert.equal(h.snapshotCopies, 0);
+  assert.equal(h.nativeProgress.listenerCount('progress') + h.nativeProgress.listenerCount('rendered'), 0);
+  assert.equal(h.nativeRequests.size + h.nativeReceipts.size, 0);
+});
+
+for (const together of [false, true]) for (const confirmed of ['Loaded', 'Stale']) {
+  test(`loaded screen: ${confirmed} at the receipt, later redraw ${together ? 'coalesced' : 'split'}`, { timeout: 2000 }, async t => {
+    const h = Object.create(PiTerminal.prototype);
+    h.term = new xterm.Terminal({ cols: 16, rows: 2, allowProposedApi: true });
+    t.after(() => h.term.dispose());
+    observeRenderFrames(h.term, h); observeNativeReceipts(h.term, h);
+    const write = text => new Promise(done => h.term.write(text, done));
+    const draw = text => `\x1b[?2026h\r\x1b[2K${text}\x1b[?2026l`;
+    let frames = 0, written;
+    h.send = () => {
+      const packet = { type: 'frame', id: ++frames, generation: 1 };
+      const receipt = `\x1b]777;tidy-test;${Buffer.from(JSON.stringify(packet)).toString('base64')}\x07`;
+      if (frames === 1) { written = write(`Loading${receipt}`).then(() => write(draw('Loaded'))); return; }
+      const atFence = draw(confirmed) + receipt;
+      const redraw = draw('Stale') + '\x1b[?2026h\r\x1b[2KLo';
+      const first = together ? write(atFence + redraw) : write(atFence).then(() => write(redraw));
+      written = first.then(() => write('aded\x1b[?2026l'));
+    };
+    const checked = [];
+    const result = h.waitForScreen(rows => { checked.push(rows[0]); return rows[0] === 'Loaded'; }, 'session loaded');
+    try {
+      if (confirmed === 'Loaded') await result;
+      else await assert.rejects(result, /must survive the frame barrier/);
+      assert.deepEqual(checked.slice(-2), ['Loaded', confirmed]);
+      assert.equal(frames, 2);
+      assert.equal(h.nativeProgress.listenerCount('rendered'), 0);
+    } finally { await written; }
+  });
+}
+
+test('a passive capture preserves the matching scroll frame before later bytes in the same PTY write', { timeout: 2000 }, async t => {
+  const h = Object.create(PiTerminal.prototype);
+  h.term = new xterm.Terminal({ cols: 16, rows: 2, allowProposedApi: true });
+  t.after(() => h.term.dispose());
+  observeRenderFrames(h.term, h); observeNativeReceipts(h.term, h);
+  h.captureScreen = (_name, _dump, snapshot = detachTerminalScreen(h.term)) => snapshot;
+  const pending = h.captureFrame('scroll', () => h.screen()[0] === 'TARGET', 'scroll target');
+  await new Promise(done => h.term.write('\x1b[?2026hTARGET\x1b[?2026l\x1b[?2026h\rLATEST', done));
+  assert.equal(h.rendering, true);
+  assert.equal(h.screen()[0], 'LATEST');
+  const captured = await pending;
+  assert.equal(captured.screen[0], 'TARGET');
+  assert.equal(captured.cells[0][0].text, 'T');
 });
 
 test('draft clearing sends the same native CtrlC only after its real double-interrupt window', async t => {

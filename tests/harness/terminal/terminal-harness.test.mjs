@@ -24,6 +24,26 @@ test('terminal harness import registers no CLI tests', t => {
   assert.equal(result.stdout, 'HARNESS_IMPORTED\n', 'import must not register or execute the broad terminal suite');
 });
 
+test('independent terminal harness instances cannot reuse evidence at the same clock reading', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+  const first = await import('../../fixtures/terminal/terminal-harness.mjs?first');
+  const next = await import('../../fixtures/terminal/terminal-harness.mjs?next');
+  assert.notEqual(first.artifacts, next.artifacts);
+});
+
+test('a missing component dump cannot reuse another observation with the same label', async t => {
+  const output = mkdtempSync(join(tmpdir(), 'tidy-dump-'));
+  t.after(() => rmSync(output, { recursive: true, force: true }));
+  const terminal = Object.assign(Object.create(PiTerminal.prototype), {
+    output, captureCompleteScreen(_name, dump) { return dump; },
+    async command() { /* Input completed but did not publish a new result. */ },
+  });
+  writeFileSync(join(output, 'replay.json'), JSON.stringify({ session: 'old-session' }));
+  await assert.rejects(terminal.capture('replay'), /Duplicate component capture: replay/);
+  await assert.rejects(terminal.capture('fresh'), { code: 'ENOENT' });
+  assert.equal(terminal.session, undefined);
+});
+
 test('terminal harness preserves real cell-width checks', async () => {
   await assertFits(['plain', '\x1b[31m界é\x1b[0m'], 8);
   await assert.rejects(assertFits(['123456789'], 8), /must not wrap/);

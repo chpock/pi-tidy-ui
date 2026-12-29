@@ -7,10 +7,10 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
 import { backgroundAnsi, foregroundAnsi, rgbColor } from '@earendil-works/pi-tui';
-import { PiTerminal, until as waitForTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { PiTerminal } from '../../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../../../fixtures/terminal/terminal-cleanup.mjs';
 import { nativeReady, readPendingJson } from '../../../fixtures/syntax/syntax-observation.mjs';
-import { prepareSyntaxNative, captureThenRenderDiagnostics, chooseTheme, waitForSavedThemePreference, settledStats, persisted, until, finish } from '../../../fixtures/syntax/syntax-cli-support.mjs';
+import { prepareSyntaxNative, captureThenRenderDiagnostics, chooseTheme, waitForSavedThemePreference, settledStats, persisted, finish } from '../../../fixtures/syntax/syntax-cli-support.mjs';
 import { collectPiSweep, withSavedThemePreference } from '../../../../scripts/highlight-compare/adapters/pi-tidy-ui.mjs';
 
 const { fixture, descriptor } = await prepareSyntaxNative();
@@ -29,11 +29,12 @@ async function savedCards() {
       details: { diff: ' 1 // TUI_CONTEXT\n-2 const TUI_OLD=1; // TUI_REMOVED\n+2 const TUI_NEW=2; // TUI_ADDED' } },
     { name: 'bash', args: { command: 'printf "TUI_BASH"; # TUI_COMMENT' }, details: { exit_code: 0 } },
   ];
+  let timestamp = 0;
   for (const [i, card] of cards.entries()) {
-    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved TUI palette card ${i}` }], timestamp: Date.now() });
+    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved TUI palette card ${i}` }], timestamp: ++timestamp });
     manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id: `tui-${i}`, name: card.name, arguments: card.args }],
-      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: Date.now() });
-    manager.appendMessage({ role: 'toolResult', toolCallId: `tui-${i}`, toolName: card.name, content: [{ type: 'text', text: `saved TUI result ${i}` }], details: card.details, isError: false, timestamp: Date.now() });
+      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: ++timestamp });
+    manager.appendMessage({ role: 'toolResult', toolCallId: `tui-${i}`, toolName: card.name, content: [{ type: 'text', text: `saved TUI result ${i}` }], details: card.details, isError: false, timestamp: ++timestamp });
   }
   const session = manager.getSessionFile();
   return { directory, session, bytes: readFileSync(session) };
@@ -290,7 +291,6 @@ test('hidden Light preference merge preserves unrelated saved settings', () => {
 });
 
 function commentsPainted(terminal, id, mode = 'truecolor') {
-  if (terminal.rendering) return false;
   const screen = terminal.screen(), buffer = terminal.term.buffer.active, color = expected[id].comment;
   const paletteIndex = mode === '256color' ? encodeColor(color) : undefined;
   return commentMarkers.every(marker => {
@@ -317,17 +317,17 @@ async function waitForReplayPaint(terminal, id, signal, alreadyRefused = false, 
     return true;
   };
   const paint = `${id} physical comment paint (${terminal.output})`;
-  const first = await waitForTerminal(() => {
+  const first = await terminal.waitForFrame(() => {
     const retry = checkRefusal();
     return commentsPainted(terminal, id, mode) ? 'painted' : retry && 'retry';
-  }, paint);
+  }, paint, { signal });
   if (first === 'retry') {
     // No outstanding job does not mean the edit is ready while its 60-second retry is pending.
     // Observe only terminal bytes and replies here; a fence or command can request a frame.
-    await waitForTerminal(() => {
+    await terminal.waitForFrame(() => {
       checkRefusal();
       return commentsPainted(terminal, id, mode);
-    }, `${paint} after retry`, 75000);
+    }, `${paint} after retry`, { signal, timeout: 75000 });
   }
   return checkRefusal();
 }
@@ -371,11 +371,11 @@ for (const mode of ['fullscreen', 'regular']) test(`TUI palettes CLI: ${mode} au
       assert.deepEqual(sourceWork(warm.sample), baseline, 'warm frames and resize dispatch no syntax work');
       assert.deepEqual(readFileSync(saved.session), saved.bytes, 'replay rendering does not rewrite saved traffic');
       await live.openTidyMenu(); await live.selectTidyItem('Status & troubleshooting'); await live.selectTidyItem('Use Occipital highlighting');
-      await until(async () => (await live.completeTidyRows()).some(text => /Use Occipital highlighting\s+Off/u.test(text)), 'native Off');
+      await live.waitForFrame(() => live.tidyRows().some(text => /Use Occipital highlighting\s+Off/u.test(text)), 'native Off');
       await live.closeTidyMenu();
       const disabledCapture = await live.captureSettled('tui-disabled'), disabled = disabledCapture.sample;
       assert.equal(disabled.client.enabled, false);
-      await live.waitForProgress(() => ['// TUI_PLAIN', '// TUI_CONTEXT'].every(marker => live.screen().some(line => line.includes(marker))), 'native-Off file publication');
+      await live.waitForFrame(() => ['// TUI_PLAIN', '// TUI_CONTEXT'].every(marker => live.screen().some(line => line.includes(marker))), 'native-Off file publication');
       assertColors(await live.captureSettled('tui-disabled-published'), 'github-dark', false);
       await chooseTheme(live, 'vercel-light');
       const off = await captureThenRenderDiagnostics(live, 'tui-off-owned'); assertColors(off, 'vercel-light', false);
@@ -433,7 +433,7 @@ for (const mode of ['fullscreen', 'regular']) test(`TUI palette picker: legacy L
       assert.equal(readFileSync(configPath, 'utf8'), originalConfig, 'preview leaves the saved Aura Light pair byte-identical');
       assert.deepEqual(sourceWork(preview), baseline, 'preview does not repeat SOURCE or STYLE work');
       terminal.send('\x1b');
-      await until(() => terminal.tidyRows().some(row => row.includes('Code color theme')), 'theme preview cancellation returns to the root menu');
+      await terminal.waitForFrame(() => terminal.tidyRows().some(row => row.includes('Code color theme')), 'theme preview cancellation returns to the root menu');
       const cancelled = await settledStats(terminal, 'tui-legacy-light-cancelled', s => nativeReady(s) && s.client.effective.id === 'aura-light');
       assert.deepEqual(cancelled.client.selected, initialState.client.selected);
       assert.equal(cancelled.counts.themeSaves, originalSaves, 'cancellation does not save a theme');

@@ -21,13 +21,14 @@ function history(directory) {
   manager.appendModelChange('tidy-ui-offline', 'scripted'); manager.appendThinkingLevelChange('off');
   const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+  let timestamp = 0;
   for (let i = 0; i < 18; i++) {
     const id = `return-${i}`, command = `printf '${i === 17 ? marker : `BACKGROUND_${i}`}\\n'`;
-    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved command ${i}` }], timestamp: Date.now() });
+    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved command ${i}` }], timestamp: ++timestamp });
     manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id, name: 'bash', arguments: { command } }],
-      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: Date.now() });
+      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: ++timestamp });
     manager.appendMessage({ role: 'toolResult', toolCallId: id, toolName: 'bash', content: [{ type: 'text', text: `saved result ${i}` }],
-      details: { exit_code: 0 }, isError: false, timestamp: Date.now() });
+      details: { exit_code: 0 }, isError: false, timestamp: ++timestamp });
   }
   return manager.getSessionFile();
 }
@@ -51,8 +52,7 @@ async function page(terminal, back, label) {
     const top = () => terminal.screen().slice(0, 9).join('\n'), previous = top();
     terminal.send(back ? '\x1b[6~' : '\x1b[5~');
     // Observe emulator output only: a host frame fence could refresh a stale card before the assertion.
-    await until(async () => { await terminal.queue; terminal.health(); return !terminal.rendering && top() !== previous; }, `${label}: Pi scrolled`);
-    const shot = terminal.captureScreen(`${label}-${i}`, {});
+    const shot = await terminal.captureFrame(`${label}-${i}`, () => top() !== previous, `${label}: Pi scrolled`);
     if (back ? shot.screen.some(line => line.includes(marker)) : aboveTarget(shot.screen)) return shot;
   }
   assert.fail(`physical ${back ? 'PageDown' : 'PageUp'} did not ${back ? 'restore' : 'hide'} target`);

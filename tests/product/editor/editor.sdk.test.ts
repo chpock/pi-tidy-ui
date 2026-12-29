@@ -567,7 +567,8 @@ test("editor status unsupported immutable placement preserves native editor and 
   } finally { controller.restore(); }
 });
 
-test("editor status native clock stays in its container across animation off/on and native clearing", async t => {
+test("editor status native clock stays in its container across animation off/on and native clearing", t => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
   const intervals = t.mock.method(globalThis, "setInterval"), clears = t.mock.method(globalThis, "clearInterval");
   const { root, editor, host, options, frame } = nativeStatusEditorSetup();
   const indicator = new StatusIndicator("unknown-future-kind" as never, root as never, text => text, text => text, "Future operation ───");
@@ -577,7 +578,11 @@ test("editor status native clock stays in its container across animation off/on 
   try {
     frame("regular", 100); const before = editor.render(100), first = host.statusContainer.render(100);
     assert.equal(intervals.mock.calls.length, 1); assert.doesNotMatch(controller.renderEditorStatus(100, info).map(editorPlain).join("\n"), /Idle|Future operation/u);
-    await new Promise<void>(resolve => setTimeout(resolve, 100)); frame("regular", 100);
+    const period = Number(intervals.mock.calls[0]!.arguments[1]);
+    assert.ok(Number.isSafeInteger(period) && period > 0);
+    t.mock.timers.tick(period - 1); frame("regular", 100);
+    assert.deepEqual(host.statusContainer.render(100), first, "the host has not advanced the indicator yet");
+    t.mock.timers.tick(1); frame("regular", 100);
     assert.notDeepEqual(host.statusContainer.render(100), first, "native container frames advance");
     assert.equal(editor.render(100).length, before.length); assert.equal(intervals.mock.calls.length, 1);
     controller.restore(); assert.equal(clears.mock.calls.length, 0, "rerouting never disposes the indicator");

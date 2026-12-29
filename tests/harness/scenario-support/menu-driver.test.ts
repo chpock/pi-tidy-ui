@@ -30,10 +30,11 @@ test('SDK menu driver waits for actual action completion rather than a fixed num
   let action: Promise<void> | undefined;
   const ctx = { ui: { theme: { fg: (_role: string, text: string) => text }, custom() { throw new Error('Driver must supply the popup host'); } } } as unknown as ExtensionContext;
   const handler = async (_args: string, context: ExtensionContext) => {
-    await context.ui.custom<void>((_tui, _theme, _keys, done) => {
+    await context.ui.custom<void>((tui, _theme, _keys, done) => {
       const component: Component & { busy: boolean } = {
         busy: false,
-        render: () => ['Action'], invalidate() {},
+        // A narrow host may have no visible result while the action still owns a save.
+        render: () => component.busy ? [] : ['Action'], invalidate() {},
         handleInput(data) {
           if (data === '\x03') { done(); return; }
           if (data !== '\r' || component.busy) return;
@@ -41,6 +42,7 @@ test('SDK menu driver waits for actual action completion rather than a fixed num
           action = (async () => {
             for (let i = 0; i < 150; ++i) await turn();
             completed = true; component.busy = false;
+            tui.requestRender();
           })();
         },
       };
@@ -50,4 +52,19 @@ test('SDK menu driver waits for actual action completion rather than a fixed num
   try {
     await withMenu(handler, ctx, async menu => { await menu.key('\r'); assert.equal(completed, true); });
   } finally { await action; }
+});
+
+test('SDK menu driver waits for popup creation and restores the host after a failed command', async () => {
+  const original = () => { throw new Error('unexpected host popup'); };
+  const ctx = { ui: { theme: { fg: (_: string, text: string) => text }, custom: original } } as unknown as ExtensionContext;
+  await assert.rejects(withMenu(async () => { throw new Error('command failed before opening'); }, ctx), /command failed before opening/);
+  assert.equal(ctx.ui.custom === original, true);
+  const text = await withMenu(async (_, context) => {
+    for (let i = 0; i < 150; i++) await turn();
+    await context.ui.custom<void>((_tui, _theme, _keys, done) => ({
+      busy: false, render: () => ['Late popup'], invalidate() {}, handleInput: () => done(),
+    }), { overlay: true, overlayOptions: { width: 40 } });
+  }, ctx);
+  assert.equal(text, 'Late popup');
+  assert.equal(ctx.ui.custom === original, true);
 });

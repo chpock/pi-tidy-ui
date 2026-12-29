@@ -55,13 +55,14 @@ for (const mode of ['regular', 'fullscreen']) test(`truncated successful Edit is
       manager.appendThinkingLevelChange('off');
       const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
         cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-      manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'Edit example.py' }], timestamp: Date.now() });
+      let timestamp = 0;
+      manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'Edit example.py' }], timestamp: ++timestamp });
       manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id: 'saved-edit', name: 'edit',
         arguments: { path, edits: [{ oldString: 'old', newString: 'new' }] } }], api: 'openai-completions',
-      provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: Date.now() });
+      provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: ++timestamp });
       manager.appendMessage({ role: 'toolResult', toolCallId: 'saved-edit', toolName: 'edit',
         content: [{ type: 'text', text: 'Successfully applied edits' }], isError: false,
-        details: { additions: 36, deletions: 0, editsApplied: 10, truncated: true }, timestamp: Date.now() });
+        details: { additions: 36, deletions: 0, editsApplied: 10, truncated: true }, timestamp: ++timestamp });
       const session = manager.getSessionFile(), bytes = readFileSync(session);
       const terminal = new PiTerminal(`truncated-edit-${mode}`, { mode, tidyUi: true, session, workspace: work,
         dimensions: { columns: 140, rows: 60 }, tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false } });

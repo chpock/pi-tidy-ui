@@ -1,4 +1,5 @@
 import '../../../../fixtures/test-guard.mjs';
+import { mockAnimationClock } from '../../../../fixtures/contracts/animation-clock.ts';
 import assert from 'node:assert/strict';
 import { captures } from '../../../../fixtures/tool-adapters/aft/edit/inputs.ts';
 import test from 'node:test';
@@ -501,8 +502,7 @@ test('L09 body-only 200 → 210 must not republish the layout; next target chang
 });
 
 test('L09 warm and spinner-only frames avoid cache insertions', t => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
-  t.mock.method(performance, 'now', () => Date.now());
+  mockAnimationClock(t);
   request(pair, (tool, builds) => {
     tool.setArgsComplete(); tool.markExecutionStarted();
     const first = row(tool), cold = builds();

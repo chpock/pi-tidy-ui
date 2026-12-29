@@ -1,4 +1,5 @@
 import "../../../fixtures/test-guard.mjs";
+import { mockAnimationClock } from '../../../fixtures/contracts/animation-clock.ts';
 import assert from "node:assert/strict";
 import test from "node:test";
 import { withFileContext } from '../../../fixtures/presentation/source-policy-variant.ts';
@@ -836,8 +837,7 @@ test("edit spacing and rejected events use the same owned view for a known edit 
 });
 
 test("edit uses ordinary summaries until final success and follows the shared spinner lifecycle", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const starts = t.mock.method(globalThis, "setTimeout"), stops = t.mock.method(globalThis, "clearTimeout");
   const edit = new Tool("edit", { path: "example.ts", query: "q".repeat(60), edits: [{ oldText: "old", newText: "new" }] });
   edit.updateResult(undefined, edit.isPartial); edit.updateResult(edit.result, true); edit.executionStarted = false;

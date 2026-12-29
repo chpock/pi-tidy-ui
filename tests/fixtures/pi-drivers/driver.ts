@@ -504,7 +504,8 @@ export default function terminalDriver(pi: ExtensionAPI) {
       const stream = createAssistantMessageEventStream();
       const message: any = {
         role: "assistant", api: model.api, provider: model.provider, model: model.id,
-        timestamp: Date.now(), content: [], stopReason: "stop",
+        // The scripted response belongs to this history position, also after reload.
+        timestamp: context.messages.length, content: [], stopReason: "stop",
         usage: process.env.TIDY_UI_TEST_FOOTER === "1" ? { input: 1000, output: 100, cacheRead: 9500, cacheWrite: 500, totalTokens: 11100,
           cost: { input: 0.123, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.123 } } :
           { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,

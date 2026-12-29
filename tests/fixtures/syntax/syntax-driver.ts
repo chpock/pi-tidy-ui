@@ -87,6 +87,14 @@ export default function syntaxDriver(pi: ExtensionAPI) {
     client = new WeakRef(this);
     return clientSnapshot.call(this);
   };
+  const accept = SyntaxClient.prototype.acceptBrokerChange;
+  function observeLoss(this: SyntaxClient) {
+    accept.call(this);
+    if (captureClient?.deref() !== this) return;
+    const { availability, generation } = clientSnapshot.call(this).provider;
+    if (availability === 'unavailable') record({ type: 'syntax_provider_unavailable', controller, generation });
+  }
+  SyntaxClient.prototype.acceptBrokerChange = observeLoss;
   function startWithCaptureProducer(this: SyntaxClient, ...args: Parameters<SyntaxClient['start']>) {
     const result = clientStart.apply(this, args);
     if (runtime?.deref()?.sourceWork === this.sourceWork && captureClient?.deref() !== this) {
@@ -326,6 +334,7 @@ export default function syntaxDriver(pi: ExtensionAPI) {
       PiFallbackCoordinator.prototype.adoptPiFlat = bridged;
       SyntaxClient.prototype.snapshot = clientSnapshot; globalThis.fetch = fetch;
       if (SyntaxClient.prototype.start === startWithCaptureProducer) SyntaxClient.prototype.start = clientStart;
+      if (SyntaxClient.prototype.acceptBrokerChange === observeLoss) SyntaxClient.prototype.acceptBrokerChange = accept;
       if (process.env.TIDY_UI_TEST_THEME_PREVIEW === '1') ExtensionSettings.prototype.update = updateSettings;
       stopPreviewProbe?.(); stopPreviewProbe = undefined;
       for (const [ui, notify] of uiNotices) ui.notify = notify; uiNotices.clear();

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import test from 'node:test';
 import { sliceByColumn } from '@earendil-works/pi-tui';
-import { PiTerminal, artifacts, plain, byName, assertFits, until } from '../../fixtures/terminal/terminal-harness.mjs';
+import { PiTerminal, artifacts, plain, byName, assertFits } from '../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals } from '../../fixtures/terminal/terminal-cleanup.mjs';
 import { bashGeometry, referenceCell, Terminal, allBashCards, compactContent, persisted, sgrAt } from '../../fixtures/presentation/main-cli-support.mjs';
 
@@ -113,7 +113,7 @@ test('real CLI: user cards share Bash geometry with customMessageLabel and prese
       await sgrAt(live, 0, y);
       // The native copy toast briefly overlays the first padding row; wait for it,
       // never weaken the complete-card or physical-cell assertions around that overlay.
-      await until(() => !live.screen().some((row) => row.includes('Copied!')), 'native copy toast dismissed');
+      await live.waitForFrame(() => !live.screen().some(row => row.includes('Copied!')), 'native copy toast dismissed');
       const cleared = await live.capture('pointer-user-selection-cleared');
       assert.equal(cleared.selectionActive, false); await check(cleared, native);
       live.send('\x0f'); await live.settle(); const expanded = await live.capture('pointer-user-expanded');

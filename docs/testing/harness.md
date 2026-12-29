@@ -163,8 +163,10 @@ required inputs never become green skips.
 
 After input/host validation, the runner writes machine-readable
 source/host/Node/selection/network/status reports under the preparation directory's `runs/`,
-including failures during suite setup, and removes disposable runtime roots in `finally`. Physical
-captures remain under the materialized project's `.test-artifacts/terminal-<timestamp>-<pid>/`.
+including failures during suite setup, and removes disposable runtime roots in `finally`.
+Physical captures remain under the materialized project's `.test-artifacts/terminal-<pid>-<uuid>/`.
+The UUID separates independent harness instances even if a worker PID is reused.
+Use scenario labels and ordinals to identify repeated observations inside that directory.
 
 ### Event journals and terminal receipts
 
@@ -175,16 +177,20 @@ Editor, foreign-editor, footer, queued-card and terminal-color diagnostic author
 only after a complete JSON write, so their readers await actual file publication rather than 30ms
 polling; each physical observation still retains its final frame fence.
 
-Event/geometry waits recheck the actual journal or matching ioctl receipt on progress, including
-an initial check for already-published state; the notice is not itself completion proof. They
-retain the existing 12-second failure deadline without repeated 30ms polling. The unit/harness
-`CLI event journal:` controls exercise these reads with tiny inputs.
+Event and geometry waits check the journal or matching ioctl receipt at subscription and on each progress notice.
+The notice alone does not prove completion.
+These waits keep the 12-second failure deadline without polling every 30 ms.
+The `CLI event journal:` harness tests exercise these reads with small inputs.
+
+The end of synchronized output wakes screen observers, not journal readers.
+Both kinds of observer receive bridge failures and exit notifications.
 
 Pure journal, popup, comparator, paging and completion-gate controls live in
-`tests/harness/terminal/terminal-helper.test.mjs`, not the physical CLI entry point. Physical captures are
-local execution evidence only: CI uploads no captures or reports, only the one-day same-run native
-transfers described in [Fixed CI obligations](ci.md#producers-artifacts-and-caches); safe
-summaries remain in job logs.
+`tests/harness/terminal/terminal-helper.test.mjs`, not the physical CLI entry point.
+Physical captures are local execution evidence only.
+CI uploads no captures or reports, only the one-day grammar and native transfers described in
+[Fixed CI obligations](ci.md#producers-artifacts-and-caches).
+Safe summaries remain in job logs.
 
 ### Capture and review records
 

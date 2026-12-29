@@ -84,7 +84,7 @@ test('terminal colors: independent channels, hot reload, source errors, RGB proj
       await live.capture('master-off', 'off'); await live.capture('master-on', 'on'); assert.deepEqual(live.owned, {}, 'master on preserves local off');
       await live.capture('local-on', 'colors on'); await until(() => live.owned.background === '#123456', 'local on');
       await live.terminal.command('/reload'); await live.terminal.event('start', 2);
-      await until(() => live.terminal.screen().some(row => row.includes('Reloaded keybindings, extensions,')), 'native reload completion before color shortcut capture');
+      await live.terminal.waitForFrame(() => live.terminal.screen().some(row => row.includes('Reloaded keybindings, extensions,')), 'native reload completion before color shortcut capture');
       const reloaded = await live.capture('reloaded'); assert.equal(reloaded.diagnostic.status.state, 'on'); assert.equal(reloaded.publicPrototypesUnchanged, true);
       await live.capture('post-reload-off', 'colors off');
       const released = await live.capture('post-reload-off-stable');

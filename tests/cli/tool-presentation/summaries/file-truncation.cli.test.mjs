@@ -46,11 +46,12 @@ for (const mode of ['regular', 'fullscreen']) test(`Read and Write limitation st
     manager.appendThinkingLevelChange('off');
     const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
-    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'Read and write these files' }], timestamp: Date.now() });
+    let timestamp = 0;
+    manager.appendMessage({ role: 'user', content: [{ type: 'text', text: 'Read and write these files' }], timestamp: ++timestamp });
     manager.appendMessage({ role: 'assistant', content: entries.map(({ name, args }, i) => ({ type: 'toolCall', id: `file-${i}`, name, arguments: args })),
-      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: Date.now() });
+      api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: ++timestamp });
     for (const [i, { name, output }] of entries.entries()) manager.appendMessage({ role: 'toolResult', toolCallId: `file-${i}`,
-      toolName: name, content: output.content, details: output.details, isError: false, timestamp: Date.now() });
+      toolName: name, content: output.content, details: output.details, isError: false, timestamp: ++timestamp });
     const session = manager.getSessionFile(), bytes = readFileSync(session);
     const terminal = new PiTerminal(`file-truncation-${mode}`, { mode, tidyUi: true, session, workspace: work,
       dimensions: { columns: 140, rows: 62 }, tidyUiSettings: { nativeHighlightingEnabled: false, terminalColorsEnabled: false } });

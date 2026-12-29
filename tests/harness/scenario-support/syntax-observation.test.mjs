@@ -1,6 +1,6 @@
 import '../../fixtures/test-guard.mjs';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
@@ -20,6 +20,21 @@ test('syntax counter observations tolerate incomplete publication but propagate 
   writeFileSync(path, '{"counts":{"dispatches":5}}');
   assert.deepEqual(readPendingJson(path), { counts: { dispatches: 5 } });
   assert.throws(() => readPendingJson(root));
+});
+
+test('constructed replay preserves message order independently of the host clock', async t => {
+  mkdirSync('.test-artifacts', { recursive: true });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2025, 0, 1) });
+  async function history() {
+    const { directory, bytes } = await syntax.savedThemeSession();
+    t.after(() => rmSync(directory, { recursive: true, force: true }));
+    return bytes.toString().trim().split('\n').map(JSON.parse)
+      .filter(entry => entry.type === 'message').map(entry => entry.message.timestamp);
+  }
+  const first = await history();
+  t.mock.timers.setTime(Date.UTC(2026, 0, 1));
+  assert.deepEqual(await history(), first);
+  assert.ok(first.length > 1 && first.every((time, i) => Number.isSafeInteger(time) && (!i || time > first[i - 1])));
 });
 
 const markers = ['BASH_ONE', 'BASH_TWO', 'EDIT_OLD', 'EDIT_NEW', 'WRITE_BODY'];
@@ -89,6 +104,41 @@ function resultFixture(t, current = snapshot()) {
   };
   return { terminal, current, commands: () => commands, captures: () => captures };
 }
+
+for (const draft of [false, true]) test(`a ${draft ? 'draft-safe' : 'command'} observation cannot reuse a previous answer after a lost write`, async t => {
+  const { terminal } = resultFixture(t);
+  let answer = '{"count":1}';
+  const publish = data => {
+    const name = draft ? readFileSync(join(terminal.output, 'syntax-preview-request'), 'utf8')
+      : /^\/tidy-ui-syntax-stats ([a-z0-9-]+)\r?$/.exec(data)?.[1];
+    if (draft) assert.equal(data, '\x1b\x10');
+    assert.ok(name);
+    if (answer !== undefined) writeFileSync(join(terminal.output, `syntax-${draft ? 'preview' : 'stats'}-${name}.json`), answer);
+  };
+  terminal.send = publish;
+  terminal.command = async data => publish(data);
+  terminal.settle = async () => {};
+  const read = () => (draft ? syntax.previewStats : syntax.stats)(terminal, 'same-step');
+  assert.equal((await read()).count, 1);
+  answer = undefined;
+  await assert.rejects(read(), { code: 'ENOENT' });
+  answer = '{"count":';
+  await assert.rejects(read(), SyntaxError, 'a completed operation must have published the entire result');
+  answer = '{"count":2}';
+  assert.equal((await read()).count, 2);
+});
+
+test('loss belongs to the current controller after this action, not an old session or generation', async () => {
+  const previous = { controller: 1, client: { provider: { generation: 5 } } };
+  const loss = { type: 'syntax_provider_unavailable', controller: 1, generation: 6 };
+  const events = [loss, { ...loss, controller: 2 }, { ...loss, generation: 5 }];
+  const terminal = { events: () => events, waitForProgress(check) {
+    assert.equal(check(), false);
+    events.push(loss);
+    assert.equal(check(), true);
+  } };
+  await syntax.waitForProviderLoss(terminal, previous, 1);
+});
 
 test('settled syntax results: zero native jobs cannot replace the held producer/delivery completion', async t => {
   const f = resultFixture(t, { ...snapshot(), localWork: { prefixScalarReads: 0 } });

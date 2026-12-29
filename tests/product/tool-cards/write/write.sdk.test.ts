@@ -1,4 +1,5 @@
 import "../../../fixtures/test-guard.mjs";
+import { mockAnimationClock } from '../../../fixtures/contracts/animation-clock.ts';
 import type { ToolRenderers } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -62,8 +63,7 @@ test("write success selects Created/Edited/Replaced/Wrote from saved source, not
 });
 
 test("write lifecycle is path-only compact until final success, including proposed partial/error metadata", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const tool = new Tool("write", { path: "example.ts", content: "PAYLOAD_NEVER_IN_SUMMARY" });
   tool.updateResult(undefined, tool.isPartial); tool.executionStarted = false;
   const { root, controller, original } = setup([tool]);
@@ -242,8 +242,7 @@ test("write metadata/native/compact/image/hidden guards remain authoritative in 
 });
 
 test("write failure skips metadata/payload, uses only error paint and tears down its shared clock", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
-  t.mock.method(performance, "now", () => Date.now());
+  mockAnimationClock(t);
   const starts = t.mock.method(globalThis, "setTimeout"), stops = t.mock.method(globalThis, "clearTimeout");
   const tool = new Tool("write", { path: "example.ts", get content(): string { return assert.fail("failure must not read payload"); } });
   tool.updateResult(undefined, true);

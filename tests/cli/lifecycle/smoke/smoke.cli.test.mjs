@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, copyFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { PiTerminal, extension, plain, lines, byName, toolLines, assertFits, until } from '../../../fixtures/terminal/terminal-harness.mjs';
+import { PiTerminal, extension, plain, lines, byName, toolLines, assertFits } from '../../../fixtures/terminal/terminal-harness.mjs';
 import { closeTerminals } from '../../../fixtures/terminal/terminal-cleanup.mjs';
 import { compact, semanticColors, simpleBashCards, execution, persisted, compactContent, summaryText, sgrAt } from '../../../fixtures/presentation/main-cli-support.mjs';
 
@@ -121,7 +121,7 @@ test('real CLI: pi-tidy-ui policy, input, lifecycle and same-session stock repla
       await live.appearance(true); compact(await live.capture('enabled-twice'));
       const starts = live.events().filter((e) => e.type === 'start').length;
       await live.command('/reload'); await live.event('start', starts + 1);
-      await until(() => live.screen().some(row => row.includes('Reloaded keybindings, extensions,')), 'native reload completion before command capture');
+      await live.waitForFrame(() => live.screen().some(row => row.includes('Reloaded keybindings, extensions,')), 'native reload completion before command capture');
       compact(await live.capture('reloaded'));
       assert.deepEqual(execution(live), nativeExecution, 'smoke UI through reload preserves the initial tool and model traffic');
       assert.ok(readFileSync(session).equals(initialBytes), 'smoke UI through reload preserves the initial session bytes');
@@ -174,7 +174,7 @@ test('real CLI: pi-tidy-ui policy, input, lifecycle and same-session stock repla
       assert.deepEqual(resumed.tools.map(({ name, content }) => ({ name, content })), beforeReplay.tools.map(({ name, content }) => ({ name, content })));
       assert.deepEqual(persisted(resumed), persisted(beforeReplay), 'restoring bounded views does not rewrite saved session data');
       replay.send('\x0f'); await replay.settle();
-      await until(() => ['Wrote written.txt', 'Edited written.txt', 'WRITE_AFTER'].every(text => replay.screen().some(row => row.includes(text))), 'full saved file text after real Ctrl+O');
+      await replay.waitForFrame(() => ['Wrote written.txt', 'Edited written.txt', 'WRITE_AFTER'].every(text => replay.screen().some(row => row.includes(text))), 'full saved file text after real Ctrl+O');
       const replayFull = await replay.capture('expanded');
       assert.ok(replayFull.tools.every(tool => tool.expanded), 'real Ctrl+O still reaches Pi while selecting full file views');
       for (const name of ['write', 'edit'])

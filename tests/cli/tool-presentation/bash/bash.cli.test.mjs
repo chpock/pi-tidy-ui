@@ -184,7 +184,7 @@ test('real CLI: gated actual built-in bash streaming and argument pending',
       await bashScreenStyle(pending, '$ ', 'dim', 'toolPendingBg');
       writeFileSync(join(live.output, 'provider-go'), 'go');
       await until(() => existsSync(join(live.output, 'shell-ready')), 'actual shell emitted 12 rows and reached gate');
-      await until(() => live.events().some((event) => event.type === 'execution_update' && JSON.stringify(event.partialResult).includes('LIVE_ROW_12')), 'real built-in partial update');
+      await live.waitForProgress(() => live.events().some((event) => event.type === 'execution_update' && JSON.stringify(event.partialResult).includes('LIVE_ROW_12')), 'real built-in partial update');
       let streaming = await live.capture('partial'); allBashCards(streaming, { partial: true });
       assert.equal(streaming.tools[0].content[0].text.includes('LIVE_ROW_12'), true);
       assert.ok(!streaming.screen.some((row) => row.includes(' LIVE_ROW_12')));
@@ -225,7 +225,7 @@ test('real CLI: an expanded Bash card publishes output produced in the external 
       await live.ready();
       live.send('\x0f'); await live.settle();
       live.send('run bash-stream\r'); await live.event('provider_gate'); writeGate('provider-go');
-      await until(() => live.events().some(event => event.type === 'execution_update' &&
+      await live.waitForProgress(() => live.events().some(event => event.type === 'execution_update' &&
         JSON.stringify(event.partialResult).includes('LIVE_ROW_12')), 'real Bash partial result before the editor');
       const before = await live.capture('before-external-editor');
       assert.equal(before.bashShape, false);
@@ -241,7 +241,7 @@ test('real CLI: an expanded Bash card publishes output produced in the external 
       assert.match(results[0].content[0].text, /\nLIVE_FINAL\n/u, 'the real Bash result contained the new line while Pi was stopped');
       writeGate('editor-return');
       // Do not send input, resize, fence, or capture until Pi actually writes the new row.
-      await until(async () => { live.health(); await live.queue; return outputRow(live.screen(), 'LIVE_FINAL'); },
+      await live.waitForFrame(() => outputRow(live.screen(), 'LIVE_FINAL'),
         'the resumed physical screen shows the new Bash output without an observation-induced redraw');
       const resumed = await live.capture('after-external-editor');
       assert.equal(outputRow(resumed.screen, 'LIVE_FINAL'), true);

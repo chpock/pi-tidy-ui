@@ -7,16 +7,10 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { createLocalOwnedFactory, createOwnedFactory } from '../../../src/occipital/factories.ts';
 import { StdioTransport } from '../../../src/occipital/stdio.ts';
 import { SEMANTIC_PROTOCOL_VERSION } from '../../../src/occipital/wire/semantic-protocol.ts';
 import { awaitFixture } from '../../fixtures/contracts/await-fixture.ts';
-
-
-
-
-
 
 const binary = validateNative(readInputs()).path;
 test('real exact helper: zero acquisition requests; repeated owners wait actual public close settlement', {}, async t => {
@@ -34,26 +28,30 @@ test('real exact helper: zero acquisition requests; repeated owners wait actual 
   const losing = assert.rejects(contenders[1 - winner.index], /owned factory unavailable/);
   callers[1 - winner.index].abort(); await losing;
   callers[winner.index].abort(); // Transfer removed the abort listener; this cannot close the winner.
-  t.after(() => first.close());
+  const realClose = first.close.bind(first);
+  t.after(realClose);
   assert.ok(first instanceof StdioTransport); assert.equal(f.spawns(), 1); assert.equal(fetches, 0);
   assert.deepEqual(f.calls[0], [installedPath, ['--stdio'], { cwd: f.cacheDir, env, stdio: ['pipe', 'pipe', 'pipe'], shell: false }]);
   assert.equal(first.stats().unsettledControl, 0); assert.equal(first.stats().unsettledData, 0);
   const described = await first.request({ v: SEMANTIC_PROTOCOL_VERSION, op: 'describe', ticket: 'fixture:first' }) as { status: string };
   assert.equal(described.status, 'ok');
-  const realClose = first.close.bind(first), held = deferred<void>();
+  const held = deferred<void>();
   t.after(() => held.resolve());
   t.mock.method(first, 'close', () => { void realClose(); return held.promise; });
   const closing = first.close(); await first.ended;
   const cancelled = new AbortController();
   const refused = assert.rejects(createOwnedFactory(options)(cancelled.signal), /owned factory unavailable/);
   cancelled.abort(); await refused; assert.equal(f.spawns(), 1);
+  // Hold the public close even after the OS process has exited. A competing
+  // acquisition must expire behind that same owner while the successor waits.
+  await realClose();
+  const secondPending = createOwnedFactory(options)(new AbortController().signal);
+  t.after(async () => { held.resolve(); await (await secondPending).close(); });
   const expired = assert.rejects(createOwnedFactory({ ...options, attemptDeadlineMs: 30 })(new AbortController().signal), /owned factory unavailable/);
-  await awaitFixture(expired); assert.equal(f.spawns(), 1); assert.equal(fetches, 0);
-  let returned = false;
-  const secondPending = createOwnedFactory(options)(new AbortController().signal).then(value => { returned = true; return value; });
-  await delay(20); assert.equal(returned, false); assert.equal(f.spawns(), 1);
-  await realClose(); held.resolve(); await closing;
-  const second = await secondPending; t.after(() => second.close());
+  const firstResult = await awaitFixture(Promise.race([expired.then(() => 'expired'), secondPending.then(() => 'returned')]));
+  assert.equal(firstResult, 'expired'); assert.equal(f.spawns(), 1); assert.equal(fetches, 0);
+  held.resolve(); await closing;
+  const second = await secondPending;
   assert.ok(second instanceof StdioTransport); assert.equal(f.spawns(), 2); assert.equal(fetches, 0);
   const secondReply = await second.request({ v: SEMANTIC_PROTOCOL_VERSION, op: 'describe', ticket: 'fixture:second' }) as { status: string };
   assert.equal(secondReply.status, 'ok'); await second.close();

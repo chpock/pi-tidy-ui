@@ -4,6 +4,17 @@
 
 ## Recovery and readiness fixtures
 
+The broker, client and SOURCE fixtures each inject a fresh `Clock` from `tests/fixtures/native/provider-clock.ts`.
+Use `advance(ms)` to visit each deadline, including follow-up timers scheduled within the interval.
+Use `jump(ms)` to model one late wake. Callbacks see the wake time and cannot replay missed slots.
+In both modes, a callback can cancel a later callback even if both were due at the same time.
+Use `elapse(ms)` to move time without dispatch, for example when a host continuation wins a race with a due timer.
+`jump(0)` then delivers the pending wake.
+
+Timer delivery does not prove asynchronous work finished.
+Await the owning producer's completion before checking the result; use the actual process exit for reaping.
+Physical Pi tests advance only the injected broker cadence. Transport deadlines still use real time.
+
 Terminal-stop controls distinguish immediate cancelled observation from completion of bounded
 connection cleanup before counting remaining timers. Broker observer controls validate every cold
 snapshot, including error sanitization, and require actual delivery of recovery admission after

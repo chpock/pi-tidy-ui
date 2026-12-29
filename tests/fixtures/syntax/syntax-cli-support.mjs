@@ -5,7 +5,7 @@ import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { SessionManager } from '@earendil-works/pi-coding-agent';
-import { PiTerminal } from '../terminal/terminal-harness.mjs';
+import { componentDump, PiTerminal, until } from '../terminal/terminal-harness.mjs';
 import { closeTerminals, runCleanupSteps } from '../terminal/terminal-cleanup.mjs';
 import { createSyntaxStockReferences } from './syntax-stock-reference.mjs';
 import { readPendingJson, nativeReady, themePhaseReady, semanticStyle, semanticPhaseReady } from './syntax-observation.mjs';
@@ -57,24 +57,21 @@ async function prepareSyntaxNative() {
   return { ...prepared, binary, descriptor };
 }
 
-const pause = ms => new Promise(done => setTimeout(done, ms));
-
-async function until(check, label) {
-  for (let end = Date.now() + 12000; Date.now() < end;) { const result = await check(); if (result) return result; await pause(30); }
-  throw new Error('Timed out: ' + label);
+// A label describes a phase, not a request. Even a completed input must not
+// pick up a previous result if its own synchronous file publication failed.
+let observation = 0;
+async function stats(terminal, label) {
+  const name = `${label}-${++observation}`;
+  await terminal.command(`/tidy-ui-syntax-stats ${name}`);
+  return JSON.parse(readFileSync(join(terminal.output, `syntax-stats-${name}.json`), 'utf8'));
 }
 
-async function stats(terminal, name) {
-  terminal.send(`/tidy-ui-syntax-stats ${name}\r`);
-  return until(() => {
-    terminal.health();
-    return readPendingJson(`${terminal.output}/syntax-stats-${name}.json`);
-  }, 'actual syntax counters ' + name);
-}
-
-async function previewStats(terminal, name) {
-  writeFileSync(join(terminal.output, 'syntax-preview-request'), name); terminal.send('\x1b\x10');
-  return until(() => { terminal.health(); return readPendingJson(join(terminal.output, `syntax-preview-${name}.json`)); }, `draft-safe syntax counters ${name}`);
+async function previewStats(terminal, label) {
+  const name = `${label}-${++observation}`;
+  writeFileSync(join(terminal.output, 'syntax-preview-request'), name);
+  terminal.send('\x1b\x10');
+  await terminal.settle();
+  return JSON.parse(readFileSync(join(terminal.output, `syntax-preview-${name}.json`), 'utf8'));
 }
 
 const work = snapshot => { const s = snapshot.source; return s && { dispatches: s.dispatches,
@@ -163,12 +160,11 @@ async function finish(terminal) {
   }, () => { if (launchFailure) assert.fail(launchFailure); });
 }
 
-async function intermediateStats(terminal, name, condition) {
-  let observation = 0;
-  return until(async () => {
-    const current = await stats(terminal, `${name}-${observation++}`);
-    return condition(current) ? current : false;
-  }, name);
+// Process exit and publication to the attached client are different events.
+// Reject earlier controllers and generations, even when replay reuses the same journal.
+export function waitForProviderLoss(terminal, previous, start) {
+  return terminal.waitForProgress(() => terminal.events().slice(start).some(event => event.type === 'syntax_provider_unavailable'
+    && event.controller === previous.controller && event.generation > previous.client.provider.generation), 'helper loss published');
 }
 
 async function settledStats(terminal, name, condition = () => true, report = writeSyntaxDiagnostic) {
@@ -184,8 +180,7 @@ async function settledStats(terminal, name, condition = () => true, report = wri
 async function captureThenRenderDiagnostics(terminal, name) {
   // Component rendering must not warm away work owed by the natural frame.
   const capture = await terminal.captureSettled(name);
-  await terminal.command(`/tidy-ui-dump ${name}`);
-  const diagnostic = JSON.parse(readFileSync(join(terminal.output, `${name}.json`), 'utf8'));
+  const diagnostic = await componentDump(terminal, name);
   terminal.session = diagnostic.session;
   return { ...diagnostic, ...capture };
 }
@@ -422,7 +417,7 @@ async function retainedNativeThemeStats(terminal, name) {
     return current;
   };
   await ready(paletteId);
-  terminal.send('\x1b'); await until(() => terminal.tidyHeading('Tidy UI'), 'prerequisite palette preview cancelled'); await terminal.closeTidyMenu();
+  terminal.send('\x1b'); await terminal.waitForFrame(() => terminal.tidyHeading('Tidy UI'), 'prerequisite palette preview cancelled'); await terminal.closeTidyMenu();
   writeFileSync(join(terminal.output, 'syntax-theme-phase'), 'initial');
   const baseline = await ready('pi');
   assert.equal(baseline.counts.themeSaves, 0, 'prerequisite preview never persists settings');
@@ -490,15 +485,16 @@ async function savedThemeSession() {
       { name: 'edit', arguments: { path: 'theme-edit.ts', oldText: 'const THEME_OLD=1;', newText: 'const THEME_NEW=2;' }, details: { diff: '-1 const THEME_OLD=1;\n+1 const THEME_NEW=2;' } },
       { name: 'write', arguments: { path: 'theme-write.ts', content: 'const THEME_WRITE=3;' }, details: {} },
     ];
+    let timestamp = 0;
     for (const [i, card] of cards.entries()) {
-      manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved theme card ${i}` }], timestamp: Date.now() });
+      manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved theme card ${i}` }], timestamp: ++timestamp });
       manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id: `theme-${i}`, name: card.name, arguments: card.arguments }],
-        api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: Date.now() });
+        api: 'openai-completions', provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: ++timestamp });
       manager.appendMessage({ role: 'toolResult', toolCallId: `theme-${i}`, toolName: card.name, content: [{ type: 'text', text: `saved result ${i}` }],
-        details: card.details, isError: false, timestamp: Date.now() });
+        details: card.details, isError: false, timestamp: ++timestamp });
     }
     const session = manager.getSessionFile();
     return { directory, cards, session, bytes: readFileSync(session) };
 }
 
-export { inputs, requiredSharedHost, prepareSyntaxPackage, prepareSyntaxNative, pause, until, stats, work, sourceColors, body, assertRestoredFilePreview, traffic, persisted, finish, settledStats, intermediateStats, captureThenRenderDiagnostics, syntaxReady, scenario, stockReference, previewStats, menuSequence, menuAction, chooseTheme, waitForSavedThemePreference, keywordColor, loggingFrame, loggingIdle, loggerWork, loggingPrivacy, themeMarkers, initialThemeStats, retainedNativeThemeStats, themeForegrounds, expectedThemeColors, expressionForeground, savedThemeSession, shebangScenario, shebangContextColors, shebangStringColors }
+export { inputs, requiredSharedHost, prepareSyntaxPackage, prepareSyntaxNative, until, stats, work, sourceColors, body, assertRestoredFilePreview, traffic, persisted, finish, settledStats, captureThenRenderDiagnostics, syntaxReady, scenario, stockReference, previewStats, menuSequence, menuAction, chooseTheme, waitForSavedThemePreference, keywordColor, loggingFrame, loggingIdle, loggerWork, loggingPrivacy, themeMarkers, initialThemeStats, retainedNativeThemeStats, themeForegrounds, expectedThemeColors, expressionForeground, savedThemeSession, shebangScenario, shebangContextColors, shebangStringColors }

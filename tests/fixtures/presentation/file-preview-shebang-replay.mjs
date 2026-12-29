@@ -26,14 +26,15 @@ export async function assertPreviewShebangReplay({ mode, fixture, descriptor, sh
       { id: 'topology', content: 'UNUSED_TOPOLOGY_ARGUMENT', details: { diff: `@@ -0,0 +1,${savedRows.length} @@\n${savedRows.map(row => `+${row}`).join('\n')}` } },
       { id: 'envelope', content: 'UNUSED_ENVELOPE_ARGUMENT', details: { diff: '\u001b[31m@@ -1,1 +1,1 @@\n-before\n+ENVELOPE_MUST_NOT_BECOME_SOURCE' } },
     ];
+    let timestamp = 0;
     for (const entry of cases) {
       const { id } = entry, path = `preview-${id}.unknown`;
-      manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved preview ${id}` }], timestamp: Date.now() });
+      manager.appendMessage({ role: 'user', content: [{ type: 'text', text: `saved preview ${id}` }], timestamp: ++timestamp });
       manager.appendMessage({ role: 'assistant', content: [{ type: 'toolCall', id, name: 'write',
         arguments: { path, content: entry.content } }], api: 'openai-completions',
-        provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: Date.now() });
+        provider: 'tidy-ui-offline', model: 'scripted', usage, stopReason: 'toolUse', timestamp: ++timestamp });
       manager.appendMessage({ role: 'toolResult', toolCallId: id, toolName: 'write', content: [{ type: 'text', text: 'Saved write' }],
-        details: entry.details ?? {}, isError: false, timestamp: Date.now() });
+        details: entry.details ?? {}, isError: false, timestamp: ++timestamp });
     }
     const session = manager.getSessionFile(), original = readFileSync(session);
     const terminal = new PiTerminal(`preview-shebang-${shared ? 'shared' : 'owned'}-${mode}`, {
