@@ -72,7 +72,7 @@ impl Peer {
         self.receive("ACK");
     }
 }
-fn scenario(ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
+fn launch_peer() -> (std::process::Child, Peer) {
     let (read, commands) = std::io::pipe().unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_process-supervisor"));
     cmd.args(["--control-v1", "run", "file", "7", "request", "2"])
@@ -82,12 +82,16 @@ fn scenario(ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
     cmd.stderr(read);
     let mut child = cmd.spawn().unwrap();
     drop(cmd);
-    let mut peer = Peer {
+    let peer = Peer {
         owner: child.stdin.take(),
         commands,
         replies: child.stdout.take().unwrap(),
         seq: 0,
     };
+    (child, peer)
+}
+fn scenario(ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
+    let (mut child, mut peer) = launch_peer();
     let (tx, rx) = mpsc::channel();
     let t = thread::spawn(move || {
         peer.receive("HELLO");
@@ -103,6 +107,40 @@ fn scenario(ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
     }
     t.join().unwrap();
     assert_eq!(child.wait().unwrap().success(), ok);
+}
+
+#[cfg(windows)]
+#[test]
+fn receipt_disconnect_reclaims_idle_root_without_owner_eof() {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::{
+        Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT},
+        System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject},
+    };
+    let (mut child, mut peer) = launch_peer();
+    peer.receive("HELLO");
+    peer.send(start("hold"));
+    let pid = u32::try_from(peer.receive("STARTED")["pid"].as_u64().unwrap()).unwrap();
+    // Retain an independent witness before disconnecting the receipt reader.
+    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+    assert!(!handle.is_null());
+    let root = unsafe { OwnedHandle::from_raw_handle(handle) };
+    assert_eq!(
+        unsafe { WaitForSingleObject(root.as_raw_handle(), 0) },
+        WAIT_TIMEOUT
+    );
+    drop(peer.replies);
+    let observed = unsafe { WaitForSingleObject(child.as_raw_handle(), 4000) };
+    let root_state = unsafe { WaitForSingleObject(root.as_raw_handle(), 0) };
+    // Cleanup must not manufacture the evidence checked below.
+    drop(peer.owner);
+    drop(peer.commands);
+    if unsafe { WaitForSingleObject(child.as_raw_handle(), 3000) } != WAIT_OBJECT_0 {
+        let _ = child.kill();
+    }
+    let status = child.wait().unwrap();
+    assert_eq!((observed, root_state), (WAIT_OBJECT_0, WAIT_OBJECT_0));
+    assert!(!status.success());
 }
 #[test]
 #[ignore = "payload for protocol controls"]
