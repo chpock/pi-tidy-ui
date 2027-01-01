@@ -1,0 +1,52 @@
+name: ProcessSupervisor native checks
+
+on:
+  push:
+    branches: [test/process-supervisor]
+
+permissions:
+  contents: read
+
+jobs:
+  lifecycle:
+    name: Lifecycle (${{ matrix.host }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            host: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            host: aarch64-unknown-linux-gnu
+          - runner: macos-15-intel
+            host: x86_64-apple-darwin
+          - runner: macos-15
+            host: aarch64-apple-darwin
+          - runner: windows-2022
+            host: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        working-directory: crates/process-supervisor
+        shell: bash
+    env:
+      RUSTUP_TOOLCHAIN: 1.99.0
+      EXPECTED_HOST: ${{ matrix.host }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: crates/process-supervisor
+      - name: Prepare locked dependencies and check the native host
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal --component clippy --component rustfmt
+          rustc -vV
+          test "$(rustc -vV | awk '/^host:/ {print $2}')" = "$EXPECTED_HOST"
+          cargo fetch --locked
+      - name: Run real subprocess controls
+        run: cargo test --frozen --all-targets
+      - name: Check formatting and lints
+        run: |
+          cargo fmt --check
+          cargo clippy --frozen --all-targets -- -D warnings
