@@ -212,20 +212,114 @@ impl Job {
             own(pi.hProcess)
         }
     }
-    pub fn terminate(&self) -> io::Result<()> {
-        unsafe { check(TerminateJobObject(self.handle.as_raw_handle(), 1)) }
+    fn accounting(&self) -> io::Result<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION> {
+        let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        unsafe {
+            check(QueryInformationJobObject(
+                self.handle.as_raw_handle(),
+                JobObjectBasicAccountingInformation,
+                (&raw mut accounting).cast(),
+                size_of_val(&accounting) as u32,
+                null_mut(),
+            ))?;
+        }
+        Ok(accounting)
     }
-    pub fn empty(&self, end: Instant) -> io::Result<()> {
-        loop {
-            let mut accounting = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
-            unsafe {
+
+    fn members(&self, end: Instant) -> io::Result<Vec<OwnedHandle>> {
+        // The variable-length ID list starts after two DWORDs. Allocate in
+        // pointer-sized units so the header and the trailing IDs are aligned.
+        const FIRST: usize = std::mem::offset_of!(JOBOBJECT_BASIC_PROCESS_ID_LIST, ProcessIdList)
+            / size_of::<usize>();
+        let mut storage = vec![0usize; FIRST + 16];
+        let ids = loop {
+            remaining(end)?;
+            let size = u32::try_from(size_of_val(storage.as_slice())).map_err(io::Error::other)?;
+            let result = unsafe {
                 check(QueryInformationJobObject(
                     self.handle.as_raw_handle(),
-                    JobObjectBasicAccountingInformation,
-                    (&raw mut accounting).cast(),
-                    size_of_val(&accounting) as u32,
+                    JobObjectBasicProcessIdList,
+                    storage.as_mut_ptr().cast(),
+                    size,
                     null_mut(),
+                ))
+            };
+            if let Err(error) = result {
+                if error.raw_os_error() != Some(ERROR_MORE_DATA as i32) {
+                    return Err(error);
+                }
+            } else {
+                // QueryInformationJobObject initialized the header. Keep the
+                // variable tail indexed through the original allocation.
+                let header =
+                    unsafe { &*storage.as_ptr().cast::<JOBOBJECT_BASIC_PROCESS_ID_LIST>() };
+                let count = header.NumberOfProcessIdsInList as usize;
+                if count == header.NumberOfAssignedProcesses as usize {
+                    break storage
+                        .get(FIRST..FIRST + count)
+                        .ok_or(io::ErrorKind::InvalidData)?;
+                }
+            }
+            storage
+                .try_reserve_exact(storage.len())
+                .map_err(io::Error::other)?;
+            storage.resize(storage.len() * 2, 0);
+        };
+        let mut members = Vec::with_capacity(ids.len());
+        for &id in ids {
+            remaining(end)?;
+            let pid = u32::try_from(id).map_err(io::Error::other)?;
+            // The PID alone is not authority. Verify membership after opening
+            // the lifetime handle, and never target a PID for termination.
+            let member = unsafe {
+                own(OpenProcess(
+                    PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+                    0,
+                    pid,
+                ))
+            }?;
+            let mut belongs = 0;
+            unsafe {
+                check(IsProcessInJob(
+                    member.as_raw_handle(),
+                    self.handle.as_raw_handle(),
+                    &mut belongs,
                 ))?;
+            }
+            if belongs == 0 {
+                return Err(io::Error::other("lost Job member identity"));
+            }
+            members.push(member);
+        }
+        Ok(members)
+    }
+
+    pub fn terminate(&self, end: Instant) -> io::Result<()> {
+        // TerminateJobObject initiates asynchronous termination. Accounting
+        // can reach zero while a process handle still returns WAIT_TIMEOUT.
+        let captured = self
+            .accounting()
+            .and_then(|a| self.members(end).map(|members| (a, members)));
+        // Even incomplete observation must not prevent emergency termination.
+        unsafe {
+            check(TerminateJobObject(self.handle.as_raw_handle(), 1))?;
+        }
+        let (before, members) = captured?;
+        if members.len() != before.ActiveProcesses as usize {
+            return Err(io::Error::other("incomplete Job membership at disposal"));
+        }
+        for member in members {
+            match unsafe { WaitForSingleObject(member.as_raw_handle(), remaining(end)?) } {
+                WAIT_OBJECT_0 => (),
+                WAIT_TIMEOUT => return Err(io::ErrorKind::TimedOut.into()),
+                WAIT_FAILED => return Err(io::Error::last_os_error()),
+                _ => return Err(io::Error::other("unexpected Job member wait result")),
+            }
+        }
+        loop {
+            let accounting = self.accounting()?;
+            if accounting.TotalProcesses != before.TotalProcesses {
+                return Err(io::Error::other("new Job member during disposal"));
             }
             if Instant::now() >= end {
                 return Err(io::ErrorKind::TimedOut.into());
@@ -238,10 +332,7 @@ impl Job {
             let mut message = 0;
             let mut key = 0;
             let mut value = null_mut();
-            let remaining = end
-                .saturating_duration_since(Instant::now())
-                .as_nanos()
-                .div_ceil(1_000_000) as u32;
+            let remaining = remaining(end)?;
             unsafe {
                 check(GetQueuedCompletionStatus(
                     self.port.as_raw_handle(),
@@ -253,6 +344,17 @@ impl Job {
             }
         }
     }
+}
+
+fn remaining(end: Instant) -> io::Result<u32> {
+    let left = end.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    Ok(left
+        .as_nanos()
+        .div_ceil(1_000_000)
+        .min((INFINITE - 1) as u128) as u32)
 }
 
 #[cfg(test)]
@@ -308,8 +410,8 @@ mod tests {
             member
         };
         drop(root);
-        job.terminate().unwrap();
-        job.empty(Instant::now() + Duration::from_secs(2)).unwrap();
+        job.terminate(Instant::now() + Duration::from_secs(2))
+            .unwrap();
         assert_eq!(
             unsafe { WaitForSingleObject(member.as_raw_handle(), 0) },
             WAIT_OBJECT_0

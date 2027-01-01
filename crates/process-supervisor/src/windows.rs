@@ -53,11 +53,10 @@ pub fn run(cmd: Command, budget: Duration) -> io::Result<()> {
     })?;
     let watch = Watch(job.spawn(&cmd)?);
     let forced = matches!(watch.wait(Some(cancel.raw()), None)?, Event::Dispose);
-    let mut end = None;
     if forced {
-        end = Some(Instant::now() + budget);
-        job.terminate()?;
-        watch.wait(None, end)?;
+        let end = Instant::now() + budget;
+        job.terminate(end)?;
+        watch.wait(None, Some(end))?;
     }
     let mut code = 0;
     if unsafe { GetExitCodeProcess(watch.0.as_raw_handle(), &mut code) } == 0 {
@@ -68,15 +67,9 @@ pub fn run(cmd: Command, budget: Duration) -> io::Result<()> {
     let result = reader
         .join()
         .map_err(|_| io::Error::other("owner reader failed"))?;
-    let deadline = match end {
-        Some(deadline) => deadline,
-        None => {
-            let deadline = Instant::now() + budget;
-            job.terminate()?;
-            deadline
-        }
-    };
-    job.empty(deadline)?;
+    if !forced {
+        job.terminate(Instant::now() + budget)?;
+    }
     result?;
     writeln!(io::stdout(), "empty active=0")
 }
