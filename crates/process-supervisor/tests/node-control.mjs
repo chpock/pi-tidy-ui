@@ -57,7 +57,22 @@ for (const mode of ['normal', 'receipt-loss', 'partial-command', 'before-start']
       child.stdout.destroy();
     };
     t.signal.addEventListener('abort', cleanup, { once: true });
-    t.after(async () => { cleanup(); await exit; });
+    t.after(async () => {
+      cleanup();
+      // A broken helper may ignore owner EOF. Allow its two-second disposal
+      // budget, then force exit and collect it without turning failure into success.
+      if (child.exitCode === null && child.signalCode === null && child.pid) {
+        try {
+          await once(child, 'exit', { signal: AbortSignal.timeout(2500) });
+        } catch (error) {
+          if (error.name !== 'AbortError') throw error;
+          child.kill('SIGKILL');
+          await exit;
+          throw new Error('Supervisor failed to stop after owner EOF');
+        }
+      }
+      await exit;
+    });
     const replies = receipts(child.stdout);
     let seq = 0;
     async function receive(type) {
