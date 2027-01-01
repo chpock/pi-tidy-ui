@@ -91,3 +91,34 @@ impl Watch {
         }
     }
 }
+
+pub fn controlled(
+    mut cmd: std::process::Command,
+    s: &mut crate::control::Session,
+) -> io::Result<()> {
+    let root = cmd.spawn()?;
+    s.started(root.id());
+    let budget = s.budget;
+    let mut rescued = None;
+    let (status, forced) = match crate::wait_direct(
+        root,
+        s.cancel.raw(),
+        || s.closing(true),
+        budget,
+        &mut rescued,
+    ) {
+        Ok(pair) => pair,
+        Err(e) => {
+            if let Some((status, forced)) = rescued {
+                s.exit(status, forced);
+            }
+            return Err(e);
+        }
+    };
+    s.exit(status, forced);
+    if !forced {
+        s.cancel.wait()?;
+        s.closing(false);
+    }
+    Ok(())
+}

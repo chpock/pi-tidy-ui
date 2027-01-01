@@ -1,5 +1,5 @@
-#[cfg(not(target_os = "linux"))]
 mod cancel;
+mod control;
 #[cfg(windows)]
 mod job;
 #[cfg(target_os = "linux")]
@@ -46,14 +46,37 @@ fn report_exit(status: ExitStatus, forced: bool) -> io::Result<()> {
 
 #[cfg(target_os = "macos")]
 fn direct(mut cmd: Command, budget: Duration) -> io::Result<()> {
-    use std::{thread, time::Instant};
+    use std::thread;
     let (wake, cancel) = cancel::Cancel::pair()?;
     let reader = thread::Builder::new().spawn(move || {
         let result = owner_closed();
         wake.signal()?;
         result
     })?;
-    let mut root = cmd.spawn()?;
+    let root = cmd.spawn()?;
+    let (status, forced) = wait_direct(
+        root,
+        cancel.raw(),
+        || std::time::Instant::now() + budget,
+        budget,
+        &mut None,
+    )?;
+    report_exit(status, forced)?;
+    reader
+        .join()
+        .map_err(|_| io::Error::other("owner reader failed"))??;
+    writeln!(io::stdout(), "root only")
+}
+
+#[cfg(target_os = "macos")]
+fn wait_direct(
+    mut root: std::process::Child,
+    cancel: std::os::fd::RawFd,
+    closing: impl FnOnce() -> std::time::Instant,
+    budget: Duration,
+    rescued: &mut Option<(ExitStatus, bool)>,
+) -> io::Result<(ExitStatus, bool)> {
+    use std::{thread, time::Instant};
     let mut deadline = None;
     let status = (|| {
         let watch = match platform::Watch::new(&root) {
@@ -66,13 +89,13 @@ fn direct(mut cmd: Command, budget: Duration) -> io::Result<()> {
         if let Some(status) = root.try_wait()? {
             return Ok((status, false));
         }
-        match watch.wait(Some(cancel.raw()), None)? {
+        match watch.wait(Some(cancel), None)? {
             Event::Exit => Ok((root.wait()?, false)),
             Event::Dispose => {
                 if let Some(s) = root.try_wait()? {
                     return Ok((s, false));
                 }
-                let end = Instant::now() + budget;
+                let end = closing();
                 deadline = Some(end);
                 root.kill()?;
                 watch.wait(None, Some(end))?;
@@ -87,7 +110,8 @@ fn direct(mut cmd: Command, budget: Duration) -> io::Result<()> {
             // deadline. Never reset the budget or retry a committed kill.
             let end = deadline.unwrap_or_else(|| Instant::now() + budget);
             let rescue = (|| -> io::Result<()> {
-                if root.try_wait()?.is_some() {
+                if let Some(status) = root.try_wait()? {
+                    *rescued = Some((status, deadline.is_some()));
                     return Ok(());
                 }
                 if deadline.is_none() {
@@ -97,8 +121,10 @@ fn direct(mut cmd: Command, budget: Duration) -> io::Result<()> {
                 thread::Builder::new().spawn(move || {
                     let _ = tx.send(root.wait());
                 })?;
-                rx.recv_timeout(end.saturating_duration_since(Instant::now()))
+                let status = rx
+                    .recv_timeout(end.saturating_duration_since(Instant::now()))
                     .map_err(io::Error::other)??;
+                *rescued = Some((status, true));
                 Ok(())
             })();
             return Err(match rescue {
@@ -107,15 +133,27 @@ fn direct(mut cmd: Command, budget: Duration) -> io::Result<()> {
             });
         }
     };
-    report_exit(status, forced)?;
-    reader
-        .join()
-        .map_err(|_| io::Error::other("owner reader failed"))??;
-    writeln!(io::stdout(), "root only")
+    Ok((status, forced))
 }
 fn main() -> io::Result<()> {
     let mut args = env::args_os().skip(1);
     let executable = args.next().ok_or(io::ErrorKind::InvalidInput)?;
+    if executable == "--control-v1" {
+        // In control mode stderr is a private command reader, not a log sink.
+        #[cfg(target_os = "linux")]
+        let execute = {
+            let signals = linux::Signals::block()?;
+            move |cmd: Command, session: &mut control::Session| {
+                linux::controlled(cmd, signals, session)
+            }
+        };
+        #[cfg(not(target_os = "linux"))]
+        let execute = platform::controlled;
+        if !control::run(args, execute) {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     if !std::path::Path::new(&executable).is_absolute() {
         return Err(io::ErrorKind::InvalidInput.into());
     }

@@ -27,6 +27,11 @@ impl Cancel {
     pub fn raw(&self) -> RawFd {
         self.0.as_raw_fd()
     }
+    #[cfg(target_os = "macos")]
+    pub fn wait(&self) -> io::Result<()> {
+        use std::io::Read;
+        (&self.0).read(&mut [0]).map(|_| ())
+    }
 }
 #[cfg(windows)]
 impl Cancel {
@@ -47,5 +52,16 @@ impl Cancel {
     }
     pub fn raw(&self) -> RawHandle {
         self.0.as_raw_handle()
+    }
+    pub fn wait(&self) -> io::Result<()> {
+        use windows_sys::Win32::{
+            Foundation::WAIT_OBJECT_0,
+            System::Threading::{INFINITE, WaitForSingleObject},
+        };
+        if unsafe { WaitForSingleObject(self.raw(), INFINITE) } == WAIT_OBJECT_0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
     }
 }

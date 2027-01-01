@@ -1,0 +1,331 @@
+//! Exercise the real helper across separate owner, command and receipt pipes.
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde_json::{Value, json};
+use std::{
+    io::{PipeWriter, Read, Write},
+    process::{ChildStdin, ChildStdout, Command, Stdio},
+    sync::mpsc,
+    thread,
+    time::Duration,
+};
+
+fn native(value: &std::ffi::OsStr) -> Value {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        json!({"bytes":STANDARD.encode(value.as_bytes())})
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        json!({"wide":STANDARD.encode(value.encode_wide().flat_map(u16::to_le_bytes).collect::<Vec<_>>())})
+    }
+}
+fn frame(seq: u32, kind: &str, body: Value) -> Value {
+    json!({"v":1,"run":"run","file":"file","case":7,"lifetime":"request","generation":2,"seq":seq,"type":kind,"body":body})
+}
+fn start(mode: &str) -> Value {
+    let exe = std::env::current_exe().unwrap();
+    let argv: Vec<_> = ["--ignored", "--exact", "payload", "--nocapture"]
+        .map(|s| native(s.as_ref()))
+        .into();
+    let mut env = vec![[native("MODE".as_ref()), native(mode.as_ref())]];
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        env.push([native("SystemRoot".as_ref()), native(&root)]);
+    }
+    frame(
+        1,
+        "START",
+        json!({"program":native(exe.as_os_str()),"args":argv,"cwd":native(exe.parent().unwrap().as_os_str()),"env":env,"stdio":"null","shutdown":"discard","require":"root","budgetMs":2000}),
+    )
+}
+fn encode(value: Value) -> Vec<u8> {
+    let data = serde_json::to_vec(&value).unwrap();
+    let mut result = (data.len() as u32).to_le_bytes().to_vec();
+    result.extend(data);
+    result
+}
+struct Peer {
+    owner: Option<ChildStdin>,
+    commands: PipeWriter,
+    replies: ChildStdout,
+    seq: u32,
+}
+impl Peer {
+    fn send(&mut self, value: Value) {
+        self.commands.write_all(&encode(value)).unwrap();
+    }
+    fn receive(&mut self, kind: &str) -> Value {
+        let mut len = [0; 4];
+        self.replies.read_exact(&mut len).unwrap();
+        let n = u32::from_le_bytes(len);
+        assert!((1..=1048576).contains(&n));
+        let mut data = vec![0; n as usize];
+        self.replies.read_exact(&mut data).unwrap();
+        let value: Value = serde_json::from_slice(&data).unwrap();
+        self.seq += 1;
+        assert_eq!(value, frame(self.seq, kind, value["body"].clone()));
+        value["body"].clone()
+    }
+    fn dispose(&mut self) {
+        self.send(frame(2, "DISPOSE", json!({})));
+        self.receive("ACK");
+    }
+}
+fn scenario(ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
+    let (read, commands) = std::io::pipe().unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_process-supervisor"));
+    cmd.args(["--control-v1", "run", "file", "7", "request", "2"])
+        .env("MUST_NOT_LEAK", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    cmd.stderr(read);
+    let mut child = cmd.spawn().unwrap();
+    drop(cmd);
+    let mut peer = Peer {
+        owner: child.stdin.take(),
+        commands,
+        replies: child.stdout.take().unwrap(),
+        seq: 0,
+    };
+    let (tx, rx) = mpsc::channel();
+    let t = thread::spawn(move || {
+        peer.receive("HELLO");
+        action(&mut peer);
+        assert_eq!(peer.replies.read(&mut [0]).unwrap(), 0);
+        let _ = tx.send(());
+    });
+    if rx.recv_timeout(Duration::from_secs(6)).is_err() {
+        let _ = child.kill();
+        let _ = child.wait();
+        t.join().unwrap();
+        panic!("protocol timeout");
+    }
+    t.join().unwrap();
+    assert_eq!(child.wait().unwrap().success(), ok);
+}
+#[test]
+#[ignore = "payload for protocol controls"]
+fn payload() {
+    assert!(std::env::var_os("MUST_NOT_LEAK").is_none());
+    assert_eq!(
+        std::env::current_dir().unwrap().canonicalize().unwrap(),
+        std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .canonicalize()
+            .unwrap()
+    );
+    if std::env::var("MODE").unwrap() == "hold" {
+        let (_tx, rx) = mpsc::channel::<()>();
+        let _ = rx.recv_timeout(Duration::from_secs(12));
+    }
+    std::process::exit(37);
+}
+#[test]
+fn framed_start_exit_and_dispose() {
+    scenario(true, |p| {
+        let bytes = encode(start("exit"));
+        for b in bytes.chunks(3) {
+            p.commands.write_all(b).unwrap();
+        }
+        p.receive("STARTED");
+        assert_eq!(p.receive("EXIT")["code"], 37);
+        p.receive("COLLECTED");
+        p.dispose();
+        let receipt = p.receive("FINAL");
+        assert_eq!(receipt["complete"], true);
+        assert_eq!(receipt["treeEmpty"], false);
+    });
+}
+#[test]
+fn premature_owner_loss_wins_over_partial_frame() {
+    scenario(false, |p| {
+        p.send(start("hold"));
+        p.receive("STARTED");
+        p.commands.write_all(&[42, 0]).unwrap();
+        drop(p.owner.take());
+        p.receive("INTERVENTION");
+        p.receive("EXIT");
+        p.receive("COLLECTED");
+        let result = p.receive("FINAL");
+        assert_eq!(result["cause"], "ownerLost");
+    });
+}
+#[test]
+fn dispose_live_root() {
+    scenario(true, |p| {
+        p.send(start("hold"));
+        p.receive("STARTED");
+        p.dispose();
+        p.receive("INTERVENTION");
+        assert_eq!(p.receive("EXIT")["forced"], true);
+        p.receive("COLLECTED");
+        assert_eq!(p.receive("FINAL")["complete"], true);
+    });
+}
+#[test]
+fn reject_before_spawn() {
+    for field in [
+        "run",
+        "file",
+        "case",
+        "lifetime",
+        "generation",
+        "seq",
+        "v",
+        "type",
+        "extra",
+    ] {
+        scenario(false, move |p| {
+            let mut value = start("exit");
+            value[field] = json!(42);
+            p.send(value);
+            p.receive("START_FAILED");
+            assert_eq!(p.receive("FINAL")["complete"], false);
+        });
+    }
+}
+
+#[test]
+fn reject_invalid_launch_spec() {
+    for mutation in [
+        "capability",
+        "key",
+        "name",
+        "cwd",
+        "nul",
+        "base64",
+        "budget",
+        "stdio",
+        "shutdown",
+        "unknown",
+        "missing",
+    ] {
+        scenario(false, move |p| {
+            let mut msg = start("exit");
+            let b = &mut msg["body"];
+            match mutation {
+                "capability" => b["require"] = json!("tree"),
+                "key" => {
+                    let item = b["env"][0].clone();
+                    b["env"].as_array_mut().unwrap().push(item);
+                }
+                "name" => b["env"][0][0] = native("A=B".as_ref()),
+                "cwd" => b["cwd"] = native(".".as_ref()),
+                "nul" => b["args"][0] = native("a\0b".as_ref()),
+                "base64" => b["program"] = json!({"bytes":"!"}),
+                "budget" => b["budgetMs"] = json!(0),
+                "stdio" => b["stdio"] = json!("inherit"),
+                "shutdown" => b["shutdown"] = json!("graceful"),
+                "missing" => {
+                    b["program"] = native(
+                        std::env::current_exe()
+                            .unwrap()
+                            .with_file_name("nonexistent-supervisor-test-binary.exe")
+                            .as_os_str(),
+                    )
+                }
+                _ => b["other"] = json!(0),
+            }
+            p.send(msg);
+            p.receive("START_FAILED");
+            assert_eq!(p.receive("FINAL")["complete"], false);
+        });
+    }
+}
+
+#[test]
+fn owner_loss_before_complete_start() {
+    scenario(false, |p| {
+        p.commands.write_all(&[9, 0, 0, 0, b'{']).unwrap();
+        drop(p.owner.take());
+        p.receive("START_FAILED");
+        assert_eq!(p.receive("FINAL")["cause"], "ownerLost");
+    });
+}
+
+#[test]
+fn invalid_framing() {
+    for bytes in [
+        vec![0; 4],
+        1048577u32.to_le_bytes().to_vec(),
+        vec![1, 0, 0, 0, 255],
+        vec![2, 0, 0, 0, b'[', b']'],
+    ] {
+        scenario(false, move |p| {
+            p.commands.write_all(&bytes).unwrap();
+            p.receive("START_FAILED");
+            assert_eq!(p.receive("FINAL")["complete"], false);
+        });
+    }
+}
+
+#[test]
+fn stale_disposal_is_not_an_acknowledged_command() {
+    scenario(false, |p| {
+        p.send(start("hold"));
+        p.receive("STARTED");
+        let mut invalid = frame(2, "DISPOSE", json!({}));
+        invalid["generation"] = json!(1);
+        p.send(invalid);
+        p.receive("INTERVENTION");
+        p.receive("EXIT");
+        p.receive("COLLECTED");
+        let receipt = p.receive("FINAL");
+        assert_eq!(receipt["cause"], "protocol");
+        assert_eq!(receipt["complete"], false);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn closed_owner_beats_queued_start() {
+    let (read, mut write) = std::io::pipe().unwrap();
+    write.write_all(&encode(start("exit"))).unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_process-supervisor"))
+        .args(["--control-v1", "run", "file", "7", "request", "2"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(read)
+        .spawn()
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(!output.status.success());
+    let mut bytes = &output.stdout[..];
+    for kind in ["HELLO", "START_FAILED", "FINAL"] {
+        let mut len = [0; 4];
+        bytes.read_exact(&mut len).unwrap();
+        let (data, rest) = bytes.split_at(u32::from_le_bytes(len) as usize);
+        let receipt: Value = serde_json::from_slice(data).unwrap();
+        assert_eq!(receipt["type"], kind);
+        bytes = rest;
+    }
+    assert!(bytes.is_empty());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn interrupt_before_start() {
+    let (read, _write) = std::io::pipe().unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_process-supervisor"))
+        .args(["--control-v1", "run", "file", "7", "request", "2"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(read)
+        .spawn()
+        .unwrap();
+    let owner = child.stdin.take().unwrap();
+    let mut len = [0; 4];
+    child.stdout.as_mut().unwrap().read_exact(&mut len).unwrap();
+    assert_eq!(unsafe { libc::kill(child.id() as i32, libc::SIGTERM) }, 0);
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(child.wait_with_output());
+    });
+    let result = rx.recv_timeout(Duration::from_secs(4)).unwrap().unwrap();
+    drop(owner);
+    assert!(!result.status.success());
+    assert!(result.stdout.windows(11).any(|b| b == b"interrupted"));
+}

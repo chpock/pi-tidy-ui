@@ -59,10 +59,14 @@ fn ready(fds: &mut [libc::pollfd], deadline: Option<Instant>) -> io::Result<()> 
 
 // One thread owns every wait. Block signals before spawning; the payload
 // receives the caller's mask, not the supervisor's event subscriptions.
-struct Signals(OwnedFd);
+pub(crate) struct Signals(OwnedFd, libc::sigset_t);
 impl Signals {
-    fn install(cmd: &mut Command) -> io::Result<Self> {
-        // SAFETY: valid signal sets, in a dedicated single-threaded executable.
+    fn interest(&self) -> libc::pollfd {
+        interest(self.0.as_raw_fd())
+    }
+    pub fn block() -> io::Result<Self> {
+        // Install before any pipe workers. They inherit the blocked set;
+        // only the initial thread spawns children and consumes signals.
         unsafe {
             let mut set: libc::sigset_t = std::mem::zeroed();
             let mut previous: libc::sigset_t = std::mem::zeroed();
@@ -76,17 +80,22 @@ impl Signals {
             if libc::signal(libc::SIGCHLD, libc::SIG_DFL) == libc::SIG_ERR {
                 return Err(io::Error::last_os_error());
             }
+            let fd = libc::signalfd(-1, &set, libc::SFD_CLOEXEC | libc::SFD_NONBLOCK);
+            if fd < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Self(OwnedFd::from_raw_fd(fd), previous))
+        }
+    }
+    fn restore_for_child(&self, cmd: &mut Command) {
+        let previous = self.1;
+        unsafe {
             cmd.pre_exec(move || {
                 if libc::sigprocmask(libc::SIG_SETMASK, &previous, std::ptr::null_mut()) < 0 {
                     return Err(io::Error::last_os_error());
                 }
                 Ok(())
             });
-            let fd = libc::signalfd(-1, &set, libc::SFD_CLOEXEC | libc::SFD_NONBLOCK);
-            if fd < 0 {
-                return Err(io::Error::last_os_error());
-            }
-            Ok(Self(OwnedFd::from_raw_fd(fd)))
         }
     }
     fn read(&self) -> io::Result<i32> {
@@ -122,7 +131,7 @@ pub fn prepare() -> io::Result<()> {
 
 fn children() -> io::Result<Vec<i32>> {
     let mut children = Vec::new();
-    // No auxiliary threads. Missing CONFIG_PROC_CHILDREN is an admission error.
+    // Only the leader ever spawns. Missing CONFIG_PROC_CHILDREN is an admission error.
     let row = fs::read_to_string("/proc/thread-self/children")?;
     for raw in row.split_ascii_whitespace() {
         let pid = raw.parse::<i32>().map_err(io::Error::other)?;
@@ -172,6 +181,7 @@ struct Scope {
     exit: Option<ExitStatus>,
     collected: usize,
     forced: bool,
+    text_events: bool,
 }
 
 impl Scope {
@@ -202,7 +212,7 @@ impl Scope {
                 }
             }
             if libc::WIFSTOPPED(raw) || libc::WIFCONTINUED(raw) {
-                if end.is_none() && pid == self.root && self.exit.is_none() {
+                if self.text_events && end.is_none() && pid == self.root && self.exit.is_none() {
                     use std::io::Write;
                     if libc::WIFSTOPPED(raw) {
                         writeln!(io::stdout(), "stopped {}", libc::WSTOPSIG(raw))?;
@@ -222,10 +232,7 @@ impl Scope {
 
     fn running(&mut self, signals: &Signals) -> io::Result<()> {
         loop {
-            let mut fds = [
-                interest(signals.0.as_raw_fd()),
-                interest(libc::STDIN_FILENO),
-            ];
+            let mut fds = [signals.interest(), interest(libc::STDIN_FILENO)];
             ready(&mut fds, None)?;
             if fds[1].revents != 0 {
                 return crate::owner_closed();
@@ -267,7 +274,7 @@ impl Scope {
                 return Err(err);
             }
             let mut fds = [
-                interest(signals.0.as_raw_fd()),
+                signals.interest(),
                 interest(witness.as_ref().map_or(-1, AsRawFd::as_raw_fd)),
             ];
             ready(&mut fds, Some(end))?;
@@ -281,13 +288,15 @@ impl Scope {
 
 pub fn run(mut cmd: Command, budget: std::time::Duration) -> io::Result<()> {
     prepare()?;
-    let signals = Signals::install(&mut cmd)?;
+    let signals = Signals::block()?;
+    signals.restore_for_child(&mut cmd);
     let child = cmd.spawn()?;
     let mut scope = Scope {
         root: child.id() as i32,
         exit: None,
         collected: 0,
         forced: false,
+        text_events: true,
     };
     // Never wait through Child after handing ownership to drain().
     drop(child);
@@ -305,4 +314,47 @@ pub fn run(mut cmd: Command, budget: std::time::Duration) -> io::Result<()> {
     }
     use std::io::Write;
     writeln!(io::stdout(), "empty collected={}", scope.collected)
+}
+
+pub fn controlled(
+    mut cmd: Command,
+    signals: Signals,
+    s: &mut crate::control::Session,
+) -> io::Result<()> {
+    prepare()?;
+    signals.restore_for_child(&mut cmd);
+    let child = cmd.spawn()?;
+    let mut scope = Scope {
+        root: child.id() as i32,
+        exit: None,
+        collected: 0,
+        forced: false,
+        text_events: false,
+    };
+    s.started(child.id());
+    drop(child);
+    let result = (|| -> io::Result<()> {
+        loop {
+            let mut fds = [signals.interest(), interest(s.cancel.raw())];
+            ready(&mut fds, None)?;
+            if fds[1].revents != 0 {
+                return Ok(());
+            }
+            if signals.read()? != libc::SIGCHLD {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            let pending = scope.exit.is_none();
+            scope.drain(None)?;
+            if pending && let Some(status) = scope.exit {
+                s.exit(status, false);
+            }
+        }
+    })();
+    let pending = scope.exit.is_none();
+    let end = s.closing(pending);
+    let cleanup = scope.reclaim(&signals, end);
+    if pending && let Some(status) = scope.exit {
+        s.exit(status, scope.forced);
+    }
+    cleanup.and(result)
 }
