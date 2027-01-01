@@ -1,9 +1,15 @@
 //! Exercise the real helper across separate owner, command and receipt pipes.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
+#[cfg(windows)]
+use std::fs::File as ChildStdin;
+#[cfg(windows)]
+use std::fs::File as ChildStdout;
+#[cfg(unix)]
+use std::process::{ChildStdin, ChildStdout};
 use std::{
     io::{PipeWriter, Read, Write},
-    process::{ChildStdin, ChildStdout, Command, Stdio},
+    process::{Command, Stdio},
     sync::mpsc,
     thread,
     time::Duration,
@@ -72,20 +78,74 @@ impl Peer {
         self.receive("ACK");
     }
 }
+#[cfg(windows)]
+fn duplex(overlapped: bool) -> (std::fs::File, Stdio) {
+    use std::hash::BuildHasher;
+    use std::os::windows::{fs::OpenOptionsExt, io::FromRawHandle};
+    use windows_sys::Win32::{
+        Foundation::INVALID_HANDLE_VALUE,
+        Storage::FileSystem::{
+            FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, PIPE_ACCESS_DUPLEX,
+        },
+        System::Pipes::{CreateNamedPipeW, PIPE_REJECT_REMOTE_CLIENTS},
+    };
+    // Connect locally before inheritance. The test end stays synchronous;
+    // the helper receives the same duplex, overlapped client as Node/libuv.
+    let name = format!(
+        r"\\.\pipe\supervisor-{}-{}",
+        std::process::id(),
+        std::hash::RandomState::new().hash_one(0u32)
+    );
+    let wide: Vec<_> = name.encode_utf16().chain([0]).collect();
+    let server = unsafe {
+        CreateNamedPipeW(
+            wide.as_ptr(),
+            PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
+            PIPE_REJECT_REMOTE_CLIENTS,
+            1,
+            65536,
+            65536,
+            0,
+            std::ptr::null(),
+        )
+    };
+    assert_ne!(server, INVALID_HANDLE_VALUE);
+    let peer = unsafe { std::fs::File::from_raw_handle(server) };
+    let client = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(if overlapped { FILE_FLAG_OVERLAPPED } else { 0 })
+        .open(name)
+        .unwrap();
+    (peer, Stdio::from(client))
+}
 fn launch_peer() -> (std::process::Child, Peer) {
     let (read, commands) = std::io::pipe().unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_process-supervisor"));
     cmd.args(["--control-v1", "run", "file", "7", "request", "2"])
-        .env("MUST_NOT_LEAK", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped());
+        .env("MUST_NOT_LEAK", "1");
+    #[cfg(unix)]
+    cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
+    #[cfg(windows)]
+    let (owner, input) = duplex(true);
+    #[cfg(windows)]
+    let (replies, output) = duplex(true);
+    #[cfg(windows)]
+    cmd.stdin(input).stdout(output);
     cmd.stderr(read);
-    let mut child = cmd.spawn().unwrap();
+    let child = cmd.spawn().unwrap();
     drop(cmd);
+    #[cfg(unix)]
+    let (child, owner, replies) = {
+        let mut c = child;
+        let owner = c.stdin.take().unwrap();
+        let replies = c.stdout.take().unwrap();
+        (c, owner, replies)
+    };
     let peer = Peer {
-        owner: child.stdin.take(),
+        owner: Some(owner),
         commands,
-        replies: child.stdout.take().unwrap(),
+        replies,
         seq: 0,
     };
     (child, peer)
@@ -96,7 +156,11 @@ fn scenario(ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
     let t = thread::spawn(move || {
         peer.receive("HELLO");
         action(&mut peer);
-        assert_eq!(peer.replies.read(&mut [0]).unwrap(), 0);
+        match peer.replies.read(&mut [0]) {
+            Ok(0) => (),
+            Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::BrokenPipe => (),
+            other => panic!("expected receipt EOF, got {other:?}"),
+        }
         let _ = tx.send(());
     });
     if rx.recv_timeout(Duration::from_secs(6)).is_err() {
@@ -107,6 +171,83 @@ fn scenario(ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
     }
     t.join().unwrap();
     assert_eq!(child.wait().unwrap().success(), ok);
+}
+
+#[cfg(windows)]
+#[test]
+fn owner_close_after_hello_precedes_complete_start() {
+    for _ in 0..16 {
+        scenario(false, |p| {
+            let bytes = encode(start("hold"));
+            drop(p.owner.take());
+            // The helper may have already closed its command reader.
+            if let Err(e) = p.commands.write_all(&bytes) {
+                assert_eq!(e.kind(), std::io::ErrorKind::BrokenPipe);
+            }
+            p.receive("START_FAILED");
+            let receipt = p.receive("FINAL");
+            assert_eq!(receipt["cause"], "ownerLost");
+            assert_eq!(receipt["collected"], false);
+        });
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn complete_queued_start_cannot_outlive_owner() {
+    let (read, mut commands) = std::io::pipe().unwrap();
+    let (owner, input) = duplex(true);
+    let (replies, output) = duplex(true);
+    let bytes = encode(start("hold"));
+    assert!(bytes.len() < 4096);
+    commands.write_all(&bytes).unwrap();
+    drop(owner);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_process-supervisor"))
+        .args(["--control-v1", "run", "file", "7", "request", "2"])
+        .stdin(input)
+        .stdout(output)
+        .stderr(read)
+        .spawn()
+        .unwrap();
+    let mut peer = Peer {
+        owner: None,
+        commands,
+        replies,
+        seq: 0,
+    };
+    peer.receive("HELLO");
+    peer.receive("START_FAILED");
+    assert_eq!(peer.receive("FINAL")["cause"], "ownerLost");
+    assert!(!child.wait().unwrap().success());
+}
+
+#[cfg(windows)]
+#[test]
+fn synchronous_receipts_are_rejected_before_hello() {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::{Foundation::WAIT_OBJECT_0, System::Threading::WaitForSingleObject};
+    let (read, _commands) = std::io::pipe().unwrap();
+    let (_owner, input) = duplex(true);
+    let (mut replies, output) = duplex(false);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_process-supervisor"))
+        .args(["--control-v1", "run", "file", "7", "request", "2"])
+        .stdin(input)
+        .stdout(output)
+        .stderr(read)
+        .spawn()
+        .unwrap();
+    let observed = unsafe { WaitForSingleObject(child.as_raw_handle(), 4000) };
+    if observed != WAIT_OBJECT_0 {
+        let _ = child.kill();
+    }
+    let status = child.wait().unwrap();
+    assert_eq!(observed, WAIT_OBJECT_0);
+    assert!(!status.success());
+    match replies.read(&mut [0]) {
+        Ok(0) => (),
+        Err(e) if e.kind() == std::io::ErrorKind::BrokenPipe => (),
+        other => panic!("expected rejection before HELLO: {other:?}"),
+    }
 }
 
 #[cfg(windows)]

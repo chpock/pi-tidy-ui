@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use std::os::fd::AsFd;
 #[cfg(windows)]
 use std::os::windows::io::AsHandle;
+#[cfg(windows)]
+mod overlapped;
 use std::{
     collections::HashSet,
     ffi::OsString,
@@ -328,7 +330,7 @@ fn exchange(
     #[cfg(windows)]
     let (input, mut output) = (
         File::from(io::stderr().as_handle().try_clone_to_owned()?),
-        File::from(io::stdout().as_handle().try_clone_to_owned()?),
+        overlapped::Writer::new(File::from(io::stdout().as_handle().try_clone_to_owned()?))?,
     );
     let (wake, cancel) = Cancel::pair()?;
     let (start, rx) = mpsc::channel();
@@ -353,6 +355,7 @@ fn exchange(
         }
         let _ = done.send(());
     })?;
+    #[cfg(unix)]
     let g = gate.clone();
     #[cfg(target_os = "linux")]
     let interrupt = Arc::new(interruptions()?);
@@ -371,14 +374,7 @@ fn exchange(
         }
     })?;
     #[cfg(windows)]
-    if !owner_open() {
-        seal(&g, "ownerLost");
-    }
-    #[cfg(windows)]
-    thread::Builder::new().spawn(move || {
-        let _ = crate::owner_closed();
-        seal(&g, "ownerLost");
-    })?;
+    let monitor = overlapped::Monitor::new(&gate)?;
     let mut s = Session {
         gate: gate.clone(),
         cancel,
@@ -403,6 +399,10 @@ fn exchange(
         .and_then(|m| m.body.launch());
     #[cfg(unix)]
     if let Some(reason) = loss(monitor, 0) {
+        seal(&s.gate, reason);
+    }
+    #[cfg(windows)]
+    if let Some(reason) = monitor.loss() {
         seal(&s.gate, reason);
     }
     let result = if let Some((cmd, budget)) = launch.filter(|_| s.cause().is_none()) {
@@ -436,24 +436,4 @@ pub fn run(
     execute: impl FnOnce(Command, &mut Session) -> io::Result<()>,
 ) -> bool {
     Message::identity(args).is_some_and(|msg| exchange(msg, execute).unwrap_or(false))
-}
-
-#[cfg(windows)]
-fn owner_open() -> bool {
-    use std::os::windows::io::AsRawHandle;
-    use std::ptr::null_mut;
-    // Peek only before starting the blocking reader: a second synchronous
-    // operation on the same pipe could otherwise wait behind that read.
-    let mut bytes = 0;
-    let ok = unsafe {
-        windows_sys::Win32::System::Pipes::PeekNamedPipe(
-            io::stdin().as_raw_handle(),
-            null_mut(),
-            0,
-            null_mut(),
-            &mut bytes,
-            null_mut(),
-        )
-    };
-    ok != 0 && bytes == 0
 }
