@@ -50,3 +50,22 @@ jobs:
         run: |
           cargo fmt --check
           cargo clippy --frozen --all-targets -- -D warnings
+      - name: Build Windows helper for Node controls
+        if: runner.os == 'Windows'
+        run: cargo build --frozen
+      - uses: actions/setup-node@v7.1.0
+        if: runner.os == 'Windows'
+        with:
+          node-version: '22.19.0'
+          package-manager-cache: false
+      - name: Check Node 22 inherited handles
+        if: runner.os == 'Windows'
+        run: node tests/node-control.mjs target/debug/process-supervisor.exe 22.19.0
+      - uses: actions/setup-node@v7.1.0
+        if: runner.os == 'Windows'
+        with:
+          node-version: '26.7.0'
+          package-manager-cache: false
+      - name: Check Node 26 inherited handles
+        if: runner.os == 'Windows'
+        run: node tests/node-control.mjs target/debug/process-supervisor.exe 26.7.0
