@@ -45,6 +45,11 @@ Windows records `TerminateJobObject` as one Job action even for an empty Job. `b
 the journal remains incomplete. Losing the supervisor or the receipt cannot establish nonintervention.
 Signals from other processes are outside the journal.
 
+On Windows, `cargo test --frozen job::disposal` exercises two failures with real processes.
+One test restricts only the Job handle used to query the process list. The other adds a member between
+capture and termination. Both require a failed disposal result and incomplete evidence despite successful
+termination. The tests check process handles independently before closing the Job.
+
 The lifecycle thread reserves space before launch, records intent before each call and then records the return.
 It retains the first 1,024 actions, counts further attempts in a saturating counter and marks the journal incomplete.
 This leaves space for the envelope within the frame limit. Rescue never waits for the reader between actions.

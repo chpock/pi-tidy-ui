@@ -206,6 +206,8 @@ fn explicit_environment(cmd: &Command) -> io::Result<Vec<u16>> {
 pub struct Job {
     handle: OwnedHandle,
     port: OwnedHandle,
+    #[cfg(test)]
+    probe: disposal::Probe,
 }
 impl Job {
     pub fn new() -> io::Result<Self> {
@@ -236,7 +238,12 @@ impl Job {
                 (&raw const association).cast(),
                 size_of_val(&association) as u32,
             ))?;
-            Ok(Self { handle, port })
+            Ok(Self {
+                handle,
+                port,
+                #[cfg(test)]
+                probe: Default::default(),
+            })
         }
     }
     pub fn spawn(&self, cmd: &Command) -> io::Result<OwnedHandle> {
@@ -350,9 +357,12 @@ impl Job {
         let ids = loop {
             remaining(end)?;
             let size = u32::try_from(size_of_val(storage.as_slice())).map_err(io::Error::other)?;
+            let query = &self.handle;
+            #[cfg(test)]
+            let query = self.probe.list_handle.as_ref().unwrap_or(query);
             let result = unsafe {
                 check(QueryInformationJobObject(
-                    self.handle.as_raw_handle(),
+                    query.as_raw_handle(),
                     JobObjectBasicProcessIdList,
                     storage.as_mut_ptr().cast(),
                     size,
@@ -428,6 +438,8 @@ impl Job {
         let accounting = self.accounting();
         let before = accounting.as_ref().ok().map(counts);
         let captured = accounting.and_then(|a| self.members(end).map(|members| (a, members)));
+        #[cfg(test)]
+        self.probe.after_capture(self);
         // Retain successful accounting even when member enumeration fails.
         // Neither failure may prevent emergency termination.
         let n = captured.as_ref().ok().map(|(_, members)| members.len());
@@ -487,6 +499,9 @@ fn remaining(end: Instant) -> io::Result<u32> {
         .div_ceil(1_000_000)
         .min((INFINITE - 1) as u128) as u32)
 }
+
+#[cfg(test)]
+mod disposal;
 
 #[cfg(test)]
 mod tests {
