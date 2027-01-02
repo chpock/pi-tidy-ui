@@ -100,21 +100,16 @@ pub fn controlled(
     s.started(root.id());
     let budget = s.budget;
     let mut rescued = None;
-    let (status, forced) = match crate::wait_direct(
-        root,
-        s.cancel.raw(),
-        || s.closing(true),
-        budget,
-        &mut rescued,
-    ) {
-        Ok(pair) => pair,
-        Err(e) => {
-            if let Some((status, forced)) = rescued {
-                s.exit(status, forced);
+    let (status, forced) =
+        match crate::wait_direct(root, s.cancel.raw(), Some(s), budget, &mut rescued) {
+            Ok(pair) => pair,
+            Err(e) => {
+                if let Some((status, forced)) = rescued {
+                    s.exit(status, forced);
+                }
+                return Err(e);
             }
-            return Err(e);
-        }
-    };
+        };
     s.exit(status, forced);
     if !forced {
         s.cancel.wait()?;

@@ -410,15 +410,30 @@ impl Job {
     }
 
     pub fn terminate(&self, end: Instant) -> io::Result<()> {
+        self.terminate_recorded(end, false, &mut Default::default())
+    }
+
+    pub fn terminate_recorded(
+        &self,
+        end: Instant,
+        after_exit: bool,
+        journal: &mut crate::journal::Journal,
+    ) -> io::Result<()> {
+        let counts = |a: &JOBOBJECT_BASIC_ACCOUNTING_INFORMATION| crate::journal::Counts {
+            active: a.ActiveProcesses,
+            total: a.TotalProcesses,
+        };
         // TerminateJobObject initiates asynchronous termination. Accounting
         // can reach zero while a process handle still returns WAIT_TIMEOUT.
-        let captured = self
-            .accounting()
-            .and_then(|a| self.members(end).map(|members| (a, members)));
-        // Even incomplete observation must not prevent emergency termination.
-        unsafe {
-            check(TerminateJobObject(self.handle.as_raw_handle(), 1))?;
-        }
+        let accounting = self.accounting();
+        let before = accounting.as_ref().ok().map(counts);
+        let captured = accounting.and_then(|a| self.members(end).map(|members| (a, members)));
+        // Retain successful accounting even when member enumeration fails.
+        // Neither failure may prevent emergency termination.
+        let n = captured.as_ref().ok().map(|(_, members)| members.len());
+        journal.terminate_job(after_exit, before, n, || unsafe {
+            check(TerminateJobObject(self.handle.as_raw_handle(), 1))
+        })?;
         let (before, members) = captured?;
         if members.len() != before.ActiveProcesses as usize {
             return Err(io::Error::other("incomplete Job membership at disposal"));
@@ -433,6 +448,7 @@ impl Job {
         }
         loop {
             let accounting = self.accounting()?;
+            journal.observed_job(counts(&accounting));
             if accounting.TotalProcesses != before.TotalProcesses {
                 return Err(io::Error::other("new Job member during disposal"));
             }

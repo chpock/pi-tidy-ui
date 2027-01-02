@@ -145,7 +145,12 @@ fn children() -> io::Result<Vec<i32>> {
 
 // A snapshot cannot establish authority. Pin the lifetime first, then verify
 // direct parentage in this PID coordinate system. No waits during this pass.
-fn terminate(pid: i32) -> io::Result<OwnedFd> {
+fn terminate(
+    pid: i32,
+    member: bool,
+    after_exit: bool,
+    journal: &mut crate::journal::Journal,
+) -> io::Result<OwnedFd> {
     let fd = reference(pid)?;
     let status = fs::read(format!("/proc/{pid}/stat"))?;
     // comm may contain closing parentheses, newlines and non-UTF-8 bytes.
@@ -158,20 +163,26 @@ fn terminate(pid: i32) -> io::Result<OwnedFd> {
     if parent != Some(std::process::id()) {
         return Err(io::Error::other("unverified child"));
     }
-    let rc = unsafe {
-        libc::syscall(
-            libc::SYS_pidfd_send_signal,
-            fd.as_raw_fd(),
-            libc::SIGKILL,
-            std::ptr::null::<libc::siginfo_t>(),
-            0u32,
-        )
-    };
-    if rc < 0 {
-        let err = io::Error::last_os_error();
-        if err.raw_os_error() != Some(libc::ESRCH) {
-            return Err(err);
+    let result = journal.kill(member.then_some(pid), after_exit, || {
+        let rc = unsafe {
+            libc::syscall(
+                libc::SYS_pidfd_send_signal,
+                fd.as_raw_fd(),
+                libc::SIGKILL,
+                std::ptr::null::<libc::siginfo_t>(),
+                0u32,
+            )
+        };
+        if rc < 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(())
         }
+    });
+    if let Err(err) = result
+        && err.raw_os_error() != Some(libc::ESRCH)
+    {
+        return Err(err);
     }
     Ok(fd)
 }
@@ -187,7 +198,11 @@ struct Scope {
 impl Scope {
     // Drain every available status after a notification: SIGCHLD can coalesce.
     // Reap adopted orphans during normal execution too, without killing them.
-    fn drain(&mut self, end: Option<Instant>) -> io::Result<bool> {
+    fn drain(
+        &mut self,
+        end: Option<Instant>,
+        mut journal: Option<&mut crate::journal::Journal>,
+    ) -> io::Result<bool> {
         loop {
             if end.is_some_and(|e| Instant::now() >= e) {
                 return Err(io::ErrorKind::TimedOut.into());
@@ -222,6 +237,9 @@ impl Scope {
                 }
                 continue;
             }
+            if let Some(j) = journal.as_deref_mut() {
+                j.collected(pid);
+            }
             if pid == self.root && self.exit.is_none() {
                 self.exit = Some(ExitStatus::from_raw(raw));
             } else {
@@ -242,7 +260,7 @@ impl Scope {
                 return Err(io::Error::other("interrupted"));
             }
             let pending = self.exit.is_none();
-            self.drain(None)?;
+            self.drain(None, None)?;
             if pending && let Some(status) = self.exit {
                 crate::report_exit(status, false)?;
             }
@@ -251,16 +269,22 @@ impl Scope {
 
     // Sealed. A surviving grandchild can be adopted during every pass. Only
     // ECHILD after collection certifies that no private children remain.
-    fn reclaim(&mut self, signals: &Signals, end: Instant) -> io::Result<()> {
-        while !self.drain(Some(end))? {
+    fn reclaim(
+        &mut self,
+        signals: &Signals,
+        end: Instant,
+        journal: &mut crate::journal::Journal,
+    ) -> io::Result<()> {
+        while !self.drain(Some(end), Some(journal))? {
             // SIGCHLD covers all ordinary children. Keep at most one pidfd for
             // an additional wakeup, never a descriptor per adopted process.
             let mut witness = None;
             let mut failure = None;
             for pid in children()? {
-                match terminate(pid) {
+                let root = self.exit.is_none() && pid == self.root;
+                match terminate(pid, !root, self.exit.is_some(), journal) {
                     Ok(fd) => {
-                        self.forced |= self.exit.is_none() && pid == self.root;
+                        self.forced |= root;
                         if witness.is_none() {
                             witness = Some(fd);
                         }
@@ -302,7 +326,7 @@ pub fn run(mut cmd: Command, budget: std::time::Duration) -> io::Result<()> {
     drop(child);
     let outcome = scope.running(&signals);
     let pending = scope.exit.is_none();
-    let cleanup = scope.reclaim(&signals, Instant::now() + budget);
+    let cleanup = scope.reclaim(&signals, Instant::now() + budget, &mut Default::default());
     if let Err(error) = cleanup {
         return Err(io::Error::other(format!(
             "incomplete cleanup: {error}; prior: {outcome:?}"
@@ -344,7 +368,7 @@ pub fn controlled(
                 return Err(io::ErrorKind::Interrupted.into());
             }
             let pending = scope.exit.is_none();
-            scope.drain(None)?;
+            scope.drain(None, None)?;
             if pending && let Some(status) = scope.exit {
                 s.exit(status, false);
             }
@@ -352,7 +376,7 @@ pub fn controlled(
     })();
     let pending = scope.exit.is_none();
     let end = s.closing(pending);
-    let cleanup = scope.reclaim(&signals, end);
+    let cleanup = scope.reclaim(&signals, end, &mut s.journal);
     if pending && let Some(status) = scope.exit {
         s.exit(status, scope.forced);
     }

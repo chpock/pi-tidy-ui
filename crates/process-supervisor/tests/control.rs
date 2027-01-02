@@ -52,13 +52,15 @@ fn encode(value: Value) -> Vec<u8> {
     result
 }
 struct Peer {
+    version: u8,
     owner: Option<ChildStdin>,
     commands: PipeWriter,
     replies: ChildStdout,
     seq: u32,
 }
 impl Peer {
-    fn send(&mut self, value: Value) {
+    fn send(&mut self, mut value: Value) {
+        value["v"] = json!(self.version);
         self.commands.write_all(&encode(value)).unwrap();
     }
     fn receive(&mut self, kind: &str) -> Value {
@@ -70,7 +72,9 @@ impl Peer {
         self.replies.read_exact(&mut data).unwrap();
         let value: Value = serde_json::from_slice(&data).unwrap();
         self.seq += 1;
-        assert_eq!(value, frame(self.seq, kind, value["body"].clone()));
+        let mut expected = frame(self.seq, kind, value["body"].clone());
+        expected["v"] = json!(self.version);
+        assert_eq!(value, expected);
         value["body"].clone()
     }
     fn dispose(&mut self) {
@@ -119,11 +123,22 @@ fn duplex(overlapped: bool) -> (std::fs::File, Stdio) {
         .unwrap();
     (peer, Stdio::from(client))
 }
+#[cfg(windows)]
 fn launch_peer() -> (std::process::Child, Peer) {
+    launch_version(1)
+}
+fn launch_version(version: u8) -> (std::process::Child, Peer) {
     let (read, commands) = std::io::pipe().unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_process-supervisor"));
-    cmd.args(["--control-v1", "run", "file", "7", "request", "2"])
-        .env("MUST_NOT_LEAK", "1");
+    cmd.args([
+        &format!("--control-v{version}"),
+        "run",
+        "file",
+        "7",
+        "request",
+        "2",
+    ])
+    .env("MUST_NOT_LEAK", "1");
     #[cfg(unix)]
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped());
     #[cfg(windows)]
@@ -143,6 +158,7 @@ fn launch_peer() -> (std::process::Child, Peer) {
         (c, owner, replies)
     };
     let peer = Peer {
+        version,
         owner: Some(owner),
         commands,
         replies,
@@ -151,10 +167,18 @@ fn launch_peer() -> (std::process::Child, Peer) {
     (child, peer)
 }
 fn scenario(ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
-    let (mut child, mut peer) = launch_peer();
+    scenario_version(1, ok, action)
+}
+fn scenario_version(version: u8, ok: bool, action: impl FnOnce(&mut Peer) + Send + 'static) {
+    let (mut child, mut peer) = launch_version(version);
     let (tx, rx) = mpsc::channel();
     let t = thread::spawn(move || {
-        peer.receive("HELLO");
+        let hello = peer.receive("HELLO");
+        if version == 2 {
+            assert_eq!(hello["interventions"], true);
+        } else {
+            assert!(hello.get("interventions").is_none());
+        }
         action(&mut peer);
         match peer.replies.read(&mut [0]) {
             Ok(0) => (),
@@ -210,6 +234,7 @@ fn complete_queued_start_cannot_outlive_owner() {
         .spawn()
         .unwrap();
     let mut peer = Peer {
+        version: 1,
         owner: None,
         commands,
         replies,
@@ -296,12 +321,19 @@ fn payload() {
             .canonicalize()
             .unwrap()
     );
+    #[cfg(any(windows, target_os = "linux"))]
+    if std::env::var("MODE").unwrap() == "spawn-leaf" {
+        descendants::spawn_leaf();
+    }
     if std::env::var("MODE").unwrap() == "hold" {
         let (_tx, rx) = mpsc::channel::<()>();
         let _ = rx.recv_timeout(Duration::from_secs(12));
     }
     std::process::exit(37);
 }
+#[cfg(any(windows, target_os = "linux"))]
+#[path = "control/descendants.rs"]
+mod descendants;
 #[test]
 fn framed_start_exit_and_dispose() {
     scenario(true, |p| {
@@ -316,6 +348,7 @@ fn framed_start_exit_and_dispose() {
         let receipt = p.receive("FINAL");
         assert_eq!(receipt["complete"], true);
         assert_eq!(receipt["treeEmpty"], false);
+        assert!(receipt.get("interventions").is_none());
     });
 }
 #[test]
@@ -344,6 +377,8 @@ fn dispose_live_root() {
         assert_eq!(p.receive("FINAL")["complete"], true);
     });
 }
+#[path = "control/journal.rs"]
+mod journal;
 #[test]
 fn reject_before_spawn() {
     for field in [
@@ -360,7 +395,7 @@ fn reject_before_spawn() {
         scenario(false, move |p| {
             let mut value = start("exit");
             value[field] = json!(42);
-            p.send(value);
+            p.commands.write_all(&encode(value)).unwrap();
             p.receive("START_FAILED");
             assert_eq!(p.receive("FINAL")["complete"], false);
         });

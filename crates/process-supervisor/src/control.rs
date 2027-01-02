@@ -137,7 +137,7 @@ impl Message<Value> {
         serde_json::to_vec(self).unwrap()
     }
     fn accepts<T>(&self, msg: &Message<T>, seq: u32, kind: &str) -> bool {
-        msg.v == 1
+        msg.v == self.v
             && msg.run == self.run
             && msg.file == self.file
             && msg.case == self.case
@@ -146,7 +146,7 @@ impl Message<Value> {
             && msg.seq == seq
             && msg.kind == kind
     }
-    fn identity(args: impl Iterator<Item = OsString>) -> Option<Self> {
+    fn identity(v: u8, args: impl Iterator<Item = OsString>) -> Option<Self> {
         let mut args = args.map(|x| x.into_string().ok());
         let mut id = || {
             args.next().flatten().filter(|s| {
@@ -156,7 +156,7 @@ impl Message<Value> {
             })
         };
         let msg = Self {
-            v: 1,
+            v,
             run: id()?,
             file: id()?,
             case: id()?.parse().ok()?,
@@ -189,6 +189,7 @@ fn seal(gate: &Shared, cause: &'static str) {
     }
 }
 pub(crate) struct Session {
+    pub journal: crate::journal::Journal,
     gate: Shared,
     pub cancel: Cancel,
     msg: Message<Value>,
@@ -201,7 +202,7 @@ pub(crate) struct Session {
 impl Session {
     fn send(&mut self, kind: &str, body: Value) {
         let data = self.msg.next_receipt(kind, body);
-        if self.tx.try_send(data).is_err() {
+        if data.len() > 1048576 || self.tx.try_send(data).is_err() {
             seal(&self.gate, "receiptLost");
         }
     }
@@ -225,9 +226,11 @@ impl Session {
         self.gate.lock().unwrap().cause
     }
     pub fn closing(&mut self, live: bool) -> Instant {
+        let cause = self.cause();
+        self.journal.closing(cause);
         let end = Instant::now() + self.budget;
         self.end = Some(end);
-        if self.cause() == Some("dispose") {
+        if cause == Some("dispose") {
             self.send("ACK", json!({"command":2}));
         }
         if live {
@@ -376,6 +379,11 @@ fn exchange(
     #[cfg(windows)]
     let monitor = overlapped::Monitor::new(&gate)?;
     let mut s = Session {
+        journal: if msg.v == 2 {
+            crate::journal::Journal::enabled()?
+        } else {
+            Default::default()
+        },
         gate: gate.clone(),
         cancel,
         msg: msg.clone(),
@@ -385,10 +393,11 @@ fn exchange(
         budget: Duration::from_secs(2),
         end: None,
     };
-    s.send(
-        "HELLO",
-        json!({"capabilities":["root"],"stdio":"null","helperDeath":false}),
-    );
+    let mut hello = json!({"capabilities":["root"],"stdio":"null","helperDeath":false});
+    if msg.v == 2 {
+        hello["interventions"] = json!(true);
+    }
+    s.send("HELLO", hello);
     thread::Builder::new().spawn(move || commands(input, msg, gate))?;
     let launch = rx
         .recv()
@@ -420,10 +429,11 @@ fn exchange(
         "startFailed"
     });
     let ok = result.is_ok() && cause == "dispose";
-    s.send(
-        "FINAL",
-        json!({"cause":cause,"complete":ok,"treeEmpty":false,"collected":s.collected}),
-    );
+    let mut body = json!({"cause":cause,"complete":ok,"treeEmpty":false,"collected":s.collected});
+    if s.msg.v == 2 {
+        body["interventions"] = serde_json::to_value(&s.journal).map_err(io::Error::other)?;
+    }
+    s.send("FINAL", body);
     let end = s.end.unwrap_or_else(|| Instant::now() + s.budget);
     drop(s.tx);
     Ok(drain
@@ -432,8 +442,9 @@ fn exchange(
         && ok)
 }
 pub fn run(
+    version: u8,
     args: impl Iterator<Item = OsString>,
     execute: impl FnOnce(Command, &mut Session) -> io::Result<()>,
 ) -> bool {
-    Message::identity(args).is_some_and(|msg| exchange(msg, execute).unwrap_or(false))
+    Message::identity(version, args).is_some_and(|msg| exchange(msg, execute).unwrap_or(false))
 }

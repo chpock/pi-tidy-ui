@@ -2,6 +2,7 @@ mod cancel;
 mod control;
 #[cfg(windows)]
 mod job;
+mod journal;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -54,13 +55,7 @@ fn direct(mut cmd: Command, budget: Duration) -> io::Result<()> {
         result
     })?;
     let root = cmd.spawn()?;
-    let (status, forced) = wait_direct(
-        root,
-        cancel.raw(),
-        || std::time::Instant::now() + budget,
-        budget,
-        &mut None,
-    )?;
+    let (status, forced) = wait_direct(root, cancel.raw(), None, budget, &mut None)?;
     report_exit(status, forced)?;
     reader
         .join()
@@ -72,7 +67,7 @@ fn direct(mut cmd: Command, budget: Duration) -> io::Result<()> {
 fn wait_direct(
     mut root: std::process::Child,
     cancel: std::os::fd::RawFd,
-    closing: impl FnOnce() -> std::time::Instant,
+    mut session: Option<&mut control::Session>,
     budget: Duration,
     rescued: &mut Option<(ExitStatus, bool)>,
 ) -> io::Result<(ExitStatus, bool)> {
@@ -95,9 +90,11 @@ fn wait_direct(
                 if let Some(s) = root.try_wait()? {
                     return Ok((s, false));
                 }
-                let end = closing();
+                let end = session
+                    .as_deref_mut()
+                    .map_or_else(|| Instant::now() + budget, |s| s.closing(true));
                 deadline = Some(end);
-                root.kill()?;
+                kill_direct(&mut root, session.as_deref_mut())?;
                 watch.wait(None, Some(end))?;
                 Ok((root.wait()?, true))
             }
@@ -115,7 +112,7 @@ fn wait_direct(
                     return Ok(());
                 }
                 if deadline.is_none() {
-                    root.kill()?;
+                    kill_direct(&mut root, session)?;
                 }
                 let (tx, rx) = std::sync::mpsc::channel();
                 thread::Builder::new().spawn(move || {
@@ -135,10 +132,21 @@ fn wait_direct(
     };
     Ok((status, forced))
 }
+#[cfg(target_os = "macos")]
+fn kill_direct(
+    root: &mut std::process::Child,
+    session: Option<&mut control::Session>,
+) -> io::Result<()> {
+    match session {
+        Some(s) => s.journal.kill(None, false, || root.kill()),
+        None => root.kill(),
+    }
+}
 fn main() -> io::Result<()> {
     let mut args = env::args_os().skip(1);
     let executable = args.next().ok_or(io::ErrorKind::InvalidInput)?;
-    if executable == "--control-v1" {
+    if executable == "--control-v1" || executable == "--control-v2" {
+        let version = if executable == "--control-v2" { 2 } else { 1 };
         // In control mode stderr is a private command reader, not a log sink.
         #[cfg(target_os = "linux")]
         let execute = {
@@ -149,7 +157,7 @@ fn main() -> io::Result<()> {
         };
         #[cfg(not(target_os = "linux"))]
         let execute = platform::controlled;
-        if !control::run(args, execute) {
+        if !control::run(version, args, execute) {
             std::process::exit(1);
         }
         return Ok(());

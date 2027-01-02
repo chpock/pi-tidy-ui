@@ -76,6 +76,7 @@ pub fn run(cmd: Command, budget: Duration) -> io::Result<()> {
 
 pub fn controlled(cmd: Command, s: &mut crate::control::Session) -> io::Result<()> {
     let job = crate::job::Job::new()?;
+    s.journal.job_armed();
     let watch = Watch(job.spawn_explicit(&cmd)?);
     let pid =
         unsafe { windows_sys::Win32::System::Threading::GetProcessId(watch.0.as_raw_handle()) };
@@ -89,7 +90,7 @@ pub fn controlled(cmd: Command, s: &mut crate::control::Session) -> io::Result<(
         // Membership uncertainty must fail the exchange, but it cannot
         // invalidate the separately retained root handle. Even an exhausted
         // budget permits a zero-time check of that handle.
-        let cleanup = job.terminate(end);
+        let cleanup = job.terminate_recorded(end, false, &mut s.journal);
         if let Err(wait) = watch.wait(None, Some(end)) {
             return Err(cleanup.err().unwrap_or(wait));
         }
@@ -105,7 +106,8 @@ pub fn controlled(cmd: Command, s: &mut crate::control::Session) -> io::Result<(
     s.exit(ExitStatus::from_raw(code), forced);
     if !forced {
         s.cancel.wait()?;
-        job.terminate(s.closing(false))?;
+        let end = s.closing(false);
+        job.terminate_recorded(end, true, &mut s.journal)?;
     }
     cleanup
 }
