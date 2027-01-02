@@ -5,6 +5,8 @@ use std::{
     thread,
     time::Duration,
 };
+#[path = "lifecycle/ownership.rs"]
+mod ownership;
 
 fn command(behavior: &str) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_process-supervisor"));
@@ -81,8 +83,8 @@ use std::sync::{Arc, Mutex};
 struct Run {
     child: Arc<Mutex<Child>>,
     owner: Option<ChildStdin>,
-    exit: Receiver<std::io::Result<()>>,
     out: Receiver<Option<String>>,
+    exit: Option<Receiver<std::io::Result<()>>>,
     err: Receiver<Option<String>>,
 }
 impl Run {
@@ -92,7 +94,7 @@ impl Run {
         let mut child = cmd.spawn().unwrap();
         let mut run = Self {
             owner: child.stdin.take(),
-            exit: exit_notification(&child),
+            exit: Some(exit_notification(&child)),
             out: lines(child.stdout.take().unwrap()),
             err: lines(child.stderr.take().unwrap()),
             child: Arc::new(Mutex::new(child)),
@@ -103,7 +105,7 @@ impl Run {
             scenario(&mut run);
             assert_eq!(run.next(&run.out), None);
             assert_eq!(run.next(&run.err), None);
-            run.exit.recv().unwrap().unwrap();
+            run.wait_exit();
             let _ = tx.send(());
         });
         match rx.recv_timeout(Duration::from_secs(6)) {
@@ -126,6 +128,11 @@ impl Run {
     fn next(&self, stream: &Receiver<Option<String>>) -> Option<String> {
         stream.recv().expect("missing process or EOF notification")
     }
+    fn wait_exit(&mut self) {
+        if let Some(exit) = self.exit.take() {
+            exit.recv().unwrap().unwrap();
+        }
+    }
     fn release(&mut self) {
         drop(self.owner.take());
     }
@@ -136,6 +143,7 @@ impl Run {
 #[ignore = "payload for lifecycle controls"]
 fn payload() {
     match std::env::var("SUPERVISOR_FIXTURE").unwrap().as_str() {
+        role @ ("leaf" | "parent" | "nested") => ownership::fixture(role),
         "exit" => std::process::exit(37),
         "held" => {
             eprintln!("held");
