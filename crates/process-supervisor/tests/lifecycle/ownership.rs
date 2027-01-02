@@ -24,23 +24,29 @@ fn open(path: PathBuf) -> File {
 }
 
 pub(super) fn fixture(role: &str) -> ! {
-    // Also bound the survivor if the test process itself disappears.
-    std::thread::spawn(|| {
-        let (_sender, receiver) = std::sync::mpsc::channel::<()>();
-        let _ = receiver.recv_timeout(Duration::from_secs(12));
-        std::process::exit(90);
-    });
+    // A failed startup can strand an intermediate process reading a pipe.
+    // Its emergency exit code cannot satisfy the required status of 23.
+    if role != "leaf" {
+        std::thread::spawn(|| {
+            let (_sender, receiver) = std::sync::mpsc::channel::<()>();
+            let _ = receiver.recv_timeout(Duration::from_secs(12));
+            std::process::exit(90);
+        });
+    }
     let dir = PathBuf::from(std::env::var_os("WITNESS_DIR").unwrap());
     match role {
         "leaf" => {
             #[cfg(unix)]
             assert_eq!(unsafe { libc::setsid() }, std::process::id() as i32);
+            // No timer may end the observed process. The test alone holds
+            // this lock; the OS releases it even if the test itself dies.
+            let rescue = open(dir.join("rescue"));
             let lock = open(dir.join("resource"));
             lock.lock().unwrap();
             eprintln!("locked {}", std::process::id());
             // stdout is a private startup acknowledgement to the parent.
             std::io::stdout().write_all(b"ready\n").unwrap();
-            open(dir.join("rescue")).lock().unwrap();
+            rescue.lock().unwrap();
             eprintln!("rescued");
         }
         "parent" => {

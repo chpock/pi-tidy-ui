@@ -88,7 +88,7 @@ struct Run {
     err: Receiver<Option<String>>,
 }
 impl Run {
-    // The deadline protects the whole scenario, including EOF and exit. Only
+    // One timeout covers the scenario worker, including EOF and exit. Only
     // the outer owner holds termination authority; no per-step timer resets.
     fn check(cmd: &mut Command, success: bool, scenario: impl FnOnce(&mut Self) + Send + 'static) {
         let mut child = cmd.spawn().unwrap();
